@@ -6,6 +6,7 @@ on:
     paths:
       - "RIM-Animation-Studio-0.2.0-source.zip"
       - ".github/workflows/diagnose-source.yml"
+      - ".github/trigger-inspect"
   workflow_dispatch:
 
 permissions:
@@ -43,6 +44,10 @@ jobs:
           else
             echo "MISSING scripts/test-core.mjs"
           fi
+          echo "=== TypeScript config ==="
+          for f in "$SOURCE_ROOT"/tsconfig*.json; do if [[ -f "$f" ]]; then echo "--- $f"; cat "$f"; fi; done
+          echo "=== CanvasStage.tsx ==="
+          sed -n '1,180p' "$SOURCE_ROOT/src/editor/CanvasStage.tsx"
           echo "=== core sources ==="
           for f in "$SOURCE_ROOT/src/core/types.ts" "$SOURCE_ROOT/src/core/projectSchema.ts" "$SOURCE_ROOT/src/animation/interpolate.ts"; do
             if [[ -f "$f" ]]; then echo "--- $f"; sed -n '1,220p' "$f"; fi
