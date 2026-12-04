@@ -8,6 +8,10 @@ A modular 2D animation editor foundation, intended to grow into a hybrid web/des
 - GitHub Actions source-import/build workflow: installed at `.github/workflows/import-and-build.yml`.
 - The application source archive still needs to be uploaded to the repository root. After upload, the workflow extracts it, installs dependencies, runs tests, builds the app, stores the `dist/` output as an artifact, and commits the imported source plus lockfile.
 
+## Published application
+
+The intended GitHub Pages address is [https://dikijkot965-cpu.github.io/Rim-Animation-Studio/](https://dikijkot965-cpu.github.io/Rim-Animation-Studio/). The site becomes live after the source-import workflow succeeds and GitHub Pages is configured to use **GitHub Actions** under Settings → Pages.
+
 ## Import the prepared source
 
 Upload `RIM-Animation-Studio-0.2.0-source.zip` to the repository root without renaming it. Then open **Actions → Import RIM Animation Studio source and build**. The workflow also supports manual execution through **Run workflow**.
