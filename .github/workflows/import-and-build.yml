@@ -1,0 +1,92 @@
+name: Import RIM Animation Studio source and build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "incoming/RIM-Animation-Studio-0.2.0-source.zip"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rim-animation-studio-import
+  cancel-in-progress: false
+
+jobs:
+  import-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Validate and extract source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="incoming/RIM-Animation-Studio-0.2.0-source.zip"
+          if [[ ! -f "$ARCHIVE" ]]; then
+            echo "::error::Upload the v0.2.0 source archive to incoming/RIM-Animation-Studio-0.2.0-source.zip first."
+            exit 1
+          fi
+
+          while IFS= read -r entry; do
+            if [[ "$entry" == /* || "$entry" =~ (^|/)\.\.(/|$) ]]; then
+              echo "::error::Unsafe archive path: $entry"
+              exit 1
+            fi
+          done < <(unzip -Z1 "$ARCHIVE")
+
+          mkdir -p "$RUNNER_TEMP/rim-source"
+          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/rim-source"
+          PACKAGE_JSON="$(find "$RUNNER_TEMP/rim-source" -type f -name package.json -not -path '*/node_modules/*' -print -quit)"
+          if [[ -z "$PACKAGE_JSON" ]]; then
+            echo "::error::The archive does not contain package.json."
+            exit 1
+          fi
+
+          SOURCE_ROOT="$(dirname "$PACKAGE_JSON")"
+          cp -a "$SOURCE_ROOT"/. .
+          rm -f "$ARCHIVE"
+          rmdir incoming 2>/dev/null || true
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run core tests
+        run: npm test --if-present
+
+      - name: Build application
+        run: npm run build
+
+      - name: Upload production build
+        uses: actions/upload-artifact@v4
+        with:
+          name: rim-animation-studio-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Commit imported source and lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+          else
+            git commit -m "Import RIM Animation Studio v0.2.0 and add lockfile"
+            git push origin HEAD:main
+          fi
