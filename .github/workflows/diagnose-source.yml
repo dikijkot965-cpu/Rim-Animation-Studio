@@ -1,0 +1,59 @@
+name: Diagnose RIM Animation Studio source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "RIM-Animation-Studio-0.2.0-source.zip"
+      - ".github/workflows/diagnose-source.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Extract archive safely
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/rim-source"
+          unzip -q RIM-Animation-Studio-0.2.0-source.zip -d "$RUNNER_TEMP/rim-source"
+          PACKAGE_JSON="$(find "$RUNNER_TEMP/rim-source" -type f -name package.json -not -path '*/node_modules/*' -print -quit)"
+          test -n "$PACKAGE_JSON"
+          SOURCE_ROOT="$(dirname "$PACKAGE_JSON")"
+          echo "SOURCE_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
+          echo "=== FILE INVENTORY ==="
+          find "$SOURCE_ROOT" -maxdepth 4 -type f -not -path '*/node_modules/*' | sort
+      - name: Print package and core test
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== package.json ==="
+          cat "$SOURCE_ROOT/package.json"
+          echo "=== scripts/test-core.mjs ==="
+          if [[ -f "$SOURCE_ROOT/scripts/test-core.mjs" ]]; then
+            sed -n '1,260p' "$SOURCE_ROOT/scripts/test-core.mjs"
+          else
+            echo "MISSING scripts/test-core.mjs"
+          fi
+          echo "=== core sources ==="
+          for f in "$SOURCE_ROOT/src/core/types.ts" "$SOURCE_ROOT/src/core/projectSchema.ts" "$SOURCE_ROOT/src/animation/interpolate.ts"; do
+            if [[ -f "$f" ]]; then echo "--- $f"; sed -n '1,220p' "$f"; fi
+          done
+      - name: Reproduce core test with captured output
+        shell: bash
+        run: |
+          set +e
+          cd "$SOURCE_ROOT"
+          node --trace-uncaught scripts/test-core.mjs > "$RUNNER_TEMP/core-test.log" 2>&1
+          status=$?
+          cat "$RUNNER_TEMP/core-test.log"
+          echo "CORE_TEST_EXIT_CODE=$status"
+          exit 0
