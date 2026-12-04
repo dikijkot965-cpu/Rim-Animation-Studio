@@ -1,13 +1,12 @@
-name: Import RIM Animation Studio source and build
+name: Build and deploy RIM Animation Studio
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - "RIM-Animation-Studio-0.2.0-source.zip"
-      - ".github/workflows/import-and-build.yml"
-      - ".github/trigger-import-2"
+      - "**"
+      - "!docs/**"
 
 permissions:
   contents: write
@@ -15,55 +14,63 @@ permissions:
   id-token: write
 
 concurrency:
-  group: rim-animation-studio-import
+  group: rim-animation-studio-pages
   cancel-in-progress: false
 
 jobs:
-  import-build:
+  build-deploy:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "22"
+          cache: npm
 
-      - name: Validate and extract source archive
+      - name: Import source archive when present
         shell: bash
         run: |
           set -euo pipefail
           ARCHIVE="RIM-Animation-Studio-0.2.0-source.zip"
-          if [[ ! -f "$ARCHIVE" ]]; then
-            echo "::error::Upload the v0.2.0 source archive to the repository root first."
-            exit 1
-          fi
-          while IFS= read -r entry; do
-            if [[ "$entry" == /* || "$entry" =~ (^|/)\.\.(/|$) ]]; then
-              echo "::error::Unsafe archive path: $entry"
+          if [[ -f "$ARCHIVE" ]]; then
+            while IFS= read -r entry; do
+              if [[ "$entry" == /* || "$entry" =~ (^|/)\.\.(/|$) ]]; then
+                echo "::error::Unsafe archive path: $entry"
+                exit 1
+              fi
+            done < <(unzip -Z1 "$ARCHIVE")
+            mkdir -p "$RUNNER_TEMP/rim-source"
+            unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/rim-source"
+            PACKAGE_JSON="$(find "$RUNNER_TEMP/rim-source" -type f -name package.json -not -path '*/node_modules/*' -print -quit)"
+            if [[ -z "$PACKAGE_JSON" ]]; then
+              echo "::error::The archive does not contain package.json."
               exit 1
             fi
-          done < <(unzip -Z1 "$ARCHIVE")
-          mkdir -p "$RUNNER_TEMP/rim-source"
-          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/rim-source"
-          PACKAGE_JSON="$(find "$RUNNER_TEMP/rim-source" -type f -name package.json -not -path '*/node_modules/*' -print -quit)"
-          if [[ -z "$PACKAGE_JSON" ]]; then
-            echo "::error::The archive does not contain package.json."
-            exit 1
+            SOURCE_ROOT="$(dirname "$PACKAGE_JSON")"
+            cp -a "$SOURCE_ROOT"/. .
+            rm -f "$ARCHIVE"
+          else
+            echo "Source archive already imported; using tracked source files."
           fi
-          SOURCE_ROOT="$(dirname "$PACKAGE_JSON")"
-          cp -a "$SOURCE_ROOT"/. .
-          rm -f "$ARCHIVE"
 
-      - name: Install dependencies and React type declarations
-        run: npm install --save-dev --save-exact @types/react@18.3.18 @types/react-dom@18.3.5 --no-audit --no-fund
-
-      - name: Fix strict unused pointer parameter
+      - name: Ensure TypeScript build hygiene
+        shell: bash
         run: |
-          sed -i 's/const up=(e:PointerEvent<HTMLCanvasElement>)=>/const up=(_e:PointerEvent<HTMLCanvasElement>)=>/' src/editor/CanvasStage.tsx
+          set -euo pipefail
+          if ! grep -qxF '*.tsbuildinfo' .gitignore; then
+            printf '\n# TypeScript incremental build cache\n*.tsbuildinfo\n' >> .gitignore
+          fi
+          rm -f tsconfig.tsbuildinfo
+          rm -f .github/workflows/diagnose-source.yml
+          rm -f .github/trigger-import .github/trigger-import-2 .github/trigger-inspect
+
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
 
       - name: Run core tests
         run: npm run test:core
@@ -74,22 +81,79 @@ jobs:
       - name: Add Pages metadata
         run: touch dist/.nojekyll
 
-      - name: Commit imported source and lockfile
+      - name: Update project README
+        shell: bash
+        run: |
+          cat > README.md <<'EOF'
+          # RIM Animation Studio
+
+          A modular 2D animation editor foundation, built with React, TypeScript and Vite.
+
+          ## Live application
+
+          https://dikijkot965-cpu.github.io/Rim-Animation-Studio/
+
+          Deployment is handled by GitHub Actions. The site is published from the production build in `dist/`.
+
+          ## Current capabilities
+
+          - Canvas drawing with brush, rectangle and ellipse tools
+          - Layer visibility, locking and opacity
+          - Object selection, movement, duplication and deletion
+          - Timeline scrubbing and playback
+          - Transform keyframes and interpolation
+          - Character DNA records with a lock state
+          - Project validation, local persistence, import/export and PNG frame export
+          - Undo/redo and autosave
+
+          ## Engineering layout
+
+          - `src/core`: domain types and project schema
+          - `src/animation`: animation interpolation
+          - `src/editor`: canvas interaction and rendering
+          - `src/storage`: project persistence
+          - `src/App.tsx`: editor composition and application state
+
+          ## Roadmap
+
+          Character Studio, skeleton rigging, IK/FK, onion skin, scene/camera tools, render queue, video export, MCP interface, AI Director and automated visual quality checks are planned. They are not yet implemented.
+
+          ## Development
+
+          ```bash
+          npm ci
+          npm run test:core
+          npm run typecheck
+          npm run dev
+          ```
+
+          Production build:
+
+          ```bash
+          npm run build
+          ```
+
+          The project is an early editor foundation, not yet a complete professional animation suite.
+          EOF
+
+      - name: Commit imported source and housekeeping
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          if git diff --cached --quiet; then
-            echo "No source changes to commit."
-          else
-            git commit -m "Import RIM Animation Studio v0.2.0; fix strict TypeScript build"
+          if ! git diff --cached --quiet; then
+            git commit -m "Import RIM Animation Studio v0.2.0 and clean build artifacts"
+            git fetch origin main
+            git rebase origin/main
             git push origin HEAD:main
           fi
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
@@ -107,3 +171,5 @@ jobs:
       - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          timeout: 600000
