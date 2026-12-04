@@ -7,11 +7,12 @@ import assert from 'node:assert/strict';
 const root = resolve(import.meta.dirname, '..');
 const out = mkdtempSync(join(tmpdir(), 'rim-animation-core-'));
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/core/history.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
+  const { moveObjectAtFrame, addObjectKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const project = createProject('Core smoke test');
   assert.equal(project.format, 'rimanim');
   assert.deepEqual(project.settings, { width: 1920, height: 1080, fps: 24 });
@@ -42,5 +43,15 @@ try {
   const redone = redoHistory(undone.history, { value: 3 });
   assert.equal(redone?.value.value, 4);
   assert.equal(redone?.history.past.length, 2);
-  console.log('PASS: project factory, keyframe interpolation, and bounded undo/redo history');
+  const mutationBase = createProject('Mutation test');
+  const mutationScene = mutationBase.scenes[0];
+  const mutationLayer = mutationScene.layers[1];
+  const drawing = { id: 'object-1', kind: 'rect', x: 10, y: 20, width: 40, height: 30, stroke: '#000000', fill: 'transparent', strokeWidth: 2, opacity: 1 };
+  const withObject = { ...mutationBase, scenes: mutationBase.scenes.map((scene) => scene.id === mutationScene.id ? { ...scene, layers: scene.layers.map((layer) => layer.id === mutationLayer.id ? { ...layer, objects: [drawing] } : layer) } : scene) };
+  const moved = moveObjectAtFrame(withObject, mutationScene.id, mutationLayer.id, drawing.id, 1, 5, -3);
+  const movedObject = moved.scenes[0].layers[1].objects[0];
+  assert.equal(movedObject.x, 15); assert.equal(movedObject.y, 17);
+  const keyed = addObjectKeyframe(moved, mutationScene.id, drawing.id, 12);
+  assert.deepEqual(keyed.scenes[0].layers[1].objects[0].keyframes?.map((key) => key.frame), [1, 12]);
+  console.log('PASS: project factory, keyframe interpolation, bounded history, and project mutations');
 } finally { rmSync(out, { recursive: true, force: true }); }

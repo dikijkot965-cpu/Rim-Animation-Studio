@@ -3,6 +3,7 @@ import type { ChangeEvent } from 'react';
 import { Film, FolderOpen, Save, Download, Upload, MousePointer2, Pencil, Square, Circle, Plus, Play, Pause, Layers, Users, Clapperboard, Lock, Eye, EyeOff, Undo2, Redo2, Trash2, Copy, KeyRound, ImageDown } from 'lucide-react';
 import { createProject, uid, type DrawingObject, type RimProject, type ObjectKeyframe, type Scene } from './core/types';
 import { createHistory, recordHistory, undoHistory, redoHistory } from './core/history';
+import { addObjectKeyframe, moveObjectAtFrame } from './core/projectMutations';
 import { CanvasStage } from './editor/CanvasStage';
 import { interpolateObjectKeyframes } from './animation/interpolate';
 import { exportProject, importProject, listProjects, loadProject, saveProject } from './storage/projectStore';
@@ -16,26 +17,7 @@ export default function App(){
  const applyProject=useCallback((next:RimProject,record=true)=>{if(record)history.current=recordHistory(history.current,clone(projectRef.current));const committed=record?{...next,updatedAt:new Date().toISOString()}:next;projectRef.current=committed;setProject(committed);setSaved(false)},[]);
  const patchScene=(fn:(s:Scene)=>Scene)=>{const next={...projectRef.current,updatedAt:new Date().toISOString(),scenes:projectRef.current.scenes.map(s=>s.id===sceneId?fn(s):s)};applyProject(next)};
  const addObject=(id:string,obj:DrawingObject)=>{patchScene(s=>({...s,layers:s.layers.map(l=>l.id===id&&!l.locked?{...l,objects:[...l.objects,obj]}:l)}));setSelectedObjectId(obj.id)};
- const moveObject=(layerId:string,objectId:string,dx:number,dy:number)=>{
-  const nextProject:RimProject={...projectRef.current,updatedAt:new Date().toISOString(),scenes:projectRef.current.scenes.map(currentScene=>{
-   if(currentScene.id!==sceneId)return currentScene;
-   return {...currentScene,layers:currentScene.layers.map(layer=>{
-    if(layer.id!==layerId||layer.locked)return layer;
-    return {...layer,objects:layer.objects.map(object=>{
-     if(object.id!==objectId)return object;
-     let keys=object.keyframes??[];
-     if(keys.length||frame>1){
-      if(!keys.length)keys=[{id:uid(),frame:1,x:object.x,y:object.y,rotation:0,scaleX:1,scaleY:1,opacity:object.opacity}];
-      const current=interpolateObjectKeyframes(keys,frame,{x:object.x,y:object.y,rotation:0,scaleX:1,scaleY:1,opacity:object.opacity});
-      const key:ObjectKeyframe={id:keys.find(item=>item.frame===frame)?.id??uid(),frame,x:current.x+dx,y:current.y+dy,rotation:current.rotation,scaleX:current.scaleX,scaleY:current.scaleY,opacity:current.opacity};
-      return {...object,keyframes:[...keys.filter(item=>item.frame!==frame),key].sort((a,b)=>a.frame-b.frame)};
-     }
-     return {...object,x:object.x+dx,y:object.y+dy,points:object.points?.map(point=>({x:point.x+dx,y:point.y+dy}))};
-    })};
-   })};
-  })};
-  applyProject(nextProject,false);
- };
+ const moveObject=(layerId:string,objectId:string,dx:number,dy:number)=>applyProject(moveObjectAtFrame(projectRef.current,sceneId,layerId,objectId,frame,dx,dy),false);
  useEffect(()=>{listProjects().then(setSavedProjects).catch(()=>{});},[]);
  useEffect(()=>{if(!playing)return;const timer=window.setInterval(()=>setFrame(f=>f>=scene.durationFrames?1:f+1),1000/project.settings.fps);return()=>window.clearInterval(timer)},[playing,scene.durationFrames,project.settings.fps]);
  useEffect(()=>{if(saved)return;const snapshot=project;const timer=window.setTimeout(async()=>{try{await saveProject(snapshot);if(projectRef.current.id===snapshot.id&&projectRef.current.updatedAt===snapshot.updatedAt){setSaved(true);setNotice('Автосохранено');setSavedProjects(await listProjects())}}catch(e){setNotice(`Автосохранение: ${String(e)}`)}},1400);return()=>window.clearTimeout(timer)},[project,saved]);
@@ -51,7 +33,7 @@ export default function App(){
  const duplicateLayer=(id:string)=>{const source=scene.layers.find(l=>l.id===id);if(!source)return;const copy={...clone(source),id:uid(),name:`${source.name} копия`,objects:source.objects.map(o=>({...clone(o),id:uid()}))};patchScene(s=>({...s,layers:[...s.layers,copy]}));setLayerId(copy.id)};
  const deleteLayer=(id:string)=>{if(scene.layers.length<=1){setNotice('В сцене должен остаться хотя бы один слой');return}patchScene(s=>({...s,layers:s.layers.filter(l=>l.id!==id)}));if(layerId===id)setLayerId(scene.layers.find(l=>l.id!==id)?.id??'')};
  const addScene=()=>{const s:Scene={id:uid(),name:`Сцена ${project.scenes.length+1}`,durationFrames:240,background:'#e8e4dc',layers:[{id:uid(),name:'Фон',visible:true,locked:false,opacity:1,objects:[]},{id:uid(),name:'Персонажи',visible:true,locked:false,opacity:1,objects:[]}],characters:[]};applyProject({...project,scenes:[...project.scenes,s]});setSceneId(s.id);setLayerId(s.layers[1].id);setFrame(1);setSelectedObjectId(null)};
- const addKeyframe=()=>{if(!selectedObject){setNotice('Сначала выберите объект на холсте');return}let keys=selectedObject.keyframes??[];if(!keys.length&&frame>1)keys=[{id:uid(),frame:1,x:selectedObject.x,y:selectedObject.y,rotation:0,scaleX:1,scaleY:1,opacity:selectedObject.opacity}];const t=interpolateObjectKeyframes(keys,frame,{x:selectedObject.x,y:selectedObject.y,rotation:0,scaleX:1,scaleY:1,opacity:selectedObject.opacity});const k:ObjectKeyframe={id:keys.find(x=>x.frame===frame)?.id??uid(),frame,...t};patchScene(s=>({...s,layers:s.layers.map(l=>({...l,objects:l.objects.map(o=>o.id===selectedObject.id?{...o,keyframes:[...keys.filter(x=>x.frame!==frame),k].sort((a,b)=>a.frame-b.frame)}:o)}))}));setNotice(`Ключевой кадр создан: ${frame}`)};
+ const addKeyframe=()=>{if(!selectedObject){setNotice('Сначала выберите объект на холсте');return}applyProject(addObjectKeyframe(projectRef.current,sceneId,selectedObject.id,frame));setNotice(`Ключевой кадр создан: ${frame}`)};
  const deleteSelected=()=>{if(!selectedObjectId)return;patchScene(s=>({...s,layers:s.layers.map(l=>({...l,objects:l.objects.filter(o=>o.id!==selectedObjectId)}))}));setSelectedObjectId(null)};
  const duplicateSelected=()=>{if(!selectedObject||!activeLayer||activeLayer.locked)return;const copy={...clone(selectedObject),id:uid(),x:selectedObject.x+30,y:selectedObject.y+30,points:selectedObject.points?.map(p=>({x:p.x+30,y:p.y+30})),keyframes:selectedObject.keyframes?.map(k=>({...k,id:uid(),x:k.x+30,y:k.y+30}))};patchScene(s=>({...s,layers:s.layers.map(l=>l.id===layerId?{...l,objects:[...l.objects,copy]}:l)}));setSelectedObjectId(copy.id)};
  const exportFrame=()=>{const canvas=document.querySelector<HTMLCanvasElement>('.stage-wrap canvas');if(!canvas){setNotice('Холст не найден');return}canvas.toBlob(blob=>{if(!blob){setNotice('Не удалось сформировать PNG');return}const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`${scene.name.replace(/[^\p{L}\p{N}_-]+/gu,'-')}-frame-${frame}.png`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);setNotice('PNG кадра экспортирован')},'image/png')};
