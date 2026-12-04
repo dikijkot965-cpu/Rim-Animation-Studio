@@ -3,3 +3,6 @@ dist
 .vite
 *.log
 .DS_Store
+
+# TypeScript incremental build cache
+*.tsbuildinfo
