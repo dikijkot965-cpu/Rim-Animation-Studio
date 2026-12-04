@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "incoming/RIM-Animation-Studio-0.2.0-source.zip"
+      - "RIM-Animation-Studio-0.2.0-source.zip"
 
 permissions:
   contents: write
@@ -27,16 +27,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: npm
-          cache-dependency-path: package-lock.json
 
       - name: Validate and extract source archive
         shell: bash
         run: |
           set -euo pipefail
-          ARCHIVE="incoming/RIM-Animation-Studio-0.2.0-source.zip"
+          ARCHIVE="RIM-Animation-Studio-0.2.0-source.zip"
           if [[ ! -f "$ARCHIVE" ]]; then
-            echo "::error::Upload the v0.2.0 source archive to incoming/RIM-Animation-Studio-0.2.0-source.zip first."
+            echo "::error::Upload the v0.2.0 source archive to the repository root first."
             exit 1
           fi
 
@@ -58,7 +56,6 @@ jobs:
           SOURCE_ROOT="$(dirname "$PACKAGE_JSON")"
           cp -a "$SOURCE_ROOT"/. .
           rm -f "$ARCHIVE"
-          rmdir incoming 2>/dev/null || true
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
