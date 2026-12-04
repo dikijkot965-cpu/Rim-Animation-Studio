@@ -9,6 +9,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: rim-animation-studio-import
@@ -63,8 +65,19 @@ jobs:
       - name: Run core tests
         run: node scripts/test-core.mjs
 
-      - name: Build application
-        run: npm run build
+      - name: Build application for GitHub Pages
+        run: npm run build -- --base=/Rim-Animation-Studio/
+
+      - name: Add Pages metadata
+        run: touch dist/.nojekyll
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/
 
       - name: Upload production build
         uses: actions/upload-artifact@v4
@@ -73,6 +86,10 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 14
+
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
 
       - name: Commit imported source and lockfile
         shell: bash
