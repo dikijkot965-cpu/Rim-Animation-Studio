@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "RIM-Animation-Studio-0.2.0-source.zip"
+      - ".github/workflows/import-and-build.yml"
 
 permissions:
   contents: write
@@ -63,7 +64,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Run core tests
-        run: node scripts/test-core.mjs
+        run: npm run test:core
 
       - name: Build application for GitHub Pages
         run: npm run build -- --base=/Rim-Animation-Studio/
