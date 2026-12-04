@@ -7,7 +7,7 @@ on:
     paths:
       - "RIM-Animation-Studio-0.2.0-source.zip"
       - ".github/workflows/import-and-build.yml"
-      - ".github/trigger-import"
+      - ".github/trigger-import-2"
 
 permissions:
   contents: write
@@ -41,14 +41,12 @@ jobs:
             echo "::error::Upload the v0.2.0 source archive to the repository root first."
             exit 1
           fi
-
           while IFS= read -r entry; do
             if [[ "$entry" == /* || "$entry" =~ (^|/)\.\.(/|$) ]]; then
               echo "::error::Unsafe archive path: $entry"
               exit 1
             fi
           done < <(unzip -Z1 "$ARCHIVE")
-
           mkdir -p "$RUNNER_TEMP/rim-source"
           unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/rim-source"
           PACKAGE_JSON="$(find "$RUNNER_TEMP/rim-source" -type f -name package.json -not -path '*/node_modules/*' -print -quit)"
@@ -56,42 +54,25 @@ jobs:
             echo "::error::The archive does not contain package.json."
             exit 1
           fi
-
           SOURCE_ROOT="$(dirname "$PACKAGE_JSON")"
           cp -a "$SOURCE_ROOT"/. .
           rm -f "$ARCHIVE"
 
-      - name: Install dependencies
-        run: npm install --no-audit --no-fund
+      - name: Install dependencies and React type declarations
+        run: npm install --save-dev --save-exact @types/react@18.3.18 @types/react-dom@18.3.5 --no-audit --no-fund
+
+      - name: Fix strict unused pointer parameter
+        run: |
+          sed -i 's/const up=(e:PointerEvent<HTMLCanvasElement>)=>/const up=(_e:PointerEvent<HTMLCanvasElement>)=>/' src/editor/CanvasStage.tsx
 
       - name: Run core tests
         run: npm run test:core
 
-      - name: Build application for GitHub Pages
+      - name: Typecheck and build for GitHub Pages
         run: npm run build -- --base=/Rim-Animation-Studio/
 
       - name: Add Pages metadata
         run: touch dist/.nojekyll
-
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist/
-
-      - name: Upload production build
-        uses: actions/upload-artifact@v4
-        with:
-          name: rim-animation-studio-dist
-          path: dist/
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Deploy GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
 
       - name: Commit imported source and lockfile
         shell: bash
@@ -103,6 +84,26 @@ jobs:
           if git diff --cached --quiet; then
             echo "No source changes to commit."
           else
-            git commit -m "Import RIM Animation Studio v0.2.0 and add lockfile"
+            git commit -m "Import RIM Animation Studio v0.2.0; fix strict TypeScript build"
             git push origin HEAD:main
           fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/
+
+      - name: Upload production build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rim-animation-studio-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
