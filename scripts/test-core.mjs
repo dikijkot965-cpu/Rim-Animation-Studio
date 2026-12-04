@@ -7,10 +7,11 @@ import assert from 'node:assert/strict';
 const root = resolve(import.meta.dirname, '..');
 const out = mkdtempSync(join(tmpdir(), 'rim-animation-core-'));
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/core/history.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
+  const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
   const project = createProject('Core smoke test');
   assert.equal(project.format, 'rimanim');
   assert.deepEqual(project.settings, { width: 1920, height: 1080, fps: 24 });
@@ -30,5 +31,16 @@ try {
   assert.deepEqual(interpolateObjectKeyframes(objectKeys, 1, {x:0,y:0,rotation:0,scaleX:1,scaleY:1,opacity:1}), {x:10,y:20,rotation:350,scaleX:1,scaleY:1,opacity:1});
   const middle = interpolateObjectKeyframes(objectKeys, 6, {x:0,y:0,rotation:0,scaleX:1,scaleY:1,opacity:1});
   assert.equal(middle.x, 60); assert.equal(middle.y, 45); assert.equal(middle.rotation, 360); assert.equal(middle.scaleX, 1.5); assert.equal(middle.scaleY, 0.75); assert.equal(middle.opacity, 0.75);
-  console.log('PASS: project factory and keyframe interpolation');
+  let history = createHistory(2);
+  history = recordHistory(history, { value: 1 });
+  history = recordHistory(history, { value: 2 });
+  history = recordHistory(history, { value: 3 });
+  assert.equal(history.past.length, 2);
+  const undone = undoHistory(history, { value: 4 });
+  assert.equal(undone?.value.value, 3);
+  assert.equal(undone?.history.future[0].value, 4);
+  const redone = redoHistory(undone.history, { value: 3 });
+  assert.equal(redone?.value.value, 4);
+  assert.equal(redone?.history.past.length, 2);
+  console.log('PASS: project factory, keyframe interpolation, and bounded undo/redo history');
 } finally { rmSync(out, { recursive: true, force: true }); }
