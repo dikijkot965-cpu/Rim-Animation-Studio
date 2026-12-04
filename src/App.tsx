@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Film, FolderOpen, Save, Download, Upload, MousePointer2, Pencil, Square, Circle, Plus, Play, Pause, Layers, Users, Clapperboard, Lock, Eye, EyeOff, Undo2, Redo2, Trash2, Copy, KeyRound, ImageDown } from 'lucide-react';
-import { createProject, uid, type DrawingObject, type RimProject, type ObjectKeyframe, type Scene } from './core/types';
+import { createProject, uid, type DrawingObject, type RimProject, type Scene } from './core/types';
 import { createHistory, recordHistory, undoHistory, redoHistory } from './core/history';
 import { addObjectKeyframe, moveObjectAtFrame } from './core/projectMutations';
 import { CanvasStage } from './editor/CanvasStage';
-import { interpolateObjectKeyframes } from './animation/interpolate';
 import { exportProject, importProject, listProjects, loadProject, saveProject } from './storage/projectStore';
 const initial=createProject('Моя первая анимация');
 type Tool='select'|'brush'|'rect'|'ellipse';
