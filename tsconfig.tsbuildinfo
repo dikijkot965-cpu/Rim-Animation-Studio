@@ -1,1 +1,0 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/animation/interpolate.ts","./src/core/projectSchema.ts","./src/core/types.ts","./src/editor/CanvasStage.tsx","./src/storage/projectStore.ts"],"version":"5.7.3"}
