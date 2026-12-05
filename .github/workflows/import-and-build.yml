@@ -85,7 +85,7 @@ jobs:
           cat > README.md <<'EOF'
           # RIM Animation Studio
 
-          **Version 0.4.1 — onion skin preview**
+          **Version 0.5.0 — onion skin preview**
 
           A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
@@ -104,7 +104,7 @@ jobs:
           - Transform keyframes with linear and eased interpolation
           - Frame-aware project mutations and bounded undo/redo
           - Linear, ease-in, ease-out and ease-in-out animation curves
-          - Optional adjacent-frame onion skin preview
+          - Optional adjacent-frame onion skin preview\n          - Configurable brush width, shape fill and outline\n          - Object inspector and editable keyframe strip
           - Character DNA records with a lock state
           - Project validation, local persistence, import/export and PNG frame export
 
@@ -127,7 +127,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "chore: prepare RIM Animation Studio v0.4.1 release"
+            git commit -m "chore: prepare RIM Animation Studio v0.5.0 release"
             git fetch origin main
             git rebase origin/main
             git push origin HEAD:main
@@ -137,22 +137,22 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release
-          zip -q -r release/RIM-Animation-Studio-0.4.1-source.zip . \
+          zip -q -r release/RIM-Animation-Studio-0.5.0-source.zip . \
             -x ".git/*" "node_modules/*" "dist/*" "release/*" \
                "coverage/*" ".DS_Store" "*/.DS_Store"
 
       - name: Upload versioned source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: RIM-Animation-Studio-0.4.1-source
-          path: release/RIM-Animation-Studio-0.4.1-source.zip
+          name: RIM-Animation-Studio-0.5.0-source
+          path: release/RIM-Animation-Studio-0.5.0-source.zip
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload production build
         uses: actions/upload-artifact@v4
         with:
-          name: RIM-Animation-Studio-0.4.1-dist
+          name: RIM-Animation-Studio-0.5.0-dist
           path: dist/
           if-no-files-found: error
           retention-days: 30
