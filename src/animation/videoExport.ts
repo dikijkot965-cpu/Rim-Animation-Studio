@@ -1,7 +1,10 @@
 import type { RimProject, Scene, DrawingObject } from '../core/types';
 import { interpolateObjectKeyframes } from './interpolate';
 
-const MAX_BROWSER_RENDER_PIXELS = 3840 * 2160;
+const MAX_BROWSER_RENDER_WIDTH = 3840;
+const MAX_BROWSER_RENDER_HEIGHT = 2160;
+const MAX_BROWSER_RENDER_PIXELS = MAX_BROWSER_RENDER_WIDTH * MAX_BROWSER_RENDER_HEIGHT;
+const MAX_BROWSER_RENDER_FRAMES = 10_800;
 
 function drawObject(ctx: CanvasRenderingContext2D, object: DrawingObject, frame: number): void {
   const transform = interpolateObjectKeyframes(object.keyframes, frame, {
@@ -73,8 +76,11 @@ export async function exportSceneVideo(
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new Error('Некорректное разрешение проекта');
   }
-  if (width * height > MAX_BROWSER_RENDER_PIXELS) {
-    throw new Error('Браузерный рендер ограничен 4K. Для больших разрешений потребуется серверный рендерер.');
+  if (width > MAX_BROWSER_RENDER_WIDTH || height > MAX_BROWSER_RENDER_HEIGHT || width * height > MAX_BROWSER_RENDER_PIXELS) {
+    throw new Error('Браузерный рендер ограничен 3840×2160. Для больших разрешений потребуется серверный рендерер.');
+  }
+  if (!Number.isInteger(scene.durationFrames) || scene.durationFrames < 1 || scene.durationFrames > MAX_BROWSER_RENDER_FRAMES) {
+    throw new Error('Браузерный экспорт ограничен 10 800 кадрами. Для более длинных сцен используйте серверный рендерер.');
   }
   if (!Number.isFinite(fps) || fps <= 0 || fps > 60) {
     throw new Error('Браузерный видеорендер поддерживает частоту от 1 до 60 FPS');
@@ -84,8 +90,17 @@ export async function exportSceneVideo(
   canvas.height = height;
   const context = canvas.getContext('2d', { alpha: false });
   if (!context) throw new Error('Не удалось создать контекст рендеринга');
-  const stream = canvas.captureStream(fps);
-  const videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+  let stream = canvas.captureStream(0);
+  let videoTrack = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+  if (!videoTrack || typeof videoTrack.requestFrame !== 'function') {
+    stream.getTracks().forEach((track) => track.stop());
+    stream = canvas.captureStream(fps);
+    videoTrack = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+  }
+  if (!videoTrack) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw new Error('Браузер не создал видеодорожку для экспорта');
+  }
   const mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
     .find((candidate) => MediaRecorder.isTypeSupported(candidate));
   const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
