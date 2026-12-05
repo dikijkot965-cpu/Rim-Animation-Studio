@@ -2,6 +2,10 @@ name: Build, test and package RIM Animation Studio
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "**"
   push:
     branches: [main]
     paths:
@@ -74,7 +78,7 @@ jobs:
           retention-days: 30
 
       - name: Configure GitHub Pages
-        if: ${{ vars.RIM_PAGES_ENABLED == 'true' }}
+        if: ${{ github.event_name == 'push' && vars.RIM_PAGES_ENABLED == 'true' }}
         uses: actions/configure-pages@v5
         with:
           enablement: true
