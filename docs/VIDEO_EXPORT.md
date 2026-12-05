@@ -8,9 +8,9 @@ The browser renderer is intentionally capped at 3840×2160 and 60 FPS to reduce 
 
 WebM is not MP4. MediaRecorder codec support varies by browser, so the exporter selects VP9, VP8 or the browser's WebM default. The current export has no audio track.
 
-## Production MP4 architecture
+## Current MP4 worker and production architecture
 
-The production pipeline should use a separate render worker, not Cloudflare Workers as the FFmpeg execution environment:
+A separate Node.js + FFmpeg worker MVP now exists under `services/render-worker/`. It accepts ordered PNG frame uploads and returns an MP4. It does not yet render `.rimanim` projects itself. For the complete production pipeline, extend this service or add a project renderer; do not run FFmpeg inside Cloudflare Workers:
 
 1. API authenticates the user and checks project/asset permissions.
 2. API creates an idempotent render job with immutable project revision, output profile, frame range and status.
