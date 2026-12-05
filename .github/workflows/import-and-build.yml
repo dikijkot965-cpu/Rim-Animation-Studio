@@ -84,13 +84,13 @@ jobs:
           enablement: true
 
       - name: Upload Pages artifact
-        if: ${{ vars.RIM_PAGES_ENABLED == 'true' }}
+        if: ${{ github.event_name == 'push' && vars.RIM_PAGES_ENABLED == 'true' }}
         uses: actions/upload-pages-artifact@v4
         with:
           path: dist/
 
       - name: Deploy GitHub Pages
-        if: ${{ vars.RIM_PAGES_ENABLED == 'true' }}
+        if: ${{ github.event_name == 'push' && vars.RIM_PAGES_ENABLED == 'true' }}
         uses: actions/deploy-pages@v4
         with:
           timeout: 600000
