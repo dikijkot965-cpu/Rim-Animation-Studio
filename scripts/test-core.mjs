@@ -78,7 +78,7 @@ try {
   const editedObject = editedProps.scenes[0].layers[1].objects[0];
   assert.equal(editedObject.width, 72); assert.equal(editedObject.stroke, '#123456'); assert.equal(editedObject.fill, '#abcdef'); assert.equal(editedObject.strokeWidth, 4);
   assert.equal(editedObject.keyframes.find((key) => key.frame === 12).x, 88);
-  assert.equal(editedObject.keyframes.find((key) => key.frame === 12).opacity, 0.4);
+  assert.equal(editedObject.keyframes.find((key) => key.frame === 12).opacity, 0.4);\n  const rotated = updateObjectPropertiesAtFrame(editedProps, mutationScene.id, mutationLayer.id, drawing.id, 8, { rotation: 45, scaleX: 1.5, scaleY: 0.75 });\n  const insertedTransformKey = rotated.scenes[0].layers[1].objects[0].keyframes.find((key) => key.frame === 8);\n  assert.equal(insertedTransformKey.rotation, 45); assert.equal(insertedTransformKey.scaleX, 1.5); assert.equal(insertedTransformKey.scaleY, 0.75);\n  assert.equal(rotated.scenes[0].layers[1].objects[0].keyframes.length, 3);
   assert.equal(updateObjectPropertiesAtFrame(lockedProject, mutationScene.id, mutationLayer.id, drawing.id, 1, { x: 99 }), lockedProject);
   const movedKey = moveObjectKeyframe(editedProps, mutationScene.id, mutationLayer.id, drawing.id, 12, 14);
   assert.deepEqual(movedKey.scenes[0].layers[1].objects[0].keyframes.map((key) => key.frame), [1, 14]);
