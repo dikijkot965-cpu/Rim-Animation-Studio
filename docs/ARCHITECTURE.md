@@ -3,7 +3,7 @@
 ## Product boundary
 RIM Animation Studio is a standalone repository and deployable product. It must not share runtime code or release pipelines with the RIM messenger.
 
-## Current stack (0.6.1)
+## Current stack (0.6.2)
 - React 18 + TypeScript 5 + Vite 5: editor UI and application shell; dependency versions are pinned for repeatable installs.
 - Canvas 2D: deterministic preview, initial drawing tools and a shared scene-frame renderer.
 - MediaRecorder + canvas.captureStream: browser-side scene-to-WebM export at project resolution/FPS; MP4/H.264 remains a server-renderer responsibility.
@@ -12,7 +12,7 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 - Zod: runtime validation for imported and saved `.rimanim` project documents.
 - JSON `.rimanim`: versioned project interchange format; current schema v1 supports optional per-object transform keyframes and optional easing modes (`linear`, `ease-in`, `ease-out`, `ease-in-out`).
 - Node.js MCP service: planned as a separate process; MCP is an orchestration interface, not a renderer.
-- FFmpeg worker: planned external renderer, never a Cloudflare Worker workload.
+- Node.js + FFmpeg render worker MVP: accepts validated PNG frame sequences and encodes MP4/H.264; it does not yet load .rimanim projects or render character rigs.
 
 ## Core invariants
 1. Character identity data is separate from scene instances.
@@ -31,7 +31,7 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 - `storage`: IndexedDB persistence, binary asset library, quota inspection, project import/export and explicit downloads.
 - `cloud-storage`: planned authenticated object storage adapter (R2-compatible) with signed uploads/downloads, checksums and lifecycle policy.
 - `mcp`: authenticated command interface (planned separate package).
-- `renderer`: deterministic scene-to-frame rendering is implemented in-browser; the scalable frame-to-video pipeline, FFmpeg encoding, queue and resumable server jobs remain planned external-worker responsibilities.
+- `renderer`: deterministic scene-to-frame rendering and WebM recording are implemented in-browser; a separate FFmpeg worker MVP encodes uploaded frame sequences to MP4. Project-aware server rendering, durable distributed queueing and resumable cloud-asset jobs remain future work.
 
 ## Asset storage boundary
 
@@ -40,4 +40,4 @@ The current asset library stores original file Blobs in the browser's IndexedDB,
 The cloud-storage adapter must use private buckets, short-lived signed URLs, per-user/project authorization, content hashes, resumable multipart uploads for large videos, explicit retention/deletion, and a restore path. Supabase should hold ownership/metadata; R2 should hold binary objects. Never expose service credentials in the browser.
 
 ## Known implementation boundary
-The current milestone (v0.4.0) is a real editable Canvas 2D editor foundation with transform keyframes and easing controls. It is not yet a full professional animation suite: skeletal rigging, IK/FK, onion skin, MCP, FFmpeg video export, render queue and automated visual QC are future milestones.
+The current milestone (v0.6.2) includes a Canvas 2D editor foundation, transform keyframes, onion skin preview, browser WebM export and a separate FFmpeg worker that encodes uploaded PNG sequences. It is not yet a full professional animation suite: skeletal rigging, IK/FK, a project-aware server renderer, authenticated cloud storage, integrated render queue, MCP and automated visual QC remain future milestones.

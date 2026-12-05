@@ -1,0 +1,7 @@
+.git
+node_modules
+dist
+release
+coverage
+*.log
+.DS_Store

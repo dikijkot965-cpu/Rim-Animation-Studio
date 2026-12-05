@@ -1,0 +1,368 @@
+import { createServer } from 'node:http';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const JOB_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DEFAULTS = {
+  maxWidth: 3840,
+  maxHeight: 2160,
+  maxFps: 60,
+  maxFrames: 10800,
+  maxFrameBytes: 12 * 1024 * 1024,
+  maxJobBytes: 2 * 1024 * 1024 * 1024,
+  maxActiveJobs: 2,
+  renderTimeoutMs: 30 * 60 * 1000,
+};
+
+export class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function validateRenderJob(input, limits = DEFAULTS) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new HttpError(400, 'Request body must be a JSON object');
+  }
+  const { width, height, fps, frameCount } = input;
+  if (!Number.isInteger(width) || width < 16 || width > limits.maxWidth) {
+    throw new HttpError(400, `width must be an integer from 16 to ${limits.maxWidth}`);
+  }
+  if (!Number.isInteger(height) || height < 16 || height > limits.maxHeight) {
+    throw new HttpError(400, `height must be an integer from 16 to ${limits.maxHeight}`);
+  }
+  if (width * height > limits.maxWidth * limits.maxHeight) {
+    throw new HttpError(400, 'Requested pixel count exceeds the render limit');
+  }
+  if (width % 2 !== 0 || height % 2 !== 0) {
+    throw new HttpError(400, 'H.264 output requires even width and height');
+  }
+  if (!Number.isInteger(fps) || fps < 1 || fps > limits.maxFps) {
+    throw new HttpError(400, `fps must be an integer from 1 to ${limits.maxFps}`);
+  }
+  if (!Number.isInteger(frameCount) || frameCount < 1 || frameCount > limits.maxFrames) {
+    throw new HttpError(400, `frameCount must be an integer from 1 to ${limits.maxFrames}`);
+  }
+  return { width, height, fps, frameCount };
+}
+
+export function buildFfmpegArgs(job, inputPattern, outputPath) {
+  return [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-framerate', String(job.fps),
+    '-start_number', '1',
+    '-i', inputPattern,
+    '-frames:v', String(job.frameCount),
+    '-an',
+    '-c:v', 'libx264',
+    '-preset', 'veryfast',
+    '-crf', '18',
+    '-pix_fmt', 'yuv420p',
+    '-movflags', '+faststart',
+    outputPath,
+  ];
+}
+
+function json(res, status, value) {
+  const body = JSON.stringify(value);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body),
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  });
+  res.end(body);
+}
+
+function isAuthorized(req, token) {
+  const supplied = req.headers.authorization?.startsWith('Bearer ')
+    ? req.headers.authorization.slice(7)
+    : '';
+  if (!token || !supplied) return false;
+  const expectedBytes = Buffer.from(token);
+  const suppliedBytes = Buffer.from(supplied);
+  return expectedBytes.length === suppliedBytes.length && timingSafeEqual(expectedBytes, suppliedBytes);
+}
+
+async function readJson(req, maxBytes = 64 * 1024) {
+  const declared = Number(req.headers['content-length'] || 0);
+  if (declared > maxBytes) throw new HttpError(413, 'JSON request is too large');
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) throw new HttpError(413, 'JSON request is too large');
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'Malformed JSON request');
+  }
+}
+
+async function readJob(directory) {
+  try {
+    return JSON.parse(await readFile(join(directory, 'job.json'), 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') throw new HttpError(404, 'Render job not found');
+    throw error;
+  }
+}
+
+async function saveJob(directory, job) {
+  const temporary = join(directory, 'job.json.tmp');
+  await writeFile(temporary, JSON.stringify(job, null, 2), { mode: 0o600 });
+  await rename(temporary, join(directory, 'job.json'));
+}
+
+async function countActiveJobs(rootDir) {
+  const entries = await readdir(rootDir, { withFileTypes: true }).catch(() => []);
+  let active = 0;
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !JOB_ID_PATTERN.test(entry.name)) continue;
+    try {
+      const job = await readFile(join(rootDir, entry.name, 'job.json'), 'utf8').then(JSON.parse);
+      if (job.status === 'uploading' || job.status === 'encoding') active += 1;
+    } catch { /* Ignore incomplete directories; they are not schedulable jobs. */ }
+  }
+  return active;
+}
+
+async function verifyPng(path) {
+  const handle = await open(path, 'r');
+  try {
+    const signature = Buffer.alloc(8);
+    const { bytesRead } = await handle.read(signature, 0, 8, 0);
+    return bytesRead === 8 && signature.equals(PNG_SIGNATURE);
+  } finally {
+    await handle.close();
+  }
+}
+
+async function hashFile(path) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+function acquireLock(locks, id, task) {
+  const previous = locks.get(id) ?? Promise.resolve();
+  const current = previous.catch(() => {}).then(task);
+  locks.set(id, current);
+  return current.finally(() => {
+    if (locks.get(id) === current) locks.delete(id);
+  });
+}
+
+export function createRenderWorkerServer(options = {}) {
+  const token = options.token ?? process.env.RIM_RENDER_TOKEN;
+  const rootDir = options.rootDir ?? process.env.RIM_RENDER_DIR ?? join(tmpdir(), 'rim-render-jobs');
+  const ffmpegPath = options.ffmpegPath ?? process.env.FFMPEG_PATH ?? 'ffmpeg';
+  const limits = { ...DEFAULTS, ...options.limits };
+  const locks = new Map();
+  const processes = new Map();
+
+  async function encodeJob(id, directory, job) {
+    const inputPattern = join(directory, 'frame-%06d.png');
+    const temporaryOutput = join(directory, 'output.tmp.mp4');
+    const outputPath = join(directory, 'output.mp4');
+    const args = buildFfmpegArgs(job, inputPattern, temporaryOutput);
+    const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    processes.set(id, child);
+    let stderr = '';
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-8000); });
+    const timeout = setTimeout(() => child.kill('SIGKILL'), limits.renderTimeoutMs);
+    const result = await new Promise((resolve) => {
+      child.once('error', (error) => resolve({ code: null, error: error.message }));
+      child.once('close', (code, signal) => resolve({ code, signal }));
+    }).finally(() => clearTimeout(timeout));
+    processes.delete(id);
+
+    if (result.code === 0) {
+      await rename(temporaryOutput, outputPath);
+      job.status = 'complete';
+      job.completedAt = new Date().toISOString();
+      job.outputBytes = (await stat(outputPath)).size;
+      job.outputSha256 = await hashFile(outputPath);
+    } else {
+      await rm(temporaryOutput, { force: true });
+      job.status = 'failed';
+      job.error = result.error ?? (result.signal ? `FFmpeg terminated by ${result.signal}` : (stderr.trim() || `FFmpeg exited with code ${result.code}`));
+    }
+    await saveJob(directory, job);
+  }
+
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      if (req.method === 'GET' && url.pathname === '/healthz') {
+        return json(res, 200, { status: 'ok', service: 'rim-render-worker' });
+      }
+      if (!isAuthorized(req, token)) throw new HttpError(401, 'Unauthorized');
+      const parts = url.pathname.split('/').filter(Boolean);
+
+      if (req.method === 'POST' && parts.length === 2 && parts[0] === 'v1' && parts[1] === 'jobs') {
+        const config = validateRenderJob(await readJson(req), limits);
+        await mkdir(rootDir, { recursive: true, mode: 0o700 });
+        if (await countActiveJobs(rootDir) >= limits.maxActiveJobs) {
+          throw new HttpError(429, 'Render queue is full; retry later');
+        }
+        const id = randomUUID();
+        const directory = join(rootDir, id);
+        await mkdir(directory, { mode: 0o700 });
+        const job = {
+          id, ...config, status: 'uploading', uploadedFrames: 0, totalBytes: 0,
+          createdAt: new Date().toISOString(),
+        };
+        await saveJob(directory, job);
+        return json(res, 201, { id, status: job.status, frameUploadTemplate: `/v1/jobs/${id}/frames/{frameNumber}` });
+      }
+
+      if (parts.length < 3 || parts[0] !== 'v1' || parts[1] !== 'jobs' || !JOB_ID_PATTERN.test(parts[2])) {
+        throw new HttpError(404, 'Route not found');
+      }
+      const id = parts[2];
+      const directory = join(rootDir, id);
+      const job = await readJob(directory);
+
+      if (req.method === 'GET' && parts.length === 3) {
+        return json(res, 200, {
+          id: job.id, status: job.status, width: job.width, height: job.height, fps: job.fps,
+          frameCount: job.frameCount, uploadedFrames: job.uploadedFrames,
+          createdAt: job.createdAt, completedAt: job.completedAt,
+          outputBytes: job.outputBytes, outputSha256: job.outputSha256, error: job.error,
+        });
+      }
+
+      if (req.method === 'PUT' && parts.length === 5 && parts[3] === 'frames') {
+        return await acquireLock(locks, id, async () => {
+          if (job.status !== 'uploading') throw new HttpError(409, 'Job is not accepting frames');
+          const frameNumber = Number(parts[4]);
+          if (!Number.isInteger(frameNumber) || frameNumber < 1 || frameNumber > job.frameCount) {
+            throw new HttpError(400, 'Frame number is outside the job range');
+          }
+          if (req.headers['content-type']?.split(';')[0] !== 'image/png') {
+            throw new HttpError(415, 'Frames must be uploaded as image/png');
+          }
+          if (Number(req.headers['content-length'] || 0) > limits.maxFrameBytes) {
+            throw new HttpError(413, 'Frame exceeds the per-frame upload limit');
+          }
+          const frameName = `frame-${String(frameNumber).padStart(6, '0')}.png`;
+          const finalPath = join(directory, frameName);
+          const temporaryPath = join(directory, `.${frameName}.${randomUUID()}.tmp`);
+          const hash = createHash('sha256');
+          let bytes = 0;
+          const limiter = new Transform({
+            transform(chunk, encoding, callback) {
+              bytes += chunk.length;
+              if (bytes > limits.maxFrameBytes) return callback(new HttpError(413, 'Frame exceeds the per-frame upload limit'));
+              hash.update(chunk);
+              callback(null, chunk);
+            },
+          });
+          try {
+            await pipeline(req, limiter, createWriteStream(temporaryPath, { flags: 'wx', mode: 0o600 }));
+            if (bytes < 8 || !(await verifyPng(temporaryPath))) throw new HttpError(400, 'Uploaded frame is not a PNG image');
+            const digest = hash.digest('hex');
+            if (frameNumber <= job.uploadedFrames) {
+              const existing = await stat(finalPath).catch(() => null);
+              if (!existing || existing.size !== bytes || (await hashFile(finalPath)) !== digest) {
+                throw new HttpError(409, 'A different frame already occupies this sequence number');
+              }
+              await rm(temporaryPath, { force: true });
+              return json(res, 200, { frame: frameNumber, uploadedFrames: job.uploadedFrames, idempotent: true });
+            }
+            if (frameNumber !== job.uploadedFrames + 1) throw new HttpError(409, `Expected frame ${job.uploadedFrames + 1}`);
+            if (job.totalBytes + bytes > limits.maxJobBytes) throw new HttpError(413, 'Render job upload quota exceeded');
+            await rename(temporaryPath, finalPath);
+            job.uploadedFrames += 1;
+            job.totalBytes += bytes;
+            job.updatedAt = new Date().toISOString();
+            await saveJob(directory, job);
+            return json(res, 201, { frame: frameNumber, uploadedFrames: job.uploadedFrames, totalBytes: job.totalBytes, sha256: digest });
+          } catch (error) {
+            await rm(temporaryPath, { force: true });
+            throw error;
+          }
+        });
+      }
+
+      if (req.method === 'POST' && parts.length === 4 && parts[3] === 'complete') {
+        return await acquireLock(locks, id, async () => {
+          if (job.status !== 'uploading') throw new HttpError(409, 'Job is not in the uploading state');
+          if (job.uploadedFrames !== job.frameCount) throw new HttpError(409, `Uploaded ${job.uploadedFrames} of ${job.frameCount} frames`);
+          job.status = 'encoding';
+          job.updatedAt = new Date().toISOString();
+          await saveJob(directory, job);
+          void encodeJob(id, directory, job).catch(async (error) => {
+            job.status = 'failed';
+            job.error = error instanceof Error ? error.message : 'Unknown render error';
+            await saveJob(directory, job).catch(() => {});
+          });
+          return json(res, 202, { id, status: 'encoding' });
+        });
+      }
+
+      if (req.method === 'GET' && parts.length === 4 && parts[3] === 'output') {
+        if (job.status !== 'complete') throw new HttpError(409, 'Render output is not ready');
+        const outputPath = join(directory, 'output.mp4');
+        const outputStat = await stat(outputPath);
+        res.writeHead(200, {
+          'content-type': 'video/mp4',
+          'content-length': outputStat.size,
+          'content-disposition': `attachment; filename="rim-render-${basename(id)}.mp4"`,
+          'cache-control': 'private, no-store',
+          'x-content-type-options': 'nosniff',
+        });
+        const outputStream = createReadStream(outputPath);
+        outputStream.on('error', () => res.destroy());
+        return outputStream.pipe(res);
+      }
+
+      if (req.method === 'DELETE' && parts.length === 3) {
+        if (job.status === 'encoding') {
+          processes.get(id)?.kill('SIGTERM');
+          throw new HttpError(409, 'Encoding job is stopping; retry deletion after status changes');
+        }
+        await rm(directory, { recursive: true, force: true });
+        return json(res, 200, { id, deleted: true });
+      }
+
+      throw new HttpError(404, 'Route not found');
+    } catch (error) {
+      if (res.headersSent) return res.destroy();
+      const status = error instanceof HttpError ? error.status : 500;
+      if (status === 500) process.stderr.write(`render-worker error: ${error instanceof Error ? error.message : String(error)}\n`);
+      return json(res, status, { error: status === 500 ? 'Internal server error' : error.message });
+    }
+  });
+
+  server.requestTimeout = 120_000;
+  server.headersTimeout = 15_000;
+  server.keepAliveTimeout = 5_000;
+  return server;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const token = process.env.RIM_RENDER_TOKEN;
+  if (!token || token.length < 32) {
+    process.stderr.write('RIM_RENDER_TOKEN must be configured with at least 32 characters\n');
+    process.exit(1);
+  }
+  const port = Number(process.env.PORT || 8788);
+  const server = createRenderWorkerServer({ token });
+  server.listen(port, '0.0.0.0', () => {
+    process.stdout.write(`RIM render worker listening on :${port}\n`);
+  });
+}
