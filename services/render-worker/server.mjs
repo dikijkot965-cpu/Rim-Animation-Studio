@@ -129,19 +129,6 @@ async function saveJob(directory, job) {
   await rename(temporary, join(directory, 'job.json'));
 }
 
-async function countActiveJobs(rootDir) {
-  const entries = await readdir(rootDir, { withFileTypes: true }).catch(() => []);
-  let active = 0;
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !JOB_ID_PATTERN.test(entry.name)) continue;
-    try {
-      const job = await readFile(join(rootDir, entry.name, 'job.json'), 'utf8').then(JSON.parse);
-      if (job.status === 'uploading' || job.status === 'encoding') active += 1;
-    } catch { /* Ignore incomplete directories; they are not schedulable jobs. */ }
-  }
-  return active;
-}
-
 async function pruneExpiredJobs(rootDir, retentionMs) {
   const entries = await readdir(rootDir, { withFileTypes: true }).catch(() => []);
   const now = Date.now();
