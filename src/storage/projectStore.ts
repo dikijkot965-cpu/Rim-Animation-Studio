@@ -1,6 +1,7 @@
 import { openDB } from 'idb';
 import type { RimProject } from '../core/types';
 import { projectSchema } from '../core/projectSchema';
+import type { ZodError } from 'zod';
 const DB_NAME = 'rim-animation-studio';
 const STORE = 'projects';
 async function db() { return openDB(DB_NAME, 1, { upgrade(database) { if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE, { keyPath: 'id' }); } }); }
