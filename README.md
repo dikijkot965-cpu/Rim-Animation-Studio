@@ -1,6 +1,6 @@
 # RIM Animation Studio
 
-**Version 0.6.0 — drawing controls, keyframes and local asset library**
+**Version 0.6.1 — local scene video export**
 
 A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
@@ -23,7 +23,8 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Configurable brush width, shape fill and outline
 - Object inspector and editable keyframe strip
 - Character DNA records with a lock state
-- Project validation, local persistence, import/export and PNG frame export
+- Project validation, local persistence, import/export and full-resolution PNG frame export
+- Native-resolution scene video export to WebM using the browser MediaRecorder pipeline (project FPS and scene duration)
 - IndexedDB asset library for reference images, source files and video clips
 - Storage quota estimates, browser-persistence request and asset download/delete
 - Character reference links to locally stored asset IDs
@@ -39,4 +40,4 @@ npm run build
 
 **Storage limitation:** projects and imported assets currently live in the browser's IndexedDB on this device and browser profile. They are not cloud-synced and may be cleared by browser/site-data cleanup. Export `.rimanim` projects and download important source assets as separate backups. Cloud object storage, account-based sync and a remote render worker remain future milestones.
 
-Skeleton rigging, IK/FK, scene/camera tools, video export, MCP and AI Director remain roadmap items. Onion skin preview is implemented.
+MP4/H.264 encoding, server-side FFmpeg rendering, render queue, skeleton rigging, IK/FK, scene/camera tools, MCP and AI Director remain roadmap items. Browser WebM export is implemented; codec support and sustained render performance depend on the device/browser. Onion skin preview is implemented.
