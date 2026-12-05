@@ -1,6 +1,6 @@
 # RIM Animation Studio
 
-**Version 0.6.2 — scene video export and release-pipeline hardening**
+**Version 0.6.2 — scene video export and FFmpeg worker MVP**
 
 A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
@@ -25,6 +25,7 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Character DNA records with a lock state
 - Project validation, local persistence, import/export and PNG frame export
 - Full-scene browser WebM export at project resolution/FPS
+- Separate authenticated Node.js + FFmpeg render-worker MVP for encoding uploaded PNG frame sequences into MP4/H.264
 - IndexedDB asset library for reference images, source files and video clips
 - Storage quota estimates, browser-persistence request and asset download/delete
 - Character reference links to locally stored asset IDs
