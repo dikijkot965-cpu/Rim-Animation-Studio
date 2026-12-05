@@ -82,14 +82,13 @@ export async function saveAsset(file: File): Promise<AssetInfo> {
     blob: file.slice(0, file.size, file.type || 'application/octet-stream')
   };
   await (await db()).put(ASSETS, asset);
-  const { blob: _blob, ...info } = asset;
-  return info;
+  return { id: asset.id, name: asset.name, type: asset.type, size: asset.size, createdAt: asset.createdAt };
 }
 
 export async function listAssets(): Promise<AssetInfo[]> {
   const records: StoredAsset[] = await (await db()).getAll(ASSETS);
   return records
-    .map(({ blob: _blob, ...info }) => info)
+    .map((record) => ({ id: record.id, name: record.name, type: record.type, size: record.size, createdAt: record.createdAt }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
