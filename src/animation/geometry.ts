@@ -68,8 +68,8 @@ export function hitTestDrawingObject(
   // Inverse rotation followed by inverse scale mirrors CanvasStage.drawObject().
   const rotatedX = dx * Math.cos(angle) + dy * Math.sin(angle);
   const rotatedY = -dx * Math.sin(angle) + dy * Math.cos(angle);
-  const localX = rotatedX / transform.scaleX + object.x + object.width / 2;
-  const localY = rotatedY / transform.scaleY + object.y + object.height / 2;
+  const localX = rotatedX / scaleX + object.x + object.width / 2;
+  const localY = rotatedY / scaleY + object.y + object.height / 2;
   const bounds = getDrawingBounds(object);
   const tolerance = Math.max(0, padding);
 
