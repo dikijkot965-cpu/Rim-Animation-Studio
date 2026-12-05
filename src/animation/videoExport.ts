@@ -1,0 +1,122 @@
+import type { RimProject, Scene, DrawingObject } from '../core/types';
+import { interpolateObjectKeyframes } from './interpolate';
+
+const MAX_BROWSER_RENDER_PIXELS = 3840 * 2160;
+
+function drawObject(ctx: CanvasRenderingContext2D, object: DrawingObject, frame: number): void {
+  const transform = interpolateObjectKeyframes(object.keyframes, frame, {
+    x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity,
+  });
+  ctx.save();
+  ctx.globalAlpha *= Math.max(0, Math.min(1, transform.opacity));
+  ctx.translate(transform.x + object.width / 2, transform.y + object.height / 2);
+  ctx.rotate((transform.rotation * Math.PI) / 180);
+  ctx.scale(transform.scaleX, transform.scaleY);
+  ctx.translate(-object.x - object.width / 2, -object.y - object.height / 2);
+  ctx.lineWidth = object.strokeWidth;
+  ctx.strokeStyle = object.stroke;
+  ctx.fillStyle = object.fill;
+
+  if (object.kind === 'rect') {
+    if (object.fill !== 'transparent') ctx.fillRect(object.x, object.y, object.width, object.height);
+    ctx.strokeRect(object.x, object.y, object.width, object.height);
+  } else if (object.kind === 'ellipse') {
+    ctx.beginPath();
+    ctx.ellipse(object.x + object.width / 2, object.y + object.height / 2,
+      Math.abs(object.width / 2), Math.abs(object.height / 2), 0, 0, Math.PI * 2);
+    if (object.fill !== 'transparent') ctx.fill();
+    ctx.stroke();
+  } else if (object.points?.length) {
+    ctx.beginPath();
+    ctx.moveTo(object.points[0].x, object.points[0].y);
+    for (const point of object.points.slice(1)) ctx.lineTo(point.x, point.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Render one exact project frame at the project's native output resolution. */
+export function renderSceneFrame(
+  context: CanvasRenderingContext2D,
+  scene: Scene,
+  width: number,
+  height: number,
+  frame: number,
+): void {
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = scene.background;
+  context.fillRect(0, 0, width, height);
+  for (const layer of scene.layers) {
+    if (!layer.visible) continue;
+    context.save();
+    context.globalAlpha *= Math.max(0, Math.min(1, layer.opacity));
+    for (const object of layer.objects) drawObject(context, object, frame);
+    context.restore();
+  }
+}
+
+/**
+ * Browser-side video export. Produces WebM; MP4/H.264 is intentionally delegated
+ * to the planned server-side FFmpeg worker because MediaRecorder MP4 support varies.
+ */
+export async function exportSceneVideo(
+  project: RimProject,
+  sceneId: string,
+  onProgress?: (frame: number, total: number) => void,
+): Promise<Blob> {
+  if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
+    throw new Error('Этот браузер не поддерживает запись видео с холста. Попробуйте актуальный Chrome.');
+  }
+  const scene = project.scenes.find((candidate) => candidate.id === sceneId);
+  if (!scene) throw new Error('Сцена не найдена');
+  const { width, height, fps } = project.settings;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+    throw new Error('Некорректное разрешение проекта');
+  }
+  if (width * height > MAX_BROWSER_RENDER_PIXELS) {
+    throw new Error('Браузерный рендер ограничен 4K. Для больших разрешений потребуется серверный рендерер.');
+  }
+  if (!Number.isFinite(fps) || fps <= 0 || fps > 60) {
+    throw new Error('Браузерный видеорендер поддерживает частоту от 1 до 60 FPS');
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) throw new Error('Не удалось создать контекст рендеринга');
+  const stream = canvas.captureStream(fps);
+  const videoTrack = stream.getVideoTracks()[0] as MediaStreamTrack & { requestFrame?: () => void };
+  const mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+    .find((candidate) => MediaRecorder.isTypeSupported(candidate));
+  const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+  const chunks: BlobPart[] = [];
+
+  try {
+    const result = new Promise<Blob>((resolve, reject) => {
+      recorder.ondataavailable = (event) => { if (event.data.size > 0) chunks.push(event.data); };
+      recorder.onerror = () => reject(new Error('Ошибка кодирования видеопотока'));
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+        if (blob.size === 0) reject(new Error('Рендерер вернул пустой видеофайл'));
+        else resolve(blob);
+      };
+    });
+    recorder.start();
+    const frameDelay = 1000 / fps;
+    for (let frame = 1; frame <= scene.durationFrames; frame += 1) {
+      renderSceneFrame(context, scene, width, height, frame);
+      videoTrack.requestFrame?.();
+      onProgress?.(frame, scene.durationFrames);
+      await new Promise<void>((resolve) => window.setTimeout(resolve, frameDelay));
+    }
+    recorder.stop();
+    return await result;
+  } catch (error) {
+    if (recorder.state !== 'inactive') recorder.stop();
+    throw error;
+  } finally {
+    stream.getTracks().forEach((track) => track.stop());
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}

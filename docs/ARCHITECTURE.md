@@ -3,9 +3,10 @@
 ## Product boundary
 RIM Animation Studio is a standalone repository and deployable product. It must not share runtime code or release pipelines with the RIM messenger.
 
-## Current stack (0.6.0)
+## Current stack (0.6.1)
 - React 18 + TypeScript 5 + Vite 5: editor UI and application shell; dependency versions are pinned for repeatable installs.
-- Canvas 2D: deterministic preview and initial drawing tools.
+- Canvas 2D: deterministic preview, initial drawing tools and a shared scene-frame renderer.
+- MediaRecorder + canvas.captureStream: browser-side scene-to-WebM export at project resolution/FPS; MP4/H.264 remains a server-renderer responsibility.
 - IndexedDB (`idb`): browser-local project and binary asset persistence with debounced project autosave; database schema v2 adds an `assets` object store.
 - Browser Storage API: quota estimates and optional persistent-storage request; persistence remains browser-controlled and is not a backup or cloud sync.
 - Zod: runtime validation for imported and saved `.rimanim` project documents.
@@ -30,7 +31,7 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 - `storage`: IndexedDB persistence, binary asset library, quota inspection, project import/export and explicit downloads.
 - `cloud-storage`: planned authenticated object storage adapter (R2-compatible) with signed uploads/downloads, checksums and lifecycle policy.
 - `mcp`: authenticated command interface (planned separate package).
-- `renderer`: deterministic scene-to-frame and frame-to-video pipeline (planned external worker).
+- `renderer`: deterministic scene-to-frame rendering is implemented in-browser; the scalable frame-to-video pipeline, FFmpeg encoding, queue and resumable server jobs remain planned external-worker responsibilities.
 
 ## Asset storage boundary
 
