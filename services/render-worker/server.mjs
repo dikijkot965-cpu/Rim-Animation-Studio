@@ -173,7 +173,7 @@ export function createRenderWorkerServer(options = {}) {
 
   async function encodeJob(id, directory, job) {
     const inputPattern = join(directory, 'frame-%06d.png');
-    const temporaryOutput = join(directory, 'output.mp4.tmp');
+    const temporaryOutput = join(directory, 'output.tmp.mp4');
     const outputPath = join(directory, 'output.mp4');
     const args = buildFfmpegArgs(job, inputPattern, temporaryOutput);
     const child = spawn(ffmpegPath, args, { stdio: ['ignore', 'ignore', 'pipe'] });
