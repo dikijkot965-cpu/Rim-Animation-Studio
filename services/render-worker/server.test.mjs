@@ -54,8 +54,9 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
   assert.equal((await upload(2)).status, 409, 'frames must be uploaded in order');
   const wrongType = await fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: pngHeader });
   assert.equal(wrongType.status, 415);
-  const first = await upload(1);
-  assert.equal(first.status, 201);
+  const concurrent = await Promise.all([upload(1), upload(1)]);
+  assert.deepEqual(concurrent.map((response) => response.status).sort(), [200, 201],
+    'concurrent identical retries serialize and the second request observes the committed frame');
   const retry = await upload(1);
   assert.equal(retry.status, 200);
   assert.equal((await retry.json()).idempotent, true);
