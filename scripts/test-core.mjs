@@ -17,7 +17,7 @@ try {
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
   assert.deepEqual(getOnionSkinFrames(0, 0), []);
   const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
-  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing } = await import(`file://${join(out, 'core/projectMutations.js')}`);
+  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const project = createProject('Core smoke test');
   assert.equal(project.format, 'rimanim');
   assert.deepEqual(project.settings, { width: 1920, height: 1080, fps: 24 });
@@ -74,5 +74,18 @@ try {
   const easedProject = setObjectKeyframeEasing(keyed, mutationScene.id, drawing.id, 12, 'ease-in-out');
   assert.equal(easedProject.scenes[0].layers[1].objects[0].keyframes?.find((key) => key.frame === 12)?.easing, 'ease-in-out');
   assert.equal(setObjectKeyframeEasing(lockedProject, mutationScene.id, drawing.id, 4, 'ease-in'), lockedProject);
+  const editedProps = updateObjectPropertiesAtFrame(easedProject, mutationScene.id, mutationLayer.id, drawing.id, 12, { x: 88, opacity: 0.4, width: 72, stroke: '#123456', fill: '#abcdef', strokeWidth: 4 });
+  const editedObject = editedProps.scenes[0].layers[1].objects[0];
+  assert.equal(editedObject.width, 72); assert.equal(editedObject.stroke, '#123456'); assert.equal(editedObject.fill, '#abcdef'); assert.equal(editedObject.strokeWidth, 4);
+  assert.equal(editedObject.keyframes.find((key) => key.frame === 12).x, 88);
+  assert.equal(editedObject.keyframes.find((key) => key.frame === 12).opacity, 0.4);
+  assert.equal(updateObjectPropertiesAtFrame(lockedProject, mutationScene.id, mutationLayer.id, drawing.id, 1, { x: 99 }), lockedProject);
+  const movedKey = moveObjectKeyframe(editedProps, mutationScene.id, mutationLayer.id, drawing.id, 12, 14);
+  assert.deepEqual(movedKey.scenes[0].layers[1].objects[0].keyframes.map((key) => key.frame), [1, 14]);
+  assert.equal(moveObjectKeyframe(movedKey, mutationScene.id, mutationLayer.id, drawing.id, 14, 1), movedKey);
+  const deletedKey = deleteObjectKeyframe(movedKey, mutationScene.id, mutationLayer.id, drawing.id, 14);
+  assert.deepEqual(deletedKey.scenes[0].layers[1].objects[0].keyframes.map((key) => key.frame), [1]);
+  assert.equal(deleteObjectKeyframe(lockedProject, mutationScene.id, mutationLayer.id, drawing.id, 1), lockedProject);
+
   console.log('PASS: project factory, keyframe interpolation, bounded history, and project mutations');
 } finally { rmSync(out, { recursive: true, force: true }); }
