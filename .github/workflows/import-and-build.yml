@@ -6,7 +6,6 @@ on:
     branches: [main]
     paths:
       - "**"
-      - "!docs/**"
 
 permissions:
   contents: write
@@ -32,30 +31,6 @@ jobs:
           node-version: "22"
           cache: npm
 
-      - name: Import source archive when present
-        shell: bash
-        run: |
-          set -euo pipefail
-          ARCHIVE="RIM-Animation-Studio-0.2.0-source.zip"
-          if [[ -f "$ARCHIVE" ]]; then
-            while IFS= read -r entry; do
-              if [[ "$entry" == /* || "$entry" =~ (^|/)\.\.(/|$) ]]; then
-                echo "::error::Unsafe archive path: $entry"
-                exit 1
-              fi
-            done < <(unzip -Z1 "$ARCHIVE")
-            mkdir -p "$RUNNER_TEMP/rim-source"
-            unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/rim-source"
-            PACKAGE_JSON="$(find "$RUNNER_TEMP/rim-source" -type f -name package.json -not -path '*/node_modules/*' -print -quit)"
-            if [[ -z "$PACKAGE_JSON" ]]; then
-              echo "::error::The archive does not contain package.json."
-              exit 1
-            fi
-            SOURCE_ROOT="$(dirname "$PACKAGE_JSON")"
-            cp -a "$SOURCE_ROOT"/. .
-            rm -f "$ARCHIVE"
-          fi
-
       - name: Ensure build hygiene
         run: |
           if ! grep -qxF '*.tsbuildinfo' .gitignore; then
@@ -67,6 +42,12 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Read release version
+        id: release
+        run: |
+          VERSION=$(node -p "JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Run core tests
         run: npm run test:core
@@ -80,78 +61,18 @@ jobs:
       - name: Remove TypeScript incremental cache
         run: rm -f tsconfig.tsbuildinfo
 
-      - name: Update project README
-        run: |
-          cat > README.md <<'EOF'
-          # RIM Animation Studio
-
-          **Version 0.6.0 — drawing controls, keyframes and local asset library**
-
-          A modular 2D animation editor foundation built with React, TypeScript and Vite.
-
-          ## Live application
-
-          Target URL: https://dikijkot965-cpu.github.io/Rim-Animation-Studio/
-
-          GitHub Pages must be enabled in repository Settings → Pages → Build and deployment → GitHub Actions.
-
-          ## Implemented
-
-          - Canvas drawing: brush, rectangle and ellipse
-          - Object selection, movement, duplication and deletion
-          - Layer visibility, locking and opacity
-          - Timeline scrubbing and playback
-          - Transform keyframes with linear and eased interpolation
-          - Frame-aware project mutations and bounded undo/redo
-          - Linear, ease-in, ease-out and ease-in-out animation curves
-          - Optional adjacent-frame onion skin preview
-          - Configurable brush width, shape fill and outline
-          - Object inspector and editable keyframe strip
-          - Character DNA records with a lock state
-          - Project validation, local persistence, import/export and PNG frame export
-          - IndexedDB asset library for reference images, source files and video clips
-          - Storage quota estimates, browser-persistence request and asset download/delete
-          - Character reference links to locally stored asset IDs
-
-          ## Development
-
-          ```bash
-          npm ci
-          npm run test:core
-          npm run typecheck
-          npm run build
-          ```
-
-          **Storage limitation:** projects and imported assets currently live in the browser's IndexedDB on this device and browser profile. They are not cloud-synced and may be cleared by browser/site-data cleanup. Export `.rimanim` projects and download important source assets as separate backups. Cloud object storage, account-based sync and a remote render worker remain future milestones.
-
-          Skeleton rigging, IK/FK, scene/camera tools, video export, MCP and AI Director remain roadmap items. Onion skin preview is implemented.
-          EOF
-
-      - name: Commit version and build hygiene
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: prepare RIM Animation Studio v0.6.0 release"
-            git fetch origin main
-            git rebase origin/main
-            git push origin HEAD:main
-          fi
-
       - name: Create versioned source ZIP
         run: |
           set -euo pipefail
           mkdir -p release
-          zip -q -r release/RIM-Animation-Studio-0.6.0-source.zip . \
+          zip -q -r release/RIM-Animation-Studio-${{ steps.release.outputs.version }}-source.zip . \
             -x ".git/*" "node_modules/*" "dist/*" "release/*" \
                "coverage/*" ".DS_Store" "*/.DS_Store"
 
       - name: Upload versioned source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: RIM-Animation-Studio-0.6.0-source
+          name: RIM-Animation-Studio-${{ steps.release.outputs.version }}-source
           path: release/RIM-Animation-Studio-0.6.0-source.zip
           if-no-files-found: error
           retention-days: 30
@@ -159,7 +80,7 @@ jobs:
       - name: Upload production build
         uses: actions/upload-artifact@v4
         with:
-          name: RIM-Animation-Studio-0.6.0-dist
+          name: RIM-Animation-Studio-${{ steps.release.outputs.version }}-dist
           path: dist/
           if-no-files-found: error
           retention-days: 30
