@@ -107,7 +107,14 @@ export async function exportSceneVideo(
   }
   const mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
     .find((candidate) => MediaRecorder.isTypeSupported(candidate));
-  const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+  let recorder: MediaRecorder;
+  try {
+    recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+  } catch (error) {
+    stream.getTracks().forEach((track) => track.stop());
+    canvas.width = 0;
+    throw new Error(error instanceof Error ? `Не удалось создать видеокодировщик: ${error.message}` : 'Не удалось создать видеокодировщик');
+  }
   const chunks: BlobPart[] = [];
 
   try {
@@ -120,7 +127,8 @@ export async function exportSceneVideo(
         else resolve(blob);
       };
     });
-    recorder.start();
+    void result.catch(() => {});
+    recorder.start(1000);
     const frameDelay = 1000 / fps;
     for (let frame = 1; frame <= scene.durationFrames; frame += 1) {
       renderSceneFrame(context, scene, width, height, frame);
