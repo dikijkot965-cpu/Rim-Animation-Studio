@@ -10,7 +10,7 @@ export async function saveProject(project: RimProject): Promise<void> {
   if (!validated.success) throw new Error(`Проект не сохранён: ${validated.error.issues.slice(0, 3).map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
   await database.put(STORE, { ...validated.data, updatedAt: new Date().toISOString() });
 }
-function describeValidationFailure(prefix: string, error: z.ZodError): Error {
+function describeValidationFailure(prefix: string, error: ZodError): Error {
   const details = error.issues.slice(0, 3)
     .map((issue) => `${issue.path.join('.') || 'project'}: ${issue.message}`)
     .join('; ');
