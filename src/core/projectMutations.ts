@@ -152,7 +152,7 @@ export function addObjectKeyframe(
 
 
 export type EditableObjectProperties = Partial<Pick<DrawingObject,
-  'x' | 'y' | 'width' | 'height' | 'stroke' | 'fill' | 'strokeWidth' | 'opacity'
+  'x' | 'y' | 'width' | 'height' | 'stroke' | 'fill' | 'strokeWidth' | 'opacity'> & Partial<Pick<ObjectKeyframe, 'rotation' | 'scaleX' | 'scaleY'
 >>;
 
 /** Updates selected object properties; transform values target the current key when one exists. */
@@ -169,7 +169,7 @@ export function updateObjectPropertiesAtFrame(
   const layer = scene?.layers.find((item) => item.id === layerId);
   if (!scene || !layer || layer.locked) return project;
   const safe: EditableObjectProperties = {};
-  for (const key of ['x','y','width','height','strokeWidth','opacity'] as const) {
+  for (const key of ['x','y','width','height','strokeWidth','opacity','rotation','scaleX','scaleY'] as const) {
     const value = patch[key];
     if (value !== undefined && Number.isFinite(value)) {
       if (key === 'width' || key === 'height') safe[key] = Math.max(1, Math.min(100000, value));
@@ -189,17 +189,16 @@ export function updateObjectPropertiesAtFrame(
       objects: currentLayer.objects.map((object) => {
         if (object.id !== objectId) return object;
         changed = true;
-        const { x, y, opacity, ...style } = safe;
+        const { x, y, opacity, rotation, scaleX, scaleY, ...style } = safe;
         const next = { ...object, ...style };
-        if (x !== undefined || y !== undefined || opacity !== undefined) {
+        const transformPatch = { ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}), ...(opacity !== undefined ? { opacity } : {}), ...(rotation !== undefined ? { rotation } : {}), ...(scaleX !== undefined ? { scaleX } : {}), ...(scaleY !== undefined ? { scaleY } : {}) };
+        if (Object.keys(transformPatch).length) {
           const keys = object.keyframes ?? [];
-          if (keys.some((key) => key.frame === frame)) {
-            next.keyframes = keys.map((key) => key.frame === frame ? {
-              ...key,
-              ...(x !== undefined ? { x } : {}),
-              ...(y !== undefined ? { y } : {}),
-              ...(opacity !== undefined ? { opacity } : {}),
-            } : key);
+          if (keys.length) {
+            const current = interpolateObjectKeyframes(keys, frame, { x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity });
+            const existing = keys.find((key) => key.frame === frame);
+            const updatedKey: ObjectKeyframe = { id: existing?.id ?? uid(), frame, ...current, ...transformPatch, ...(existing?.easing ? { easing: existing.easing } : {}) };
+            next.keyframes = [...keys.filter((key) => key.frame !== frame), updatedKey].sort((a,b) => a.frame-b.frame);
           } else {
             Object.assign(next, { ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}), ...(opacity !== undefined ? { opacity } : {}) });
           }
