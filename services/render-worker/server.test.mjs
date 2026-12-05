@@ -54,15 +54,29 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
   assert.equal((await upload(2)).status, 409, 'frames must be uploaded in order');
   const wrongType = await fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: pngHeader });
   assert.equal(wrongType.status, 415);
-  const first = await upload(1);
-  assert.equal(first.status, 201);
-  const retry = await upload(1);
-  assert.equal(retry.status, 200);
-  assert.equal((await retry.json()).idempotent, true);
+  // Competing payloads for the same sequence number must not overwrite one another.
+  const payloadA = Buffer.concat([pngHeader, Buffer.from('attempt-A')]);
+  const payloadB = Buffer.concat([pngHeader, Buffer.from('attempt-B')]);
+  const concurrent = await Promise.all([
+    fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: payloadA }),
+    fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: payloadB }),
+  ]);
+  assert.deepEqual(concurrent.map((response) => response.status).sort(), [201, 409],
+    'only one competing payload may claim the next frame number');
+  const acceptedPayload = concurrent[0].status === 201 ? payloadA : payloadB;
+  const retryAccepted = await fetch(`${base}/v1/jobs/${job.id}/frames/1`, {
+    method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: acceptedPayload,
+  });
+  assert.equal(retryAccepted.status, 200, 'retrying the accepted bytes remains idempotent');
+  assert.equal((await retryAccepted.json()).idempotent, true);
   assert.equal((await upload(2)).status, 201);
 
-  const complete = await fetch(`${base}/v1/jobs/${job.id}/complete`, { method: 'POST', headers: auth });
-  assert.equal(complete.status, 202);
+  const completeRequests = await Promise.all([
+    fetch(`${base}/v1/jobs/${job.id}/complete`, { method: 'POST', headers: auth }),
+    fetch(`${base}/v1/jobs/${job.id}/complete`, { method: 'POST', headers: auth }),
+  ]);
+  assert.deepEqual(completeRequests.map((response) => response.status).sort(), [202, 409],
+    'only one completion request may transition the job into encoding');
   let jobStatus;
   for (let attempt = 0; attempt < 50; attempt += 1) {
     const status = await fetch(`${base}/v1/jobs/${job.id}`, { headers: auth });
@@ -97,4 +111,40 @@ test('reserves input and output capacity before accepting a job', async (t) => {
     body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }),
   });
   assert.equal(response.status, 507);
+});
+
+
+test('serializes job deletion against concurrent frame uploads', async (t) => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'rim-render-delete-race-'));
+  const token = 'delete-race-token-that-is-long-enough-12345';
+  const server = createRenderWorkerServer({ token, rootDir });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  const base = `http://127.0.0.1:${address.port}`;
+  const auth = { authorization: `Bearer ${token}` };
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(rootDir, { recursive: true, force: true });
+  });
+
+  const created = await fetch(`${base}/v1/jobs`, {
+    method: 'POST',
+    headers: { ...auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }),
+  });
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  const frame = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, ...new Array(256 * 1024).fill(7)]);
+  const upload = fetch(`${base}/v1/jobs/${id}/frames/1`, {
+    method: 'PUT',
+    headers: { ...auth, 'content-type': 'image/png' },
+    body: frame,
+  });
+  const deletion = fetch(`${base}/v1/jobs/${id}`, { method: 'DELETE', headers: auth });
+  const [uploadResponse, deleteResponse] = await Promise.all([upload, deletion]);
+  assert.ok([201, 404].includes(uploadResponse.status),
+    `upload must either commit before deletion or observe the deleted job (got ${uploadResponse.status})`);
+  assert.equal(deleteResponse.status, 200);
+  const statusAfterDelete = await fetch(`${base}/v1/jobs/${id}`, { headers: auth });
+  assert.equal(statusAfterDelete.status, 404);
 });

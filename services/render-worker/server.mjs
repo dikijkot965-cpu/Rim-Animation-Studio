@@ -289,9 +289,10 @@ export function createRenderWorkerServer(options = {}) {
 
       if (req.method === 'PUT' && parts.length === 5 && parts[3] === 'frames') {
         return await acquireLock(locks, id, async () => {
-          if (job.status !== 'uploading') throw new HttpError(409, 'Job is not accepting frames');
+          const currentJob = await readJob(directory);
+          if (currentJob.status !== 'uploading') throw new HttpError(409, 'Job is not accepting frames');
           const frameNumber = Number(parts[4]);
-          if (!Number.isInteger(frameNumber) || frameNumber < 1 || frameNumber > job.frameCount) {
+          if (!Number.isInteger(frameNumber) || frameNumber < 1 || frameNumber > currentJob.frameCount) {
             throw new HttpError(400, 'Frame number is outside the job range');
           }
           if (req.headers['content-type']?.split(';')[0] !== 'image/png') {
@@ -317,22 +318,22 @@ export function createRenderWorkerServer(options = {}) {
             await pipeline(req, limiter, createWriteStream(temporaryPath, { flags: 'wx', mode: 0o600 }));
             if (bytes < 8 || !(await verifyPng(temporaryPath))) throw new HttpError(400, 'Uploaded frame is not a PNG image');
             const digest = hash.digest('hex');
-            if (frameNumber <= job.uploadedFrames) {
+            if (frameNumber <= currentJob.uploadedFrames) {
               const existing = await stat(finalPath).catch(() => null);
               if (!existing || existing.size !== bytes || (await hashFile(finalPath)) !== digest) {
                 throw new HttpError(409, 'A different frame already occupies this sequence number');
               }
               await rm(temporaryPath, { force: true });
-              return json(res, 200, { frame: frameNumber, uploadedFrames: job.uploadedFrames, idempotent: true });
+              return json(res, 200, { frame: frameNumber, uploadedFrames: currentJob.uploadedFrames, idempotent: true });
             }
-            if (frameNumber !== job.uploadedFrames + 1) throw new HttpError(409, `Expected frame ${job.uploadedFrames + 1}`);
-            if (job.totalBytes + bytes > limits.maxJobBytes) throw new HttpError(413, 'Render job upload quota exceeded');
+            if (frameNumber !== currentJob.uploadedFrames + 1) throw new HttpError(409, `Expected frame ${currentJob.uploadedFrames + 1}`);
+            if (currentJob.totalBytes + bytes > limits.maxJobBytes) throw new HttpError(413, 'Render job upload quota exceeded');
             await rename(temporaryPath, finalPath);
-            job.uploadedFrames += 1;
-            job.totalBytes += bytes;
-            job.updatedAt = new Date().toISOString();
-            await saveJob(directory, job);
-            return json(res, 201, { frame: frameNumber, uploadedFrames: job.uploadedFrames, totalBytes: job.totalBytes, sha256: digest });
+            currentJob.uploadedFrames += 1;
+            currentJob.totalBytes += bytes;
+            currentJob.updatedAt = new Date().toISOString();
+            await saveJob(directory, currentJob);
+            return json(res, 201, { frame: frameNumber, uploadedFrames: currentJob.uploadedFrames, totalBytes: currentJob.totalBytes, sha256: digest });
           } catch (error) {
             await rm(temporaryPath, { force: true });
             throw error;
@@ -342,15 +343,16 @@ export function createRenderWorkerServer(options = {}) {
 
       if (req.method === 'POST' && parts.length === 4 && parts[3] === 'complete') {
         return await acquireLock(locks, id, async () => {
-          if (job.status !== 'uploading') throw new HttpError(409, 'Job is not in the uploading state');
-          if (job.uploadedFrames !== job.frameCount) throw new HttpError(409, `Uploaded ${job.uploadedFrames} of ${job.frameCount} frames`);
-          job.status = 'encoding';
-          job.updatedAt = new Date().toISOString();
-          await saveJob(directory, job);
-          void encodeJob(id, directory, job).catch(async (error) => {
-            job.status = 'failed';
-            job.error = error instanceof Error ? error.message : 'Unknown render error';
-            await saveJob(directory, job).catch(() => {});
+          const currentJob = await readJob(directory);
+          if (currentJob.status !== 'uploading') throw new HttpError(409, 'Job is not in the uploading state');
+          if (currentJob.uploadedFrames !== currentJob.frameCount) throw new HttpError(409, `Uploaded ${currentJob.uploadedFrames} of ${currentJob.frameCount} frames`);
+          currentJob.status = 'encoding';
+          currentJob.updatedAt = new Date().toISOString();
+          await saveJob(directory, currentJob);
+          void encodeJob(id, directory, currentJob).catch(async (error) => {
+            currentJob.status = 'failed';
+            currentJob.error = error instanceof Error ? error.message : 'Unknown render error';
+            await saveJob(directory, currentJob).catch(() => {});
           });
           return json(res, 202, { id, status: 'encoding' });
         });
@@ -373,12 +375,18 @@ export function createRenderWorkerServer(options = {}) {
       }
 
       if (req.method === 'DELETE' && parts.length === 3) {
-        if (job.status === 'encoding') {
-          processes.get(id)?.kill('SIGTERM');
-          throw new HttpError(409, 'Encoding job is stopping; retry deletion after status changes');
-        }
-        await rm(directory, { recursive: true, force: true });
-        return json(res, 200, { id, deleted: true });
+        // Serialize deletion with uploads and completion, then re-read state.
+        // Otherwise a stale pre-lock snapshot can delete a job while another
+        // request is writing its next frame or transitioning it to encoding.
+        return await acquireLock(locks, id, async () => {
+          const currentJob = await readJob(directory);
+          if (currentJob.status === 'encoding') {
+            processes.get(id)?.kill('SIGTERM');
+            throw new HttpError(409, 'Encoding job is stopping; retry deletion after status changes');
+          }
+          await rm(directory, { recursive: true, force: true });
+          return json(res, 200, { id, deleted: true });
+        });
       }
 
       throw new HttpError(404, 'Route not found');
