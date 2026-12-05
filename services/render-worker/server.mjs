@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -298,7 +299,7 @@ export function createRenderWorkerServer(options = {}) {
       }
 
       if (req.method === 'POST' && parts.length === 4 && parts[3] === 'complete') {
-        return acquireLock(locks, id, async () => {
+        return await acquireLock(locks, id, async () => {
           if (job.status !== 'uploading') throw new HttpError(409, 'Job is not in the uploading state');
           if (job.uploadedFrames !== job.frameCount) throw new HttpError(409, `Uploaded ${job.uploadedFrames} of ${job.frameCount} frames`);
           job.status = 'encoding';
@@ -353,7 +354,7 @@ export function createRenderWorkerServer(options = {}) {
   return server;
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const token = process.env.RIM_RENDER_TOKEN;
   if (!token || token.length < 32) {
     process.stderr.write('RIM_RENDER_TOKEN must be configured with at least 32 characters\n');
