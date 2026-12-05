@@ -38,6 +38,21 @@ function drawObject(ctx: CanvasRenderingContext2D, object: DrawingObject, frame:
   ctx.restore();
 }
 
+export function validateBrowserRenderSettings(width: number, height: number, fps: number, frameCount: number): void {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+    throw new Error('Некорректное разрешение проекта');
+  }
+  if (width > MAX_BROWSER_RENDER_WIDTH || height > MAX_BROWSER_RENDER_HEIGHT || width * height > MAX_BROWSER_RENDER_PIXELS) {
+    throw new Error('Браузерный рендер ограничен 3840×2160. Для больших разрешений потребуется серверный рендерер.');
+  }
+  if (!Number.isFinite(fps) || fps <= 0 || fps > 60) {
+    throw new Error('Браузерный видеорендер поддерживает частоту от 1 до 60 FPS');
+  }
+  if (!Number.isInteger(frameCount) || frameCount < 1 || frameCount > MAX_BROWSER_RENDER_FRAMES) {
+    throw new Error('Браузерный экспорт ограничен 10 800 кадрами. Для более длинных сцен используйте серверный рендерер.');
+  }
+}
+
 /** Render one exact project frame at the project's native output resolution. */
 export function renderSceneFrame(
   context: CanvasRenderingContext2D,
@@ -73,18 +88,7 @@ export async function exportSceneVideo(
   const scene = project.scenes.find((candidate) => candidate.id === sceneId);
   if (!scene) throw new Error('Сцена не найдена');
   const { width, height, fps } = project.settings;
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
-    throw new Error('Некорректное разрешение проекта');
-  }
-  if (width > MAX_BROWSER_RENDER_WIDTH || height > MAX_BROWSER_RENDER_HEIGHT || width * height > MAX_BROWSER_RENDER_PIXELS) {
-    throw new Error('Браузерный рендер ограничен 3840×2160. Для больших разрешений потребуется серверный рендерер.');
-  }
-  if (!Number.isInteger(scene.durationFrames) || scene.durationFrames < 1 || scene.durationFrames > MAX_BROWSER_RENDER_FRAMES) {
-    throw new Error('Браузерный экспорт ограничен 10 800 кадрами. Для более длинных сцен используйте серверный рендерер.');
-  }
-  if (!Number.isFinite(fps) || fps <= 0 || fps > 60) {
-    throw new Error('Браузерный видеорендер поддерживает частоту от 1 до 60 FPS');
-  }
+  validateBrowserRenderSettings(width, height, fps, scene.durationFrames);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
