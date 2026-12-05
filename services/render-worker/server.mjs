@@ -293,7 +293,7 @@ export function createRenderWorkerServer(options = {}) {
           if (currentJob.status !== 'uploading') throw new HttpError(409, 'Job is not accepting frames');
           const frameNumber = Number(parts[4]);
           if (!Number.isInteger(frameNumber) || frameNumber < 1 || frameNumber > currentJob.frameCount) {
-            throw new HttpError(400, 'Frame number is outside the currentJob range');
+            throw new HttpError(400, 'Frame number is outside the job range');
           }
           if (req.headers['content-type']?.split(';')[0] !== 'image/png') {
             throw new HttpError(415, 'Frames must be uploaded as image/png');
@@ -327,7 +327,7 @@ export function createRenderWorkerServer(options = {}) {
               return json(res, 200, { frame: frameNumber, uploadedFrames: currentJob.uploadedFrames, idempotent: true });
             }
             if (frameNumber !== currentJob.uploadedFrames + 1) throw new HttpError(409, `Expected frame ${currentJob.uploadedFrames + 1}`);
-            if (currentJob.totalBytes + bytes > limits.maxJobBytes) throw new HttpError(413, 'Render currentJob upload quota exceeded');
+            if (currentJob.totalBytes + bytes > limits.maxJobBytes) throw new HttpError(413, 'Render job upload quota exceeded');
             await rename(temporaryPath, finalPath);
             currentJob.uploadedFrames += 1;
             currentJob.totalBytes += bytes;
