@@ -40,4 +40,4 @@ The current asset library stores original file Blobs in the browser's IndexedDB,
 The cloud-storage adapter must use private buckets, short-lived signed URLs, per-user/project authorization, content hashes, resumable multipart uploads for large videos, explicit retention/deletion, and a restore path. Supabase should hold ownership/metadata; R2 should hold binary objects. Never expose service credentials in the browser.
 
 ## Known implementation boundary
-The current milestone (v0.4.0) is a real editable Canvas 2D editor foundation with transform keyframes and easing controls. It is not yet a full professional animation suite: skeletal rigging, IK/FK, onion skin, MCP, FFmpeg video export, render queue and automated visual QC are future milestones.
+The current milestone (v0.6.2) includes a Canvas 2D editor foundation, transform keyframes, onion skin preview, browser WebM export and a separate FFmpeg worker that encodes uploaded PNG sequences. It is not yet a full professional animation suite: skeletal rigging, IK/FK, a project-aware server renderer, authenticated cloud storage, integrated render queue, MCP and automated visual QC remain future milestones.
