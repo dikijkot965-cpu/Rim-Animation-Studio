@@ -18,6 +18,9 @@ const DEFAULTS = {
   maxFrames: 10800,
   maxFrameBytes: 12 * 1024 * 1024,
   maxJobBytes: 2 * 1024 * 1024 * 1024,
+  maxOutputBytes: 2 * 1024 * 1024 * 1024,
+  maxTotalBytes: 10 * 1024 * 1024 * 1024,
+  retentionMs: 24 * 60 * 60 * 1000,
   maxActiveJobs: 2,
   renderTimeoutMs: 30 * 60 * 1000,
 };
@@ -68,6 +71,7 @@ export function buildFfmpegArgs(job, inputPattern, outputPath) {
     '-crf', '18',
     '-pix_fmt', 'yuv420p',
     '-movflags', '+faststart',
+    '-fs', String(job.maxOutputBytes ?? DEFAULTS.maxOutputBytes),
     outputPath,
   ];
 }
@@ -125,17 +129,42 @@ async function saveJob(directory, job) {
   await rename(temporary, join(directory, 'job.json'));
 }
 
-async function countActiveJobs(rootDir) {
+async function pruneExpiredJobs(rootDir, retentionMs) {
   const entries = await readdir(rootDir, { withFileTypes: true }).catch(() => []);
-  let active = 0;
+  const now = Date.now();
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !JOB_ID_PATTERN.test(entry.name)) continue;
+    const directory = join(rootDir, entry.name);
+    try {
+      const job = await readJob(directory);
+      if (job.status === 'encoding') continue;
+      const timestamp = Date.parse(job.completedAt ?? job.updatedAt ?? job.createdAt);
+      if (Number.isFinite(timestamp) && now - timestamp > retentionMs) {
+        await rm(directory, { recursive: true, force: true });
+      }
+    } catch { /* Leave unreadable job directories for manual inspection. */ }
+  }
+}
+
+async function getStorageUsage(rootDir, limits) {
+  const entries = await readdir(rootDir, { withFileTypes: true }).catch(() => []);
+  let storedBytes = 0;
+  let reservedBytes = 0;
+  let activeJobs = 0;
   for (const entry of entries) {
     if (!entry.isDirectory() || !JOB_ID_PATTERN.test(entry.name)) continue;
     try {
-      const job = await readFile(join(rootDir, entry.name, 'job.json'), 'utf8').then(JSON.parse);
-      if (job.status === 'uploading' || job.status === 'encoding') active += 1;
-    } catch { /* Ignore incomplete directories; they are not schedulable jobs. */ }
+      const job = await readJob(join(rootDir, entry.name));
+      const frameBytes = Number(job.totalBytes) || 0;
+      const outputBytes = Number(job.outputBytes) || 0;
+      storedBytes += frameBytes + outputBytes;
+      if (job.status === 'uploading' || job.status === 'encoding') {
+        activeJobs += 1;
+        reservedBytes += Math.max(0, limits.maxJobBytes - frameBytes) + limits.maxOutputBytes;
+      }
+    } catch { /* Ignore incomplete metadata when calculating admission capacity. */ }
   }
-  return active;
+  return { storedBytes, reservedBytes, activeJobs };
 }
 
 async function verifyPng(path) {
@@ -194,7 +223,14 @@ export function createRenderWorkerServer(options = {}) {
       job.status = 'complete';
       job.completedAt = new Date().toISOString();
       job.outputBytes = (await stat(outputPath)).size;
-      job.outputSha256 = await hashFile(outputPath);
+      if (job.outputBytes === 0 || job.outputBytes >= limits.maxOutputBytes) {
+        await rm(outputPath, { force: true });
+        job.outputBytes = 0;
+        job.status = 'failed';
+        job.error = 'MP4 output exceeded the configured size limit';
+      } else {
+        job.outputSha256 = await hashFile(outputPath);
+      }
     } else {
       await rm(temporaryOutput, { force: true });
       job.status = 'failed';
@@ -215,18 +251,24 @@ export function createRenderWorkerServer(options = {}) {
       if (req.method === 'POST' && parts.length === 2 && parts[0] === 'v1' && parts[1] === 'jobs') {
         const config = validateRenderJob(await readJson(req), limits);
         await mkdir(rootDir, { recursive: true, mode: 0o700 });
-        if (await countActiveJobs(rootDir) >= limits.maxActiveJobs) {
-          throw new HttpError(429, 'Render queue is full; retry later');
-        }
-        const id = randomUUID();
-        const directory = join(rootDir, id);
-        await mkdir(directory, { mode: 0o700 });
-        const job = {
-          id, ...config, status: 'uploading', uploadedFrames: 0, totalBytes: 0,
-          createdAt: new Date().toISOString(),
-        };
-        await saveJob(directory, job);
-        return json(res, 201, { id, status: job.status, frameUploadTemplate: `/v1/jobs/${id}/frames/{frameNumber}` });
+        return await acquireLock(locks, '__capacity__', async () => {
+          await pruneExpiredJobs(rootDir, limits.retentionMs);
+          const usage = await getStorageUsage(rootDir, limits);
+          if (usage.activeJobs >= limits.maxActiveJobs) throw new HttpError(429, 'Render queue is full; retry later');
+          const requiredReservation = limits.maxJobBytes + limits.maxOutputBytes;
+          if (usage.storedBytes + usage.reservedBytes + requiredReservation > limits.maxTotalBytes) {
+            throw new HttpError(507, 'Render worker storage capacity is exhausted');
+          }
+          const id = randomUUID();
+          const directory = join(rootDir, id);
+          await mkdir(directory, { mode: 0o700 });
+          const job = {
+            id, ...config, maxOutputBytes: limits.maxOutputBytes, status: 'uploading', uploadedFrames: 0, totalBytes: 0,
+            createdAt: new Date().toISOString(),
+          };
+          await saveJob(directory, job);
+          return json(res, 201, { id, status: job.status, frameUploadTemplate: `/v1/jobs/${id}/frames/{frameNumber}` });
+        });
       }
 
       if (parts.length < 3 || parts[0] !== 'v1' || parts[1] !== 'jobs' || !JOB_ID_PATTERN.test(parts[2])) {
