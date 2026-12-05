@@ -18,3 +18,6 @@
 .object-properties .color-row{display:flex;align-items:center;justify-content:space-between;margin-top:9px}
 .object-properties input[type=color]{width:36px;height:24px;background:#242630;border:1px solid #41434d;border-radius:4px;padding:2px}
 @media(max-width:820px){.keyframe-strip{max-width:calc(100vw - 64px)}.timeline-actions{flex-wrap:wrap}.property-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.brush-size-tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:48px;height:38px;border:1px solid #41434d;border-radius:5px;background:#242630;color:#d8d9df;font-size:8px}
+.brush-size-tool input{width:42px;height:10px;margin:0;accent-color:#d3a45e}
