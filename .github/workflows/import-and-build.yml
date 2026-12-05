@@ -73,7 +73,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RIM-Animation-Studio-${{ steps.release.outputs.version }}-source
-          path: release/RIM-Animation-Studio-0.6.0-source.zip
+          path: release/RIM-Animation-Studio-${{ steps.release.outputs.version }}-source.zip
           if-no-files-found: error
           retention-days: 30
 
