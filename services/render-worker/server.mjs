@@ -245,7 +245,7 @@ export function createRenderWorkerServer(options = {}) {
       }
 
       if (req.method === 'PUT' && parts.length === 5 && parts[3] === 'frames') {
-        return acquireLock(locks, id, async () => {
+        return await acquireLock(locks, id, async () => {
           if (job.status !== 'uploading') throw new HttpError(409, 'Job is not accepting frames');
           const frameNumber = Number(parts[4]);
           if (!Number.isInteger(frameNumber) || frameNumber < 1 || frameNumber > job.frameCount) {
@@ -324,7 +324,9 @@ export function createRenderWorkerServer(options = {}) {
           'cache-control': 'private, no-store',
           'x-content-type-options': 'nosniff',
         });
-        return createReadStream(outputPath).pipe(res);
+        const outputStream = createReadStream(outputPath);
+        outputStream.on('error', () => res.destroy());
+        return outputStream.pipe(res);
       }
 
       if (req.method === 'DELETE' && parts.length === 3) {
@@ -345,6 +347,9 @@ export function createRenderWorkerServer(options = {}) {
     }
   });
 
+  server.requestTimeout = 120_000;
+  server.headersTimeout = 15_000;
+  server.keepAliveTimeout = 5_000;
   return server;
 }
 
