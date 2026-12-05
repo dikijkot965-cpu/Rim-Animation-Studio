@@ -3,10 +3,11 @@
 ## Product boundary
 RIM Animation Studio is a standalone repository and deployable product. It must not share runtime code or release pipelines with the RIM messenger.
 
-## Current stack (0.4.0)
+## Current stack (0.6.0)
 - React 18 + TypeScript 5 + Vite 5: editor UI and application shell; dependency versions are pinned for repeatable installs.
 - Canvas 2D: deterministic preview and initial drawing tools.
-- IndexedDB (`idb`): browser-local project persistence with debounced autosave.
+- IndexedDB (`idb`): browser-local project and binary asset persistence with debounced project autosave; database schema v2 adds an `assets` object store.
+- Browser Storage API: quota estimates and optional persistent-storage request; persistence remains browser-controlled and is not a backup or cloud sync.
 - Zod: runtime validation for imported and saved `.rimanim` project documents.
 - JSON `.rimanim`: versioned project interchange format; current schema v1 supports optional per-object transform keyframes and optional easing modes (`linear`, `ease-in`, `ease-out`, `ease-in-out`).
 - Node.js MCP service: planned as a separate process; MCP is an orchestration interface, not a renderer.
@@ -26,9 +27,16 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 - `editor`: UI, drawing interactions, selection, timeline and history.
 - `core`: project/scene/character domain types and validation.
 - `animation`: deterministic transform interpolation and later rig evaluation.
-- `storage`: IndexedDB persistence and project import/export.
+- `storage`: IndexedDB persistence, binary asset library, quota inspection, project import/export and explicit downloads.
+- `cloud-storage`: planned authenticated object storage adapter (R2-compatible) with signed uploads/downloads, checksums and lifecycle policy.
 - `mcp`: authenticated command interface (planned separate package).
 - `renderer`: deterministic scene-to-frame and frame-to-video pipeline (planned external worker).
+
+## Asset storage boundary
+
+The current asset library stores original file Blobs in the browser's IndexedDB, separate from `.rimanim` JSON. Character DNA records store references to asset IDs, not embedded binary data. Assets are device/browser-profile local, are not synchronized to another phone or browser, and are not guaranteed to survive site-data clearing. Users must export important files separately. Do not represent browser storage as cloud backup.
+
+The cloud-storage adapter must use private buckets, short-lived signed URLs, per-user/project authorization, content hashes, resumable multipart uploads for large videos, explicit retention/deletion, and a restore path. Supabase should hold ownership/metadata; R2 should hold binary objects. Never expose service credentials in the browser.
 
 ## Known implementation boundary
 The current milestone (v0.4.0) is a real editable Canvas 2D editor foundation with transform keyframes and easing controls. It is not yet a full professional animation suite: skeletal rigging, IK/FK, onion skin, MCP, FFmpeg video export, render queue and automated visual QC are future milestones.

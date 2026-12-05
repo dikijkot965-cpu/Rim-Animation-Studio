@@ -1,6 +1,6 @@
 # RIM Animation Studio
 
-**Version 0.5.0 — drawing controls, object inspector and keyframe editing**
+**Version 0.6.0 — drawing controls, keyframes and local asset library**
 
 A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
@@ -24,6 +24,9 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Object inspector and editable keyframe strip
 - Character DNA records with a lock state
 - Project validation, local persistence, import/export and PNG frame export
+- IndexedDB asset library for reference images, source files and video clips
+- Storage quota estimates, browser-persistence request and asset download/delete
+- Character reference links to locally stored asset IDs
 
 ## Development
 
@@ -33,5 +36,7 @@ npm run test:core
 npm run typecheck
 npm run build
 ```
+
+**Storage limitation:** projects and imported assets currently live in the browser's IndexedDB on the current device and browser profile. They are not cloud-synced and may be cleared by browser/site-data cleanup. Export `.rimanim` projects and download important source assets as separate backups. Cloud object storage (e.g. R2), account-based sync and a remote render worker are future milestones.
 
 Skeleton rigging, IK/FK, scene/camera tools, video export, MCP and AI Director remain roadmap items. Onion skin preview is implemented.
