@@ -375,12 +375,18 @@ export function createRenderWorkerServer(options = {}) {
       }
 
       if (req.method === 'DELETE' && parts.length === 3) {
-        if (job.status === 'encoding') {
-          processes.get(id)?.kill('SIGTERM');
-          throw new HttpError(409, 'Encoding job is stopping; retry deletion after status changes');
-        }
-        await rm(directory, { recursive: true, force: true });
-        return json(res, 200, { id, deleted: true });
+        // Serialize deletion with uploads and completion, then re-read state.
+        // Otherwise a stale pre-lock snapshot can delete a job while another
+        // request is writing its next frame or transitioning it to encoding.
+        return await acquireLock(locks, id, async () => {
+          const currentJob = await readJob(directory);
+          if (currentJob.status === 'encoding') {
+            processes.get(id)?.kill('SIGTERM');
+            throw new HttpError(409, 'Encoding job is stopping; retry deletion after status changes');
+          }
+          await rm(directory, { recursive: true, force: true });
+          return json(res, 200, { id, deleted: true });
+        });
       }
 
       throw new HttpError(404, 'Route not found');
