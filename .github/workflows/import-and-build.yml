@@ -85,7 +85,7 @@ jobs:
           cat > README.md <<'EOF'
           # RIM Animation Studio
 
-          **Version 0.5.0 — drawing controls, object inspector and keyframe editing**
+          **Version 0.6.0 — drawing controls, keyframes and local asset library**
 
           A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
@@ -109,6 +109,9 @@ jobs:
           - Object inspector and editable keyframe strip
           - Character DNA records with a lock state
           - Project validation, local persistence, import/export and PNG frame export
+          - IndexedDB asset library for reference images, source files and video clips
+          - Storage quota estimates, browser-persistence request and asset download/delete
+          - Character reference links to locally stored asset IDs
 
           ## Development
 
@@ -118,6 +121,8 @@ jobs:
           npm run typecheck
           npm run build
           ```
+
+          **Storage limitation:** projects and imported assets currently live in the browser's IndexedDB on this device and browser profile. They are not cloud-synced and may be cleared by browser/site-data cleanup. Export `.rimanim` projects and download important source assets as separate backups. Cloud object storage, account-based sync and a remote render worker remain future milestones.
 
           Skeleton rigging, IK/FK, scene/camera tools, video export, MCP and AI Director remain roadmap items. Onion skin preview is implemented.
           EOF
@@ -129,7 +134,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "chore: prepare RIM Animation Studio v0.5.0 release"
+            git commit -m "chore: prepare RIM Animation Studio v0.6.0 release"
             git fetch origin main
             git rebase origin/main
             git push origin HEAD:main
@@ -139,14 +144,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release
-          zip -q -r release/RIM-Animation-Studio-0.5.0-source.zip . \
+          zip -q -r release/RIM-Animation-Studio-0.6.0-source.zip . \
             -x ".git/*" "node_modules/*" "dist/*" "release/*" \
                "coverage/*" ".DS_Store" "*/.DS_Store"
 
       - name: Upload versioned source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: RIM-Animation-Studio-0.5.0-source
+          name: RIM-Animation-Studio-0.6.0-source
           path: release/RIM-Animation-Studio-0.5.0-source.zip
           if-no-files-found: error
           retention-days: 30
@@ -154,7 +159,7 @@ jobs:
       - name: Upload production build
         uses: actions/upload-artifact@v4
         with:
-          name: RIM-Animation-Studio-0.5.0-dist
+          name: RIM-Animation-Studio-0.6.0-dist
           path: dist/
           if-no-files-found: error
           retention-days: 30
