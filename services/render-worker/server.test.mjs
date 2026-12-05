@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRenderWorkerServer, validateRenderJob, buildFfmpegArgs } from './server.mjs';
@@ -25,7 +25,10 @@ test('builds a fixed FFmpeg argument vector without shell interpolation', () => 
 test('requires auth, accepts ordered PNG frames and supports idempotent retry', async (t) => {
   const rootDir = await mkdtemp(join(tmpdir(), 'rim-render-worker-'));
   const token = 'test-token-that-is-long-enough-for-local-tests';
-  const server = createRenderWorkerServer({ token, rootDir, limits: { maxActiveJobs: 1 } });
+  const fakeFfmpeg = join(rootDir, 'fake-ffmpeg.sh');
+  await writeFile(fakeFfmpeg, '#!/bin/sh\\nfor arg do output="$arg"; done\\nprintf "fake-mp4-content" > "$output"\\n');
+  await chmod(fakeFfmpeg, 0o700);
+  const server = createRenderWorkerServer({ token, rootDir, ffmpegPath: fakeFfmpeg, limits: { maxActiveJobs: 1 } });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   const base = `http://127.0.0.1:${address.port}`;
@@ -59,7 +62,17 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
 
   const complete = await fetch(`${base}/v1/jobs/${job.id}/complete`, { method: 'POST', headers: auth });
   assert.equal(complete.status, 202);
-  const status = await fetch(`${base}/v1/jobs/${job.id}`, { headers: auth });
-  assert.equal(status.status, 200);
-  assert.ok(['encoding', 'failed'].includes((await status.json()).status));
+  let jobStatus;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const status = await fetch(`${base}/v1/jobs/${job.id}`, { headers: auth });
+    assert.equal(status.status, 200);
+    jobStatus = await status.json();
+    if (jobStatus.status === 'complete' || jobStatus.status === 'failed') break;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  assert.equal(jobStatus.status, 'complete');
+  assert.equal(jobStatus.outputSha256.length, 64);
+  const output = await fetch(`${base}/v1/jobs/${job.id}/output`, { headers: auth });
+  assert.equal(output.status, 200);
+  assert.equal(await output.text(), 'fake-mp4-content');
 });
