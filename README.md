@@ -37,6 +37,6 @@ npm run typecheck
 npm run build
 ```
 
-**Storage limitation:** projects and imported assets currently live in the browser's IndexedDB on the current device and browser profile. They are not cloud-synced and may be cleared by browser/site-data cleanup. Export `.rimanim` projects and download important source assets as separate backups. Cloud object storage (e.g. R2), account-based sync and a remote render worker are future milestones.
+**Storage limitation:** projects and imported assets currently live in the browser's IndexedDB on this device and browser profile. They are not cloud-synced and may be cleared by browser/site-data cleanup. Export `.rimanim` projects and download important source assets as separate backups. Cloud object storage, account-based sync and a remote render worker remain future milestones.
 
 Skeleton rigging, IK/FK, scene/camera tools, video export, MCP and AI Director remain roadmap items. Onion skin preview is implemented.
