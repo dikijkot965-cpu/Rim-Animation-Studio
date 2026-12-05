@@ -149,3 +149,104 @@ export function addObjectKeyframe(
   });
   return changed ? { ...project, updatedAt: new Date().toISOString(), scenes } : project;
 }
+
+
+export type EditableObjectProperties = Partial<Pick<DrawingObject,
+  'x' | 'y' | 'width' | 'height' | 'stroke' | 'fill' | 'strokeWidth' | 'opacity'
+>>;
+
+/** Updates selected object properties; transform values target the current key when one exists. */
+export function updateObjectPropertiesAtFrame(
+  project: RimProject,
+  sceneId: string,
+  layerId: string,
+  objectId: string,
+  frame: number,
+  patch: EditableObjectProperties,
+): RimProject {
+  if (!Number.isInteger(frame) || frame < 1) return project;
+  const scene = project.scenes.find((item) => item.id === sceneId);
+  const layer = scene?.layers.find((item) => item.id === layerId);
+  if (!scene || !layer || layer.locked) return project;
+  const safe: EditableObjectProperties = {};
+  for (const key of ['x','y','width','height','strokeWidth','opacity'] as const) {
+    const value = patch[key];
+    if (value !== undefined && Number.isFinite(value)) {
+      if (key === 'width' || key === 'height') safe[key] = Math.max(1, Math.min(100000, value));
+      else if (key === 'strokeWidth') safe[key] = Math.max(0.1, Math.min(512, value));
+      else if (key === 'opacity') safe[key] = Math.max(0, Math.min(1, value));
+      else safe[key] = Math.max(-100000, Math.min(100000, value));
+    }
+  }
+  if (patch.stroke && /^#[0-9a-f]{6}$/i.test(patch.stroke)) safe.stroke = patch.stroke;
+  if (patch.fill === 'transparent' || (patch.fill && /^#[0-9a-f]{6}$/i.test(patch.fill))) safe.fill = patch.fill;
+  if (!Object.keys(safe).length) return project;
+  let changed = false;
+  const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : ({
+    ...currentScene,
+    layers: currentScene.layers.map((currentLayer) => currentLayer.id !== layerId || currentLayer.locked ? currentLayer : ({
+      ...currentLayer,
+      objects: currentLayer.objects.map((object) => {
+        if (object.id !== objectId) return object;
+        changed = true;
+        const { x, y, opacity, ...style } = safe;
+        const next = { ...object, ...style };
+        if (x !== undefined || y !== undefined || opacity !== undefined) {
+          const keys = object.keyframes ?? [];
+          if (keys.some((key) => key.frame === frame)) {
+            next.keyframes = keys.map((key) => key.frame === frame ? {
+              ...key,
+              ...(x !== undefined ? { x } : {}),
+              ...(y !== undefined ? { y } : {}),
+              ...(opacity !== undefined ? { opacity } : {}),
+            } : key);
+          } else {
+            Object.assign(next, { ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}), ...(opacity !== undefined ? { opacity } : {}) });
+          }
+        }
+        return next;
+      }),
+    })),
+  }));
+  return changed ? { ...project, updatedAt: new Date().toISOString(), scenes } : project;
+}
+
+export function deleteObjectKeyframe(
+  project: RimProject, sceneId: string, layerId: string, objectId: string, frame: number,
+): RimProject {
+  if (!Number.isInteger(frame) || frame < 1) return project;
+  const scene = project.scenes.find((item) => item.id === sceneId);
+  const layer = scene?.layers.find((item) => item.id === layerId);
+  const object = layer?.objects.find((item) => item.id === objectId);
+  if (!scene || !layer || layer.locked || !object?.keyframes?.some((key) => key.frame === frame)) return project;
+  const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : ({
+    ...currentScene,
+    layers: currentScene.layers.map((currentLayer) => currentLayer.id !== layerId ? currentLayer : ({
+      ...currentLayer,
+      objects: currentLayer.objects.map((item) => item.id !== objectId ? item : ({
+        ...item, keyframes: (item.keyframes ?? []).filter((key) => key.frame !== frame),
+      })),
+    })),
+  }));
+  return { ...project, updatedAt: new Date().toISOString(), scenes };
+}
+
+export function moveObjectKeyframe(
+  project: RimProject, sceneId: string, layerId: string, objectId: string, fromFrame: number, toFrame: number,
+): RimProject {
+  if (!Number.isInteger(fromFrame) || !Number.isInteger(toFrame) || fromFrame < 1 || toFrame < 1) return project;
+  const scene = project.scenes.find((item) => item.id === sceneId);
+  const layer = scene?.layers.find((item) => item.id === layerId);
+  const object = layer?.objects.find((item) => item.id === objectId);
+  if (!scene || !layer || layer.locked || !object?.keyframes?.some((key) => key.frame === fromFrame)) return project;
+  if (fromFrame === toFrame || object.keyframes.some((key) => key.frame === toFrame)) return project;
+  const keyframes = object.keyframes.map((key) => key.frame === fromFrame ? { ...key, frame: toFrame } : key).sort((a,b) => a.frame-b.frame);
+  const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : ({
+    ...currentScene,
+    layers: currentScene.layers.map((currentLayer) => currentLayer.id !== layerId ? currentLayer : ({
+      ...currentLayer,
+      objects: currentLayer.objects.map((item) => item.id === objectId ? { ...item, keyframes } : item),
+    })),
+  }));
+  return { ...project, updatedAt: new Date().toISOString(), scenes };
+}
