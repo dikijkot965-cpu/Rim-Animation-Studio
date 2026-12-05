@@ -1,4 +1,4 @@
-name: Build and deploy RIM Animation Studio
+name: Build, test and package RIM Animation Studio
 
 on:
   workflow_dispatch:
@@ -14,11 +14,11 @@ permissions:
   id-token: write
 
 concurrency:
-  group: rim-animation-studio-pages
+  group: rim-animation-studio-ci
   cancel-in-progress: false
 
 jobs:
-  build-deploy:
+  build-package:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -54,16 +54,12 @@ jobs:
             SOURCE_ROOT="$(dirname "$PACKAGE_JSON")"
             cp -a "$SOURCE_ROOT"/. .
             rm -f "$ARCHIVE"
-          else
-            echo "Source archive already imported; using tracked source files."
           fi
 
-      - name: Ensure TypeScript build hygiene
-        shell: bash
+      - name: Ensure build hygiene
         run: |
-          set -euo pipefail
           if ! grep -qxF '*.tsbuildinfo' .gitignore; then
-            printf '\n# TypeScript incremental build cache\n*.tsbuildinfo\n' >> .gitignore
+            printf '\n*.tsbuildinfo\n' >> .gitignore
           fi
           rm -f tsconfig.tsbuildinfo
           rm -f .github/workflows/diagnose-source.yml
@@ -85,41 +81,30 @@ jobs:
         run: rm -f tsconfig.tsbuildinfo
 
       - name: Update project README
-        shell: bash
         run: |
           cat > README.md <<'EOF'
           # RIM Animation Studio
 
-          A modular 2D animation editor foundation, built with React, TypeScript and Vite.
+          **Version 0.3.0 — editor foundation**
+
+          A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
           ## Live application
 
-          https://dikijkot965-cpu.github.io/Rim-Animation-Studio/
+          Target URL: https://dikijkot965-cpu.github.io/Rim-Animation-Studio/
 
-          Deployment is handled by GitHub Actions. The site is published from the production build in `dist/`.
+          GitHub Pages must be enabled in repository Settings → Pages → Build and deployment → GitHub Actions.
 
-          ## Current capabilities
+          ## Implemented
 
-          - Canvas drawing with brush, rectangle and ellipse tools
-          - Layer visibility, locking and opacity
+          - Canvas drawing: brush, rectangle and ellipse
           - Object selection, movement, duplication and deletion
+          - Layer visibility, locking and opacity
           - Timeline scrubbing and playback
           - Transform keyframes and interpolation
+          - Frame-aware project mutations and bounded undo/redo
           - Character DNA records with a lock state
           - Project validation, local persistence, import/export and PNG frame export
-          - Undo/redo and autosave
-
-          ## Engineering layout
-
-          - `src/core`: domain types and project schema
-          - `src/animation`: animation interpolation
-          - `src/editor`: canvas interaction and rendering
-          - `src/storage`: project persistence
-          - `src/App.tsx`: editor composition and application state
-
-          ## Roadmap
-
-          Character Studio, skeleton rigging, IK/FK, onion skin, scene/camera tools, render queue, video export, MCP interface, AI Director and automated visual quality checks are planned. They are not yet implemented.
 
           ## Development
 
@@ -127,52 +112,63 @@ jobs:
           npm ci
           npm run test:core
           npm run typecheck
-          npm run dev
-          ```
-
-          Production build:
-
-          ```bash
           npm run build
           ```
 
-          The project is an early editor foundation, not yet a complete professional animation suite.
+          Skeleton rigging, IK/FK, onion skin, scene/camera tools, video export, MCP and AI Director are roadmap items, not implemented features.
           EOF
 
-      - name: Commit imported source and housekeeping
-        shell: bash
+      - name: Commit version and build hygiene
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "Import RIM Animation Studio v0.2.0 and clean build artifacts"
+            git commit -m "chore: prepare RIM Animation Studio v0.3.0 release"
             git fetch origin main
             git rebase origin/main
             git push origin HEAD:main
           fi
 
-      - name: Upload production build artifact
+      - name: Create versioned source ZIP
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          zip -q -r release/RIM-Animation-Studio-0.3.0-source.zip . \
+            -x ".git/*" "node_modules/*" "dist/*" "release/*" \
+               "coverage/*" ".DS_Store" "*/.DS_Store"
+
+      - name: Upload versioned source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: rim-animation-studio-dist
+          name: RIM-Animation-Studio-0.3.0-source
+          path: release/RIM-Animation-Studio-0.3.0-source.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload production build
+        uses: actions/upload-artifact@v4
+        with:
+          name: RIM-Animation-Studio-0.3.0-dist
           path: dist/
           if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist/
+          retention-days: 30
 
       - name: Configure GitHub Pages
+        if: ${{ vars.RIM_PAGES_ENABLED == 'true' }}
         uses: actions/configure-pages@v5
         with:
           enablement: true
 
+      - name: Upload Pages artifact
+        if: ${{ vars.RIM_PAGES_ENABLED == 'true' }}
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/
+
       - name: Deploy GitHub Pages
-        id: deployment
+        if: ${{ vars.RIM_PAGES_ENABLED == 'true' }}
         uses: actions/deploy-pages@v4
         with:
           timeout: 600000

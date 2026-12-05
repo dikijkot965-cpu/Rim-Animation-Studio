@@ -51,6 +51,10 @@ try {
   const moved = moveObjectAtFrame(withObject, mutationScene.id, mutationLayer.id, drawing.id, 1, 5, -3);
   const movedObject = moved.scenes[0].layers[1].objects[0];
   assert.equal(movedObject.x, 15); assert.equal(movedObject.y, 17);
+  const lockedProject = { ...withObject, scenes: withObject.scenes.map((scene) => scene.id === mutationScene.id ? { ...scene, layers: scene.layers.map((layer) => layer.id === mutationLayer.id ? { ...layer, locked: true } : layer) } : scene) };
+  assert.equal(moveObjectAtFrame(lockedProject, mutationScene.id, mutationLayer.id, drawing.id, 1, 5, 5), lockedProject);
+  assert.equal(addObjectKeyframe(lockedProject, mutationScene.id, drawing.id, 4), lockedProject);
+  assert.equal(moveObjectAtFrame(withObject, mutationScene.id, mutationLayer.id, drawing.id, 0, Number.NaN, 5), withObject);
   const keyed = addObjectKeyframe(moved, mutationScene.id, drawing.id, 12);
   assert.deepEqual(keyed.scenes[0].layers[1].objects[0].keyframes?.map((key) => key.frame), [1, 12]);
   console.log('PASS: project factory, keyframe interpolation, bounded history, and project mutations');

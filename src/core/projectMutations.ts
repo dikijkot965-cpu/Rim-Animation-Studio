@@ -22,9 +22,10 @@ export function moveObjectAtFrame(
   dx: number,
   dy: number,
 ): RimProject {
+  if (!Number.isFinite(frame) || frame < 1 || !Number.isFinite(dx) || !Number.isFinite(dy)) return project;
   const scene = project.scenes.find((item) => item.id === sceneId);
   const layer = scene?.layers.find((item) => item.id === layerId);
-  if (!scene || !layer || layer.locked || !Number.isFinite(frame) || frame < 1) return project;
+  if (!scene || !layer || layer.locked) return project;
 
   let changed = false;
   const scenes = project.scenes.map((item) => {
@@ -80,35 +81,43 @@ export function addObjectKeyframe(
   frame: number,
 ): RimProject {
   if (!Number.isInteger(frame) || frame < 1) return project;
+  const scene = project.scenes.find((item) => item.id === sceneId);
+  if (!scene || !scene.layers.some((layer) => !layer.locked && layer.objects.some((object) => object.id === objectId))) {
+    return project;
+  }
+
   let changed = false;
-  const scenes = project.scenes.map((scene) => {
-    if (scene.id !== sceneId) return scene;
+  const scenes = project.scenes.map((currentScene) => {
+    if (currentScene.id !== sceneId) return currentScene;
     return {
-      ...scene,
-      layers: scene.layers.map((layer) => ({
-        ...layer,
-        objects: layer.objects.map((object: DrawingObject) => {
-          if (object.id !== objectId) return object;
-          changed = true;
-          const existing = object.keyframes ?? [];
-          const baseline: ObjectKeyframe[] = existing.length || frame === 1 ? existing : [{
-            id: uid(), frame: 1, x: object.x, y: object.y,
-            rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity,
-          }];
-          const transform = interpolateObjectKeyframes(baseline, frame, {
-            x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity,
-          });
-          const key: ObjectKeyframe = {
-            id: baseline.find((item) => item.frame === frame)?.id ?? uid(),
-            frame, ...transform,
-          };
-          return {
-            ...object,
-            keyframes: [...baseline.filter((item) => item.frame !== frame), key]
-              .sort((a, b) => a.frame - b.frame),
-          };
-        }),
-      })),
+      ...currentScene,
+      layers: currentScene.layers.map((layer) => {
+        if (layer.locked) return layer;
+        return {
+          ...layer,
+          objects: layer.objects.map((object: DrawingObject) => {
+            if (object.id !== objectId) return object;
+            changed = true;
+            const existing = object.keyframes ?? [];
+            const baseline: ObjectKeyframe[] = existing.length || frame === 1 ? existing : [{
+              id: uid(), frame: 1, x: object.x, y: object.y,
+              rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity,
+            }];
+            const transform = interpolateObjectKeyframes(baseline, frame, {
+              x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity,
+            });
+            const key: ObjectKeyframe = {
+              id: baseline.find((item) => item.frame === frame)?.id ?? uid(),
+              frame, ...transform,
+            };
+            return {
+              ...object,
+              keyframes: [...baseline.filter((item) => item.frame !== frame), key]
+                .sort((a, b) => a.frame - b.frame),
+            };
+          }),
+        };
+      }),
     };
   });
   return changed ? { ...project, updatedAt: new Date().toISOString(), scenes } : project;
