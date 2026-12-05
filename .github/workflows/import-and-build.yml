@@ -50,7 +50,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Run core tests
-        run: npm run test:core
+        run: npm run test:all
 
       - name: Typecheck and build for GitHub Pages
         run: npm run build -- --base=/Rim-Animation-Studio/
