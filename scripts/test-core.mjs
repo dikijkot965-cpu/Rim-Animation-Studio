@@ -7,12 +7,28 @@ import assert from 'node:assert/strict';
 const root = resolve(import.meta.dirname, '..');
 const out = mkdtempSync(join(tmpdir(), 'rim-animation-core-'));
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
+  const { renderSceneFrame } = await import(`file://${join(out, 'animation/videoExport.js')}`);
+  const renderCalls = { clear: 0, fill: 0, stroke: 0, save: 0, restore: 0 };
+  const mockContext = {
+    globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1,
+    clearRect() { renderCalls.clear += 1; }, fillRect() { renderCalls.fill += 1; },
+    strokeRect() { renderCalls.stroke += 1; }, save() { renderCalls.save += 1; },
+    restore() { renderCalls.restore += 1; }, translate() {}, rotate() {}, scale() {},
+    beginPath() {}, ellipse() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {},
+  };
+  const renderScene = createProject('Render test').scenes[0];
+  renderScene.layers[0].objects.push({ id:'render-rect', kind:'rect', x:20, y:30, width:80, height:50, stroke:'#111111', fill:'#ffffff', strokeWidth:2, opacity:1 });
+  renderScene.layers.push({ id:'hidden', name:'Hidden', visible:false, locked:false, opacity:1, objects:[{ id:'hidden-rect', kind:'rect', x:0, y:0, width:10, height:10, stroke:'#000000', fill:'#000000', strokeWidth:1, opacity:1 }] });
+  renderSceneFrame(mockContext, renderScene, 1920, 1080, 1);
+  assert.equal(renderCalls.clear, 1);
+  assert.equal(renderCalls.fill, 2, 'background and visible filled object render; hidden layer is skipped');
+  assert.equal(renderCalls.stroke, 1);
   assert.deepEqual(getOnionSkinFrames(5, 10), [{frame:4,opacity:0.2,tint:'#e07b65'},{frame:6,opacity:0.14,tint:'#69b9d0'}]);
   assert.deepEqual(getOnionSkinFrames(1, 10), [{frame:2,opacity:0.14,tint:'#69b9d0'}]);
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
