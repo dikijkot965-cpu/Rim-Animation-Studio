@@ -85,7 +85,7 @@ jobs:
           cat > README.md <<'EOF'
           # RIM Animation Studio
 
-          **Version 0.3.0 — editor foundation**
+          **Version 0.4.0 — animation curve foundation**
 
           A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
@@ -101,8 +101,9 @@ jobs:
           - Object selection, movement, duplication and deletion
           - Layer visibility, locking and opacity
           - Timeline scrubbing and playback
-          - Transform keyframes and interpolation
+          - Transform keyframes with linear and eased interpolation
           - Frame-aware project mutations and bounded undo/redo
+          - Linear, ease-in, ease-out and ease-in-out animation curves
           - Character DNA records with a lock state
           - Project validation, local persistence, import/export and PNG frame export
 
@@ -135,22 +136,22 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release
-          zip -q -r release/RIM-Animation-Studio-0.3.0-source.zip . \
+          zip -q -r release/RIM-Animation-Studio-0.4.0-source.zip . \
             -x ".git/*" "node_modules/*" "dist/*" "release/*" \
                "coverage/*" ".DS_Store" "*/.DS_Store"
 
       - name: Upload versioned source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: RIM-Animation-Studio-0.3.0-source
-          path: release/RIM-Animation-Studio-0.3.0-source.zip
+          name: RIM-Animation-Studio-0.4.0-source
+          path: release/RIM-Animation-Studio-0.4.0-source.zip
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload production build
         uses: actions/upload-artifact@v4
         with:
-          name: RIM-Animation-Studio-0.3.0-dist
+          name: RIM-Animation-Studio-0.4.0-dist
           path: dist/
           if-no-files-found: error
           retention-days: 30
