@@ -38,7 +38,7 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
   const denied = await fetch(`${base}/v1/jobs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 2 }) });
   assert.equal(denied.status, 401);
 
-  const created = await fetch(`${base}/v1/jobs`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }) });
+  const created = await fetch(`${base}/v1/jobs`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 2 }) });
   assert.equal(created.status, 201);
   const job = await created.json();
 
