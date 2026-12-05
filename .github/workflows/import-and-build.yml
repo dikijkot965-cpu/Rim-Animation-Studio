@@ -8,7 +8,7 @@ on:
       - "**"
 
 permissions:
-  contents: write
+  contents: read
   pages: write
   id-token: write
 
@@ -31,15 +31,6 @@ jobs:
           node-version: "22"
           cache: npm
 
-      - name: Ensure build hygiene
-        run: |
-          if ! grep -qxF '*.tsbuildinfo' .gitignore; then
-            printf '\n*.tsbuildinfo\n' >> .gitignore
-          fi
-          rm -f tsconfig.tsbuildinfo
-          rm -f .github/workflows/diagnose-source.yml
-          rm -f .github/trigger-import .github/trigger-import-2 .github/trigger-inspect
-
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
 
@@ -57,9 +48,6 @@ jobs:
 
       - name: Add Pages metadata
         run: touch dist/.nojekyll
-
-      - name: Remove TypeScript incremental cache
-        run: rm -f tsconfig.tsbuildinfo
 
       - name: Create versioned source ZIP
         run: |
