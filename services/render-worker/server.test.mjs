@@ -18,6 +18,7 @@ test('builds a fixed FFmpeg argument vector without shell interpolation', () => 
   const args = buildFfmpegArgs({ fps: 24, frameCount: 240 }, '/tmp/frames/frame-%06d.png', '/tmp/out.mp4');
   assert.ok(args.includes('libx264'));
   assert.ok(args.includes('240'));
+  assert.ok(args.includes('-fs'));
   assert.equal(args.at(-1), '/tmp/out.mp4');
   assert.ok(!args.some((value) => value.includes(';')));
 });
