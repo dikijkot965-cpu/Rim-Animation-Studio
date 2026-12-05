@@ -283,10 +283,10 @@
 1. Извлеки timeline state/operations из App.tsx в `src/editor/timeline/`, не ломая уже добавленные keyframe strip операции.
 2. Добавь duplicate/copy/paste keyframe operations и полноценные track rows.
 3. Добавь touch-friendly drag/snap и keyboard controls.
-4. Реализуй onion skin toggle для N соседних кадров.
-6. Покрой operations unit tests и добавь browser smoke test.
-7. Проверь сохранение/перезагрузку старого schema v1 проекта.
-8. Выпусти релиз только после успешного CI и фактической проверки Pages.
+4. Реализуй onion skin с настраиваемым числом кадров и opacity/tint.
+5. Покрой operations unit tests и добавь browser smoke test.
+6. Проверь сохранение/перезагрузку старого schema v1 проекта.
+7. Выпусти релиз только после успешного CI и фактической проверки Pages.
 
 **Definition of Done:** пользователь может нарисовать и залить форму, изменить её свойства, создать/переместить/удалить ключи, сохранить проект, обновить страницу и продолжить редактирование без потери данных. Следующий Character Studio должен позволять собрать повторяемого персонажа из частей и привязать его к сцене.
 
