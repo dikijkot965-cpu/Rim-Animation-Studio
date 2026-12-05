@@ -12,7 +12,7 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 - Zod: runtime validation for imported and saved `.rimanim` project documents.
 - JSON `.rimanim`: versioned project interchange format; current schema v1 supports optional per-object transform keyframes and optional easing modes (`linear`, `ease-in`, `ease-out`, `ease-in-out`).
 - Node.js MCP service: planned as a separate process; MCP is an orchestration interface, not a renderer.
-- FFmpeg worker: planned external renderer, never a Cloudflare Worker workload.
+- Node.js + FFmpeg render worker MVP: accepts validated PNG frame sequences and encodes MP4/H.264; it does not yet load .rimanim projects or render character rigs.
 
 ## Core invariants
 1. Character identity data is separate from scene instances.
@@ -31,7 +31,7 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 - `storage`: IndexedDB persistence, binary asset library, quota inspection, project import/export and explicit downloads.
 - `cloud-storage`: planned authenticated object storage adapter (R2-compatible) with signed uploads/downloads, checksums and lifecycle policy.
 - `mcp`: authenticated command interface (planned separate package).
-- `renderer`: deterministic scene-to-frame rendering is implemented in-browser; the scalable frame-to-video pipeline, FFmpeg encoding, queue and resumable server jobs remain planned external-worker responsibilities.
+- `renderer`: deterministic scene-to-frame rendering and WebM recording are implemented in-browser; a separate FFmpeg worker MVP encodes uploaded frame sequences to MP4. Project-aware server rendering, durable distributed queueing and resumable cloud-asset jobs remain future work.
 
 ## Asset storage boundary
 
