@@ -356,7 +356,7 @@ export function createRenderWorkerServer(options = {}) {
           void encodeJob(id, directory, currentJob).catch(async (error) => {
             currentJob.status = 'failed';
             currentJob.error = error instanceof Error ? error.message : 'Unknown render error';
-            await saveJob(directory, job).catch(() => {});
+            await saveJob(directory, currentJob).catch(() => {});
           });
           return json(res, 202, { id, status: 'encoding' });
         });
