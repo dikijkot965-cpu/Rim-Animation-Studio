@@ -48,4 +48,4 @@ The compose file binds the API to loopback (127.0.0.1) so it can sit behind a TL
 
 ## Current limits and next hardening
 
-Defaults: 3840×2160, 60 FPS, 10,800 frames per job, 12 MiB per PNG, 2 GiB per job, two active jobs and a 30-minute FFmpeg timeout. The service does not yet implement automatic retention cleanup, global disk quotas, distributed queueing, per-user isolation, signed object storage, audio muxing or crash-safe recovery of an interrupted FFmpeg process. Do not treat this MVP as a finished public production service.
+Defaults: 3840×2160, 60 FPS, 10,800 frames per job, 12 MiB per PNG, 2 GiB per job, two active jobs, a 10 GiB aggregate storage budget, a 2 GiB output cap, 24-hour terminal-job retention and a 30-minute FFmpeg timeout. The service does not yet implement automatic retention cleanup, global disk quotas, distributed queueing, per-user isolation, signed object storage, audio muxing or crash-safe recovery of an interrupted FFmpeg process. Do not treat this MVP as a finished public production service.
