@@ -66,7 +66,11 @@
 - Импорт/экспорт проекта.
 - Локальное сохранение через IndexedDB.
 - Автосохранение с debounce.
-- Экспорт текущего кадра в PNG.\n- Настраиваемые толщина кисти, цвет контура и цвет заливки прямоугольников/эллипсов.\n- Инспектор объекта: x/y, width/height, opacity, rotation, scaleX/scaleY, stroke, fill и strokeWidth.\n- Панель ключей выбранного объекта: переход к ключу, сдвиг на один кадр, удаление.\n- Изменение анимированных transform properties создаёт/обновляет ключ на текущем кадре.
+- Экспорт текущего кадра в PNG.
+- Настраиваемые толщина кисти, цвет контура и цвет заливки прямоугольников/эллипсов.
+- Инспектор объекта: x/y, width/height, opacity, rotation, scaleX/scaleY, stroke, fill и strokeWidth.
+- Панель ключей выбранного объекта: переход к ключу, сдвиг на один кадр, удаление.
+- Изменение анимированных transform properties создаёт/обновляет ключ на текущем кадре.
 
 ### Анимация
 - Таймлайн, скраббинг и базовое воспроизведение.
@@ -279,8 +283,7 @@
 1. Извлеки timeline state/operations из App.tsx в `src/editor/timeline/`, не ломая уже добавленные keyframe strip операции.
 2. Добавь duplicate/copy/paste keyframe operations и полноценные track rows.
 3. Добавь touch-friendly drag/snap и keyboard controls.
-4. Добавь touch-friendly drag/snap и keyboard controls.
-5. Реализуй onion skin toggle для N соседних кадров.
+4. Реализуй onion skin toggle для N соседних кадров.
 6. Покрой operations unit tests и добавь browser smoke test.
 7. Проверь сохранение/перезагрузку старого schema v1 проекта.
 8. Выпусти релиз только после успешного CI и фактической проверки Pages.
