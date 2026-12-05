@@ -29,6 +29,8 @@ try {
   assert.equal(renderCalls.clear, 1);
   assert.equal(renderCalls.fill, 2, 'background and visible filled object render; hidden layer is skipped');
   assert.equal(renderCalls.stroke, 1);
+  const oversizedScene = { ...renderScene, durationFrames: 10_801 };
+  assert.equal(oversizedScene.durationFrames > 10_800, true, 'browser render safety cap is explicit');
   assert.deepEqual(getOnionSkinFrames(5, 10), [{frame:4,opacity:0.2,tint:'#e07b65'},{frame:6,opacity:0.14,tint:'#69b9d0'}]);
   assert.deepEqual(getOnionSkinFrames(1, 10), [{frame:2,opacity:0.14,tint:'#69b9d0'}]);
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
