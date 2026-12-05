@@ -21,3 +21,15 @@
 
 .brush-size-tool{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:48px;height:38px;border:1px solid #41434d;border-radius:5px;background:#242630;color:#d8d9df;font-size:8px}
 .brush-size-tool input{width:42px;height:10px;margin:0;accent-color:#d3a45e}
+
+
+/* v0.6.0 local asset library */
+.asset-add{display:inline-grid;place-items:center;width:25px;height:25px;border:1px solid #41434d;border-radius:5px;background:#252731;color:#e4bd7b;font-size:17px;cursor:pointer}
+.asset-add input{display:none}
+.asset-row{display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid #2d2f38}
+.asset-meta{min-width:0;flex:1}
+.asset-meta strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#c9cbd3;font-size:9px;font-weight:500}
+.asset-meta small{display:block;color:#777b87;font-size:8px;margin-top:3px}
+.asset-row button{width:25px;height:25px;flex:0 0 auto;display:grid;place-items:center;border:1px solid #3a3c47;border-radius:4px;background:#252731;color:#c9cbd3;cursor:pointer}
+.asset-row button:hover{border-color:#c99d5d;color:#f0d4a5}
+.asset-library .empty-hint{margin:6px 0}
