@@ -152,8 +152,8 @@ export function addObjectKeyframe(
 
 
 export type EditableObjectProperties = Partial<Pick<DrawingObject,
-  'x' | 'y' | 'width' | 'height' | 'stroke' | 'fill' | 'strokeWidth' | 'opacity'> & Partial<Pick<ObjectKeyframe, 'rotation' | 'scaleX' | 'scaleY'
->>;
+  'x' | 'y' | 'width' | 'height' | 'stroke' | 'fill' | 'strokeWidth' | 'opacity'>> &
+  Partial<Pick<ObjectKeyframe, 'rotation' | 'scaleX' | 'scaleY'>>;
 
 /** Updates selected object properties; transform values target the current key when one exists. */
 export function updateObjectPropertiesAtFrame(
@@ -175,7 +175,8 @@ export function updateObjectPropertiesAtFrame(
       if (key === 'width' || key === 'height') safe[key] = Math.max(1, Math.min(100000, value));
       else if (key === 'strokeWidth') safe[key] = Math.max(0.1, Math.min(512, value));
       else if (key === 'opacity') safe[key] = Math.max(0, Math.min(1, value));
-      else safe[key] = Math.max(-100000, Math.min(100000, value));
+      else if (key === 'scaleX' || key === 'scaleY') safe[key] = Math.max(0.01, Math.min(100, value));
+      else safe[key] = Math.max(-360000, Math.min(360000, value));
     }
   }
   if (patch.stroke && /^#[0-9a-f]{6}$/i.test(patch.stroke)) safe.stroke = patch.stroke;
