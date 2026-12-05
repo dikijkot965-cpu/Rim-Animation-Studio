@@ -223,7 +223,7 @@ export function createRenderWorkerServer(options = {}) {
       job.status = 'complete';
       job.completedAt = new Date().toISOString();
       job.outputBytes = (await stat(outputPath)).size;
-      if (job.outputBytes >= limits.maxOutputBytes) {
+      if (job.outputBytes === 0 || job.outputBytes >= limits.maxOutputBytes) {
         await rm(outputPath, { force: true });
         job.outputBytes = 0;
         job.status = 'failed';
