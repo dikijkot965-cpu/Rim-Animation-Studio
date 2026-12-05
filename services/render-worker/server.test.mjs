@@ -26,7 +26,7 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
   const rootDir = await mkdtemp(join(tmpdir(), 'rim-render-worker-'));
   const token = 'test-token-that-is-long-enough-for-local-tests';
   const fakeFfmpeg = join(rootDir, 'fake-ffmpeg.sh');
-  await writeFile(fakeFfmpeg, '#!/bin/sh\\nfor arg do output="$arg"; done\\nprintf "fake-mp4-content" > "$output"\\n');
+  await writeFile(fakeFfmpeg, '#!/bin/sh\nfor arg do output="$arg"; done\nprintf "fake-mp4-content" > "$output"\n');
   await chmod(fakeFfmpeg, 0o700);
   const server = createRenderWorkerServer({ token, rootDir, ffmpegPath: fakeFfmpeg, limits: { maxActiveJobs: 1 } });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
