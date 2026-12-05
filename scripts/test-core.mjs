@@ -13,7 +13,7 @@ try {
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
-  const { renderSceneFrame } = await import(`file://${join(out, 'animation/videoExport.js')}`);
+  const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
   const renderCalls = { clear: 0, fill: 0, stroke: 0, save: 0, restore: 0 };
   const mockContext = {
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1,
@@ -29,8 +29,10 @@ try {
   assert.equal(renderCalls.clear, 1);
   assert.equal(renderCalls.fill, 2, 'background and visible filled object render; hidden layer is skipped');
   assert.equal(renderCalls.stroke, 1);
-  const oversizedScene = { ...renderScene, durationFrames: 10_801 };
-  assert.equal(oversizedScene.durationFrames > 10_800, true, 'browser render safety cap is explicit');
+  assert.doesNotThrow(() => validateBrowserRenderSettings(1920, 1080, 24, 240));
+  assert.throws(() => validateBrowserRenderSettings(7680, 1080, 24, 240), /3840/);
+  assert.throws(() => validateBrowserRenderSettings(1920, 1080, 61, 240), /60 FPS/);
+  assert.throws(() => validateBrowserRenderSettings(1920, 1080, 24, 10_801), /10 800/);
   assert.deepEqual(getOnionSkinFrames(5, 10), [{frame:4,opacity:0.2,tint:'#e07b65'},{frame:6,opacity:0.14,tint:'#69b9d0'}]);
   assert.deepEqual(getOnionSkinFrames(1, 10), [{frame:2,opacity:0.14,tint:'#69b9d0'}]);
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
