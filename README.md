@@ -1,14 +1,12 @@
 # RIM Animation Studio
 
-**Version 0.3.0 — editor foundation**
+**Version 0.4.0 — animation curve foundation**
 
 A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
 ## Live application
 
-Target URL: https://dikijkot965-cpu.github.io/Rim-Animation-Studio/
-
-GitHub Pages must be enabled in repository Settings → Pages → Build and deployment → GitHub Actions.
+https://dikijkot965-cpu.github.io/Rim-Animation-Studio/
 
 ## Implemented
 
@@ -16,7 +14,8 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Object selection, movement, duplication and deletion
 - Layer visibility, locking and opacity
 - Timeline scrubbing and playback
-- Transform keyframes and interpolation
+- Transform keyframes with linear, ease-in, ease-out and ease-in-out interpolation
+- Shortest-path rotation interpolation
 - Frame-aware project mutations and bounded undo/redo
 - Character DNA records with a lock state
 - Project validation, local persistence, import/export and PNG frame export
@@ -30,4 +29,8 @@ npm run typecheck
 npm run build
 ```
 
-Skeleton rigging, IK/FK, onion skin, scene/camera tools, video export, MCP and AI Director are roadmap items, not implemented features.
+## Roadmap (not yet implemented)
+
+Skeleton rigging, IK/FK, onion skin, scene/camera tools, render queue, video export, MCP interface, AI Director and automated visual quality checks.
+
+**Status:** an early editor foundation, not a complete professional animation suite and not certified as MIT-level.
