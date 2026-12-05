@@ -126,7 +126,7 @@ export function downloadBlob(blob: Blob, filename: string): void {
 
 export function exportProject(project: RimProject): void {
   const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
-  downloadBlob(blob, `${project.name.replace(/[^\\p{L}\\p{N}_-]+/gu, '-')}.rimanim`);
+  downloadBlob(blob, `${project.name.replace(/[^\p{L}\p{N}_-]+/gu, '-')}.rimanim`);
 }
 
 export async function importProject(file: File): Promise<RimProject> {
