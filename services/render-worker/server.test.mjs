@@ -77,3 +77,24 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
   assert.equal(output.status, 200);
   assert.equal(await output.text(), 'fake-mp4-content');
 });
+
+test('reserves input and output capacity before accepting a job', async (t) => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'rim-render-quota-'));
+  const token = 'quota-test-token-that-is-long-enough-123456';
+  const server = createRenderWorkerServer({
+    token, rootDir, ffmpegPath: '/missing-ffmpeg',
+    limits: { maxJobBytes: 600, maxOutputBytes: 500, maxTotalBytes: 1000 },
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(rootDir, { recursive: true, force: true });
+  });
+  const response = await fetch(`http://127.0.0.1:${address.port}/v1/jobs`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }),
+  });
+  assert.equal(response.status, 507);
+});
