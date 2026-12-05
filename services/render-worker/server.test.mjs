@@ -54,13 +54,16 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
   assert.equal((await upload(2)).status, 409, 'frames must be uploaded in order');
   const wrongType = await fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: pngHeader });
   assert.equal(wrongType.status, 415);
-  // Two simultaneous attempts for the same next frame must not race on a stale job snapshot.
-  const concurrentA = fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: Buffer.concat([pngHeader, Buffer.from('A')]) });
-  const concurrentB = fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: Buffer.concat([pngHeader, Buffer.from('B')]) });
+  // Two simultaneous, different attempts for the same next frame must not race on stale state.
+  const payloadA = Buffer.concat([pngHeader, Buffer.from('A')]);
+  const payloadB = Buffer.concat([pngHeader, Buffer.from('B')]);
+  const concurrentA = fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: payloadA });
+  const concurrentB = fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: payloadB });
   const concurrentResults = await Promise.all([concurrentA, concurrentB]);
   assert.deepEqual(concurrentResults.map((response) => response.status).sort(), [201, 409]);
-  const first = await upload(1);
-  assert.equal(first.status, 200, 'retrying the accepted frame with identical bytes is idempotent');
+  const acceptedPayload = concurrentResults[0].status === 201 ? payloadA : payloadB;
+  const retryAccepted = await fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: acceptedPayload });
+  assert.equal(retryAccepted.status, 200, 'retrying the accepted frame with identical bytes is idempotent');
   const retry = await upload(1);
   assert.equal(retry.status, 200);
   assert.equal((await retry.json()).idempotent, true);
