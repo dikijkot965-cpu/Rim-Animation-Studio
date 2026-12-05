@@ -34,11 +34,11 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 
 ```bash
 npm ci
-npm run test:core
+npm run test:all
 npm run typecheck
 npm run build
 ```
 
-**Storage limitation:** projects and imported assets currently live in the browser's IndexedDB on this device and browser profile. They are not cloud-synced and may be cleared by browser/site-data cleanup. Export `.rimanim` projects and download important source assets as separate backups. Cloud object storage, account-based sync and a remote render worker remain future milestones.
+**Storage limitation:** projects and imported assets currently live in the browser's IndexedDB on this device and browser profile. They are not cloud-synced and may be cleared by browser/site-data cleanup. Export `.rimanim` projects and download important source assets as separate backups. Cloud object storage, account-based sync and direct project-to-worker integration remain future milestones.
 
-MP4/H.264 server rendering, render queue, cloud storage, skeleton rigging, IK/FK, scene/camera tools, MCP and AI Director remain roadmap items. Browser WebM export is implemented, with device/browser-dependent limits. Onion skin preview is implemented.
+Project-aware MP4/H.264 rendering, integrated render queue, cloud storage, skeleton rigging, IK/FK, scene/camera tools, MCP and AI Director remain roadmap items. The standalone worker currently encodes uploaded PNG frame sequences. Browser WebM export is implemented, with device/browser-dependent limits. Onion skin preview is implemented.
