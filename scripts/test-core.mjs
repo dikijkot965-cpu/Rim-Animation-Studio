@@ -12,7 +12,7 @@ try {
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
-  const { moveObjectAtFrame, addObjectKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
+  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const project = createProject('Core smoke test');
   assert.equal(project.format, 'rimanim');
   assert.deepEqual(project.settings, { width: 1920, height: 1080, fps: 24 });
@@ -25,6 +25,13 @@ try {
   assert.deepEqual(interpolateKeyframes(keys, 6), { x: 50, y: 20, rotation: 45, scaleX: 1.5, scaleY: 1.5 });
   assert.deepEqual(interpolateKeyframes(keys, 20), { x: 100, y: 30, rotation: 90, scaleX: 2, scaleY: 2 });
   assert.equal(interpolateKeyframes([], 3), null);
+  const { applyEasing } = await import(`file://${join(out, 'animation/interpolate.js')}`);
+  assert.equal(applyEasing(0.5, 'linear'), 0.5);
+  assert.equal(applyEasing(0.5, 'ease-in'), 0.25);
+  assert.equal(applyEasing(0.5, 'ease-out'), 0.75);
+  assert.equal(applyEasing(0.5, 'ease-in-out'), 0.5);
+  assert.equal(applyEasing(-1, 'ease-in'), 0);
+  assert.equal(applyEasing(2, 'ease-out'), 1);
   const objectKeys = [
     { id: 'o1', frame: 1, x: 10, y: 20, rotation: 350, scaleX: 1, scaleY: 1, opacity: 1 },
     { id: 'o2', frame: 11, x: 110, y: 70, rotation: 10, scaleX: 2, scaleY: 0.5, opacity: 0.5 }
@@ -32,6 +39,8 @@ try {
   assert.deepEqual(interpolateObjectKeyframes(objectKeys, 1, {x:0,y:0,rotation:0,scaleX:1,scaleY:1,opacity:1}), {x:10,y:20,rotation:350,scaleX:1,scaleY:1,opacity:1});
   const middle = interpolateObjectKeyframes(objectKeys, 6, {x:0,y:0,rotation:0,scaleX:1,scaleY:1,opacity:1});
   assert.equal(middle.x, 60); assert.equal(middle.y, 45); assert.equal(middle.rotation, 360); assert.equal(middle.scaleX, 1.5); assert.equal(middle.scaleY, 0.75); assert.equal(middle.opacity, 0.75);
+  const easedKeys = [{...objectKeys[0], easing:'ease-in'}, objectKeys[1]];
+  assert.equal(interpolateObjectKeyframes(easedKeys, 6, {x:0,y:0,rotation:0,scaleX:1,scaleY:1,opacity:1}).x, 35);
   let history = createHistory(2);
   history = recordHistory(history, { value: 1 });
   history = recordHistory(history, { value: 2 });
@@ -57,5 +66,8 @@ try {
   assert.equal(moveObjectAtFrame(withObject, mutationScene.id, mutationLayer.id, drawing.id, 0, Number.NaN, 5), withObject);
   const keyed = addObjectKeyframe(moved, mutationScene.id, drawing.id, 12);
   assert.deepEqual(keyed.scenes[0].layers[1].objects[0].keyframes?.map((key) => key.frame), [1, 12]);
+  const easedProject = setObjectKeyframeEasing(keyed, mutationScene.id, drawing.id, 12, 'ease-in-out');
+  assert.equal(easedProject.scenes[0].layers[1].objects[0].keyframes?.find((key) => key.frame === 12)?.easing, 'ease-in-out');
+  assert.equal(setObjectKeyframeEasing(lockedProject, mutationScene.id, drawing.id, 4, 'ease-in'), lockedProject);
   console.log('PASS: project factory, keyframe interpolation, bounded history, and project mutations');
 } finally { rmSync(out, { recursive: true, force: true }); }
