@@ -6,23 +6,24 @@ A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
 ## Live application
 
-https://dikijkot965-cpu.github.io/Rim-Animation-Studio/
+Target URL: https://dikijkot965-cpu.github.io/Rim-Animation-Studio/
+
+GitHub Pages must be enabled in repository Settings → Pages → Build and deployment → GitHub Actions.
 
 ## Implemented
 
-- Canvas drawing with brush, rectangle and ellipse tools
-- Configurable brush width, outline color and shape fill color
+- Canvas drawing: brush, rectangle and ellipse
 - Object selection, movement, duplication and deletion
-- Object inspector: position, dimensions, opacity, rotation, scale, outline, fill and stroke width
-- Keyframe strip for the selected object, direct frame navigation, one-frame nudging and keyframe deletion
-- Keyframe-aware property editing: transform changes create/update the key at the current frame
 - Layer visibility, locking and opacity
 - Timeline scrubbing and playback
 - Transform keyframes with linear and eased interpolation
+- Frame-aware project mutations and bounded undo/redo
+- Linear, ease-in, ease-out and ease-in-out animation curves
 - Optional adjacent-frame onion skin preview
+- Configurable brush width, shape fill and outline
+- Object inspector and editable keyframe strip
 - Character DNA records with a lock state
 - Project validation, local persistence, import/export and PNG frame export
-- Bounded undo/redo and automated core tests
 
 ## Development
 
@@ -33,6 +34,4 @@ npm run typecheck
 npm run build
 ```
 
-Still on the roadmap: vector/path editing, character part editor, skeletal rigging, IK/FK, camera/scene tools, audio timeline, render queue, video export, MCP, AI Director and visual QC.
-
-This is an evolving editor foundation, not yet a complete production animation suite.
+Skeleton rigging, IK/FK, scene/camera tools, video export, MCP and AI Director remain roadmap items. Onion skin preview is implemented.
