@@ -4,9 +4,10 @@
 Репозиторий: https://github.com/dikijkot965-cpu/Rim-Animation-Studio  
 Основная ветка: `main`  
 Публичный адрес GitHub Pages: https://dikijkot965-cpu.github.io/Rim-Animation-Studio/  
-Последняя заявленная версия: `0.4.0` — animation curve foundation  
-Известный release commit: `a9380c45aa6f2be6b435e15a4ba508b8290c4af1`  
-Последующий hotfix: `6eed8ee3fd53e42bc186ebfb449abce477550304`
+Последняя заявленная версия: `0.4.1` — onion skin preview  
+Известный v0.4.0 release commit: `a9380c45aa6f2be6b435e15a4ba508b8290c4af1`  
+Последующий hotfix: `6eed8ee3fd53e42bc186ebfb449abce477550304`  
+Последующее обновление v0.4.1 добавило adjacent-frame onion skin; перепроверь актуальный HEAD и CI перед дальнейшей работой.
 
 > Это инженерная передача фактического состояния, а не заявление о готовности продукта. Перед любым изменением обязательно заново проверь HEAD ветки main, GitHub Actions и опубликованный сайт. История отдельных результатов коннектора могла индексироваться с задержкой.
 
@@ -69,6 +70,7 @@
 
 ### Анимация
 - Таймлайн, скраббинг и базовое воспроизведение.
+- Onion Skin toggle для отображения предыдущего и следующего кадра разными оттенками с фиксированной прозрачностью; диапазон ограничен началом и концом сцены. Это базовый adjacent-frame preview, а не настраиваемый многокадровый onion-skin stack.
 - Transform keyframes объектов: x/y, rotation, scaleX/scaleY, opacity.
 - Интерполяция трансформаций.
 - Угловая интерполяция по кратчайшему пути.
@@ -94,7 +96,7 @@
 - Полноценный Character Studio с редактором частей тела/лица/одежды.
 - Слои частей персонажа, pivots, rig editor, bones, constraints.
 - Скелетная анимация, IK/FK, inverse kinematics.
-- Onion skin и покадровая анимация с удобным управлением ключами.
+- Расширенный onion skin (настраиваемое число соседних кадров, opacity/tint controls) и покадровая анимация с удобным управлением ключами.
 - Полноценный графический редактор кривых и bezier curves.
 - Анимация камеры, фокусные расстояния, pan/zoom, camera cuts.
 - Shot/scene sequencing, переходы, storyboard и animatic.
