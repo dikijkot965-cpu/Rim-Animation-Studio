@@ -74,6 +74,60 @@ export function moveObjectAtFrame(
   return changed ? { ...project, updatedAt: new Date().toISOString(), scenes } : project;
 }
 
+export function setObjectKeyframeEasing(
+  project: RimProject,
+  sceneId: string,
+  objectId: string,
+  frame: number,
+  easing: import('../animation/interpolate').EasingMode,
+): RimProject {
+  if (!Number.isInteger(frame) || frame < 1) return project;
+  const scene = project.scenes.find((item) => item.id === sceneId);
+  if (!scene) return project;
+  let changed = false;
+  const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : {
+    ...currentScene,
+    layers: currentScene.layers.map((layer) => layer.locked ? layer : {
+      ...layer,
+      objects: layer.objects.map((object) => {
+        if (object.id !== objectId) return object;
+        const keys = object.keyframes ?? [];
+        if (!keys.some((key) => key.frame === frame)) return object;
+        changed = true;
+        return { ...object, keyframes: keys.map((key) => key.frame === frame ? { ...key, easing } : key) };
+      }),
+    }),
+  });
+  return changed ? { ...project, updatedAt: new Date().toISOString(), scenes } : project;
+}
+
+export function setObjectKeyframeEasing(
+  project: RimProject,
+  sceneId: string,
+  objectId: string,
+  frame: number,
+  easing: import('../animation/interpolate').EasingMode,
+): RimProject {
+  if (!Number.isInteger(frame) || frame < 1) return project;
+  const scene = project.scenes.find((item) => item.id === sceneId);
+  if (!scene) return project;
+  let changed = false;
+  const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : {
+    ...currentScene,
+    layers: currentScene.layers.map((layer) => layer.locked ? layer : {
+      ...layer,
+      objects: layer.objects.map((object) => {
+        if (object.id !== objectId) return object;
+        const keys = object.keyframes ?? [];
+        if (!keys.some((key) => key.frame === frame)) return object;
+        changed = true;
+        return { ...object, keyframes: keys.map((key) => key.frame === frame ? { ...key, easing } : key) };
+      }),
+    }),
+  });
+  return changed ? { ...project, updatedAt: new Date().toISOString(), scenes } : project;
+}
+
 export function addObjectKeyframe(
   project: RimProject,
   sceneId: string,
