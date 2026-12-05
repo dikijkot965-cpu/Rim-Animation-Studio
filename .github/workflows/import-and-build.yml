@@ -59,9 +59,7 @@ jobs:
       - name: Ensure build hygiene
         run: |
           if ! grep -qxF '*.tsbuildinfo' .gitignore; then
-            printf '
-*.tsbuildinfo
-' >> .gitignore
+            printf '\n*.tsbuildinfo\n' >> .gitignore
           fi
           rm -f tsconfig.tsbuildinfo
           rm -f .github/workflows/diagnose-source.yml
