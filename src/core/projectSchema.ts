@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const pointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
-const objectKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().positive(), scaleY: z.number().positive(), opacity: z.number().min(0).max(1) });
+const objectKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().positive(), scaleY: z.number().positive(), opacity: z.number().min(0).max(1), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
 const drawingObjectSchema = z.object({
   id: z.string().min(1), kind: z.enum(['path', 'ellipse', 'rect']),
   points: z.array(pointSchema).optional(), x: z.number().finite(), y: z.number().finite(),
