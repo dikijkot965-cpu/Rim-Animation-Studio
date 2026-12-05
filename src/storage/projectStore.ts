@@ -10,10 +10,32 @@ export async function saveProject(project: RimProject): Promise<void> {
   if (!validated.success) throw new Error(`Проект не сохранён: ${validated.error.issues.slice(0, 3).map(issue => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`);
   await database.put(STORE, { ...validated.data, updatedAt: new Date().toISOString() });
 }
-export async function loadProject(id: string): Promise<RimProject | undefined> { return (await db()).get(STORE, id); }
+function describeValidationFailure(prefix: string, error: z.ZodError): Error {
+  const details = error.issues.slice(0, 3)
+    .map((issue) => `${issue.path.join('.') || 'project'}: ${issue.message}`)
+    .join('; ');
+  return new Error(`${prefix}: ${details}`);
+}
+
+export async function loadProject(id: string): Promise<RimProject | undefined> {
+  const stored: unknown = await (await db()).get(STORE, id);
+  if (stored === undefined) return undefined;
+
+  const parsed = projectSchema.safeParse(stored);
+  if (!parsed.success) {
+    throw describeValidationFailure('Сохранённый проект повреждён или несовместим', parsed.error);
+  }
+  return parsed.data;
+}
+
 export async function listProjects(): Promise<Pick<RimProject, 'id'|'name'|'updatedAt'>[]> {
-  const records = await (await db()).getAll(STORE);
-  return records.map(({ id, name, updatedAt }) => ({ id, name, updatedAt })).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
+  const records: unknown[] = await (await db()).getAll(STORE);
+  return records.flatMap((record) => {
+    const parsed = projectSchema.safeParse(record);
+    if (!parsed.success) return [];
+    const { id, name, updatedAt } = parsed.data;
+    return [{ id, name, updatedAt }];
+  }).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 export function exportProject(project: RimProject): void {
   const blob = new Blob([JSON.stringify(project, null, 2)], { type: 'application/json' });
