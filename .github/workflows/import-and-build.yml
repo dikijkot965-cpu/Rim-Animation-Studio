@@ -144,15 +144,15 @@ jobs:
       - name: Upload versioned source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: RIM-Animation-Studio-0.4.0-source
-          path: release/RIM-Animation-Studio-0.4.0-source.zip
+          name: RIM-Animation-Studio-0.4.1-source
+          path: release/RIM-Animation-Studio-0.4.1-source.zip
           if-no-files-found: error
           retention-days: 30
 
       - name: Upload production build
         uses: actions/upload-artifact@v4
         with:
-          name: RIM-Animation-Studio-0.4.0-dist
+          name: RIM-Animation-Studio-0.4.1-dist
           path: dist/
           if-no-files-found: error
           retention-days: 30
