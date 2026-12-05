@@ -81,7 +81,9 @@ try {
   assert.equal(editedObject.keyframes.find((key) => key.frame === 12).opacity, 0.4);
   const rotated = updateObjectPropertiesAtFrame(editedProps, mutationScene.id, mutationLayer.id, drawing.id, 8, { rotation: 45, scaleX: 1.5, scaleY: 0.75 });
   const insertedTransformKey = rotated.scenes[0].layers[1].objects[0].keyframes.find((key) => key.frame === 8);
-  assert.equal(insertedTransformKey.rotation, 45); assert.equal(insertedTransformKey.scaleX, 1.5); assert.equal(insertedTransformKey.scaleY, 0.75);\n  const clampedScale = updateObjectPropertiesAtFrame(rotated, mutationScene.id, mutationLayer.id, drawing.id, 8, { scaleX: -5 });\n  assert.equal(clampedScale.scenes[0].layers[1].objects[0].keyframes.find((key) => key.frame === 8).scaleX, 0.01);
+  assert.equal(insertedTransformKey.rotation, 45); assert.equal(insertedTransformKey.scaleX, 1.5); assert.equal(insertedTransformKey.scaleY, 0.75);
+  const clampedScale = updateObjectPropertiesAtFrame(rotated, mutationScene.id, mutationLayer.id, drawing.id, 8, { scaleX: -5 });
+  assert.equal(clampedScale.scenes[0].layers[1].objects[0].keyframes.find((key) => key.frame === 8).scaleX, 0.01);
   assert.equal(rotated.scenes[0].layers[1].objects[0].keyframes.length, 3);
   assert.equal(updateObjectPropertiesAtFrame(lockedProject, mutationScene.id, mutationLayer.id, drawing.id, 1, { x: 99 }), lockedProject);
   const movedKey = moveObjectKeyframe(editedProps, mutationScene.id, mutationLayer.id, drawing.id, 12, 14);
