@@ -35,20 +35,27 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
     await rm(rootDir, { recursive: true, force: true });
   });
 
-  const denied = await fetch(`${base}/v1/jobs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }) });
+  const denied = await fetch(`${base}/v1/jobs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 2 }) });
   assert.equal(denied.status, 401);
 
   const created = await fetch(`${base}/v1/jobs`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }) });
   assert.equal(created.status, 201);
   const job = await created.json();
 
+  const secondJob = await fetch(`${base}/v1/jobs`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }) });
+  assert.equal(secondJob.status, 429, 'active job limit is enforced');
+
   const pngHeader = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
-  const upload = () => fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: pngHeader });
-  const first = await upload();
+  const upload = (frame) => fetch(`${base}/v1/jobs/${job.id}/frames/${frame}`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: pngHeader });
+  assert.equal((await upload(2)).status, 409, 'frames must be uploaded in order');
+  const wrongType = await fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: pngHeader });
+  assert.equal(wrongType.status, 415);
+  const first = await upload(1);
   assert.equal(first.status, 201);
-  const retry = await upload();
+  const retry = await upload(1);
   assert.equal(retry.status, 200);
   assert.equal((await retry.json()).idempotent, true);
+  assert.equal((await upload(2)).status, 201);
 
   const complete = await fetch(`${base}/v1/jobs/${job.id}/complete`, { method: 'POST', headers: auth });
   assert.equal(complete.status, 202);
