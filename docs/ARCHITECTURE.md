@@ -3,7 +3,7 @@
 ## Product boundary
 RIM Animation Studio is a standalone repository and deployable product. It must not share runtime code or release pipelines with the RIM messenger.
 
-## Current stack (0.6.1)
+## Current stack (0.6.2)
 - React 18 + TypeScript 5 + Vite 5: editor UI and application shell; dependency versions are pinned for repeatable installs.
 - Canvas 2D: deterministic preview, initial drawing tools and a shared scene-frame renderer.
 - MediaRecorder + canvas.captureStream: browser-side scene-to-WebM export at project resolution/FPS; MP4/H.264 remains a server-renderer responsibility.
