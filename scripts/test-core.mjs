@@ -7,11 +7,12 @@ import assert from 'node:assert/strict';
 const root = resolve(import.meta.dirname, '..');
 const out = mkdtempSync(join(tmpdir(), 'rim-animation-core-'));
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
+  const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
   assert.deepEqual(getOnionSkinFrames(5, 10), [{frame:4,opacity:0.2,tint:'#e07b65'},{frame:6,opacity:0.14,tint:'#69b9d0'}]);
   assert.deepEqual(getOnionSkinFrames(1, 10), [{frame:2,opacity:0.14,tint:'#69b9d0'}]);
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
@@ -92,6 +93,15 @@ try {
   const deletedKey = deleteObjectKeyframe(movedKey, mutationScene.id, mutationLayer.id, drawing.id, 14);
   assert.deepEqual(deletedKey.scenes[0].layers[1].objects[0].keyframes.map((key) => key.frame), [1]);
   assert.equal(deleteObjectKeyframe(lockedProject, mutationScene.id, mutationLayer.id, drawing.id, 1), lockedProject);
+
+  const pathObject = { id: 'path-1', kind: 'path', x: 0, y: 0, width: 1, height: 1, stroke: '#000000', fill: 'transparent', strokeWidth: 3, opacity: 1, points: [{x: 20, y: 30}, {x: 180, y: 45}, {x: 60, y: 140}] };
+  assert.deepEqual(getDrawingBounds(pathObject), {x:20,y:30,width:160,height:110});
+  assert.equal(hitTestDrawingObject(pathObject, 1, {x:100,y:80}, 0), true);
+  assert.equal(hitTestDrawingObject(pathObject, 1, {x:5,y:5}, 0), false);
+  const transformedRect = {...drawing, x:100, y:100, width:80, height:40, keyframes:[{id:'r1',frame:1,x:100,y:100,rotation:90,scaleX:2,scaleY:1,opacity:1}]};
+  assert.equal(hitTestDrawingObject(transformedRect, 1, {x:140,y:100}, 0), true);
+  assert.equal(hitTestDrawingObject(transformedRect, 1, {x:230,y:100}, 0), false);
+  assert.equal(hitTestDrawingObject(transformedRect, 1, {x:Number.NaN,y:0}, 0), false);
 
   console.log('PASS: project factory, keyframe interpolation, bounded history, and project mutations');
 } finally { rmSync(out, { recursive: true, force: true }); }
