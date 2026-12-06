@@ -59,7 +59,6 @@ try {
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { evaluateObjectTransform } = await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
   const { evaluateCharacterPose } = await import(`file://${join(root, 'services/mcp-server/headlessCharacterRenderer.mjs')}`);
-  const { evaluatePoseKeyframes } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const animationEasings = ['linear', 'ease-in', 'ease-out', 'ease-in-out'];
   const anglePairs = [[350, 10], [10, 350], [170, -170], [-170, 170], [15, 275]];
   for (const easing of animationEasings) {
