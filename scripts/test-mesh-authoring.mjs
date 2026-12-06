@@ -44,6 +44,14 @@ try {
   const extra = addMeshVertex(mesh, { id: 'extra', x: 1, y: 2, weights: { pelvis: 2 } });
   assert.equal(extra.vertices.at(-1).weights.pelvis, 1);
   assert.equal(addMeshVertex(extra, { id: 'extra', x: 0, y: 0, weights: { pelvis: 1 } }), extra);
+  assert.equal(addMeshVertex(extra, { id: 'negative-weight', x: 0, y: 0, weights: { pelvis: -1, torso: 2 } }), extra,
+    'negative input weights are rejected instead of silently discarded');
+  assert.equal(addMeshVertex(extra, { id: 'nan-weight', x: 0, y: 0, weights: { pelvis: Number.NaN } }), extra,
+    'non-finite input weights are rejected');
+  const corruptWeights = { ...mesh, vertices: mesh.vertices.map((vertex, index) =>
+    index === 0 ? { ...vertex, weights: { pelvis: -0.5, torso: 1.5 } } : vertex) };
+  assert.equal(setMeshVertexWeight(corruptWeights, first.id, 'torso', 0.25), corruptWeights,
+    'weight editing refuses to normalize already-corrupt data');
   assert.equal(addMeshVertex(extra, { id: 'bad', x: 0, y: 0, weights: { ghost: 1 } }).vertices.at(-1).id, 'bad',
     'authoring can create a vertex; QC separately reports missing bone influences');
 

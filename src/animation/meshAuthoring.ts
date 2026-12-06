@@ -119,7 +119,9 @@ export function moveMeshVertex(mesh: CharacterMesh, vertexId: string, x: number,
 export function addMeshVertex(mesh: CharacterMesh, vertex: SkinVertex): CharacterMesh {
   if (!vertex.id?.trim() || mesh.vertices.some(v => v.id === vertex.id) ||
       !Number.isFinite(vertex.x) || !Number.isFinite(vertex.y)) return mesh;
-  const weights = Object.fromEntries(Object.entries(vertex.weights ?? {}).filter(([, w]) => Number.isFinite(w) && w > 0));
+  const entries = Object.entries(vertex.weights ?? {});
+  if (entries.some(([, weight]) => !Number.isFinite(weight) || weight < 0)) return mesh;
+  const weights = Object.fromEntries(entries.filter(([, weight]) => weight > 0));
   const total = Object.values(weights).reduce((a, b) => a + b, 0);
   if (!Number.isFinite(total) || total <= 0) return mesh;
   return {
@@ -143,8 +145,12 @@ export function deleteMeshVertex(mesh: CharacterMesh, vertexId: string): Charact
 }
 
 export function setMeshVertexWeight(mesh: CharacterMesh, vertexId: string, boneId: string, weight: number): CharacterMesh {
-  if (!Number.isFinite(weight) || weight < 0 || weight > 1 || !boneId ||
+  if (!Number.isFinite(weight) || weight < 0 || weight > 1 || !boneId.trim() ||
       !mesh.vertices.some(v => v.id === vertexId)) return mesh;
+  const target = mesh.vertices.find(vertex => vertex.id === vertexId);
+  const existingWeights = Object.values(target?.weights ?? {});
+  if (existingWeights.some(value => !Number.isFinite(value) || value < 0) ||
+      !existingWeights.some(value => value > 0)) return mesh;
   return {
     ...mesh,
     vertices: mesh.vertices.map(vertex => {
