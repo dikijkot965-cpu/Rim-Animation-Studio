@@ -87,10 +87,12 @@ jobs:
         if: ${{ github.event_name == 'push' && vars.RIM_PAGES_ENABLED == 'true' }}
         uses: actions/upload-pages-artifact@v4
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: dist/
 
       - name: Deploy GitHub Pages
         if: ${{ github.event_name == 'push' && vars.RIM_PAGES_ENABLED == 'true' }}
         uses: actions/deploy-pages@v4
         with:
+          artifact_name: github-pages-${{ github.run_attempt }}
           timeout: 600000
