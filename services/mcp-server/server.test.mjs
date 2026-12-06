@@ -306,7 +306,7 @@ test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene ge
   assert.deepEqual(pixel(1, 1), [255, 255, 255, 255]);
 });
 
-test('MCP headless vector scene render uploads bounded PNG frames and persists MP4 output', async t => {
+test('MCP headless rigged character scene uploads bounded PNG frames and persists MP4 output', async t => {
   const projectRoot = await mkdtemp(join(tmpdir(), 'rim-mcp-headless-project-'));
   const workerRoot = await mkdtemp(join(tmpdir(), 'rim-mcp-headless-worker-'));
   const token = 'mcp-headless-render-token-with-enough-entropy-123456';
