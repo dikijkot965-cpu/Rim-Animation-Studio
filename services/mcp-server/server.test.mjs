@@ -529,3 +529,30 @@ test('headless path strokes use geometric width rather than the bounds padding',
   assert.ok(alphaAt(10, 8) > 240);
   assert.ok(alphaAt(10, 6) < 10, 'the path must not be widened by the bounding-box safety padding');
 });
+
+
+test('headless rectangle and ellipse fills antialias transformed subpixel boundaries', () => {
+  const project = { settings: { width: 20, height: 20, fps: 24 } };
+  const scene = {
+    durationFrames: 1, background: '#000000', characters: [],
+    layers: [{ visible: true, opacity: 1, objects: [
+      { kind: 'rect', x: 3.25, y: 3.25, width: 6, height: 6, stroke: 'transparent', fill: '#ff0000', strokeWidth: 0 },
+      { kind: 'ellipse', x: 11.25, y: 3.25, width: 6, height: 6, stroke: 'transparent', fill: '#00ff00', strokeWidth: 0 },
+    ] }],
+  };
+  const rendered = renderSceneFramePng(project, scene, 1);
+  const chunks = [];
+  let offset = 8;
+  while (offset < rendered.png.length) {
+    const length = rendered.png.readUInt32BE(offset);
+    const type = rendered.png.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') chunks.push(rendered.png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const pixel = (x, y) => [...raw.subarray(y * (20 * 4 + 1) + 1 + x * 4, y * (20 * 4 + 1) + 1 + x * 4 + 4)];
+  assert.ok(pixel(3, 6)[3] > 0 && pixel(3, 6)[3] < 255, 'rectangle edge has fractional alpha');
+  assert.deepEqual(pixel(6, 6), [255, 0, 0, 255], 'rectangle interior remains opaque');
+  assert.ok(pixel(11, 6)[3] > 0 && pixel(11, 6)[3] < 255, 'ellipse edge has fractional alpha');
+  assert.deepEqual(pixel(14, 6), [0, 255, 0, 255], 'ellipse interior remains opaque');
+});
