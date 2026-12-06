@@ -204,7 +204,7 @@ try {
     humanoidWorld.find((bone) => bone.boneId === 'forearm-right').end,
   );
   const clampedPose = evaluateSkeleton(humanoid, { x: 0, y: 0 }, { pelvis: 999 });
-  assert.equal(clampedPose.find((bone) => bone.boneId === 'pelvis').localRotation, 20);
+  assert.equal(clampedPose.find((bone) => bone.boneId === 'pelvis').localRotation, -20, 'wrapped 999-degree input normalizes to -81 and clamps at the negative joint limit');
   assert.throws(() => evaluateSkeleton(humanoid, { x: 0, y: 0 }, { unknown: 10 }), /unknown bone/);
 
   const twoBoneRig = {
