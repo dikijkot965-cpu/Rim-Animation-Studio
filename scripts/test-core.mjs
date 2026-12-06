@@ -92,6 +92,21 @@ try {
   assert.deepEqual(getOnionSkinFrames(1, 10), [{frame:2,opacity:0.14,tint:'#69b9d0'}]);
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
   assert.deepEqual(getOnionSkinFrames(0, 0), []);
+
+  assert.deepEqual(getOnionSkinFrames(5, 10, { beforeFrames: 2, afterFrames: 2, opacity: 0.3 }), [
+    { frame: 3, opacity: 0.165, tint: '#e07b65' },
+    { frame: 4, opacity: 0.3, tint: '#e07b65' },
+    { frame: 6, opacity: 0.21, tint: '#69b9d0' },
+    { frame: 7, opacity: 0.1155, tint: '#69b9d0' },
+  ], 'multi-frame onion skin fades older and future frames by distance');
+  assert.deepEqual(getOnionSkinFrames(1, 10, { beforeFrames: 4, afterFrames: 3 }).map(item => item.frame), [2, 3, 4],
+    'onion skin clips future guides to the scene start boundary');
+  assert.deepEqual(getOnionSkinFrames(10, 10, { beforeFrames: 3, afterFrames: 4 }).map(item => item.frame), [7, 8, 9],
+    'onion skin clips previous guides to the scene end boundary');
+  assert.deepEqual(getOnionSkinFrames(5, 10, { beforeFrames: 0, afterFrames: 0 }), [],
+    'zero onion skin range disables all ghost frames');
+  assert.deepEqual(getOnionSkinFrames(5, 10, { beforeFrames: 99, afterFrames: 99 }).map(item => item.frame), [1, 2, 3, 4, 6, 7, 8, 9],
+    'onion skin range is capped to eight frames per direction');
   const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
   const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA, setCharacterTransformAtFrame, deleteCharacterTransformKeyframe, moveCharacterTransformKeyframe, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const project = createProject('Core smoke test');
