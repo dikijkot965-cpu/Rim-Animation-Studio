@@ -1,0 +1,171 @@
+import type { CharacterDNA, Point, SkeletonPose, SkeletonRig } from '../core/types';
+import { evaluateSkeleton } from './skeleton';
+
+type BoneTransform = ReturnType<typeof evaluateSkeleton>[number];
+
+const clampScale = (value: number | undefined): number =>
+  Number.isFinite(value) ? Math.max(0.25, Math.min(3, value as number)) : 1;
+
+function scaledRig(character: CharacterDNA): SkeletonRig {
+  const { headScale, torsoScale, limbScale } = character.proportions;
+  const head = clampScale(headScale);
+  const torso = clampScale(torsoScale);
+  const limb = clampScale(limbScale);
+  return {
+    ...character.skeleton!,
+    bones: character.skeleton!.bones.map((bone) => ({
+      ...bone,
+      length: bone.length * (
+        bone.id === 'head' ? head :
+        bone.id === 'torso' ? torso :
+        bone.id === 'pelvis' ? limb :
+        limb
+      ),
+    })),
+  };
+}
+
+function segment(
+  ctx: CanvasRenderingContext2D,
+  bone: BoneTransform | undefined,
+  width: number,
+  color: string,
+  outline: string,
+): void {
+  if (!bone) return;
+  ctx.beginPath();
+  ctx.moveTo(bone.start.x, bone.start.y);
+  ctx.lineTo(bone.end.x, bone.end.y);
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = width + 4;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+function ellipse(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radiusX: number,
+  radiusY: number,
+  fill: string,
+  rotation = 0,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, radiusX, radiusY, 0, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Draws a deterministic, editable-by-rig vector character.
+ * Body parts are attached to evaluated bone transforms, so the editor and export
+ * use the same geometry and animation pose.
+ */
+export function drawCharacter(
+  ctx: CanvasRenderingContext2D,
+  character: CharacterDNA,
+  rootPosition: Point,
+  pose: SkeletonPose = {},
+): void {
+  if (!character.skeleton) return;
+  const rig = scaledRig(character);
+  const transforms = evaluateSkeleton(rig, rootPosition, pose);
+  const byId = new Map(transforms.map((bone) => [bone.boneId, bone]));
+  const bone = (id: string) => byId.get(id);
+  const palette = character.palette ?? [];
+  const clothing = palette[0] || '#35594e';
+  const skin = palette[1] || '#d9b99a';
+  const hair = palette[2] || '#292522';
+  const outline = '#252a28';
+  const headScale = clampScale(character.proportions.headScale);
+  const line = (id: string, width: number, color = clothing) =>
+    segment(ctx, bone(id), width, color, outline);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Far-side limbs first, then near-side limbs, to keep joints visually connected.
+  line('thigh-left', 23);
+  line('shin-left', 18);
+  line('thigh-right', 23);
+  line('shin-right', 18);
+  line('upper-arm-left', 17);
+  line('forearm-left', 14);
+  line('upper-arm-right', 17);
+  line('forearm-right', 14);
+
+  // Shoes follow the animated foot direction.
+  for (const id of ['foot-left', 'foot-right']) {
+    const foot = bone(id);
+    if (foot) ellipse(ctx, foot.end.x, foot.end.y, 17, 8, '#252a28', foot.worldAngle * Math.PI / 180);
+  }
+
+  // Torso and pelvis are rounded vector forms bound to their respective bones.
+  line('pelvis', 39);
+  line('torso', 47);
+  line('neck', 17, skin);
+
+  const torso = bone('torso');
+  if (torso) {
+    const middle = { x: (torso.start.x + torso.end.x) / 2, y: (torso.start.y + torso.end.y) / 2 };
+    ctx.save();
+    ctx.translate(middle.x, middle.y);
+    ctx.rotate(torso.worldAngle * Math.PI / 180);
+    ctx.beginPath();
+    ctx.moveTo(-17, -27);
+    ctx.lineTo(17, -27);
+    ctx.moveTo(-15, 0);
+    ctx.lineTo(15, 0);
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha *= 0.22;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Hands are independent endpoints, not decorative dots on the arm segments.
+  for (const id of ['hand-left', 'hand-right']) {
+    const hand = bone(id);
+    if (hand) ellipse(ctx, hand.end.x, hand.end.y, 8, 8, skin);
+  }
+
+  // Head follows the neck/head chain; facial marks rotate with the head.
+  const head = bone('head');
+  if (head) {
+    const center = head.end;
+    const radius = 22 * headScale;
+    ellipse(ctx, center.x, center.y, radius * 0.82, radius, skin);
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    ctx.rotate((head.worldAngle + 90) * Math.PI / 180);
+    // Hair cap and side fringe.
+    ctx.beginPath();
+    ctx.ellipse(0, -radius * 0.38, radius * 0.84, radius * 0.55, 0, Math.PI, Math.PI * 2);
+    ctx.lineTo(radius * 0.72, -radius * 0.12);
+    ctx.quadraticCurveTo(0, -radius * 0.55, -radius * 0.72, -radius * 0.12);
+    ctx.closePath();
+    ctx.fillStyle = hair;
+    ctx.fill();
+    // Eyes and a restrained mouth mark.
+    ctx.fillStyle = '#252525';
+    ellipse(ctx, -radius * 0.28, -radius * 0.02, 2.2 * headScale, 2.8 * headScale, '#252525');
+    ellipse(ctx, radius * 0.28, -radius * 0.02, 2.2 * headScale, 2.8 * headScale, '#252525');
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.16, radius * 0.38);
+    ctx.quadraticCurveTo(0, radius * 0.46, radius * 0.16, radius * 0.38);
+    ctx.strokeStyle = '#704b40';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}

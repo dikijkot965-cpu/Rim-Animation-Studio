@@ -2,7 +2,7 @@
 
 ## Current browser export
 
-The editor can render a complete scene at the project's native width and height and record it as WebM through Canvas 2D + `captureStream()` + `MediaRecorder`. It respects scene layer visibility/opacity, object transforms, object opacity, keyframe interpolation, skeletal rig pose keyframes, scene duration and project FPS. Scene characters currently export as a deterministic rig/bone overlay; full character skinning, textured body meshes and facial artwork are not implemented yet. Progress is reported frame-by-frame.
+The editor can render a complete scene at the project's native width and height and record it as WebM through Canvas 2D + `captureStream()` + `MediaRecorder`. It respects scene layer visibility/opacity, object transforms, object opacity, keyframe interpolation, skeletal rig pose keyframes, scene duration and project FPS. Scene characters render as deterministic vector figures with bone-attached torso, limbs, hands, footwear, head, hair and simple facial marks. The current skinning layer uses rounded vector segments rather than deformable textured meshes; advanced facial rigs, clothing meshes and raster/vector asset binding remain future work. Progress is reported frame-by-frame.
 
 The browser renderer is intentionally capped at 3840×2160 and 60 FPS to reduce memory pressure and avoid locking up phones. A 1920×1080 project is supported. Export duration is approximately the scene duration plus browser scheduling/encoding overhead; mobile browsers may throttle background tabs or run out of memory on long scenes.
 

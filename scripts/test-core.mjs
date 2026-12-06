@@ -7,7 +7,7 @@ const root = resolve(import.meta.dirname, '..');
 const out = mkdtempSync(join(root, '.rim-animation-core-'));
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
@@ -16,6 +16,7 @@ try {
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
+  const { drawCharacter } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
   const renderCalls = { clear: 0, fill: 0, stroke: 0, save: 0, restore: 0 };
   const mockContext = {
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1,
@@ -46,11 +47,14 @@ try {
     ...renderScene,
     characters: [{ id: 'render-instance', characterId: renderRigDNA.id, name: renderRigDNA.name, keyframes: [] }],
   };
-  const rigRenderCalls = { stroke: 0, arc: 0 };
+  const rigRenderCalls = { stroke: 0, arc: 0, fill: 0, ellipse: 0 };
   const rigRenderContext = {
     ...mockContext,
     stroke() { rigRenderCalls.stroke += 1; },
     arc() { rigRenderCalls.arc += 1; },
+    fill() { rigRenderCalls.fill += 1; },
+    ellipse() { rigRenderCalls.ellipse += 1; },
+    quadraticCurveTo() {}, closePath() {},
   };
   renderSceneFrame(rigRenderContext, renderRigScene, 1920, 1080, 1, [renderRigDNA]);
   assert.equal(rigRenderCalls.stroke, 16, 'the export renderer includes all 16 rig segments');
@@ -370,5 +374,5 @@ try {
   assert.ok(validateSkeleton({ ...twoBoneRig, bones: [...twoBoneRig.bones, { ...twoBoneRig.bones[0] }] }).some((issue) => issue.includes('duplicate bone id')));
   assert.throws(() => evaluateSkeleton(twoBoneRig, { x: Number.NaN, y: 0 }), /finite x\/y/);
 
-  console.log('PASS: project core, drawing geometry, skeleton FK/IK, pose interpolation, and project mutations');
+  console.log('PASS: project core, drawing geometry, skeleton FK/IK, vector character skinning, pose interpolation, and project mutations');
 } finally { rmSync(out, { recursive: true, force: true }); }

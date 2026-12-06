@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
-import type { DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
+import type { CharacterDNA, DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
 import { interpolateObjectKeyframes } from '../animation/interpolate';
 import { getOnionSkinFrames } from '../animation/onionSkin';
 import { hitTestDrawingObject } from '../animation/geometry';
 import { evaluateSkeleton } from '../animation/skeleton';
+import { drawCharacter } from '../animation/characterSkinning';
 type Tool = 'select'|'brush'|'rect'|'ellipse';
-export type RigOverlay = { characterId:string; rig:SkeletonRig; pose:SkeletonPose; rootPosition:Point; selectedBoneId?:string|null };
+export type RigOverlay = { characterId:string; character:CharacterDNA; rig:SkeletonRig; pose:SkeletonPose; rootPosition:Point; selectedBoneId?:string|null };
 type Props = { width:number; height:number; durationFrames:number; background:string; layers:Layer[]; activeLayerId:string; tool:Tool; color:string; fillColor:string; strokeWidth:number; frame:number; onionSkin:boolean; selectedObjectId:string|null; rigs?:RigOverlay[]; onBoneSelect?:(characterId:string,boneId:string)=>void; onSelect:(id:string|null)=>void; onMoveStart:()=>void; onAdd:(layerId:string, object:DrawingObject)=>void; onMove:(layerId:string,objectId:string,dx:number,dy:number)=>void };
 type Draft = { kind:Tool; start:Point; end:Point; points:Point[] };
 const transform=(obj:DrawingObject,frame:number)=>interpolateObjectKeyframes(obj.keyframes,frame,{x:obj.x,y:obj.y,rotation:0,scaleX:1,scaleY:1,opacity:obj.opacity});
@@ -18,17 +19,13 @@ function distanceToSegment(point:Point,start:Point,end:Point):number{
 }
 function drawRig(ctx:CanvasRenderingContext2D,overlay:RigOverlay){
  try{
-  const bones=evaluateSkeleton(overlay.rig,overlay.rootPosition,overlay.pose);
-  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-  for(const bone of bones){
-   const selected=overlay.selectedBoneId===bone.boneId;
-   ctx.beginPath();ctx.moveTo(bone.start.x,bone.start.y);ctx.lineTo(bone.end.x,bone.end.y);
-   ctx.strokeStyle=selected?'#d19d4d':'#4b8d83';ctx.lineWidth=selected?10:7;ctx.stroke();
-   ctx.beginPath();ctx.arc(bone.start.x,bone.start.y,selected?7:5,0,Math.PI*2);
-   ctx.fillStyle=selected?'#f0c36b':'#d8eee8';ctx.fill();
+  drawCharacter(ctx,overlay.character,overlay.rootPosition,overlay.pose);
+  // Selection remains a visible editor-only affordance over the rendered artwork.
+  if(overlay.selectedBoneId){
+   const selected=evaluateSkeleton(overlay.rig,overlay.rootPosition,overlay.pose).find(bone=>bone.boneId===overlay.selectedBoneId);
+   if(selected){ctx.save();ctx.beginPath();ctx.moveTo(selected.start.x,selected.start.y);ctx.lineTo(selected.end.x,selected.end.y);ctx.strokeStyle='#d19d4d';ctx.lineWidth=4;ctx.setLineDash([7,5]);ctx.stroke();ctx.restore();}
   }
-  ctx.restore();
- }catch(error){console.warn('Skipping invalid character rig overlay',error);}
+ }catch(error){console.warn('Skipping invalid character skin overlay',error);}
 }
 function drawObject(ctx:CanvasRenderingContext2D,obj:DrawingObject,frame:number,selected=false){
  const t=transform(obj,frame); ctx.save(); ctx.globalAlpha*=t.opacity; ctx.translate(t.x+obj.width/2,t.y+obj.height/2);ctx.rotate(t.rotation*Math.PI/180);ctx.scale(t.scaleX,t.scaleY);ctx.translate(-obj.x-obj.width/2,-obj.y-obj.height/2);
