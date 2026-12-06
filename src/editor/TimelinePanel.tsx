@@ -61,6 +61,15 @@ function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, 
           drag.current = { marker, pointerId: event.pointerId };
           event.currentTarget.setPointerCapture(event.pointerId);
         }}
+        onKeyDown={event => {
+          const delta = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+          const target = event.key === 'Home' ? 1 : event.key === 'End' ? duration : delta ? stepTimelineFrame(marker.frame, delta, duration) : marker.frame;
+          if (target !== marker.frame) {
+            event.preventDefault();
+            event.stopPropagation();
+            onMove(marker, target);
+          }
+        }}
         onClick={event => {
           event.stopPropagation();
           if (suppressClick.current) { suppressClick.current = false; return; }
