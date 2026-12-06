@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createServer } from 'node:http';
 import { mkdir, readdir, readFile, rename, rm, stat, lstat } from 'node:fs/promises';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -160,38 +161,123 @@ async function callTool(name, args = {}) {
 function send(message) {
   process.stdout.write(JSON.stringify(message) + '\n');
 }
-function result(id, value) {
-  send({ jsonrpc: '2.0', id, result: value });
-}
-function failure(id, code, message) {
-  send({ jsonrpc: '2.0', id, error: { code, message } });
-}
-async function handle(message) {
-  if (!message || message.jsonrpc !== '2.0') return;
-  const { id, method, params = {} } = message;
-  if (method === 'notifications/initialized' || method === 'notifications/cancelled') return;
-  if (method === 'initialize') {
-    return result(id, { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: { name: SERVER_NAME, version: SERVER_VERSION } });
+async function dispatch(message) {
+  if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
+    return { jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32600, message: 'Invalid JSON-RPC request' } };
   }
-  if (method === 'ping') return result(id, {});
-  if (method === 'tools/list') return result(id, { tools });
+  const { id, method, params = {} } = message;
+  if (method.startsWith('notifications/')) return null;
+  if (method === 'initialize') {
+    return { jsonrpc: '2.0', id, result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: { name: SERVER_NAME, version: SERVER_VERSION } } };
+  }
+  if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
+  if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools } };
   if (method === 'tools/call') {
     try {
       const value = await callTool(params.name, params.arguments ?? {});
-      return result(id, { content: [{ type: 'text', text: JSON.stringify(value) }], isError: false });
+      return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: false } };
     } catch (error) {
-      return result(id, { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }], isError: true });
+      return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }], isError: true } };
     }
   }
-  if (id !== undefined) failure(id, -32601, 'Method not found: ' + method);
+  return { jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found: ' + method } };
+}
+async function handle(message) {
+  const response = await dispatch(message);
+  if (response) send(response);
+}
+function httpJson(res, status, value) {
+  const body = JSON.stringify(value);
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+  res.end(body);
+}
+function bearerAuthorized(req, token) {
+  const supplied = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
+  if (!token || !supplied) return false;
+  const a = Buffer.from(token);
+  const b = Buffer.from(supplied);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+async function readHttpJson(req, maxBytes = 70 * 1024 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) throw new Error('MCP request body exceeds the configured limit');
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw new Error('Malformed JSON-RPC request'); }
+}
+export function createMcpHttpServer(options = {}) {
+  const token = options.token ?? process.env.RIM_MCP_TOKEN ?? '';
+  const originInput = options.allowedOrigins ?? process.env.RIM_MCP_ALLOWED_ORIGINS ?? '';
+  const allowedOrigins = new Set((Array.isArray(originInput) ? originInput : String(originInput).split(','))
+    .map(value => String(value).trim()).filter(Boolean));
+  return createServer(async (req, res) => {
+    try {
+      const origin = req.headers.origin;
+      if (origin) {
+        if (!allowedOrigins.has(origin)) return httpJson(res, 403, { error: 'Origin is not allowed' });
+        res.setHeader('access-control-allow-origin', origin);
+        res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+        res.setHeader('access-control-allow-headers', 'Authorization, Content-Type, Accept, MCP-Protocol-Version');
+        res.setHeader('access-control-max-age', '600');
+        res.setHeader('vary', 'Origin');
+      }
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      if (req.method === 'GET' && url.pathname === '/healthz') return httpJson(res, 200, { status: 'ok', service: SERVER_NAME, transport: 'streamable-http' });
+      if (req.method === 'OPTIONS') {
+        if (!origin) return httpJson(res, 400, { error: 'CORS preflight requires Origin' });
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        return res.end();
+      }
+      if (req.method !== 'POST' || url.pathname !== '/mcp') return httpJson(res, 404, { error: 'Route not found' });
+      if (!bearerAuthorized(req, token)) return httpJson(res, 401, { error: 'Unauthorized' });
+      if (!String(req.headers['content-type'] ?? '').toLowerCase().includes('application/json')) {
+        return httpJson(res, 415, { error: 'MCP requests must use application/json' });
+      }
+      const accept = String(req.headers.accept ?? '');
+      if (!accept.includes('application/json') && !accept.includes('text/event-stream') && accept !== '*/*') {
+        return httpJson(res, 406, { error: 'Accept must include application/json or text/event-stream' });
+      }
+      const requestedVersion = req.headers['mcp-protocol-version'];
+      if (requestedVersion && requestedVersion !== PROTOCOL_VERSION) {
+        return httpJson(res, 400, { error: 'Unsupported MCP-Protocol-Version' });
+      }
+      const message = await readHttpJson(req);
+      const response = await dispatch(message);
+      if (!response) {
+        res.writeHead(202, { 'cache-control': 'no-store' });
+        return res.end();
+      }
+      return httpJson(res, 200, response);
+    } catch (error) {
+      return httpJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
-  for await (const line of input) {
-    if (!line.trim()) continue;
-    try { await handle(JSON.parse(line)); }
-    catch (error) { process.stderr.write('RIM MCP protocol error: ' + (error instanceof Error ? error.message : String(error)) + '\n'); }
+  if (process.env.RIM_MCP_TRANSPORT === 'http') {
+    const token = process.env.RIM_MCP_TOKEN ?? '';
+    if (token.length < 32) {
+      process.stderr.write('RIM_MCP_TOKEN must contain at least 32 characters for HTTP transport\n');
+      process.exitCode = 1;
+    } else {
+      const server = createMcpHttpServer();
+      const port = Number(process.env.PORT ?? process.env.RIM_MCP_PORT ?? 8788);
+      server.listen(port, process.env.HOST ?? '0.0.0.0', () => {
+        process.stderr.write(\`RIM MCP HTTP server listening on \${port}\n\`);
+      });
+    }
+  } else {
+    const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
+    for await (const line of input) {
+      if (!line.trim()) continue;
+      try { await handle(JSON.parse(line)); }
+      catch (error) { process.stderr.write('RIM MCP protocol error: ' + (error instanceof Error ? error.message : String(error)) + '\n'); }
+    }
   }
 }
 
