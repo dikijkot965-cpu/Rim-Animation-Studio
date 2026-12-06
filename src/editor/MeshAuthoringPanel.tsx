@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import type { CharacterDNA, CharacterMesh } from '../core/types';
+import type { CharacterDNA, CharacterMesh, Point, SkinPolygon } from '../core/types';
 import {
   addMeshVertex, createHumanoidMesh, deleteMeshPolygon, deleteMeshVertex,
   inspectCharacterMesh, moveMeshVertex, setMeshVertexWeight, updateMeshPolygon,
@@ -14,6 +14,9 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
   const [selectedPolygonId, setSelectedPolygonId] = useState('');
   const [boneId, setBoneId] = useState(character.skeleton?.rootBoneId ?? '');
   const [draggingVertexId, setDraggingVertexId] = useState('');
+  const [drawingContour, setDrawingContour] = useState(false);
+  const [contourPoints, setContourPoints] = useState<Point[]>([]);
+  const [contourFill, setContourFill] = useState('#35594e');
   const mesh = character.mesh;
   const selectedVertex = mesh?.vertices.find(vertex => vertex.id === selectedVertexId);
   const selectedPolygon = mesh?.polygons.find(polygon => polygon.id === selectedPolygonId);
@@ -32,7 +35,7 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
   };
 
   const beginVertexDrag = (event: ReactPointerEvent<SVGCircleElement>, vertexId: string) => {
-    if (disabled || !mesh) return;
+    if (disabled || !mesh || drawingContour) return;
     event.preventDefault();
     event.stopPropagation();
     const svg = event.currentTarget.ownerSVGElement;
@@ -41,6 +44,34 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
     setSelectedVertexId(vertexId);
     setSelectedPolygonId('');
     setDraggingVertexId(vertexId);
+  };
+
+  const addContourPoint = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (!drawingContour || disabled || !mesh) return;
+    const point = toMeshPoint(event);
+    if (point) setContourPoints(current => [...current, point]);
+  };
+
+  const finishContour = () => {
+    if (!mesh || contourPoints.length < 3 || !boneId) return;
+    const polygonId = `custom-poly-${crypto.randomUUID()}`;
+    let next = mesh;
+    const vertexIds = contourPoints.map((point, index) => {
+      const id = `${polygonId}-v${index}`;
+      next = addMeshVertex(next, { id, x: point.x, y: point.y, weights: { [boneId]: 1 } });
+      return id;
+    });
+    const polygon: SkinPolygon = {
+      id: polygonId, vertexIds, fill: contourFill, stroke: '#252a28', strokeWidth: 3, layer: 30,
+    };
+    next = addMeshPolygon(next, polygon);
+    if (next !== mesh) {
+      patch(next);
+      setSelectedPolygonId(polygonId);
+      setSelectedVertexId('');
+    }
+    setContourPoints([]);
+    setDrawingContour(false);
   };
 
   const moveVertex = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -84,6 +115,7 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
         viewBox={VIEW_BOX}
         role="img"
         aria-label="Редактор геометрии персонажа: перетаскивайте круглые маркеры вершин"
+        onPointerDown={addContourPoint}
         onPointerMove={moveVertex}
         onPointerUp={event => { setDraggingVertexId(''); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
         onPointerCancel={() => setDraggingVertexId('')}
@@ -106,6 +138,10 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
             onPointerDown={event => { event.stopPropagation(); setSelectedPolygonId(polygon.id); setSelectedVertexId(''); }}
           />;
         })}
+        {drawingContour && contourPoints.length > 0 && <>
+          <polyline points={contourPoints.map(point => `${point.x},${point.y}`).join(' ')} fill="none" stroke="#f0c16f" strokeWidth="2" strokeDasharray="5 3" vectorEffect="non-scaling-stroke"/>
+          {contourPoints.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r="3" fill="#fff2d1" stroke="#b47a2e" vectorEffect="non-scaling-stroke"/>)}
+        </>}
         {mesh.vertices.map(vertex => <circle
           key={vertex.id}
           cx={vertex.x}
@@ -115,7 +151,14 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
           onPointerDown={event => beginVertexDrag(event, vertex.id)}
         />)}
       </svg>
-      <small className="hint">Перетаскивайте маркеры для редактирования формы. Выберите полигон, чтобы изменить его оформление и порядок отрисовки.</small>
+      <small className="hint">Перетаскивайте маркеры для редактирования формы. Выберите полигон, чтобы изменить его оформление и порядок отрисовки. Можно также нарисовать новый контур касаниями или мышью.</small>
+      <div className="mesh-actions">
+        {!drawingContour ? <button className="lock-toggle" onClick={() => { setDrawingContour(true); setContourPoints([]); setSelectedPolygonId(''); setSelectedVertexId(''); }} disabled={disabled}>＋ Нарисовать полигон</button> : <>
+          <button className="lock-toggle" onClick={finishContour} disabled={disabled || contourPoints.length < 3 || !boneId}>Завершить контур ({contourPoints.length}/3+)</button>
+          <button className="lock-toggle" onClick={() => { setDrawingContour(false); setContourPoints([]); }} disabled={disabled}>Отмена</button>
+        </>}
+      </div>
+      {drawingContour && <label>Цвет нового полигона<input type="color" value={contourFill} onChange={event => setContourFill(event.target.value)}/></label>}
       <label>Вершина<select value={selectedVertexId} onChange={event => setSelectedVertexId(event.target.value)}><option value="">Выберите вершину</option>{mesh.vertices.map(vertex => <option key={vertex.id} value={vertex.id}>{vertex.id} · {Math.round(vertex.x)},{Math.round(vertex.y)}</option>)}</select></label>
       <div className="property-grid">
         <label>X<input type="number" value={selectedVertex?.x ?? 0} disabled={!selectedVertex || disabled} onChange={event => patch(moveMeshVertex(mesh, selectedVertexId, Number(event.target.value), selectedVertex?.y ?? 0))}/></label>
