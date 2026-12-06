@@ -145,3 +145,18 @@ GitHub Actions для merge commit PR #47 завершился успешно (r
 6. Production deployment MCP и Render Worker с persistent storage, HTTPS, секретами и health monitoring.
 
 Не считать MCP подключённым к ChatGPT или FFmpeg Worker развёрнутым, пока отдельный deployment и клиентская регистрация не проверены.
+
+
+## Дополнение: headless PNG и MP4 через MCP
+
+В ветке `feat/headless-png-mp4-render-pipeline` реализуется следующий уровень сквозного рендера:
+
+- Отдельный Node.js software rasterizer создаёт RGBA кадр и кодирует PNG встроенным `node:zlib`, без браузера, DOM, Canvas или дополнительных npm-зависимостей.
+- На кадр выделяется один pixel buffer и один PNG scanline buffer; все кадры не копятся в памяти.
+- Добавлены жёсткие пределы: 3840×2160, 5 000 объектов, 50 млн raster operations на кадр, 2 GiB на итоговый MP4.
+- MCP `studio_render_scene_to_mp4` последовательно рендерит PNG, загружает кадры в durable Render Worker, ожидает FFmpeg и потоково сохраняет MP4 в `.rim-renders/<project>/<scene>.mp4`.
+- `render_job_download` позволяет забрать готовый MP4 после разрыва исходного MCP вызова.
+- Ошибочные/прерванные jobs сохраняются в durable Worker queue; успешная загрузка MP4 позволяет удалить завершённое задание.
+- Добавлены тесты PNG signature/IHDR/pixel data и end-to-end MCP → PNG → authenticated Worker → fake FFmpeg → MP4 file.
+
+**Граница реализации:** headless rasterizer пока обрабатывает только vector-only сцены (rect/ellipse/path). Сцены с персонажами намеренно отклоняются: weighted mesh skinning и skeleton renderer ещё не портированы из browser Canvas. Нет subpixel antialiasing, поэтому пиксельная идентичность с браузерным Canvas пока не заявляется. Для production-quality мультфильма следующим обязательным этапом является перенос Character rig/mesh renderer и построение общих browser/headless golden-frame regression tests.

@@ -2,12 +2,16 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdir, readdir, readFile, rename, rm, stat, lstat } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
+import { renderSceneFramePng } from './headlessRenderer.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
-const SERVER_VERSION = '0.1.0';
+const SERVER_VERSION = '0.2.0';
 const PROTOCOL_VERSION = '2025-03-26';
 const projectRoot = resolve(process.env.RIM_PROJECT_DIR ?? './projects');
 const workerUrl = (process.env.RIM_RENDER_WORKER_URL ?? '').replace(/\/$/, '');
@@ -105,10 +109,11 @@ function finiteNumber(value, label, min = -100000, max = 100000) {
   if (!Number.isFinite(value) || value < min || value > max) throw new Error(label + ' must be a finite number from ' + min + ' to ' + max);
   return value;
 }
+const SAFE_NAMED_COLORS = new Set(['black', 'white', 'red', 'green', 'blue', 'yellow', 'gray', 'grey', 'silver', 'maroon', 'purple', 'fuchsia', 'lime', 'olive', 'navy', 'teal', 'aqua', 'orange', 'transparent']);
 function safeSvgColor(value, label) {
   if (typeof value !== 'string' || value.length > 64 ||
-      !(/^(#[0-9a-f]{3,8}|[a-z]{1,20})$/i).test(value)) {
-    throw new Error(label + ' must be a simple CSS color');
+      (!/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value) && !SAFE_NAMED_COLORS.has(value.toLowerCase()))) {
+    throw new Error(label + ' must be a supported named color or hex value');
   }
   return value;
 }
@@ -243,6 +248,98 @@ function validateDirectorScenePlan(plan, project) {
   });
   return { id: plan.sceneId, name: plan.name.trim(), durationFrames: plan.durationFrames, background: plan.background, layers };
 }
+
+async function workerBinaryRequest(path, method = 'GET', body, timeoutMs = 120000) {
+  if (!workerUrl || !workerToken) throw new Error('Set RIM_RENDER_WORKER_URL and RIM_RENDER_TOKEN to enable server-side MP4 rendering');
+  const headers = { authorization: 'Bearer ' + workerToken };
+  if (body) headers['content-type'] = 'image/png';
+  const response = await fetch(workerUrl + path, {
+    method, headers, body,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) {
+    const type = response.headers.get('content-type') ?? '';
+    const detail = type.includes('json') ? (await response.json().catch(() => ({}))).error : null;
+    throw new Error(detail ?? 'Render worker returned HTTP ' + response.status);
+  }
+  if (method === 'PUT') await response.arrayBuffer();
+  return response;
+}
+async function renderOutputDirectory(name, sceneId) {
+  if (typeof sceneId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(sceneId)) throw new Error('Scene ID cannot be used as a render output filename');
+  const root = join(projectRoot, '.rim-renders');
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const rootInfo = await lstat(root);
+  if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) throw new Error('Render output root must be a regular directory');
+  const directory = join(root, name);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const directoryInfo = await lstat(directory);
+  if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) throw new Error('Render output project entry must be a regular directory');
+  return { directory, outputPath: join(directory, sceneId + '.mp4') };
+}
+async function downloadWorkerJobOutput(jobId, name, sceneId) {
+  const id = safeJobId(jobId);
+  const status = await workerRequest('/v1/jobs/' + id);
+  if (status.status !== 'complete') throw new Error('Render job must be complete before output download; current state: ' + status.status);
+  const response = await workerBinaryRequest('/v1/jobs/' + id + '/output');
+  if (!(response.headers.get('content-type') ?? '').toLowerCase().includes('video/mp4')) throw new Error('Render worker did not return an MP4 file');
+  const { directory, outputPath } = await renderOutputDirectory(name, sceneId);
+  const temporary = join(directory, sceneId + '.' + randomUUID() + '.tmp');
+  const hash = createHash('sha256');
+  let bytes = 0;
+  const limiter = new Transform({
+    transform(chunk, encoding, callback) {
+      bytes += chunk.length;
+      if (bytes > 2 * 1024 * 1024 * 1024) return callback(new Error('MP4 output exceeds the 2 GiB storage limit'));
+      hash.update(chunk);
+      callback(null, chunk);
+    },
+  });
+  try {
+    await pipeline(Readable.fromWeb(response.body), limiter, createWriteStream(temporary, { flags: 'wx', mode: 0o600 }));
+    if (bytes < 1) throw new Error('Render worker returned an empty MP4 file');
+    await rename(temporary, outputPath);
+    return { outputPath: relative(projectRoot, outputPath), bytes, sha256: hash.digest('hex'), jobId: id };
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
+async function renderSceneToWorker(project, scene, name, timeoutMs = 30 * 60 * 1000) {
+  if (!Number.isInteger(project.settings.width) || !Number.isInteger(project.settings.height) ||
+      project.settings.width % 2 || project.settings.height % 2 || !Number.isInteger(project.settings.fps)) {
+    throw new Error('Server MP4 render requires even integer dimensions and integer FPS');
+  }
+  if (scene.characters?.length) throw new Error('Server MP4 render currently supports vector-only scenes; character rig/mesh rendering is the next renderer stage');
+  const created = await workerRequest('/v1/jobs', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ width: project.settings.width, height: project.settings.height, fps: project.settings.fps, frameCount: scene.durationFrames }),
+  });
+  const jobId = safeJobId(created.id);
+  try {
+    for (let frame = 1; frame <= scene.durationFrames; frame += 1) {
+      const rendered = renderSceneFramePng(project, scene, frame);
+      if (rendered.bytes > 12 * 1024 * 1024) throw new Error('PNG frame ' + frame + ' exceeds the Render Worker 12 MiB per-frame limit');
+      await workerBinaryRequest('/v1/jobs/' + jobId + '/frames/' + frame, 'PUT', rendered.png);
+    }
+    await workerRequest('/v1/jobs/' + jobId + '/complete', { method: 'POST' });
+    const deadline = Date.now() + Math.max(10000, Math.min(timeoutMs, 35 * 60 * 1000));
+    let status;
+    while (Date.now() < deadline) {
+      status = await workerRequest('/v1/jobs/' + jobId);
+      if (status.status === 'complete') break;
+      if (status.status === 'failed') throw new Error(status.error || 'FFmpeg encoding failed');
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    if (status?.status !== 'complete') throw new Error('Timed out waiting for FFmpeg output; job remains in the durable Worker queue');
+    const output = await downloadWorkerJobOutput(jobId, name, scene.id);
+    await workerRequest('/v1/jobs/' + jobId, { method: 'DELETE' }).catch(() => {});
+    return { ...output, sceneId: scene.id, sceneName: scene.name, frameCount: scene.durationFrames, fps: project.settings.fps };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(message + '; durable Worker job retained for inspection/retry: ' + jobId);
+  }
+}
 async function workerRequest(path, options = {}) {
   if (!workerUrl || !workerToken) throw new Error('Set RIM_RENDER_WORKER_URL and RIM_RENDER_TOKEN to enable render queue tools');
   const response = await fetch(workerUrl + path, {
@@ -291,6 +388,8 @@ const tools = [
     }, required: ['sceneId', 'name', 'durationFrames', 'background', 'layers'], additionalProperties: false },
   }, required: ['name', 'expectedSha256', 'plan'], additionalProperties: false } },
   { name: 'studio_render_scene_svg', description: 'Render one vector-only scene frame as deterministic headless SVG. Character rig/mesh scenes are explicitly rejected until the headless character renderer is complete.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, frame: { type: 'integer', minimum: 1 } }, required: ['name', 'sceneId'], additionalProperties: false } },
+  { name: 'studio_render_scene_to_mp4', description: 'Render a vector-only scene headlessly: rasterize one PNG at a time, stream frames to the durable FFmpeg Worker, then save the MP4 under .rim-renders. Character rigs are not supported by this renderer yet.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, timeoutMs: { type: 'integer', minimum: 10000, maximum: 2100000 } }, required: ['name', 'sceneId'], additionalProperties: false } },
+  { name: 'render_job_download', description: 'Download a completed durable Worker MP4 job into the project render output directory. Use this after a previous MCP call timed out or disconnected.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['name', 'sceneId', 'jobId'], additionalProperties: false } },
   { name: 'studio_write_project', description: 'Create or replace a structurally checked .rimanim project. Existing files require the current expectedSha256 returned by studio_read_project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, content: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'content'], additionalProperties: false } },
   { name: 'render_queue_list', description: 'List durable render jobs and their persisted lifecycle state.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'render_job_status', description: 'Get status and progress for one render job.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
@@ -356,6 +455,25 @@ async function callTool(name, args = {}) {
       if (!scene) throw new Error('Scene not found');
       const rendered = renderSceneFrameSvg(project, scene, args.frame ?? 1);
       return { sceneId: scene.id, sceneName: scene.name, fps: project.settings.fps, ...rendered };
+    }
+    case 'studio_render_scene_to_mp4': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return await renderSceneToWorker(project, scene, args.name, args.timeoutMs);
+    }
+    case 'render_job_download': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      if (!project.scenes.some(scene => scene.id === args.sceneId)) throw new Error('Scene not found in the selected project');
+      const output = await downloadWorkerJobOutput(args.jobId, args.name, args.sceneId);
+      await workerRequest('/v1/jobs/' + safeJobId(args.jobId), { method: 'DELETE' }).catch(() => {});
+      return output;
     }
     case 'studio_write_project': {
       const path = safeProjectPath(args.name);

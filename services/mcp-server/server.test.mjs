@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm, chmod, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { inflateSync } from 'node:zlib';
+import { renderSceneFramePng } from './headlessRenderer.mjs';
 import { createRenderWorkerServer } from '../render-worker/server.mjs';
 import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer } from './server.mjs';
 
@@ -100,6 +102,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_write_project'));
   assert.ok(names.includes('studio_create_scene_from_plan'));
   assert.ok(names.includes('studio_render_scene_svg'));
+  assert.ok(names.includes('studio_render_scene_to_mp4'));
+  assert.ok(names.includes('render_job_download'));
   assert.ok(names.includes('render_queue_list'));
   assert.ok(names.includes('render_job_retry'));
   assert.ok(names.includes('render_job_cancel'));
@@ -240,7 +244,7 @@ test('AI Director creates a versioned scene plan and headless SVG renderer evalu
   assert.throws(() => invoke('studio_create_scene_from_plan', {
     name: 'director.rimanim', expectedSha256: current.sha256,
     plan: { ...plan, sceneId: 'scene-unsafe', layers: [{ name: 'Unsafe', objects: [{ kind: 'rect', x: 0, y: 0, width: 1, height: 1, fill: 'url(https://attacker.invalid)' }] }] },
-  }), /simple CSS color/);
+  }), /supported named color or hex value/);
 
   const created = invoke('studio_create_scene_from_plan', {
     name: 'director.rimanim', expectedSha256: current.sha256, plan,
@@ -269,4 +273,107 @@ test('AI Director creates a versioned scene plan and headless SVG renderer evalu
     name: 'director.rimanim', expectedSha256: current.sha256,
     plan: { ...plan, sceneId: 'scene-stale', name: 'Stale Plan' },
   }), /Project changed since it was read/);
+});
+
+test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene geometry', () => {
+  const project = { settings: { width: 32, height: 32, fps: 24 } };
+  const scene = {
+    id: 'png-scene', name: 'PNG test', durationFrames: 1, background: '#ffffff', characters: [],
+    layers: [{ id: 'layer-1', name: 'Shapes', visible: true, locked: false, opacity: 1, objects: [
+      { id: 'rect-1', kind: 'rect', x: 5, y: 5, width: 10, height: 10, stroke: '#000000', fill: '#ff0000', strokeWidth: 0, opacity: 1 },
+    ] }],
+  };
+  const result = renderSceneFramePng(project, scene, 1);
+  assert.equal(result.width, 32);
+  assert.equal(result.height, 32);
+  assert.equal(result.objectCount, 1);
+  assert.deepEqual(result.png.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+
+  const chunks = [];
+  let offset = 8;
+  while (offset < result.png.length) {
+    const length = result.png.readUInt32BE(offset);
+    const type = result.png.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') chunks.push(result.png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const pixel = (x, y) => {
+    const index = y * (32 * 4 + 1) + 1 + x * 4;
+    return [...raw.subarray(index, index + 4)];
+  };
+  assert.deepEqual(pixel(7, 7), [255, 0, 0, 255]);
+  assert.deepEqual(pixel(1, 1), [255, 255, 255, 255]);
+  assert.throws(() => renderSceneFramePng(project, { ...scene, characters: [{ id: 'char-1' }] }, 1), /vector layers only/);
+});
+
+test('MCP headless vector scene render uploads bounded PNG frames and persists MP4 output', async t => {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'rim-mcp-headless-project-'));
+  const workerRoot = await mkdtemp(join(tmpdir(), 'rim-mcp-headless-worker-'));
+  const token = 'mcp-headless-render-token-with-enough-entropy-123456';
+  const fakeFfmpeg = join(workerRoot, 'fake-ffmpeg.sh');
+  let worker;
+  t.after(async () => {
+    if (worker?.listening) await close(worker);
+    await rm(projectRoot, { recursive: true, force: true });
+    await rm(workerRoot, { recursive: true, force: true });
+  });
+
+  await writeFile(fakeFfmpeg, '#!/bin/sh\nfor arg do output="$arg"; done\nprintf "mcp-headless-mp4" > "$output"\n');
+  await chmod(fakeFfmpeg, 0o700);
+  worker = createRenderWorkerServer({ token, rootDir: workerRoot, ffmpegPath: fakeFfmpeg });
+  const workerUrl = await listen(worker);
+  const script = resolve('services/mcp-server/server.mjs');
+  const invoke = (name, args) => new Promise((resolveResult, rejectResult) => {
+    const input = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }),
+    ].join('\n') + '\n';
+    const child = spawn(process.execPath, [script], {
+      env: { ...process.env, RIM_PROJECT_DIR: projectRoot, RIM_RENDER_WORKER_URL: workerUrl, RIM_RENDER_TOKEN: token },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+    const timeout = setTimeout(() => child.kill('SIGKILL'), 30000);
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stderr.on('data', chunk => { stderr += chunk; });
+    child.once('error', rejectResult);
+    child.once('close', code => {
+      clearTimeout(timeout);
+      if (code !== 0) return rejectResult(new Error('MCP subprocess failed: ' + stderr));
+      try {
+        const messages = stdout.trim().split('\n').map(line => JSON.parse(line));
+        const result = messages[1].result;
+        if (result.isError) return rejectResult(new Error(result.content?.[0]?.text ?? 'MCP tool failed'));
+        resolveResult(JSON.parse(result.content[0].text));
+      } catch (error) { rejectResult(error); }
+    });
+    child.stdin.end(input);
+  });
+
+  const project = {
+    format: 'rimanim', schemaVersion: 1, id: 'mp4-project', name: 'Headless MP4',
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    settings: { width: 32, height: 32, fps: 24 }, characters: [],
+    scenes: [{
+      id: 'scene-headless-mp4', name: 'Headless MP4 Scene', durationFrames: 2, background: '#ffffff', characters: [],
+      layers: [{ id: 'layer-1', name: 'Shapes', visible: true, locked: false, opacity: 1, objects: [
+        { id: 'rect-1', kind: 'rect', x: 4, y: 4, width: 12, height: 12, stroke: '#000000', fill: '#ff0000', strokeWidth: 1, opacity: 1 },
+      ] }],
+    }],
+  };
+  await invoke('studio_write_project', { name: 'headless.rimanim', content: JSON.stringify(project) });
+  const rendered = await invoke('studio_render_scene_to_mp4', {
+    name: 'headless.rimanim', sceneId: 'scene-headless-mp4', timeoutMs: 10000,
+  });
+  assert.equal(rendered.frameCount, 2);
+  assert.equal(rendered.bytes, Buffer.byteLength('mcp-headless-mp4'));
+  assert.match(rendered.sha256, /^[0-9a-f]{64}$/);
+  assert.match(rendered.outputPath, /\.rim-renders\/headless\.rimanim\/scene-headless-mp4\.mp4$/);
+  const saved = await readFile(join(projectRoot, rendered.outputPath));
+  assert.equal(saved.toString(), 'mcp-headless-mp4');
+  assert.equal((await readdir(workerRoot)).length, 1, 'successful MP4 downloads remove the completed Worker job');
 });
