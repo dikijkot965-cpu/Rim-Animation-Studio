@@ -26,6 +26,10 @@ export type SkeletonRig = { rootBoneId: string; bones: SkeletonBone[] };
 export type SkeletonPose = Record<string, number>;
 export type SkeletonPoseKeyframe = { id: string; frame: number; pose: SkeletonPose; easing?: KeyframeEasing };
 
+export type SkinVertex = { id: string; x: number; y: number; weights: Record<string, number> };
+export type SkinPolygon = { id: string; vertexIds: string[]; fill: string; stroke: string; strokeWidth: number; layer: number };
+export type CharacterMesh = { vertices: SkinVertex[]; polygons: SkinPolygon[] };
+
 export type CharacterDNA = {
   id: string; name: string; description: string; palette: string[];
   locked: boolean; referenceAssetIds: string[];
@@ -33,6 +37,8 @@ export type CharacterDNA = {
   appearance: { hair: string; eyes: string; clothing: string; accessories: string[] };
   /** Optional for backwards compatibility with existing schema-v1 projects. */
   skeleton?: SkeletonRig;
+  /** Optional weighted vector skin; absent on legacy projects. */
+  mesh?: CharacterMesh;
 };
 export type Layer = { id: string; name: string; visible: boolean; locked: boolean; opacity: number; objects: DrawingObject[] };
 export type Keyframe = { id: string; frame: number; x: number; y: number; rotation: number; scaleX: number; scaleY: number };
