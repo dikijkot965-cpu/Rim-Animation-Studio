@@ -11,7 +11,23 @@ try {
     join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/animation/sceneEvaluator.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
+  const { setSceneLayerZIndex, setSceneCharacterZIndex } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
+  const reorderedLayerProject = setSceneLayerZIndex(createProject('Layer z'), createProject('temp').scenes[0].id, 'missing', 5);
+  assert.equal(reorderedLayerProject.scenes[0].layers[0].zIndex, undefined, 'unknown layer z-index target is ignored');
+  const zProject = createProject('Z-order');
+  const zScene = zProject.scenes[0];
+  const zCharacter = { id: 'z-instance', characterId: 'not-resolved-here', name: 'Z', keyframes: [] };
+  zScene.characters.push(zCharacter);
+  const changedLayerZ = setSceneLayerZIndex(zProject, zScene.id, zScene.layers[0].id, -20);
+  assert.equal(changedLayerZ.scenes[0].layers[0].zIndex, -20);
+  assert.equal(zProject.scenes[0].layers[0].zIndex, undefined, 'z-index mutations are immutable');
+  assert.equal(setSceneLayerZIndex(zProject, zScene.id, zScene.layers[0].id, 100_001), zProject, 'out-of-range z-index is rejected');
+  const changedCharacterZ = setSceneCharacterZIndex(zProject, zScene.id, zCharacter.id, 25);
+  assert.equal(changedCharacterZ.scenes[0].characters[0].zIndex, 25);
+  assert.equal(changedCharacterZ.scenes[0].characters[0].keyframes, zCharacter.keyframes, 'changing compositor depth preserves animation keys');
+  assert.equal(setSceneCharacterZIndex(zProject, zScene.id, zCharacter.id, Number.NaN), zProject);
+
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
   const { frameFromTimelinePosition, stepTimelineFrame } = await import(`file://${join(out, 'animation/timeline.js')}`);
