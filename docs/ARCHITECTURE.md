@@ -1,6 +1,6 @@
 # Architecture decisions — RIM Animation Studio
 
-Актуальный срез: 2026-12-06. Подробная матрица реализованных функций и незакрытых задач: [STATUS_0.8.4_RU.md](STATUS_0.8.4_RU.md).
+Актуальный срез: 2026-12-06. Подробная матрица реализованных функций и незакрытых задач: [STATUS_0.9.0_RU.md](STATUS_0.9.0_RU.md).
 
 ## Product boundary
 RIM Animation Studio is a standalone repository and deployable product. It must not share runtime code or release pipelines with the RIM messenger.
