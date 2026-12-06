@@ -85,7 +85,13 @@ export function renderSceneFrame(
       ? { x: transform.x, y: transform.y }
       : { x: width * (0.32 + index * 0.24), y: height * 0.72 };
     const pose = evaluatePoseKeyframes(instance.poseKeyframes, frame);
+    context.save();
+    context.translate(rootPosition.x, rootPosition.y);
+    context.rotate((transform?.rotation ?? 0) * Math.PI / 180);
+    context.scale(transform?.scaleX ?? 1, transform?.scaleY ?? 1);
+    context.translate(-rootPosition.x, -rootPosition.y);
     drawCharacter(context, character, rootPosition, pose);
+    context.restore();
   });
 }
 

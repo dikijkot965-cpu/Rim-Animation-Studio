@@ -45,9 +45,9 @@ try {
   };
   const renderRigScene = {
     ...renderScene,
-    characters: [{ id: 'render-instance', characterId: renderRigDNA.id, name: renderRigDNA.name, keyframes: [] }],
+    characters: [{ id: 'render-instance', characterId: renderRigDNA.id, name: renderRigDNA.name, keyframes: [{ id: 'instance-transform', frame: 1, x: 500, y: 400, rotation: 90, scaleX: 1.5, scaleY: 0.75 }] }],
   };
-  const rigRenderCalls = { stroke: 0, arc: 0, fill: 0, ellipse: 0 };
+  const rigRenderCalls = { stroke: 0, arc: 0, fill: 0, ellipse: 0, rotations: [], scales: [] };
   const rigRenderContext = {
     ...mockContext,
     stroke() { rigRenderCalls.stroke += 1; },
@@ -55,11 +55,15 @@ try {
     fill() { rigRenderCalls.fill += 1; },
     ellipse() { rigRenderCalls.ellipse += 1; },
     quadraticCurveTo() {}, closePath() {},
+    rotate(value) { rigRenderCalls.rotations.push(value); },
+    scale(x, y) { rigRenderCalls.scales.push([x, y]); },
   };
   renderSceneFrame(rigRenderContext, renderRigScene, 1920, 1080, 1, [renderRigDNA]);
   assert.ok(rigRenderCalls.stroke >= 14, 'the export renderer draws connected vector body parts');
   assert.ok(rigRenderCalls.fill > 0, 'the export renderer fills skin, hair and footwear shapes');
   assert.ok(rigRenderCalls.ellipse >= 3, 'the export renderer draws head, hands and footwear');
+  assert.ok(rigRenderCalls.rotations.some(value => Math.abs(value - Math.PI / 2) < 1e-10), 'character instance rotation is applied during export');
+  assert.ok(rigRenderCalls.scales.some(([x, y]) => x === 1.5 && y === 0.75), 'character instance scale is applied during export');
   assert.doesNotThrow(() => drawCharacter(rigRenderContext, renderRigDNA, { x: 400, y: 300 }, { 'upper-arm-left': 35 }));
   const scaledCharacter = { ...renderRigDNA, proportions: { headScale: 1.5, torsoScale: 0.8, limbScale: 1.1 } };
   assert.equal(evaluateCharacterSkeleton(scaledCharacter, { x: 0, y: 0 }).length, 16);
