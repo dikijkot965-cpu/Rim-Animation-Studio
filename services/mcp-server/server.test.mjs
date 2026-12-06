@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRenderWorkerServer } from '../render-worker/server.mjs';
-import { safeProjectPath, validateProject, tools as mcpTools } from './server.mjs';
+import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer } from './server.mjs';
 
 function pngHeader(width, height) {
   const data = Buffer.alloc(24);
@@ -115,4 +115,38 @@ test('MCP stdio process negotiates protocol and advertises tools using JSON-RPC'
   assert.equal(messages[0].result.protocolVersion, '2025-03-26');
   assert.ok(messages[1].result.tools.some(tool => tool.name === 'studio_read_project'));
   assert.ok(messages[1].result.tools.some(tool => tool.name === 'render_job_retry'));
+});
+
+test('authenticated Streamable HTTP transport negotiates MCP and enforces exact Origin allowlist', async t => {
+  const token = 'mcp-http-transport-token-with-at-least-32-chars';
+  const server = createMcpHttpServer({ token, allowedOrigins: ['https://studio.example'] });
+  const base = await listen(server);
+  t.after(async () => { await close(server); });
+
+  const health = await fetch(base + '/healthz');
+  assert.equal(health.status, 200);
+  assert.equal((await health.json()).transport, 'streamable-http');
+
+  const denied = await fetch(base + '/mcp', {
+    method: 'POST', headers: { origin: 'https://attacker.example', authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+  });
+  assert.equal(denied.status, 403);
+
+  const unauthorized = await fetch(base + '/mcp', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+  });
+  assert.equal(unauthorized.status, 401);
+
+  const initialized = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { origin: 'https://studio.example', authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }),
+  });
+  assert.equal(initialized.status, 200);
+  assert.equal(initialized.headers.get('access-control-allow-origin'), 'https://studio.example');
+  const response = await initialized.json();
+  assert.equal(response.result.serverInfo.name, 'rim-animation-studio');
+  assert.equal(response.result.protocolVersion, '2025-03-26');
 });
