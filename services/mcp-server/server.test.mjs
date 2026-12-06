@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm, chmod, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { inflateSync } from 'node:zlib';
 import { renderSceneFramePng } from './headlessRenderer.mjs';
 import { createRenderWorkerServer } from '../render-worker/server.mjs';
@@ -244,7 +244,7 @@ test('AI Director creates a versioned scene plan and headless SVG renderer evalu
   assert.throws(() => invoke('studio_create_scene_from_plan', {
     name: 'director.rimanim', expectedSha256: current.sha256,
     plan: { ...plan, sceneId: 'scene-unsafe', layers: [{ name: 'Unsafe', objects: [{ kind: 'rect', x: 0, y: 0, width: 1, height: 1, fill: 'url(https://attacker.invalid)' }] }] },
-  }), /simple CSS color/);
+  }), /supported named color or hex value/);
 
   const created = invoke('studio_create_scene_from_plan', {
     name: 'director.rimanim', expectedSha256: current.sha256, plan,
@@ -324,21 +324,35 @@ test('MCP headless vector scene render uploads bounded PNG frames and persists M
   worker = createRenderWorkerServer({ token, rootDir: workerRoot, ffmpegPath: fakeFfmpeg });
   const workerUrl = await listen(worker);
   const script = resolve('services/mcp-server/server.mjs');
-  const invoke = (name, args) => {
+  const invoke = (name, args) => new Promise((resolveResult, rejectResult) => {
     const input = [
       JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
       JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }),
     ].join('\n') + '\n';
-    const child = spawnSync(process.execPath, [script], {
-      input, encoding: 'utf8', timeout: 15000,
+    const child = spawn(process.execPath, [script], {
       env: { ...process.env, RIM_PROJECT_DIR: projectRoot, RIM_RENDER_WORKER_URL: workerUrl, RIM_RENDER_TOKEN: token },
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
-    assert.equal(child.status, 0, child.stderr);
-    const messages = child.stdout.trim().split('\n').map(line => JSON.parse(line));
-    const result = messages[1].result;
-    if (result.isError) throw new Error(result.content?.[0]?.text ?? 'MCP tool failed');
-    return JSON.parse(result.content[0].text);
-  };
+    let stdout = '';
+    let stderr = '';
+    const timeout = setTimeout(() => child.kill('SIGKILL'), 30000);
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stderr.on('data', chunk => { stderr += chunk; });
+    child.once('error', rejectResult);
+    child.once('close', code => {
+      clearTimeout(timeout);
+      if (code !== 0) return rejectResult(new Error('MCP subprocess failed: ' + stderr));
+      try {
+        const messages = stdout.trim().split('\n').map(line => JSON.parse(line));
+        const result = messages[1].result;
+        if (result.isError) return rejectResult(new Error(result.content?.[0]?.text ?? 'MCP tool failed'));
+        resolveResult(JSON.parse(result.content[0].text));
+      } catch (error) { rejectResult(error); }
+    });
+    child.stdin.end(input);
+  });
 
   const project = {
     format: 'rimanim', schemaVersion: 1, id: 'mp4-project', name: 'Headless MP4',
@@ -351,8 +365,8 @@ test('MCP headless vector scene render uploads bounded PNG frames and persists M
       ] }],
     }],
   };
-  invoke('studio_write_project', { name: 'headless.rimanim', content: JSON.stringify(project) });
-  const rendered = invoke('studio_render_scene_to_mp4', {
+  await invoke('studio_write_project', { name: 'headless.rimanim', content: JSON.stringify(project) });
+  const rendered = await invoke('studio_render_scene_to_mp4', {
     name: 'headless.rimanim', sceneId: 'scene-headless-mp4', timeoutMs: 10000,
   });
   assert.equal(rendered.frameCount, 2);
