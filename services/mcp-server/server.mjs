@@ -14,7 +14,7 @@ const workerUrl = (process.env.RIM_RENDER_WORKER_URL ?? '').replace(/\/$/, '');
 const workerToken = process.env.RIM_RENDER_TOKEN ?? '';
 const MAX_PROJECT_BYTES = 64 * 1024 * 1024;
 
-function digest(value) {
+function safeJobId(value) {\n  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new Error('Invalid render job ID');\n  return value;\n}\nfunction digest(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 function safeProjectPath(name) {
@@ -142,11 +142,11 @@ async function callTool(name, args = {}) {
     case 'render_queue_list':
       return await workerRequest('/v1/jobs');
     case 'render_job_status':
-      return await workerRequest('/v1/jobs/' + args.jobId);
+      return await workerRequest('/v1/jobs/' + safeJobId(args.jobId));
     case 'render_job_retry':
-      return await workerRequest('/v1/jobs/' + args.jobId + '/retry', { method: 'POST' });
+      return await workerRequest('/v1/jobs/' + safeJobId(args.jobId) + '/retry', { method: 'POST' });
     case 'render_job_cancel':
-      return await workerRequest('/v1/jobs/' + args.jobId, { method: 'DELETE' });
+      return await workerRequest('/v1/jobs/' + safeJobId(args.jobId), { method: 'DELETE' });
     case 'render_worker_health': {
       if (!workerUrl) throw new Error('RIM_RENDER_WORKER_URL is not configured');
       const response = await fetch(workerUrl + '/healthz', { signal: AbortSignal.timeout(5000) });
