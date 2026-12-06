@@ -12,6 +12,10 @@ npm run mcp
 
 Переменные окружения:
 
+- `RIM_MCP_TRANSPORT` — `stdio` (по умолчанию) или `http` для stateless Streamable HTTP.
+- `RIM_MCP_TOKEN` — Bearer secret не короче 32 символов для HTTP transport.
+- `RIM_MCP_ALLOWED_ORIGINS` — точные browser origins через запятую; без wildcard.
+- `PORT` / `RIM_MCP_PORT` и `HOST` — bind-параметры HTTP сервера.
 - `RIM_PROJECT_DIR` — каталог проектов `.rimanim` (по умолчанию `./projects`).
 - `RIM_RENDER_WORKER_URL` — базовый HTTPS URL Render Worker.
 - `RIM_RENDER_TOKEN` — Bearer token Worker; не записывается в проекты.
