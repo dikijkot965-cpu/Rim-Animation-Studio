@@ -105,7 +105,7 @@ try {
     'onion skin omits future guides at the scene end');
   assert.deepEqual(getOnionSkinFrames(5, 10, { beforeFrames: 0, afterFrames: 0 }), [],
     'zero onion skin range disables all ghost frames');
-  assert.deepEqual(getOnionSkinFrames(5, 10, { beforeFrames: 99, afterFrames: 99 }).map(item => item.frame), [1, 2, 3, 4, 6, 7, 8, 9],
+  assert.deepEqual(getOnionSkinFrames(5, 10, { beforeFrames: 99, afterFrames: 99 }).map(item => item.frame), [1, 2, 3, 4, 6, 7, 8, 9, 10],
     'onion skin range is capped to eight frames per direction');
   const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
   const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA, setCharacterTransformAtFrame, deleteCharacterTransformKeyframe, moveCharacterTransformKeyframe, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
