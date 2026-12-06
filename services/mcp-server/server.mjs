@@ -48,6 +48,39 @@ function validateProject(value) {
   if (!Array.isArray(value.scenes) || !Array.isArray(value.characters)) throw new Error('Project must contain scenes and characters arrays');
   return value;
 }
+async function historyDirectory(name) {
+  const base = join(projectRoot, '.rim-history');
+  await mkdir(base, { recursive: true, mode: 0o700 });
+  const baseInfo = await lstat(base);
+  if (!baseInfo.isDirectory() || baseInfo.isSymbolicLink()) throw new Error('Project history root must be a regular directory');
+  const directory = join(base, name);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const info = await lstat(directory);
+  if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Project history entry must be a regular directory');
+  return directory;
+}
+async function saveAtomic(path, content) {
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  const temporary = path + '.' + randomUUID() + '.tmp';
+  try {
+    const handle = await import('node:fs/promises').then(fs => fs.open(temporary, 'wx', 0o600));
+    try { await handle.writeFile(content); await handle.sync(); }
+    finally { await handle.close(); }
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
+async function snapshotProject(name, bytes) {
+  const directory = await historyDirectory(name);
+  const revisionId = randomUUID();
+  const path = join(directory, revisionId + '.rimanim');
+  const handle = await import('node:fs/promises').then(fs => fs.open(path, 'wx', 0o600));
+  try { await handle.writeFile(bytes); await handle.sync(); }
+  finally { await handle.close(); }
+  return { revisionId, sha256: digest(bytes), bytes: bytes.length };
+}
 async function workerRequest(path, options = {}) {
   if (!workerUrl || !workerToken) throw new Error('Set RIM_RENDER_WORKER_URL and RIM_RENDER_TOKEN to enable render queue tools');
   const response = await fetch(workerUrl + path, {
@@ -70,6 +103,8 @@ const tools = [
   { name: 'studio_read_scene', description: 'Read one scene by ID from a project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name', 'sceneId'], additionalProperties: false } },
   { name: 'studio_read_character', description: 'Read one Character DNA record by ID from a project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name', 'characterId'], additionalProperties: false } },
   { name: 'studio_read_project', description: 'Read a project and return its content hash for safe optimistic-concurrency updates.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}\\.rimanim$' } }, required: ['name'], additionalProperties: false } },
+  { name: 'studio_list_project_revisions', description: 'List immutable project snapshots created before previous writes and restores.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
+  { name: 'studio_restore_project_revision', description: 'Restore a prior project snapshot, requiring the current project SHA to prevent overwriting concurrent edits.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, revisionId: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'revisionId', 'expectedSha256'], additionalProperties: false } },
   { name: 'studio_write_project', description: 'Create or replace a structurally checked .rimanim project. Existing files require the current expectedSha256 returned by studio_read_project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, content: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'content'], additionalProperties: false } },
   { name: 'render_queue_list', description: 'List durable render jobs and their persisted lifecycle state.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'render_job_status', description: 'Get status and progress for one render job.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
@@ -132,15 +167,45 @@ async function callTool(name, args = {}) {
         throw new Error('Project changed since it was read; fetch it again and retry with the new expectedSha256');
       }
       if (!existing && args.expectedSha256) throw new Error('Project does not exist; omit expectedSha256 to create it');
-      await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-      const temporary = path + '.' + randomUUID() + '.tmp';
-      try {
-        const handle = await import('node:fs/promises').then(fs => fs.open(temporary, 'wx', 0o600));
-        try { await handle.writeFile(JSON.stringify(project, null, 2)); await handle.sync(); }
-        finally { await handle.close(); }
-        await rename(temporary, path);
-      } catch (error) { await rm(temporary, { force: true }); throw error; }
-      return { name: args.name, sha256: digest(await readFile(path)), bytes: (await stat(path)).size };
+      if (existing) await snapshotProject(args.name, existing);
+      const serialized = Buffer.from(JSON.stringify(project, null, 2));
+      await saveAtomic(path, serialized);
+      return { name: args.name, sha256: digest(serialized), bytes: serialized.length, snapshotCreated: Boolean(existing) };
+    }
+    case 'studio_list_project_revisions': {
+      const directory = await historyDirectory(args.name);
+      const entries = await readdir(directory, { withFileTypes: true });
+      const revisions = [];
+      for (const entry of entries) {
+        if (!entry.isFile() || !/^[0-9a-f-]{36}\\.rimanim$/i.test(entry.name)) continue;
+        const path = join(directory, entry.name);
+        const info = await lstat(path);
+        if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) continue;
+        const bytes = await readFile(path);
+        revisions.push({ revisionId: entry.name.slice(0, -8), sha256: digest(bytes), bytes: info.size, createdAt: info.mtime.toISOString() });
+      }
+      revisions.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return { name: args.name, revisions };
+    }
+    case 'studio_restore_project_revision': {
+      const path = safeProjectPath(args.name);
+      if (typeof args.revisionId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.revisionId)) {
+        throw new Error('Invalid project revision ID');
+      }
+      const currentInfo = await lstat(path);
+      if (!currentInfo.isFile() || currentInfo.isSymbolicLink() || currentInfo.size > MAX_PROJECT_BYTES) throw new Error('Current project is not a permitted regular file');
+      const current = await readFile(path);
+      if (digest(current) !== args.expectedSha256) throw new Error('Current project changed; read it again before restoring a revision');
+      const directory = await historyDirectory(args.name);
+      const revisionPath = join(directory, args.revisionId + '.rimanim');
+      const revisionInfo = await lstat(revisionPath);
+      if (!revisionInfo.isFile() || revisionInfo.isSymbolicLink() || revisionInfo.size > MAX_PROJECT_BYTES) throw new Error('Revision is not a permitted regular file');
+      const revision = await readFile(revisionPath);
+      const project = validateProject(JSON.parse(revision.toString('utf8')));
+      await snapshotProject(args.name, current);
+      const serialized = Buffer.from(JSON.stringify(project, null, 2));
+      await saveAtomic(path, serialized);
+      return { name: args.name, restoredRevisionId: args.revisionId, sha256: digest(serialized), bytes: serialized.length };
     }
     case 'render_queue_list':
       return await workerRequest('/v1/jobs');
