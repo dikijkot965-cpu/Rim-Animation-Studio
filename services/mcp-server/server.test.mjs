@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -102,6 +102,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_write_project'));
   assert.ok(names.includes('studio_create_scene_from_plan'));
   assert.ok(names.includes('studio_render_scene_svg'));
+  assert.ok(names.includes('studio_render_scene_to_mp4'));
+  assert.ok(names.includes('render_job_download'));
   assert.ok(names.includes('render_queue_list'));
   assert.ok(names.includes('render_job_retry'));
   assert.ok(names.includes('render_job_cancel'));
@@ -302,4 +304,60 @@ test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene ge
   };
   assert.deepEqual(pixel(7, 7), [255, 0, 0, 255]);
   assert.deepEqual(pixel(1, 1), [255, 255, 255, 255]);
+});
+
+test('MCP headless vector scene render uploads bounded PNG frames and persists MP4 output', async t => {
+  const projectRoot = await mkdtemp(join(tmpdir(), 'rim-mcp-headless-project-'));
+  const workerRoot = await mkdtemp(join(tmpdir(), 'rim-mcp-headless-worker-'));
+  const token = 'mcp-headless-render-token-with-enough-entropy-123456';
+  const fakeFfmpeg = join(workerRoot, 'fake-ffmpeg.sh');
+  let worker;
+  t.after(async () => {
+    if (worker?.listening) await close(worker);
+    await rm(projectRoot, { recursive: true, force: true });
+    await rm(workerRoot, { recursive: true, force: true });
+  });
+
+  await writeFile(fakeFfmpeg, '#!/bin/sh\nfor arg do output="$arg"; done\nprintf "mcp-headless-mp4" > "$output"\n');
+  await chmod(fakeFfmpeg, 0o700);
+  worker = createRenderWorkerServer({ token, rootDir: workerRoot, ffmpegPath: fakeFfmpeg });
+  const workerUrl = await listen(worker);
+  const script = resolve('services/mcp-server/server.mjs');
+  const invoke = (name, args) => {
+    const input = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }),
+    ].join('\n') + '\n';
+    const child = spawnSync(process.execPath, [script], {
+      input, encoding: 'utf8', timeout: 15000,
+      env: { ...process.env, RIM_PROJECT_DIR: projectRoot, RIM_RENDER_WORKER_URL: workerUrl, RIM_RENDER_TOKEN: token },
+    });
+    assert.equal(child.status, 0, child.stderr);
+    const messages = child.stdout.trim().split('\n').map(line => JSON.parse(line));
+    const result = messages[1].result;
+    if (result.isError) throw new Error(result.content?.[0]?.text ?? 'MCP tool failed');
+    return JSON.parse(result.content[0].text);
+  };
+
+  const project = {
+    format: 'rimanim', schemaVersion: 1, id: 'mp4-project', name: 'Headless MP4',
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    settings: { width: 32, height: 32, fps: 24 }, characters: [],
+    scenes: [{
+      id: 'scene-headless-mp4', name: 'Headless MP4 Scene', durationFrames: 2, background: '#ffffff', characters: [],
+      layers: [{ id: 'layer-1', name: 'Shapes', visible: true, locked: false, opacity: 1, objects: [
+        { id: 'rect-1', kind: 'rect', x: 4, y: 4, width: 12, height: 12, stroke: '#000000', fill: '#ff0000', strokeWidth: 1, opacity: 1 },
+      ] }],
+    }],
+  };
+  invoke('studio_write_project', { name: 'headless.rimanim', content: JSON.stringify(project) });
+  const rendered = invoke('studio_render_scene_to_mp4', {
+    name: 'headless.rimanim', sceneId: 'scene-headless-mp4', timeoutMs: 10000,
+  });
+  assert.equal(rendered.frameCount, 2);
+  assert.equal(rendered.bytes, Buffer.byteLength('mcp-headless-mp4'));
+  assert.match(rendered.outputPath, /\.rim-renders\/headless\.rimanim\/scene-headless-mp4\.mp4$/);
+  const saved = await readFile(join(projectRoot, rendered.outputPath));
+  assert.equal(saved.toString(), 'mcp-headless-mp4');
+  assert.equal((await readdir(workerRoot)).length, 1, 'successful MP4 downloads remove the completed Worker job');
 });
