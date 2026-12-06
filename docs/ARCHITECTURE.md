@@ -1,43 +1,61 @@
-# Architecture decisions
+# Architecture decisions — RIM Animation Studio
+
+Актуальный срез: 2026-12-06. Подробная матрица реализованных функций и незакрытых задач: [STATUS_0.8.3_RU.md](STATUS_0.8.3_RU.md).
 
 ## Product boundary
 RIM Animation Studio is a standalone repository and deployable product. It must not share runtime code or release pipelines with the RIM messenger.
 
-## Current stack (0.6.2)
-- React 18 + TypeScript 5 + Vite 5: editor UI and application shell; dependency versions are pinned for repeatable installs.
-- Canvas 2D: deterministic preview, initial drawing tools and a shared scene-frame renderer.
-- MediaRecorder + canvas.captureStream: browser-side scene-to-WebM export at project resolution/FPS; MP4/H.264 remains a server-renderer responsibility.
-- IndexedDB (`idb`): browser-local project and binary asset persistence with debounced project autosave; database schema v2 adds an `assets` object store.
-- Browser Storage API: quota estimates and optional persistent-storage request; persistence remains browser-controlled and is not a backup or cloud sync.
-- Zod: runtime validation for imported and saved `.rimanim` project documents.
-- JSON `.rimanim`: versioned project interchange format; current schema v1 supports optional per-object transform keyframes and optional easing modes (`linear`, `ease-in`, `ease-out`, `ease-in-out`).
-- Node.js MCP service: planned as a separate process; MCP is an orchestration interface, not a renderer.
-- Node.js + FFmpeg render worker MVP: accepts validated PNG frame sequences and encodes MP4/H.264; it does not yet load .rimanim projects or render character rigs.
+## Current stack
+- React 18 + TypeScript 5.7 + Vite 5: editor UI and application shell.
+- Canvas 2D: drawing, rig overlays, deterministic frame drawing and browser preview.
+- SVG-like vector data: paths and weighted character mesh geometry.
+- MediaRecorder + canvas.captureStream: browser WebM export.
+- Node.js + FFmpeg render worker: authenticated PNG-sequence encoding to MP4/H.264; it does not yet load and render .rimanim projects.
+- IndexedDB via idb: browser-local project documents and binary assets.
+- Zod: runtime validation for imported and saved .rimanim project documents.
+- JSON .rimanim, schemaVersion 1: optional skeleton, mesh and animation fields preserve compatibility with older project documents.
+
+## Bounded contexts (current and target)
+- `core`: project types, schema validation, pure project mutations and undo/redo history.
+- `animation`: transform interpolation, easing, timeline frame mapping, skeleton FK/IK, pose interpolation, weighted mesh deformation and frame export.
+- `editor`: React application shell, CanvasStage, TimelinePanel and MeshAuthoringPanel.
+- `storage`: IndexedDB projects/assets, import/export, quota inspection and browser-persistence request.
+- `render-worker`: independent authenticated HTTP service for bounded PNG uploads and FFmpeg encoding.
+- `mcp` / `ai-director`: not yet implemented; planned as separate processes/packages.
+- `cloud-storage`: not yet implemented; future private object storage adapter with signed URLs, checksums and lifecycle management.
 
 ## Core invariants
 1. Character identity data is separate from scene instances.
 2. Scene objects belong to explicit layers.
-3. Project format has a schema version and migration path.
+3. Project format has a schema version and explicit migration path for incompatible changes.
 4. Editing one object/frame must not rewrite unrelated scene data.
-5. Long-running render jobs must be resumable and idempotent.
-6. No feature is marked complete until automated tests exercise it.
-7. A keyframe at a later frame must preserve a baseline pose at frame 1.
-8. Locked layers cannot be modified by drawing or transform operations.
+5. Locked layers cannot be modified by drawing or transform operations.
+6. Character DNA content cannot be changed through domain mutations while locked; unlocking is a separate operation.
+7. Keyframes are one-based, unique per track and bounded by scene duration.
+8. Skeletons have unique bone IDs, exactly one root, valid parent references and no cycles.
+9. A weighted mesh requires a valid skeleton and references existing bones/vertices.
+10. Browser-local persistence must never be described as cloud backup.
 
-## Service boundaries
-- `editor`: UI, drawing interactions, selection, timeline and history.
-- `core`: project/scene/character domain types and validation.
-- `animation`: deterministic transform interpolation, parent-first skeletal forward kinematics, two-bone inverse kinematics, and sparse pose-keyframe evaluation.
-- `storage`: IndexedDB persistence, binary asset library, quota inspection, project import/export and explicit downloads.
-- `cloud-storage`: planned authenticated object storage adapter (R2-compatible) with signed uploads/downloads, checksums and lifecycle policy.
-- `mcp`: authenticated command interface (planned separate package).
-- `renderer`: deterministic scene-to-frame rendering and WebM recording are implemented in-browser; a separate FFmpeg worker MVP encodes uploaded frame sequences to MP4. Project-aware server rendering, durable distributed queueing and resumable cloud-asset jobs remain future work.
+## Deterministic animation
+The long-term target is one deterministic scene evaluator shared by editor preview, frame inspection and offline rendering. Current code has shared animation primitives and a Canvas frame renderer, but the full project-aware offline evaluator is not yet complete. Do not claim preview/export parity until it is tested with the same fixtures.
 
-## Asset storage boundary
+## Storage boundary
+Projects and binary assets currently live in the current browser profile's IndexedDB. They are not automatically synchronized to another device and may be lost if site data is cleared. Persistent-storage requests are browser-controlled and are not a backup. Important projects and assets must be exported separately.
 
-The current asset library stores original file Blobs in the browser's IndexedDB, separate from `.rimanim` JSON. Character DNA records store references to asset IDs, not embedded binary data. Assets are device/browser-profile local, are not synchronized to another phone or browser, and are not guaranteed to survive site-data clearing. Users must export important files separately. Do not represent browser storage as cloud backup.
+A future cloud adapter must use private buckets, short-lived signed URLs, per-user/project authorization, content hashes, resumable uploads, explicit retention/deletion and a restore path. Never expose service credentials in the browser.
 
-The cloud-storage adapter must use private buckets, short-lived signed URLs, per-user/project authorization, content hashes, resumable multipart uploads for large videos, explicit retention/deletion, and a restore path. Supabase should hold ownership/metadata; R2 should hold binary objects. Never expose service credentials in the browser.
+## Render boundary
+The standalone worker validates bounded render profiles, authenticates requests with a bearer token, accepts ordered PNG frames, persists job metadata and invokes FFmpeg with a fixed argument vector (no shell interpolation). It includes upload/job quotas, retention, cancellation/timeout controls and per-job mutation serialization. It currently encodes frame sequences only; it does not parse project JSON, evaluate animation or render characters.
 
-## Known implementation boundary
-The current milestone (v0.6.3) includes a Canvas 2D editor foundation, transform keyframes, onion skin preview, browser WebM export and a separate FFmpeg worker that encodes uploaded PNG sequences. The v0.6.3 increment adds a deterministic 16-bone humanoid rig template, validated skeleton topology, joint limits, forward kinematics, two-bone IK and sparse pose-keyframe interpolation. The editor can display/select rig bones on the canvas, edit a selected bone's rotation at the current frame, and manage pose keyframes. Mesh/skin deformation, drag-target IK handles, full rig authoring, project-aware server rendering, authenticated cloud storage, integrated render queue, MCP and automated visual QC remain future milestones.
+## Known maintainability risks
+- `src/App.tsx` remains a large orchestration component. New domain logic belongs in focused modules.
+- The browser app has domain and worker tests but lacks comprehensive browser E2E and visual regression coverage.
+- The v1 project schema has accumulated optional fields. Keep legacy compatibility and add explicit migrations before incompatible changes.
+- Timeline drag behavior needs browser verification on mouse, pen and touch devices.
+
+## Engineering rules
+- Do not implement heavy video rendering in Cloudflare Workers.
+- Do not place API keys or worker secrets in client bundles or Git.
+- Do not add fake controls or claim incomplete functionality.
+- Keep changes in feature branches, add tests with domain changes, inspect the PR diff and merge only after CI succeeds.
+- Treat `docs/STATUS_0.8.3_RU.md` as the current implementation inventory; older handoff documents are historical snapshots.
