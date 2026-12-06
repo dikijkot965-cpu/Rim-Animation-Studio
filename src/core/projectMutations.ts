@@ -352,7 +352,9 @@ export function setCharacterPoseAtFrame(
   const existing = instance.poseKeyframes ?? [];
   let baseline: SkeletonPoseKeyframe[] = [...existing];
   if (baseline.length && new Set(baseline.map((key) => key.frame)).size !== baseline.length) return project;
-  if (!baseline.length && frame > 1) baseline = [{ id: uid(), frame: 1, pose: {} }];
+  if ((!baseline.length || baseline[0].frame > 1) && frame > 1) {
+    baseline = [{ id: uid(), frame: 1, pose: {} }, ...baseline];
+  }
 
   let currentPose: SkeletonPose;
   try {
