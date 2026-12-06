@@ -39,7 +39,7 @@ try {
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
   assert.deepEqual(getOnionSkinFrames(0, 0), []);
   const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
-  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA } = await import(`file://${join(out, 'core/projectMutations.js')}`);
+  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const project = createProject('Core smoke test');
   assert.equal(project.format, 'rimanim');
   assert.deepEqual(project.settings, { width: 1920, height: 1080, fps: 24 });
@@ -242,6 +242,36 @@ try {
   const limitedIK = solveTwoBoneIK(limitedRig, 'upper', 'lower', { x: 0, y: 0 }, { x: 0, y: 20 });
   assert.ok(limitedIK.pose.upper <= 10);
 
+  const rigDNA = { ...dna, id: 'rig-character', locked: true, skeleton: humanoid };
+  const rigProjectBase = createProject('Pose mutation test');
+  const rigScene = {
+    ...rigProjectBase.scenes[0],
+    characters: [{ id: 'scene-character-1', characterId: rigDNA.id, name: 'Кот', keyframes: [] }],
+  };
+  const rigProject = { ...rigProjectBase, characters: [rigDNA], scenes: [rigScene] };
+  const poseSceneId = rigScene.id;
+  const poseInstanceId = 'scene-character-1';
+  const firstPose = setCharacterPoseAtFrame(rigProject, poseSceneId, poseInstanceId, 10, { 'upper-arm-right': 50 });
+  let poseKeys = firstPose.scenes[0].characters[0].poseKeyframes;
+  assert.deepEqual(poseKeys.map((key) => key.frame), [1, 10], 'later pose edits must seed a rest-pose baseline');
+  assert.deepEqual(poseKeys[0].pose, {});
+  assert.equal(evaluatePoseKeyframes(poseKeys, 5)['upper-arm-right'], 25);
+  const secondPose = setCharacterPoseAtFrame(firstPose, poseSceneId, poseInstanceId, 10, { 'forearm-right': -40 });
+  poseKeys = secondPose.scenes[0].characters[0].poseKeyframes;
+  assert.equal(poseKeys[1].pose['upper-arm-right'], 50, 'partial bone edits preserve the other animated joints');
+  assert.equal(poseKeys[1].pose['forearm-right'], -40);
+  assert.equal(setCharacterPoseAtFrame(secondPose, poseSceneId, poseInstanceId, 10, { unknownBone: 20 }), secondPose);
+  assert.equal(setCharacterPoseAtFrame(secondPose, poseSceneId, poseInstanceId, 999, { 'upper-arm-right': 20 }), secondPose);
+  const easedPose = setCharacterPoseEasing(secondPose, poseSceneId, poseInstanceId, 10, 'ease-in');
+  assert.equal(easedPose.scenes[0].characters[0].poseKeyframes[1].easing, 'ease-in');
+  const movedPose = moveCharacterPoseKeyframe(easedPose, poseSceneId, poseInstanceId, 10, 12);
+  assert.deepEqual(movedPose.scenes[0].characters[0].poseKeyframes.map((key) => key.frame), [1, 12]);
+  assert.equal(moveCharacterPoseKeyframe(movedPose, poseSceneId, poseInstanceId, 12, 1), movedPose);
+  const deletedPose = deleteCharacterPoseKeyframe(movedPose, poseSceneId, poseInstanceId, 12);
+  assert.deepEqual(deletedPose.scenes[0].characters[0].poseKeyframes.map((key) => key.frame), [1]);
+  assert.equal(deleteCharacterPoseKeyframe(deletedPose, poseSceneId, poseInstanceId, 1).scenes[0].characters[0].poseKeyframes, undefined);
+  const normalizedPose = setCharacterPoseAtFrame(rigProject, poseSceneId, poseInstanceId, 1, { 'upper-arm-right': 999 });
+  assert.equal(normalizedPose.scenes[0].characters[0].poseKeyframes[0].pose['upper-arm-right'], 95, 'pose mutation normalizes angles and applies the joint limit');
   const shortestPath = interpolateSkeletonPose({ head: 350 }, { head: 10, arm: 40 }, 0.5);
   assert.equal(shortestPath.head, 360);
   assert.equal(shortestPath.arm, 20, 'missing starting bone rotation defaults to zero');
