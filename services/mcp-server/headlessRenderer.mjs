@@ -175,29 +175,30 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
   for (let py = box.top; py <= box.bottom; py += 1) {
     for (let px = box.left; px <= box.right; px += 1) {
       const local = inverse(px + 0.5, py + 0.5);
-      let inside = false;
-      let edge = false;
+      let signedInsideDistance = -Infinity;
       if (object.kind === 'rect') {
-        const left = ox;
-        const top = oy;
-        const right = ox + ow;
-        const bottom = oy + oh;
-        inside = local.x >= left && local.x <= right && local.y >= top && local.y <= bottom;
-        edge = inside && (local.x - left <= localStrokeRadius || right - local.x <= localStrokeRadius || local.y - top <= localStrokeRadius || bottom - local.y <= localStrokeRadius);
+        const qx = (Math.abs(local.x - (ox + ow / 2)) - Math.abs(ow / 2)) * Math.abs(matrix.scaleX);
+        const qy = (Math.abs(local.y - (oy + oh / 2)) - Math.abs(oh / 2)) * Math.abs(matrix.scaleY);
+        const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
+        const inside = Math.min(Math.max(qx, qy), 0);
+        signedInsideDistance = -(outside + inside);
       } else if (object.kind === 'ellipse') {
         const rx = Math.abs(ow / 2);
         const ry = Math.abs(oh / 2);
         if (rx > 0 && ry > 0) {
-          const dx = (local.x - (ox + ow / 2)) / rx;
-          const dy = (local.y - (oy + oh / 2)) / ry;
-          const radius = dx * dx + dy * dy;
-          inside = radius <= 1;
-          const thickness = strokeWidth / Math.max(1, Math.min(rx, ry));
-          edge = inside && radius >= (1 - thickness) ** 2;
+          const dx = local.x - (ox + ow / 2);
+          const dy = local.y - (oy + oh / 2);
+          const k0 = Math.sqrt((dx / rx) ** 2 + (dy / ry) ** 2);
+          const k1 = Math.sqrt((dx / (rx * rx)) ** 2 + (dy / (ry * ry)) ** 2);
+          const localSignedDistance = k1 > 0 ? (k0 * (k0 - 1)) / k1 : -Math.min(rx, ry);
+          signedInsideDistance = -localSignedDistance * Math.min(Math.abs(matrix.scaleX), Math.abs(matrix.scaleY));
         }
       } else throw new Error('Unsupported drawing object kind: ' + object.kind);
-      if (inside && fill) blend(data, width, height, px, py, fill, opacity);
-      if (edge && strokeWidth > 0) blend(data, width, height, px, py, stroke, opacity);
+      if (fill) blendCovered(data, width, height, px, py, fill, opacity, edgeCoverage(-signedInsideDistance));
+      if (strokeWidth > 0) {
+        const screenStrokeRadius = strokeWidth / 2 * (Math.abs(matrix.scaleX) + Math.abs(matrix.scaleY)) / 2;
+        blendCovered(data, width, height, px, py, stroke, opacity, edgeCoverage(Math.abs(signedInsideDistance), screenStrokeRadius));
+      }
     }
   }
   return operations;
