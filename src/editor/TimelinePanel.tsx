@@ -1,0 +1,61 @@
+import type { Scene } from '../core/types';
+
+type Props = {
+  scene: Scene;
+  frame: number;
+  selectedObjectId: string | null;
+  selectedCharacterId: string | null;
+  onFrameChange: (frame: number) => void;
+  onSelectObject: (id: string) => void;
+  onSelectCharacter: (id: string) => void;
+};
+
+type Marker = { id: string; frame: number; label: string };
+
+function TrackRow({ label, markers, frame, duration, active, onSelect }: {
+  label: string;
+  markers: Marker[];
+  frame: number;
+  duration: number;
+  active: boolean;
+  onSelect: (marker: Marker) => void;
+}) {
+  return <div className={`timeline-lane-row ${active ? 'active' : ''}`}>
+    <span className="timeline-lane-label" title={label}>{label}</span>
+    <div className="timeline-lane">
+      <span className="timeline-playhead" style={{ left: `${duration <= 1 ? 0 : ((frame - 1) / (duration - 1)) * 100}%` }} />
+      {markers.map(marker => <button
+        key={marker.id}
+        type="button"
+        className={`timeline-marker ${marker.frame === frame ? 'current' : ''}`}
+        style={{ left: `${duration <= 1 ? 0 : ((marker.frame - 1) / (duration - 1)) * 100}%` }}
+        title={`${label}: кадр ${marker.frame}`}
+        aria-label={`${label}, ключевой кадр ${marker.frame}`}
+        onClick={() => onSelect(marker)}
+      />)}
+    </div>
+    <span className="timeline-lane-count">{markers.length || '—'}</span>
+  </div>;
+}
+
+export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter }: Props) {
+  const objectTracks = scene.layers.flatMap(layer => layer.objects.map(object => ({
+    key: `object:${object.id}`,
+    label: `${layer.name} / ${object.kind === 'path' ? 'Рисунок' : object.kind === 'rect' ? 'Прямоугольник' : 'Эллипс'}`,
+    objectId: object.id,
+    markers: (object.keyframes ?? []).map(key => ({ id: key.id, frame: key.frame, label: 'Объект' })),
+  })));
+  const characterTracks = scene.characters.flatMap(instance => {
+    const transform = instance.keyframes.map(key => ({ id: key.id, frame: key.frame, label: 'Трансформация' }));
+    const pose = (instance.poseKeyframes ?? []).map(key => ({ id: key.id, frame: key.frame, label: 'Поза' }));
+    return [
+      { key: `character-transform:${instance.id}`, label: `${instance.name} / Положение`, characterId: instance.characterId, kind: 'character' as const, markers: transform },
+      { key: `character-pose:${instance.id}`, label: `${instance.name} / Скелетная поза`, characterId: instance.characterId, kind: 'character' as const, markers: pose },
+    ];
+  });
+  return <div className="timeline-lanes" aria-label="Дорожки ключевых кадров">
+    {objectTracks.map(track => <TrackRow key={track.key} label={track.label} markers={track.markers} frame={frame} duration={scene.durationFrames} active={selectedObjectId === track.objectId} onSelect={marker => { onSelectObject(track.objectId); onFrameChange(marker.frame); }} />)}
+    {characterTracks.map(track => <TrackRow key={track.key} label={track.label} markers={track.markers} frame={frame} duration={scene.durationFrames} active={selectedCharacterId === track.characterId} onSelect={marker => { onSelectCharacter(track.characterId); onFrameChange(marker.frame); }} />)}
+    {!objectTracks.length && !characterTracks.length && <p className="timeline-empty">Добавьте рисунок или персонажа, чтобы создавать отдельные дорожки анимации</p>}
+  </div>;
+}
