@@ -209,6 +209,7 @@ export async function recoverRenderJobs(rootDir) {
     const directory = join(rootDir, entry.name);
     try {
       const job = await readJob(directory);
+      const previousUploadedFrames = Number(job.uploadedFrames) || 0;
       let contiguous = 0;
       let totalBytes = 0;
       for (let frame = 1; frame <= job.frameCount; frame += 1) {
@@ -233,7 +234,7 @@ export async function recoverRenderJobs(rootDir) {
         // A child process cannot survive a worker restart. Re-encode from durable PNGs.
         job.status = 'uploading';
         job.error = 'Encoding was interrupted by worker restart; all accepted frames were retained. Submit complete to retry.';
-      } else if (previousStatus === 'uploading' && contiguous !== job.uploadedFrames) {
+      } else if (previousStatus === 'uploading' && contiguous !== previousUploadedFrames) {
         job.error = 'Upload manifest reconciled from durable frame files after restart.';
       }
       if (previousStatus === 'complete' && !(await stat(join(directory, 'output.mp4')).catch(() => null))) {
