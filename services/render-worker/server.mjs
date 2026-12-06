@@ -167,12 +167,19 @@ async function getStorageUsage(rootDir, limits) {
   return { storedBytes, reservedBytes, activeJobs };
 }
 
-async function verifyPng(path) {
+async function readPngHeader(path) {
   const handle = await open(path, 'r');
   try {
-    const signature = Buffer.alloc(8);
-    const { bytesRead } = await handle.read(signature, 0, 8, 0);
-    return bytesRead === 8 && signature.equals(PNG_SIGNATURE);
+    // PNG IHDR is the first chunk and contains the dimensions before any
+    // compressed image data is processed by FFmpeg.
+    const header = Buffer.alloc(24);
+    const { bytesRead } = await handle.read(header, 0, header.length, 0);
+    if (bytesRead !== header.length || !header.subarray(0, 8).equals(PNG_SIGNATURE)) return null;
+    if (header.readUInt32BE(8) !== 13 || header.toString('ascii', 12, 16) !== 'IHDR') return null;
+    const width = header.readUInt32BE(16);
+    const height = header.readUInt32BE(20);
+    if (width < 1 || height < 1) return null;
+    return { width, height };
   } finally {
     await handle.close();
   }
@@ -316,7 +323,11 @@ export function createRenderWorkerServer(options = {}) {
           });
           try {
             await pipeline(req, limiter, createWriteStream(temporaryPath, { flags: 'wx', mode: 0o600 }));
-            if (bytes < 8 || !(await verifyPng(temporaryPath))) throw new HttpError(400, 'Uploaded frame is not a PNG image');
+            const pngHeader = bytes >= 24 ? await readPngHeader(temporaryPath) : null;
+            if (!pngHeader) throw new HttpError(400, 'Uploaded frame has an invalid PNG header');
+            if (pngHeader.width !== currentJob.width || pngHeader.height !== currentJob.height) {
+              throw new HttpError(400, `PNG dimensions must match the render job (${currentJob.width}×${currentJob.height})`);
+            }
             const digest = hash.digest('hex');
             if (frameNumber <= currentJob.uploadedFrames) {
               const existing = await stat(finalPath).catch(() => null);
