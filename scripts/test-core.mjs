@@ -391,6 +391,27 @@ try {
   const expectedHeadTip = evaluateCharacterSkeleton(enlargedHead, { x: 0, y: 0 }).find(bone => bone.boneId === 'head').end;
   assert.ok(Math.abs(enlargedHeadMesh.vertices[0].x - expectedHeadTip.x) < 1e-8, 'mesh head tip follows headScale along the head bone');
   assert.ok(Math.abs(enlargedHeadMesh.vertices[0].y - expectedHeadTip.y) < 1e-8, 'mesh head tip follows headScale along the head bone');
+  const assertMeshBoneEndFollowsProportion = (boneId, proportionKey) => {
+    const bindBone = evaluateSkeleton(meshCharacter.skeleton, { x: 0, y: 0 }).find(bone => bone.boneId === boneId);
+    const fixture = {
+      ...meshCharacter,
+      mesh: {
+        vertices: [
+          { id: `${boneId}-tip`, x: bindBone.end.x, y: bindBone.end.y, weights: { [boneId]: 1 } },
+          { id: `${boneId}-side-a`, x: bindBone.end.x + 4, y: bindBone.end.y, weights: { [boneId]: 1 } },
+          { id: `${boneId}-side-b`, x: bindBone.end.x, y: bindBone.end.y + 4, weights: { [boneId]: 1 } },
+        ],
+        polygons: [{ id: `${boneId}-triangle`, vertexIds: [`${boneId}-tip`, `${boneId}-side-a`, `${boneId}-side-b`], fill: '#ffffff', stroke: '#000000', strokeWidth: 1, layer: 0 }],
+      },
+      proportions: { ...meshCharacter.proportions, [proportionKey]: 1.5 },
+    };
+    const actual = deformCharacterMesh(fixture, { x: 0, y: 0 }).vertices[0];
+    const expected = evaluateCharacterSkeleton(fixture, { x: 0, y: 0 }).find(bone => bone.boneId === boneId).end;
+    assert.ok(Math.abs(actual.x - expected.x) < 1e-8, `${boneId} mesh endpoint follows ${proportionKey} on X`);
+    assert.ok(Math.abs(actual.y - expected.y) < 1e-8, `${boneId} mesh endpoint follows ${proportionKey} on Y`);
+  };
+  assertMeshBoneEndFollowsProportion('torso', 'torsoScale');
+  assertMeshBoneEndFollowsProportion('thigh-left', 'limbScale');
   const deformedMesh = deformCharacterMesh(meshCharacter, { x: 100, y: 50 }, { pelvis: 20 });
   assert.equal(deformedMesh.vertices.length, 3);
   assert.ok(Math.abs(deformedMesh.vertices[0].x - 100) < 1e-8);
