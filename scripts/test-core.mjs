@@ -8,12 +8,24 @@ const out = mkdtempSync(join(root, '.rim-animation-core-'));
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
   const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'),
-    join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+    join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
+  const { frameFromTimelinePosition, stepTimelineFrame } = await import(`file://${join(out, 'animation/timeline.js')}`);
+  assert.equal(frameFromTimelinePosition(0, 0, 100, 101), 1, 'timeline pointer maps left edge to first frame');
+  assert.equal(frameFromTimelinePosition(100, 0, 100, 101), 101, 'timeline pointer maps right edge to last frame');
+  assert.equal(frameFromTimelinePosition(50, 0, 100, 101), 51, 'timeline pointer maps midpoint to midpoint frame');
+  assert.equal(frameFromTimelinePosition(-20, 0, 100, 101), 1, 'timeline pointer clamps before lane');
+  assert.equal(frameFromTimelinePosition(120, 0, 100, 101), 101, 'timeline pointer clamps after lane');
+  assert.equal(frameFromTimelinePosition(50, 0, 0, 101), 1, 'zero-width timeline lane is safe');
+  assert.equal(frameFromTimelinePosition(50, 0, 100, 1), 1, 'single-frame scene stays at frame one');
+  assert.equal(stepTimelineFrame(1, -1, 10), 1, 'keyboard navigation clamps at scene start');
+  assert.equal(stepTimelineFrame(10, 1, 10), 10, 'keyboard navigation clamps at scene end');
+  assert.equal(stepTimelineFrame(5, 2, 10), 7, 'keyboard navigation advances by requested delta');
+
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
