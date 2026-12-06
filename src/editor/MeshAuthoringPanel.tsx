@@ -23,21 +23,28 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
   const issues = useMemo(() => inspectCharacterMesh(character), [character]);
   const patch = (next: CharacterMesh) => onChange(next);
 
-  const toMeshPoint = (event: ReactPointerEvent<SVGSVGElement>) => {
-    const svg = event.currentTarget;
+  const toMeshPointFromClient = (svg: SVGSVGElement, clientX: number, clientY: number) => {
     const matrix = svg.getScreenCTM();
     if (!matrix) return null;
     const point = svg.createSVGPoint();
-    point.x = event.clientX;
-    point.y = event.clientY;
+    point.x = clientX;
+    point.y = clientY;
     const local = point.matrixTransform(matrix.inverse());
     return Number.isFinite(local.x) && Number.isFinite(local.y) ? { x: local.x, y: local.y } : null;
   };
 
+  const toMeshPoint = (event: ReactPointerEvent<SVGSVGElement>) =>
+    toMeshPointFromClient(event.currentTarget, event.clientX, event.clientY);
+
   const beginVertexDrag = (event: ReactPointerEvent<SVGCircleElement>, vertexId: string) => {
-    if (disabled || !mesh || drawingContour) return;
+    if (disabled || !mesh) return;
     event.preventDefault();
     event.stopPropagation();
+    if (drawingContour) {
+      const vertex = mesh.vertices.find(item => item.id === vertexId);
+      if (vertex) setContourPoints(current => [...current, { x: vertex.x, y: vertex.y }]);
+      return;
+    }
     const svg = event.currentTarget.ownerSVGElement;
     if (!svg) return;
     svg.setPointerCapture(event.pointerId);
@@ -135,7 +142,17 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
             strokeWidth={polygon.strokeWidth}
             vectorEffect="non-scaling-stroke"
             className={selectedPolygonId === polygon.id ? 'selected' : ''}
-            onPointerDown={event => { event.stopPropagation(); setSelectedPolygonId(polygon.id); setSelectedVertexId(''); }}
+            onPointerDown={event => {
+              event.stopPropagation();
+              if (drawingContour) {
+                const svg = event.currentTarget.ownerSVGElement;
+                const point = svg ? toMeshPointFromClient(svg, event.clientX, event.clientY) : null;
+                if (point) setContourPoints(current => [...current, point]);
+                return;
+              }
+              setSelectedPolygonId(polygon.id);
+              setSelectedVertexId('');
+            }}
           />;
         })}
         {drawingContour && contourPoints.length > 0 && <>
