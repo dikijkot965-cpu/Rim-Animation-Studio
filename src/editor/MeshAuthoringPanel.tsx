@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { CharacterDNA, CharacterMesh, Point, SkinPolygon } from '../core/types';
 import {
-  addMeshVertex, createHumanoidMesh, deleteMeshPolygon, deleteMeshVertex,
+  addMeshPolygon, addMeshVertex, createHumanoidMesh, deleteMeshPolygon, deleteMeshVertex,
   inspectCharacterMesh, moveMeshVertex, setMeshVertexWeight, updateMeshPolygon,
 } from '../animation/meshAuthoring';
 
