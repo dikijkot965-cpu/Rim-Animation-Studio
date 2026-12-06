@@ -254,8 +254,31 @@ const tools = [
   { name: 'studio_read_project', description: 'Read a project and return its content hash for safe optimistic-concurrency updates.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}\\.rimanim$' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_list_project_revisions', description: 'List immutable project snapshots created before previous writes and restores.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_restore_project_revision', description: 'Restore a prior project snapshot, requiring the current project SHA to prevent overwriting concurrent edits.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, revisionId: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'revisionId', 'expectedSha256'], additionalProperties: false } },
-  { name: 'studio_create_scene_from_plan', description: 'AI Director: append a fully validated scene with vector layers, drawing objects and optional transform keyframes. Requires the latest project SHA-256; creates a recovery snapshot before writing.', inputSchema: { type: 'object', properties: {
-    name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64} 'Create or replace a structurally checked .rimanim project. Existing files require the current expectedSha256 returned by studio_read_project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, content: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'content'], additionalProperties: false } },
+  { name: 'studio_create_scene_from_plan', description: 'AI Director: append a validated vector scene with transform keyframes. Requires the latest project SHA-256 and snapshots the project before writing.', inputSchema: { type: 'object', properties: {
+    name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+    plan: { type: 'object', properties: {
+      sceneId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,80}$' }, name: { type: 'string', minLength: 1, maxLength: 120 },
+      durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, background: { type: 'string', maxLength: 64 },
+      layers: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', properties: {
+        name: { type: 'string', minLength: 1, maxLength: 120 }, visible: { type: 'boolean' }, locked: { type: 'boolean' },
+        opacity: { type: 'number', minimum: 0, maximum: 1 }, zIndex: { type: 'number' },
+        objects: { type: 'array', maxItems: 1000, items: { type: 'object', properties: {
+          kind: { type: 'string', enum: ['rect', 'ellipse', 'path'] }, x: { type: 'number' }, y: { type: 'number' },
+          width: { type: 'number', minimum: 0 }, height: { type: 'number', minimum: 0 },
+          stroke: { type: 'string' }, fill: { type: 'string' }, strokeWidth: { type: 'number', minimum: 0 },
+          opacity: { type: 'number', minimum: 0, maximum: 1 },
+          points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'], additionalProperties: false } },
+          keyframes: { type: 'array', maxItems: 1000, items: { type: 'object', properties: {
+            frame: { type: 'integer', minimum: 1 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' },
+            scaleX: { type: 'number' }, scaleY: { type: 'number' }, opacity: { type: 'number', minimum: 0, maximum: 1 },
+            easing: { type: 'string', enum: ['linear', 'ease-in', 'ease-out', 'ease-in-out'] },
+          }, required: ['frame', 'x', 'y'], additionalProperties: false } },
+        }, required: ['kind', 'x', 'y', 'width', 'height'], additionalProperties: false } },
+      }, required: ['name', 'objects'], additionalProperties: false } },
+    }, required: ['sceneId', 'name', 'durationFrames', 'background', 'layers'], additionalProperties: false },
+  }, required: ['name', 'expectedSha256', 'plan'], additionalProperties: false } },
+  { name: 'studio_render_scene_svg', description: 'Render one vector-only scene frame as deterministic headless SVG. Character rig/mesh scenes are explicitly rejected until the headless character renderer is complete.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, frame: { type: 'integer', minimum: 1 } }, required: ['name', 'sceneId'], additionalProperties: false } },
+  { name: 'studio_write_project', description: 'Create or replace a structurally checked .rimanim project. Existing files require the current expectedSha256 returned by studio_read_project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, content: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'content'], additionalProperties: false } },
   { name: 'render_queue_list', description: 'List durable render jobs and their persisted lifecycle state.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'render_job_status', description: 'Get status and progress for one render job.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'render_job_retry', description: 'Retry a failed or recovered render job when all source frames are present.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
