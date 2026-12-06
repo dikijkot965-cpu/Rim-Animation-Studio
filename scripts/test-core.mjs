@@ -198,7 +198,7 @@ try {
   assert.equal(torsoWorld.start.x, 523, 'torso attachment is evaluated at 50% of the pelvis segment');
   assert.equal(torsoWorld.start.y, 300);
   assert.ok(torsoWorld.end.y < torsoWorld.start.y, 'negative rest angle points upward in canvas coordinates');
-  const raisedArm = evaluateSkeleton(humanoid, { x: 0, y: 0 }, { 'upper-arm-right': 45 });
+  const raisedArm = evaluateSkeleton(humanoid, { x: 500, y: 300 }, { 'upper-arm-right': 45 });
   assert.notDeepEqual(
     raisedArm.find((bone) => bone.boneId === 'forearm-right').end,
     humanoidWorld.find((bone) => bone.boneId === 'forearm-right').end,
@@ -231,10 +231,9 @@ try {
   const unreachableIK = solveTwoBoneIK(twoBoneRig, 'upper', 'lower', { x: 0, y: 0 }, { x: 50, y: 0 });
   assert.equal(unreachableIK.reachable, false);
   assert.ok(unreachableIK.error > 20);
-  assert.throws(
-    () => solveTwoBoneIK(twoBoneRig, 'upper', 'lower', { x: 0, y: 0 }, { x: 10, y: 10 }, {}, -1),
-    (error) => error instanceof Error,
-  );
+  const alternateIK = solveTwoBoneIK(twoBoneRig, 'upper', 'lower', { x: 0, y: 0 }, { x: 10, y: 10 }, {}, -1);
+  assert.equal(alternateIK.reachable, true);
+  assert.notEqual(alternateIK.pose.upper, ik.pose.upper, 'bend direction selects the alternate elbow solution');
   const limitedRig = {
     ...twoBoneRig,
     bones: twoBoneRig.bones.map((bone) => bone.id === 'upper' ? { ...bone, maxRotation: 10 } : bone),
