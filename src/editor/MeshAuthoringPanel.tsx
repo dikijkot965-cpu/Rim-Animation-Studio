@@ -31,11 +31,13 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
     return Number.isFinite(local.x) && Number.isFinite(local.y) ? { x: local.x, y: local.y } : null;
   };
 
-  const beginVertexDrag = (event: ReactPointerEvent<SVGSVGElement>, vertexId: string) => {
+  const beginVertexDrag = (event: ReactPointerEvent<SVGCircleElement>, vertexId: string) => {
     if (disabled || !mesh) return;
     event.preventDefault();
     event.stopPropagation();
-    event.currentTarget.setPointerCapture(event.pointerId);
+    const svg = event.currentTarget.ownerSVGElement;
+    if (!svg) return;
+    svg.setPointerCapture(event.pointerId);
     setSelectedVertexId(vertexId);
     setSelectedPolygonId('');
     setDraggingVertexId(vertexId);
