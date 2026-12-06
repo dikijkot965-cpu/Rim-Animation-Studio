@@ -7,7 +7,10 @@ const clamp = (value:number,min:number,max:number) => Math.max(min,Math.min(max,
 
 export function createHumanoidMesh(character: CharacterDNA): CharacterMesh {
   if (!character.skeleton) throw new Error('Для меша необходим скелет персонажа');
-  const bones = evaluateSkeleton(character.skeleton,{x:0,y:0},{});
+  const scale = (value:number) => Math.max(0.25,Math.min(3,Number.isFinite(value)?value:1));
+  const {headScale,torsoScale,limbScale}=character.proportions;
+  const rig={...character.skeleton,bones:character.skeleton.bones.map(bone=>({...bone,length:bone.length*(bone.id==='head'?scale(headScale):bone.id==='torso'?scale(torsoScale):scale(limbScale))}))};
+  const bones = evaluateSkeleton(rig,{x:0,y:0},{});
   const vertices: SkinVertex[] = [];
   const polygons: SkinPolygon[] = [];
   const addPolygon = (id:string, points:{x:number;y:number}[], boneId:string, fill:string, layer:number) => {
@@ -59,13 +62,19 @@ export function deleteMeshVertex(mesh:CharacterMesh,vertexId:string):CharacterMe
   return {...mesh,vertices:mesh.vertices.filter(v=>v.id!==vertexId),polygons};
 }
 export function setMeshVertexWeight(mesh:CharacterMesh,vertexId:string,boneId:string,weight:number):CharacterMesh {
-  if(!Number.isFinite(weight)||weight<0||!boneId||!mesh.vertices.some(v=>v.id===vertexId)) return mesh;
+  if(!Number.isFinite(weight)||weight<0||weight>1||!boneId||!mesh.vertices.some(v=>v.id===vertexId)) return mesh;
   return {...mesh,vertices:mesh.vertices.map(v=>{
     if(v.id!==vertexId)return v;
-    const weights={...v.weights};
-    if(weight===0)delete weights[boneId];else weights[boneId]=weight;
-    const total=Object.values(weights).reduce((a,b)=>a+b,0);
-    return {...v,weights:total>0?Object.fromEntries(Object.entries(weights).map(([id,w])=>[id,w/total])):v.weights};
+    const others=Object.entries(v.weights).filter(([id])=>id!==boneId);
+    const otherTotal=others.reduce((sum,[,value])=>sum+value,0);
+    if(weight===0){
+      if(!others.length)return v;
+      return {...v,weights:Object.fromEntries(others.map(([id,value])=>[id,value/otherTotal]))};
+    }
+    const next:Record<string,number>={[boneId]:weight};
+    if(others.length&&otherTotal>0)for(const [id,value] of others)next[id]=(1-weight)*value/otherTotal;
+    else next[boneId]=1;
+    return {...v,weights:next};
   })};
 }
 export function addMeshPolygon(mesh:CharacterMesh,polygon:SkinPolygon):CharacterMesh {
