@@ -92,6 +92,9 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', () => {
   const names = mcpTools.map(tool => tool.name);
   assert.ok(names.includes('studio_read_project'));
+  assert.ok(names.includes('studio_project_summary'));
+  assert.ok(names.includes('studio_read_scene'));
+  assert.ok(names.includes('studio_read_character'));
   assert.ok(names.includes('studio_write_project'));
   assert.ok(names.includes('render_queue_list'));
   assert.ok(names.includes('render_job_retry'));
