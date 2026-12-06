@@ -93,7 +93,7 @@ try {
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
   assert.deepEqual(getOnionSkinFrames(0, 0), []);
   const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
-  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
+  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA, setCharacterTransformAtFrame, deleteCharacterTransformKeyframe, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const project = createProject('Core smoke test');
   assert.equal(project.format, 'rimanim');
   assert.deepEqual(project.settings, { width: 1920, height: 1080, fps: 24 });
@@ -361,6 +361,16 @@ try {
     characters: [{ id: 'scene-character-1', characterId: rigDNA.id, name: 'Кот', keyframes: [] }],
   };
   const rigProject = { ...rigProjectBase, characters: [rigDNA], scenes: [rigScene] };
+  const transformProject = setCharacterTransformAtFrame(rigProject, rigScene.id, rigScene.characters[0].id, 12, { x: 640, y: 420, rotation: 35, scaleX: 1.25, scaleY: 0.8 });
+  const transformKeys = transformProject.scenes[0].characters[0].keyframes;
+  assert.deepEqual(transformKeys.map(key => key.frame), [1, 12], 'first character transform key seeds a baseline and requested frame');
+  assert.equal(transformKeys[1].x, 640);
+  assert.equal(transformKeys[1].rotation, 35);
+  assert.equal(setCharacterTransformAtFrame(rigProject, rigScene.id, rigScene.characters[0].id, rigScene.durationFrames + 1, { x: 1, y: 1, rotation: 0, scaleX: 1, scaleY: 1 }), rigProject, 'character transform key creation is bounded by scene duration');
+  assert.equal(setCharacterTransformAtFrame(rigProject, rigScene.id, rigScene.characters[0].id, 2, { x: 1, y: 1, rotation: 0, scaleX: 0, scaleY: 1 }), rigProject, 'character transform scales must stay positive');
+  const withoutTransformKey = deleteCharacterTransformKeyframe(transformProject, rigScene.id, rigScene.characters[0].id, 12);
+  assert.deepEqual(withoutTransformKey.scenes[0].characters[0].keyframes.map(key => key.frame), [1], 'character transform key can be deleted without removing baseline');
+
   const duplicateCharacterKeys = { ...rigProject, scenes: [{ ...rigScene, characters: [{ ...rigScene.characters[0], keyframes: [{ id: 'a', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }, { id: 'b', frame: 1, x: 1, y: 1, rotation: 0, scaleX: 1, scaleY: 1 }] }] }] };
   assert.equal(projectSchema.safeParse(duplicateCharacterKeys).success, false, 'project import rejects duplicate character transform frames');
   const outOfRangeCharacterKeys = { ...rigProject, scenes: [{ ...rigScene, characters: [{ ...rigScene.characters[0], keyframes: [{ id: 'a', frame: rigScene.durationFrames + 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }] }] }] };
