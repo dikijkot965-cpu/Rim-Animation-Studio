@@ -525,9 +525,9 @@ test('headless path strokes use geometric width rather than the bounds padding',
     offset += length + 12;
   }
   const raw = inflateSync(Buffer.concat(chunks));
-  const alphaAt = (x, y) => raw[y * (24 * 4 + 1) + 1 + x * 4 + 3];
-  assert.ok(alphaAt(10, 8) > 240);
-  assert.ok(alphaAt(10, 6) < 10, 'the path must not be widened by the bounding-box safety padding');
+  const pixelAt = (x, y) => [...raw.subarray(y * (24 * 4 + 1) + 1 + x * 4, y * (24 * 4 + 1) + 1 + x * 4 + 4)];
+  assert.deepEqual(pixelAt(10, 8), [0, 0, 0, 255]);
+  assert.deepEqual(pixelAt(10, 6), [255, 255, 255, 255], 'the path must not be widened by the bounding-box safety padding');
 });
 
 
@@ -551,9 +551,9 @@ test('headless rectangle and ellipse fills antialias transformed subpixel bounda
   }
   const raw = inflateSync(Buffer.concat(chunks));
   const pixel = (x, y) => [...raw.subarray(y * (20 * 4 + 1) + 1 + x * 4, y * (20 * 4 + 1) + 1 + x * 4 + 4)];
-  assert.ok(pixel(3, 6)[3] > 0 && pixel(3, 6)[3] < 255, 'rectangle edge has fractional alpha');
+  assert.ok(pixel(3, 6)[0] > 0 && pixel(3, 6)[0] < 255, 'rectangle edge blends partially against the background');
   assert.deepEqual(pixel(6, 6), [255, 0, 0, 255], 'rectangle interior remains opaque');
-  assert.ok(pixel(11, 6)[3] > 0 && pixel(11, 6)[3] < 255, 'ellipse edge has fractional alpha');
+  assert.ok(pixel(11, 6)[1] > 0 && pixel(11, 6)[1] < 255, 'ellipse edge blends partially against the background');
   assert.deepEqual(pixel(14, 6), [0, 255, 0, 255], 'ellipse interior remains opaque');
 });
 
