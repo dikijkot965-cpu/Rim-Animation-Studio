@@ -87,12 +87,51 @@ const poseKeyframesSchema = z.array(poseKeyframeSchema).superRefine((keyframes, 
     ids.add(keyframe.id);
   });
 });
+const skinVertexSchema = z.object({
+  id: z.string().min(1), x: z.number().finite(), y: z.number().finite(),
+  weights: z.record(z.number().min(0).max(1).finite()).refine(
+    weights => Object.keys(weights).length > 0 && Object.values(weights).some(weight => weight > 0),
+    'A skin vertex must have at least one positive bone weight',
+  ),
+});
+const skinPolygonSchema = z.object({
+  id: z.string().min(1), vertexIds: z.array(z.string().min(1)).min(3).max(256),
+  fill: z.string(), stroke: z.string(), strokeWidth: z.number().nonnegative().finite(), layer: z.number().int(),
+});
+const characterMeshSchema = z.object({
+  vertices: z.array(skinVertexSchema).min(1).max(20_000),
+  polygons: z.array(skinPolygonSchema).min(1).max(10_000),
+}).superRefine((mesh, context) => {
+  const vertexIds = new Set<string>();
+  mesh.vertices.forEach((vertex, index) => {
+    if (vertexIds.has(vertex.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['vertices', index, 'id'], message: `Duplicate skin vertex id: ${vertex.id}` });
+    vertexIds.add(vertex.id);
+  });
+  const polygonIds = new Set<string>();
+  mesh.polygons.forEach((polygon, index) => {
+    if (polygonIds.has(polygon.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['polygons', index, 'id'], message: `Duplicate skin polygon id: ${polygon.id}` });
+    polygonIds.add(polygon.id);
+    if (new Set(polygon.vertexIds).size !== polygon.vertexIds.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ['polygons', index, 'vertexIds'], message: 'A polygon cannot repeat a vertex' });
+    polygon.vertexIds.forEach((id, vertexIndex) => {
+      if (!vertexIds.has(id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['polygons', index, 'vertexIds', vertexIndex], message: `Unknown skin vertex id: ${id}` });
+    });
+  });
+});
 const characterSchema = z.object({
   id: z.string().min(1), name: z.string().min(1), description: z.string(), palette: z.array(z.string()),
   locked: z.boolean(), referenceAssetIds: z.array(z.string()),
   proportions: z.object({ headScale: z.number().positive(), torsoScale: z.number().positive(), limbScale: z.number().positive() }),
   appearance: z.object({ hair: z.string(), eyes: z.string(), clothing: z.string(), accessories: z.array(z.string()) }),
   skeleton: skeletonRigSchema.optional(),
+  mesh: characterMeshSchema.optional(),
+}).superRefine((character, context) => {
+  if (character.mesh && !character.skeleton) context.addIssue({ code: z.ZodIssueCode.custom, path: ['mesh'], message: 'A weighted character mesh requires a skeleton' });
+  if (character.mesh && character.skeleton) {
+    const boneIds = new Set(character.skeleton.bones.map(bone => bone.id));
+    character.mesh.vertices.forEach((vertex, index) => Object.keys(vertex.weights).forEach(boneId => {
+      if (!boneIds.has(boneId)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['mesh', 'vertices', index, 'weights', boneId], message: `Unknown skin influence bone: ${boneId}` });
+    }));
+  }
 });
 const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.string().min(1), name: z.string(), keyframes: z.array(keyframeSchema), poseKeyframes: poseKeyframesSchema.optional() });
 const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive(), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema) });
