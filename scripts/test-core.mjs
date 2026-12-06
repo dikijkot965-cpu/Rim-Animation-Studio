@@ -216,6 +216,10 @@ try {
     ],
   };
   assert.deepEqual(validateSkeleton(twoBoneRig), []);
+  const wrappedRotation = evaluateSkeleton(twoBoneRig, { x: 0, y: 0 }, { upper: 360 });
+  assert.equal(wrappedRotation.find((bone) => bone.boneId === 'upper').localRotation, 0, '360 degrees is equivalent to zero before joint clamping');
+  const wrappedNegative = evaluateSkeleton(twoBoneRig, { x: 0, y: 0 }, { upper: 350 });
+  assert.equal(wrappedNegative.find((bone) => bone.boneId === 'upper').localRotation, -10);
   const fk = evaluateSkeleton(twoBoneRig, { x: 0, y: 0 }, { upper: 90 });
   assert.ok(Math.abs(fk.find((bone) => bone.boneId === 'upper').end.x) < 1e-8);
   assert.ok(Math.abs(fk.find((bone) => bone.boneId === 'lower').end.y - 20) < 1e-8);
