@@ -42,6 +42,15 @@ try {
   assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], layers: schemaWithZ.scenes[0].layers.map((layer, index) => index === 0 ? { ...layer, zIndex: 100_001 } : layer) }] }).success, false, 'compositor depth is bounded by the project schema');
 
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
+  const characterRotationKeys = (from, to) => [
+    { id: 'rotation-a', frame: 1, x: 0, y: 0, rotation: from, scaleX: 1, scaleY: 1 },
+    { id: 'rotation-b', frame: 11, x: 10, y: 20, rotation: to, scaleX: 2, scaleY: 3 },
+  ];
+  assert.equal(interpolateKeyframes(characterRotationKeys(350, 10), 6).rotation, 360,
+    'browser character transforms use the same shortest angular path as headless rendering');
+  assert.equal(interpolateKeyframes(characterRotationKeys(10, 350), 6).rotation, 0);
+  assert.equal(interpolateKeyframes(characterRotationKeys(170, -170), 6).rotation, 180);
+
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
   const { frameFromTimelinePosition, stepTimelineFrame } = await import(`file://${join(out, 'animation/timeline.js')}`);
   assert.equal(frameFromTimelinePosition(0, 0, 100, 101), 1, 'timeline pointer maps left edge to first frame');
