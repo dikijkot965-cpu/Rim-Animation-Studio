@@ -161,13 +161,13 @@ test('MCP project updates create immutable snapshots and restore with optimistic
     const input = [
       JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
       JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }),
-    ].join('\\n') + '\\n';
+    ].join('\n') + '\n';
     const child = spawnSync(process.execPath, [script], {
       input, encoding: 'utf8', timeout: 5000,
       env: { ...process.env, RIM_PROJECT_DIR: root },
     });
     assert.equal(child.status, 0, child.stderr);
-    const messages = child.stdout.trim().split('\\n').map(line => JSON.parse(line));
+    const messages = child.stdout.trim().split('\n').map(line => JSON.parse(line));
     const result = messages[1].result;
     assert.equal(result.isError, false, result.content?.[0]?.text);
     return JSON.parse(result.content[0].text);
