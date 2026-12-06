@@ -174,6 +174,13 @@ try {
   const schemaKey = { id: 'schema-key', frame: 2, x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 };
   const duplicateObjectKeyProject = { ...withObject, scenes: withObject.scenes.map(scene => ({ ...scene, layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer, objects: [{ ...drawing, keyframes: [schemaKey, { ...schemaKey, id: 'schema-key-2' }] }] } : layer) })) };
   assert.equal(projectSchema.safeParse(duplicateObjectKeyProject).success, false, 'project import rejects duplicate object keyframe frames');
+
+  const duplicateSceneIdProject = { ...withObject, scenes: [...withObject.scenes, { ...withObject.scenes[0] }] };
+  assert.equal(projectSchema.safeParse(duplicateSceneIdProject).success, false, 'project import rejects duplicate scene identifiers');
+  const duplicateLayerIdProject = { ...withObject, scenes: withObject.scenes.map(scene => ({ ...scene, layers: [...scene.layers, { ...scene.layers[0] }] })) };
+  assert.equal(projectSchema.safeParse(duplicateLayerIdProject).success, false, 'project import rejects duplicate layer identifiers within a scene');
+  const duplicateObjectIdProject = { ...withObject, scenes: withObject.scenes.map(scene => ({ ...scene, layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer, objects: [drawing, { ...drawing, id: 'duplicate-object' }] } : layer) })) };
+  assert.equal(projectSchema.safeParse(duplicateObjectIdProject).success, false, 'project import rejects duplicate drawing object identifiers within a scene');
   const outOfRangeObjectKeyProject = { ...withObject, scenes: withObject.scenes.map(scene => ({ ...scene, layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer, objects: [{ ...drawing, keyframes: [{ ...schemaKey, frame: scene.durationFrames + 1 }] }] } : layer) })) };
   assert.equal(projectSchema.safeParse(outOfRangeObjectKeyProject).success, false, 'project import rejects object keys beyond scene duration');
   assert.equal(addObjectKeyframe(withObject, mutationScene.id, drawing.id, mutationScene.durationFrames + 1), withObject, 'object key creation is bounded by scene duration');
