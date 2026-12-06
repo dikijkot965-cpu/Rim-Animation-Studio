@@ -89,6 +89,32 @@ export function deleteCharacterTransformKeyframe(
   return { ...project, updatedAt: new Date().toISOString(), scenes };
 }
 
+
+/** Moves a character transform key without changing its pose or neighboring keys. */
+export function moveCharacterTransformKeyframe(
+  project: RimProject,
+  sceneId: string,
+  sceneCharacterId: string,
+  fromFrame: number,
+  toFrame: number,
+): RimProject {
+  if (!Number.isInteger(fromFrame) || !Number.isInteger(toFrame) || fromFrame < 1 || toFrame < 1) return project;
+  const scene = project.scenes.find((item) => item.id === sceneId);
+  const instance = scene?.characters.find((item) => item.id === sceneCharacterId);
+  const keys = instance?.keyframes;
+  if (!scene || !keys?.some((key) => key.frame === fromFrame) || toFrame > scene.durationFrames) return project;
+  if (fromFrame === toFrame || keys.some((key) => key.frame === toFrame)) return project;
+  const keyframes = keys.map((key) => key.frame === fromFrame ? { ...key, frame: toFrame } : key)
+    .sort((a, b) => a.frame - b.frame);
+  const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : ({
+    ...currentScene,
+    characters: currentScene.characters.map((current) => current.id === sceneCharacterId
+      ? { ...current, keyframes }
+      : current),
+  }));
+  return { ...project, updatedAt: new Date().toISOString(), scenes };
+}
+
 export function updateScene(
   project: RimProject,
   sceneId: string,
