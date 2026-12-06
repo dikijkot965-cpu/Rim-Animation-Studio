@@ -22,9 +22,10 @@ function inverseBoneTransform(point: Point, start: Point, angle: number): Point 
 }
 
 /** Apply a bone's current world transform to a bone-local point. */
-function applyBoneTransform(point: Point, start: Point, angle: number): Point {
+function applyBoneTransform(point: Point, start: Point, angle: number, longitudinalScale = 1): Point {
   const radians = toRadians(angle);
-  return { x: start.x + point.x * Math.cos(radians) - point.y * Math.sin(radians), y: start.y + point.x * Math.sin(radians) + point.y * Math.cos(radians) };
+  const scaledX = point.x * longitudinalScale;
+  return { x: start.x + scaledX * Math.cos(radians) - point.y * Math.sin(radians), y: start.y + scaledX * Math.sin(radians) + point.y * Math.cos(radians) };
 }
 
 /**
@@ -52,10 +53,16 @@ export function deformCharacterMesh(
       length: bone.length * (bone.id === 'head' ? headScale : bone.id === 'torso' ? torsoScale : limbScale),
     })),
   };
-  const bind = evaluateSkeleton(scaledRig, { x: 0, y: 0 }, {});
+  // Mesh coordinates are authored against the Character DNA's original bind pose.
+  // Evaluate bind transforms before applying proportions, then map each local bone-space
+  // point into the proportion-adjusted animated rig. Longitudinal scaling stretches the
+  // bone axis while preserving the perpendicular thickness of the authored mesh.
+  const bind = evaluateSkeleton(character.skeleton, { x: 0, y: 0 }, {});
   const current = evaluateSkeleton(scaledRig, rootPosition, pose);
   const bindById = new Map(bind.map(bone => [bone.boneId, bone]));
   const currentById = new Map(current.map(bone => [bone.boneId, bone]));
+  const originalLengths = new Map(character.skeleton.bones.map(bone => [bone.id, bone.length]));
+  const adjustedLengths = new Map(scaledRig.bones.map(bone => [bone.id, bone.length]));
   const deformed = mesh.vertices.map(vertex => {
     if (!Number.isFinite(vertex.x) || !Number.isFinite(vertex.y)) throw new SkinningError(`Vertex "${vertex.id}" has non-finite coordinates`);
     const influences = Object.entries(vertex.weights);
@@ -70,7 +77,10 @@ export function deformCharacterMesh(
       const currentBone = currentById.get(boneId);
       if (!bindBone || !currentBone) throw new SkinningError(`Vertex "${vertex.id}" references unknown bone "${boneId}"`);
       const local = inverseBoneTransform(vertex, bindBone.start, bindBone.worldAngle);
-      const world = applyBoneTransform(local, currentBone.start, currentBone.worldAngle);
+      const originalLength = originalLengths.get(boneId)!;
+      const adjustedLength = adjustedLengths.get(boneId)!;
+      const longitudinalScale = adjustedLength / originalLength;
+      const world = applyBoneTransform(local, currentBone.start, currentBone.worldAngle, longitudinalScale);
       const normalizedWeight = weight / total;
       x += world.x * normalizedWeight;
       y += world.y * normalizedWeight;
