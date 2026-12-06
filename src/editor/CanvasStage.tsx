@@ -69,7 +69,7 @@ export function CanvasStage({width,height,durationFrames,background,layers,activ
  };
  const hitTest=(p:Point)=>{
   const compositeItems=sortCompositorItems([
-   ...layers.filter(layer=>layer.visible).map((layer,index)=>({kind:'layer' as const,zIndex:layer.zIndex??layers.indexOf(layer),sourceOrder:layers.indexOf(layer),layer})),
+   ...layers.filter(layer=>layer.visible).map(layer=>({kind:'layer' as const,zIndex:layer.zIndex??layers.indexOf(layer),sourceOrder:layers.indexOf(layer),layer})),
    ...rigs.map((rig,index)=>({kind:'character' as const,zIndex:rig.zIndex??layers.length+index,sourceOrder:layers.length+index,rig})),
   ]);
   for(const item of compositeItems.reverse()){
