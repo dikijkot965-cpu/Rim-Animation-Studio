@@ -4,6 +4,8 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { inflateSync } from 'node:zlib';
+import { renderSceneFramePng } from './headlessRenderer.mjs';
 import { createRenderWorkerServer } from '../render-worker/server.mjs';
 import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer } from './server.mjs';
 
@@ -269,4 +271,35 @@ test('AI Director creates a versioned scene plan and headless SVG renderer evalu
     name: 'director.rimanim', expectedSha256: current.sha256,
     plan: { ...plan, sceneId: 'scene-stale', name: 'Stale Plan' },
   }), /Project changed since it was read/);
+});
+
+test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene geometry', () => {
+  const project = { settings: { width: 32, height: 32, fps: 24 } };
+  const scene = {
+    id: 'png-scene', name: 'PNG test', durationFrames: 1, background: '#ffffff', characters: [],
+    layers: [{ id: 'layer-1', name: 'Shapes', visible: true, locked: false, opacity: 1, objects: [
+      { id: 'rect-1', kind: 'rect', x: 5, y: 5, width: 10, height: 10, stroke: '#000000', fill: '#ff0000', strokeWidth: 0, opacity: 1 },
+    ] }],
+  };
+  const result = renderSceneFramePng(project, scene, 1);
+  assert.equal(result.width, 32);
+  assert.equal(result.height, 32);
+  assert.equal(result.objectCount, 1);
+  assert.deepEqual(result.png.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+
+  const chunks = [];
+  let offset = 8;
+  while (offset < result.png.length) {
+    const length = result.png.readUInt32BE(offset);
+    const type = result.png.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') chunks.push(result.png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const pixel = (x, y) => {
+    const index = y * (32 * 4 + 1) + 1 + x * 4;
+    return [...raw.subarray(index, index + 4)];
+  };
+  assert.deepEqual(pixel(7, 7), [255, 0, 0, 255]);
+  assert.deepEqual(pixel(1, 1), [255, 255, 255, 255]);
 });
