@@ -198,11 +198,13 @@ export async function renderSceneToMp4(
   signal?: AbortSignal,
 ): Promise<Blob> {
   throwIfWorkerAborted(signal);
-  const baseUrl = config.baseUrl.trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//i.test(baseUrl)) throw new Error('Render worker URL must use HTTP or HTTPS');
-  if (!config.token.trim()) throw new Error('Render worker token is required');
-  const parsedBase = new URL(baseUrl);
-  if (parsedBase.username || parsedBase.password) throw new Error('Credentials must not be embedded in the render worker URL');
+  const suppliedBase = config.baseUrl.trim();
+  if (!/^https?:\/\//i.test(suppliedBase)) throw new Error('Render worker URL must use HTTP or HTTPS');
+  const parsedBase = new URL(suppliedBase);
+  if (parsedBase.username || parsedBase.password || parsedBase.search || parsedBase.hash) throw new Error('Do not include credentials, query parameters or fragments in the render worker URL');
+  const baseUrl = `${parsedBase.origin}${parsedBase.pathname.replace(/\/+$/, '')}`;
+  const token = token.trim();
+  if (!token) throw new Error('Render worker token is required');
   const scene = project.scenes.find(candidate => candidate.id === sceneId);
   if (!scene) throw new Error('Scene not found');
   const { width, height, fps } = project.settings;
@@ -254,6 +256,7 @@ export async function renderSceneToMp4(
     if (!output.headers.get('content-type')?.toLowerCase().includes('video/mp4')) throw new Error('Render worker did not return an MP4 file');
     const blob = await output.blob();
     if (!blob.size) throw new Error('Render worker returned an empty MP4 file');
+    throwIfWorkerAborted(signal);
     outputDownloaded = true;
     return blob;
   } finally {
