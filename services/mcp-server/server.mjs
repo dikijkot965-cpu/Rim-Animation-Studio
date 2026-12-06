@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline';
 import { renderSceneFramePng } from './headlessRenderer.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
-const SERVER_VERSION = '0.1.0';
+const SERVER_VERSION = '0.2.0';
 const PROTOCOL_VERSION = '2025-03-26';
 const projectRoot = resolve(process.env.RIM_PROJECT_DIR ?? './projects');
 const workerUrl = (process.env.RIM_RENDER_WORKER_URL ?? '').replace(/\/$/, '');
