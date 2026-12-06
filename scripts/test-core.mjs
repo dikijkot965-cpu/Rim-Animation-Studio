@@ -164,6 +164,10 @@ try {
   assert.equal(projectSchema.safeParse(duplicateObjectKeyProject).success, false, 'project import rejects duplicate object keyframe frames');
   const outOfRangeObjectKeyProject = { ...withObject, scenes: withObject.scenes.map(scene => ({ ...scene, layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer, objects: [{ ...drawing, keyframes: [{ ...schemaKey, frame: scene.durationFrames + 1 }] }] } : layer) })) };
   assert.equal(projectSchema.safeParse(outOfRangeObjectKeyProject).success, false, 'project import rejects object keys beyond scene duration');
+  const duplicateCharacterKeys = { ...rigProject, scenes: [{ ...rigScene, characters: [{ ...rigScene.characters[0], keyframes: [{ id: 'a', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }, { id: 'b', frame: 1, x: 1, y: 1, rotation: 0, scaleX: 1, scaleY: 1 }] }] }] };
+  assert.equal(projectSchema.safeParse(duplicateCharacterKeys).success, false, 'project import rejects duplicate character transform frames');
+  const outOfRangeCharacterKeys = { ...rigProject, scenes: [{ ...rigScene, characters: [{ ...rigScene.characters[0], keyframes: [{ id: 'a', frame: rigScene.durationFrames + 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }] }] }] };
+  assert.equal(projectSchema.safeParse(outOfRangeCharacterKeys).success, false, 'project import rejects character transform keys beyond scene duration');
   assert.equal(addObjectKeyframe(withObject, mutationScene.id, drawing.id, mutationScene.durationFrames + 1), withObject, 'object key creation is bounded by scene duration');
   assert.equal(updateObjectPropertiesAtFrame(withObject, mutationScene.id, mutationLayer.id, drawing.id, mutationScene.durationFrames + 1, { x: 99 }), withObject, 'object edits cannot create out-of-range keys');
   assert.equal(moveObjectAtFrame(withObject, mutationScene.id, mutationLayer.id, drawing.id, mutationScene.durationFrames + 1, 1, 1), withObject, 'object movement cannot create out-of-range keys');
