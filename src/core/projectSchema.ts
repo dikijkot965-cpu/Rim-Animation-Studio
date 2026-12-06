@@ -17,8 +17,8 @@ const skeletonBoneSchema = z.object({
   length: z.number().positive().finite(),
   restAngle: z.number().finite(),
   rotation: z.number().finite(),
-  minRotation: z.number().finite(),
-  maxRotation: z.number().finite(),
+  minRotation: z.number().min(-180).max(180).finite(),
+  maxRotation: z.number().min(-180).max(180).finite(),
   attachment: z.number().min(0).max(1).optional(),
 }).refine((bone) => bone.minRotation <= bone.maxRotation, {
   message: 'minRotation must be less than or equal to maxRotation',
@@ -26,6 +26,46 @@ const skeletonBoneSchema = z.object({
 const skeletonRigSchema = z.object({
   rootBoneId: z.string().min(1),
   bones: z.array(skeletonBoneSchema).min(1),
+}).superRefine((rig, context) => {
+  const indices = new Map<string, number>();
+  rig.bones.forEach((bone, index) => {
+    if (indices.has(bone.id)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['bones', index, 'id'], message: `Duplicate bone id: ${bone.id}` });
+    } else {
+      indices.set(bone.id, index);
+    }
+  });
+
+  const roots = rig.bones.filter((bone) => bone.parentId === null);
+  if (roots.length !== 1) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['bones'], message: 'A skeleton must have exactly one root bone' });
+  }
+  const root = rig.bones.find((bone) => bone.id === rig.rootBoneId);
+  if (!root || root.parentId !== null) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['rootBoneId'], message: 'rootBoneId must reference the unique root bone' });
+  }
+
+  rig.bones.forEach((bone, index) => {
+    if (bone.parentId !== null && !indices.has(bone.parentId)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['bones', index, 'parentId'], message: `Unknown parent id: ${bone.parentId}` });
+    }
+  });
+
+  const state = new Map<string, 0 | 1 | 2>();
+  const visit = (id: string): void => {
+    const current = state.get(id) ?? 0;
+    if (current === 1) {
+      const index = indices.get(id) ?? 0;
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['bones', index, 'parentId'], message: `Skeleton cycle detected at ${id}` });
+      return;
+    }
+    if (current === 2) return;
+    state.set(id, 1);
+    const bone = rig.bones[indices.get(id) ?? -1];
+    if (bone?.parentId && indices.has(bone.parentId)) visit(bone.parentId);
+    state.set(id, 2);
+  };
+  for (const bone of rig.bones) visit(bone.id);
 });
 const poseKeyframeSchema = z.object({
   id: z.string().min(1),
