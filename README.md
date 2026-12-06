@@ -35,6 +35,8 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Storage quota estimates, browser-persistence request and asset download/delete
 - Character reference links to locally stored asset IDs
 
+**Актуальное техническое состояние:** [docs/STATUS_0.8.3_RU.md](docs/STATUS_0.8.3_RU.md). Этот документ приоритетнее исторических handoff-файлов.
+
 ## Development
 
 ```bash
