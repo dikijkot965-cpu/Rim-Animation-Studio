@@ -46,6 +46,9 @@ try {
     appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
     skeleton: createHumanoidSkeleton(),
   };
+  const duplicateCharacterKeyProject = { ...createProject('Duplicate character key test'), characters: [renderRigDNA] };
+  duplicateCharacterKeyProject.scenes[0].characters.push({ id: 'duplicate-instance', characterId: renderRigDNA.id, name: 'Render character', keyframes: [{ id: 'transform-a', frame: 1, x: 10, y: 10, rotation: 0, scaleX: 1, scaleY: 1 }, { id: 'transform-b', frame: 1, x: 20, y: 20, rotation: 0, scaleX: 1, scaleY: 1 }] });
+  assert.equal(projectSchema.safeParse(duplicateCharacterKeyProject).success, false, 'project import rejects duplicate character transform frames');
   const renderRigScene = {
     ...renderScene,
     characters: [{ id: 'render-instance', characterId: renderRigDNA.id, name: renderRigDNA.name, keyframes: [{ id: 'instance-transform', frame: 1, x: 500, y: 400, rotation: 90, scaleX: 1.5, scaleY: 0.75 }] }],
