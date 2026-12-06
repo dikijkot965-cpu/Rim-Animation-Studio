@@ -255,6 +255,23 @@ try {
   assert.deepEqual(poseKeys.map((key) => key.frame), [1, 10], 'later pose edits must seed a rest-pose baseline');
   assert.deepEqual(poseKeys[0].pose, {});
   assert.ok(Math.abs(evaluatePoseKeyframes(poseKeys, 5)['upper-arm-right'] - (200 / 9)) < 1e-10, 'pose interpolation uses the exact frame interval');
+  const legacyPoseProject = {
+    ...rigProject,
+    scenes: [{
+      ...rigScene,
+      characters: [{
+        ...rigScene.characters[0],
+        poseKeyframes: [{ id: 'legacy-pose', frame: 10, pose: { 'upper-arm-right': 50 } }],
+      }],
+    }],
+  };
+  const editedLegacyPose = setCharacterPoseAtFrame(legacyPoseProject, poseSceneId, poseInstanceId, 5, { 'forearm-right': -20 });
+  const legacyKeys = editedLegacyPose.scenes[0].characters[0].poseKeyframes;
+  assert.deepEqual(legacyKeys.map((key) => key.frame), [1, 5, 10]);
+  assert.deepEqual(legacyKeys[0].pose, {}, 'an imported sparse timeline receives an explicit rest-pose baseline');
+  assert.ok(Math.abs(legacyKeys[1].pose['upper-arm-right'] - (200 / 9)) < 1e-10);
+  assert.equal(legacyKeys[1].pose['forearm-right'], -20);
+  assert.equal(legacyKeys[2].pose['upper-arm-right'], 50, 'editing an earlier frame preserves later pose keys');
   const secondPose = setCharacterPoseAtFrame(firstPose, poseSceneId, poseInstanceId, 10, { 'forearm-right': -40 });
   poseKeys = secondPose.scenes[0].characters[0].poseKeyframes;
   assert.equal(poseKeys[1].pose['upper-arm-right'], 50, 'partial bone edits preserve the other animated joints');
