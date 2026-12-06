@@ -14,7 +14,10 @@ const workerUrl = (process.env.RIM_RENDER_WORKER_URL ?? '').replace(/\/$/, '');
 const workerToken = process.env.RIM_RENDER_TOKEN ?? '';
 const MAX_PROJECT_BYTES = 64 * 1024 * 1024;
 
-function safeJobId(value) {\n  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new Error('Invalid render job ID');\n  return value;\n}\nfunction digest(value) {
+function safeJobId(value) {
+  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new Error('Invalid render job ID');
+  return value;
+}\nfunction digest(value) {
   return createHash('sha256').update(value).digest('hex');
 }
 function safeProjectPath(name) {
