@@ -195,13 +195,47 @@ export function updateObjectPropertiesAtFrame(
         const transformPatch = { ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}), ...(opacity !== undefined ? { opacity } : {}), ...(rotation !== undefined ? { rotation } : {}), ...(scaleX !== undefined ? { scaleX } : {}), ...(scaleY !== undefined ? { scaleY } : {}) };
         if (Object.keys(transformPatch).length) {
           const keys = object.keyframes ?? [];
-          if (keys.length) {
-            const current = interpolateObjectKeyframes(keys, frame, { x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity });
-            const existing = keys.find((key) => key.frame === frame);
-            const updatedKey: ObjectKeyframe = { id: existing?.id ?? uid(), frame, ...current, ...transformPatch, ...(existing?.easing ? { easing: existing.easing } : {}) };
-            next.keyframes = [...keys.filter((key) => key.frame !== frame), updatedKey].sort((a,b) => a.frame-b.frame);
+          const requiresKeyframe = keys.length > 0 || frame > 1 ||
+            rotation !== undefined || scaleX !== undefined || scaleY !== undefined;
+
+          if (requiresKeyframe) {
+            // A transform edited away from frame 1 must not silently change the
+            // entire object. Seed an explicit baseline so the new pose interpolates
+            // from the object's original transform.
+            const baseline: ObjectKeyframe[] = keys.length ? keys : [{
+              id: uid(),
+              frame: 1,
+              x: object.x,
+              y: object.y,
+              rotation: 0,
+              scaleX: 1,
+              scaleY: 1,
+              opacity: object.opacity,
+            }];
+            const current = interpolateObjectKeyframes(baseline, frame, {
+              x: object.x,
+              y: object.y,
+              rotation: 0,
+              scaleX: 1,
+              scaleY: 1,
+              opacity: object.opacity,
+            });
+            const existing = baseline.find((key) => key.frame === frame);
+            const updatedKey: ObjectKeyframe = {
+              id: existing?.id ?? uid(),
+              frame,
+              ...current,
+              ...transformPatch,
+              ...(existing?.easing ? { easing: existing.easing } : {}),
+            };
+            next.keyframes = [...baseline.filter((key) => key.frame !== frame), updatedKey]
+              .sort((a, b) => a.frame - b.frame);
           } else {
-            Object.assign(next, { ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}), ...(opacity !== undefined ? { opacity } : {}) });
+            Object.assign(next, {
+              ...(x !== undefined ? { x } : {}),
+              ...(y !== undefined ? { y } : {}),
+              ...(opacity !== undefined ? { opacity } : {}),
+            });
           }
         }
         return next;
