@@ -3,6 +3,7 @@ import { deflateSync } from 'node:zlib';
 const MAX_WIDTH = 3840;
 const MAX_HEIGHT = 2160;
 const MAX_PIXELS = MAX_WIDTH * MAX_HEIGHT;
+const MAX_RASTER_OPERATIONS = 50_000_000;
 const NAMED_COLORS = {
   black: '#000000', white: '#ffffff', red: '#ff0000', green: '#008000', blue: '#0000ff',
   yellow: '#ffff00', gray: '#808080', grey: '#808080', silver: '#c0c0c0', maroon: '#800000',
@@ -116,7 +117,7 @@ function boundsOf(points, pad, width, height) {
     bottom: Math.min(height - 1, Math.ceil(Math.max(...points.map(p => p.y)) + pad)),
   };
 }
-function drawShape(data, width, height, object, frame, layerOpacity) {
+function drawShape(data, width, height, object, frame, layerOpacity, operationBudget) {
   const transform = evaluateTransform(object, frame);
   const matrix = makeTransform(object, transform);
   if (matrix.scaleX === 0 || matrix.scaleY === 0) return;
@@ -131,10 +132,13 @@ function drawShape(data, width, height, object, frame, layerOpacity) {
   if (object.kind === 'path') {
     if (!Array.isArray(object.points) || object.points.length < 2 || object.points.length > 10000) throw new Error('Path needs 2 to 10,000 points');
     const points = object.points.map(point => forward(finite(point.x, 'Path point x'), finite(point.y, 'Path point y')));
+    let operations = 0;
     for (let i = 1; i < points.length; i += 1) {
       const a = points[i - 1];
       const b = points[i];
       const box = boundsOf([a, b], strokePad, width, height);
+      operations += Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
+      if (operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
       const vx = b.x - a.x;
       const vy = b.y - a.y;
       const lengthSquared = vx * vx + vy * vy;
@@ -149,9 +153,11 @@ function drawShape(data, width, height, object, frame, layerOpacity) {
         }
       }
     }
-    return;
+    return operations;
   }
-  const box = boundsOf(corners, strokePad, width, height);
+  const box = boundsOf(corners, strokePad * Math.max(Math.abs(matrix.scaleX), Math.abs(matrix.scaleY)), width, height);
+  const operations = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
+  if (operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
   for (let py = box.top; py <= box.bottom; py += 1) {
     for (let px = box.left; px <= box.right; px += 1) {
       const local = inverse(px + 0.5, py + 0.5);
@@ -180,6 +186,7 @@ function drawShape(data, width, height, object, frame, layerOpacity) {
       if (edge && strokeWidth > 0) blend(data, width, height, px, py, stroke, opacity);
     }
   }
+  return operations;
 }
 function crc32(buffer) {
   let crc = 0xffffffff;
@@ -235,20 +242,21 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
     rgba[offset] = background[0];
     rgba[offset + 1] = background[1];
     rgba[offset + 2] = background[2];
-    rgba[offset + 3] = 255;
+    rgba[offset + 3] = background[3];
   }
   const layers = (scene.layers ?? []).map((layer, index) => ({ layer, index, z: layer.zIndex ?? index }))
     .filter(entry => entry.layer.visible !== false)
     .sort((a, b) => a.z - b.z || a.index - b.index);
   let objectCount = 0;
+  let rasterOperations = 0;
   for (const { layer } of layers) {
     const opacity = finite(layer.opacity, 'Layer opacity', 0, 1);
     for (const object of layer.objects ?? []) {
       objectCount += 1;
       if (objectCount > 5000) throw new Error('Headless PNG render limit is 5,000 visible objects per frame');
-      drawShape(rgba, width, height, object, frame, opacity);
+      rasterOperations += drawShape(rgba, width, height, object, frame, opacity, MAX_RASTER_OPERATIONS - rasterOperations);
     }
   }
   const png = encodePng(width, height, rgba);
-  return { frame, width, height, objectCount, bytes: png.length, png };
+  return { frame, width, height, objectCount, rasterOperations, bytes: png.length, png };
 }
