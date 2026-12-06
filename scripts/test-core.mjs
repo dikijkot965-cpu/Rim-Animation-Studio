@@ -42,15 +42,6 @@ try {
   assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], layers: schemaWithZ.scenes[0].layers.map((layer, index) => index === 0 ? { ...layer, zIndex: 100_001 } : layer) }] }).success, false, 'compositor depth is bounded by the project schema');
 
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
-  const characterRotationKeys = (from, to) => [
-    { id: 'rotation-a', frame: 1, x: 0, y: 0, rotation: from, scaleX: 1, scaleY: 1 },
-    { id: 'rotation-b', frame: 11, x: 10, y: 20, rotation: to, scaleX: 2, scaleY: 3 },
-  ];
-  assert.equal(interpolateKeyframes(characterRotationKeys(350, 10), 6).rotation, 360,
-    'browser character transforms use the same shortest angular path as headless rendering');
-  assert.equal(interpolateKeyframes(characterRotationKeys(10, 350), 6).rotation, 0);
-  assert.equal(interpolateKeyframes(characterRotationKeys(170, -170), 6).rotation, 180);
-
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
   const { frameFromTimelinePosition, stepTimelineFrame } = await import(`file://${join(out, 'animation/timeline.js')}`);
   assert.equal(frameFromTimelinePosition(0, 0, 100, 101), 1, 'timeline pointer maps left edge to first frame');
@@ -66,6 +57,45 @@ try {
 
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
+  const { evaluateObjectTransform } = await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
+  const { evaluateCharacterPose } = await import(`file://${join(root, 'services/mcp-server/headlessCharacterRenderer.mjs')}`);
+  const animationEasings = ['linear', 'ease-in', 'ease-out', 'ease-in-out'];
+  const anglePairs = [[350, 10], [10, 350], [170, -170], [-170, 170], [15, 275]];
+  for (const easing of animationEasings) {
+    for (const [from, to] of anglePairs) {
+      const keys = [
+        { id: 'parity-a', frame: 1, x: 12, y: 24, rotation: from, scaleX: 0.75, scaleY: 1.25, opacity: 0.9, easing },
+        { id: 'parity-b', frame: 13, x: 84, y: 96, rotation: to, scaleX: 1.5, scaleY: 0.5, opacity: 0.3 },
+      ];
+      const object = { x: 12, y: 24, opacity: 0.9, keyframes: keys };
+      for (const frame of [2, 4, 7, 10, 12]) {
+        const browser = interpolateObjectKeyframes(keys, frame, { x: 12, y: 24, rotation: 0, scaleX: 1, scaleY: 1, opacity: 0.9 });
+        const headless = evaluateObjectTransform(object, frame);
+        for (const field of ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'opacity']) {
+          assert.ok(Math.abs(browser[field] - headless[field]) < 1e-10,
+            `object renderer parity failed for ${field}, ${from}°→${to}°, ${easing}, frame ${frame}`);
+        }
+      }
+      const poseKeys = [
+        { id: 'pose-a', frame: 1, pose: { arm: from, leg: -from }, easing },
+        { id: 'pose-b', frame: 13, pose: { arm: to, leg: -to } },
+      ];
+      for (const frame of [2, 4, 7, 10, 12]) {
+        assert.deepEqual(evaluateCharacterPose(poseKeys, frame), evaluatePoseKeyframes(poseKeys, frame),
+          `character pose renderer parity failed for ${from}°→${to}°, ${easing}, frame ${frame}`);
+      }
+    }
+  }
+
+  const characterRotationKeys = (from, to) => [
+    { id: 'rotation-a', frame: 1, x: 0, y: 0, rotation: from, scaleX: 1, scaleY: 1 },
+    { id: 'rotation-b', frame: 11, x: 10, y: 20, rotation: to, scaleX: 2, scaleY: 3 },
+  ];
+  assert.equal(interpolateKeyframes(characterRotationKeys(350, 10), 6).rotation, 360,
+    'browser character transforms use the same shortest angular path as headless rendering');
+  assert.equal(interpolateKeyframes(characterRotationKeys(10, 350), 6).rotation, 0);
+  assert.equal(interpolateKeyframes(characterRotationKeys(170, -170), 6).rotation, 180);
+
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
   const { evaluateSceneFrame, evaluateDrawingObject } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { drawCharacter, evaluateCharacterSkeleton } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
