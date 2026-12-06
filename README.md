@@ -1,6 +1,6 @@
 # RIM Animation Studio
 
-**Version 0.8.3 — draggable multi-track keyframes
+**Version 0.8.3 — draggable multi-track keyframes**
 
 A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
