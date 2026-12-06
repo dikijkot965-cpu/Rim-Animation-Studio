@@ -1,6 +1,6 @@
 # RIM Animation Studio
 
-**Version 0.8.3 — draggable multi-track keyframes**
+**Version 0.8.4 — multi-frame onion skin and draggable timeline**
 
 A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
@@ -19,6 +19,7 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Multi-track lanes for object transforms, character transforms and skeletal poses
 - Click-to-scrub and keyboard navigation on every lane, with one-based frame mapping and boundary clamping
 - Drag-and-drop keyframe retiming on object, character-transform and skeletal-pose tracks (mouse, pen and touch)
+- Configurable onion skin stack with 0–4 previous/next frames, distance-based fading and opacity control
 - Keyboard keyframe nudging with Arrow keys and Home/End frame snapping; occupied frames and scene boundaries are protected
 - Character transform keyframe editing for position, rotation and independent X/Y scale, including explicit key deletion
 - Transform keyframes with linear and eased interpolation
@@ -35,7 +36,7 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Storage quota estimates, browser-persistence request and asset download/delete
 - Character reference links to locally stored asset IDs
 
-**Актуальное техническое состояние:** [docs/STATUS_0.8.3_RU.md](docs/STATUS_0.8.3_RU.md). Этот документ приоритетнее исторических handoff-файлов.
+**Актуальное техническое состояние:** [docs/STATUS_0.8.4_RU.md](docs/STATUS_0.8.3_RU.md). Этот документ приоритетнее исторических handoff-файлов.
 
 ## Development
 
