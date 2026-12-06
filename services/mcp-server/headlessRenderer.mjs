@@ -282,7 +282,7 @@ export function rasterPolygon(data, width, height, points, fillValue, strokeValu
       }
       const distance = Math.sqrt(nearest);
       const inside = fill ? pointInPolygon(x, y, points) : false;
-      if (fill) blendCovered(data, width, height, px, py, fill, opacity, edgeCoverage(distance * (inside ? 1 : -1)));
+      if (fill) blendCovered(data, width, height, px, py, fill, opacity, edgeCoverage(distance * (inside ? -1 : 1)));
       if (stroke) blendCovered(data, width, height, px, py, stroke, opacity, edgeCoverage(distance, strokeRadius));
     }
   }
