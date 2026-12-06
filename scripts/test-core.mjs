@@ -1,15 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
 const root = resolve(import.meta.dirname, '..');
-const out = mkdtempSync(join(tmpdir(), 'rim-animation-core-'));
+const out = mkdtempSync(join(root, '.rim-animation-core-'));
+writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
+  const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
@@ -248,6 +249,9 @@ try {
     characters: [{ id: 'scene-character-1', characterId: rigDNA.id, name: 'Кот', keyframes: [] }],
   };
   const rigProject = { ...rigProjectBase, characters: [rigDNA], scenes: [rigScene] };
+  assert.equal(projectSchema.safeParse(createProject('Legacy schema-v1 project')).success, true, 'older projects without skeleton fields remain valid');
+  assert.equal(projectSchema.safeParse(rigProject).success, true, 'a valid skeleton and scene instance pass project validation');
+
   const poseSceneId = rigScene.id;
   const poseInstanceId = 'scene-character-1';
   const firstPose = setCharacterPoseAtFrame(rigProject, poseSceneId, poseInstanceId, 10, { 'upper-arm-right': 50 });
@@ -312,6 +316,30 @@ try {
       { id: 'b', name: 'B', parentId: 'a', length: 1, restAngle: 0, rotation: 0, minRotation: -1, maxRotation: 1 },
     ],
   };
+  const invalidRigProject = { ...rigProject, characters: [{ ...rigDNA, skeleton: cyclicRig }] };
+  assert.equal(projectSchema.safeParse(invalidRigProject).success, false, 'project import rejects cyclic rig hierarchies');
+  const unknownPoseProject = {
+    ...rigProject,
+    scenes: [{
+      ...rigScene,
+      characters: [{
+        ...rigScene.characters[0],
+        poseKeyframes: [{ id: 'bad-pose', frame: 1, pose: { unknownBone: 20 } }],
+      }],
+    }],
+  };
+  assert.equal(projectSchema.safeParse(unknownPoseProject).success, false, 'project import rejects pose references to unknown bones');
+  const duplicatePoseProject = {
+    ...rigProject,
+    scenes: [{
+      ...rigScene,
+      characters: [{
+        ...rigScene.characters[0],
+        poseKeyframes: [{ id: 'a', frame: 1, pose: {} }, { id: 'b', frame: 1, pose: {} }],
+      }],
+    }],
+  };
+  assert.equal(projectSchema.safeParse(duplicatePoseProject).success, false, 'project import rejects duplicate pose frame numbers');
   assert.ok(validateSkeleton(cyclicRig).some((issue) => issue.includes('cycle detected')));
   assert.throws(() => evaluateSkeleton(cyclicRig, { x: 0, y: 0 }), SkeletonValidationError);
   assert.ok(validateSkeleton({ ...twoBoneRig, bones: [...twoBoneRig.bones, { ...twoBoneRig.bones[0] }] }).some((issue) => issue.includes('duplicate bone id')));
