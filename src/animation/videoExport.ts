@@ -129,9 +129,144 @@ export async function renderScenePngFrames(
   }
 }
 
+export type RenderWorkerConfig = { baseUrl: string; token: string; pollIntervalMs?: number; timeoutMs?: number };
+export type RenderWorkerProgress =
+  | { phase: 'upload'; frame: number; total: number }
+  | { phase: 'encode' }
+  | { phase: 'download' };
+
+type RenderJobStatus = {
+  id: string; status: 'uploading' | 'encoding' | 'complete' | 'failed';
+  uploadedFrames: number; frameCount: number; error?: string;
+};
+
+function throwIfWorkerAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    const error = new Error('MP4 export cancelled');
+    error.name = 'AbortError';
+    throw error;
+  }
+}
+
+function workerDelay(milliseconds: number, signal?: AbortSignal): Promise<void> {
+  throwIfWorkerAborted(signal);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, milliseconds);
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      const error = new Error('MP4 export cancelled');
+      error.name = 'AbortError';
+      reject(error);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function workerRequest(
+  url: string,
+  token: string,
+  init: RequestInit = {},
+  signal?: AbortSignal,
+): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(url, { ...init, headers, signal });
+  if (!response.ok) {
+    let detail = `Render worker returned HTTP ${response.status}`;
+    try {
+      const body = await response.json() as { error?: string };
+      if (body.error) detail = body.error;
+    } catch { /* Keep the status-based message for non-JSON responses. */ }
+    throw new Error(detail);
+  }
+  return response;
+}
+
 /**
- * Browser-side video export. Produces WebM; MP4/H.264 is intentionally delegated
- * to the planned server-side FFmpeg worker because MediaRecorder MP4 support varies.
+ * Renders a scene to H.264 MP4 through the separately deployed FFmpeg worker.
+ * The bearer token is supplied at call time and is never persisted by this module.
+ */
+export async function renderSceneToMp4(
+  project: RimProject,
+  sceneId: string,
+  config: RenderWorkerConfig,
+  onProgress?: (progress: RenderWorkerProgress) => void,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  throwIfWorkerAborted(signal);
+  const suppliedBase = config.baseUrl.trim();
+  if (!/^https?:\/\//i.test(suppliedBase)) throw new Error('Render worker URL must use HTTP or HTTPS');
+  const parsedBase = new URL(suppliedBase);
+  if (parsedBase.username || parsedBase.password || parsedBase.search || parsedBase.hash) throw new Error('Do not include credentials, query parameters or fragments in the render worker URL');
+  const baseUrl = `${parsedBase.origin}${parsedBase.pathname.replace(/\/+$/, '')}`;
+  const token = config.token.trim();
+  if (!token) throw new Error('Render worker token is required');
+  const scene = project.scenes.find(candidate => candidate.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  const { width, height, fps } = project.settings;
+  if (!Number.isInteger(fps)) throw new Error('FFmpeg export requires an integer FPS value');
+  validateBrowserRenderSettings(width, height, fps, scene.durationFrames);
+  const api = `${baseUrl}/v1/jobs`;
+  let jobId: string | null = null;
+  let outputDownloaded = false;
+  const cleanup = async () => {
+    if (!jobId) return;
+    try { await workerRequest(`${api}/${jobId}`, token, { method: 'DELETE' }); } catch { /* Encoding jobs reject deletion; worker retention handles cleanup. */ }
+  };
+  try {
+    const created = await workerRequest(api, token, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ width, height, fps, frameCount: scene.durationFrames }),
+    }, signal);
+    const createdBody = await created.json() as { id?: string };
+    if (!createdBody.id || !/^[0-9a-f-]{36}$/i.test(createdBody.id)) throw new Error('Render worker returned an invalid job identifier');
+    jobId = createdBody.id;
+
+    await renderScenePngFrames(project, sceneId, async (frame, png) => {
+      throwIfWorkerAborted(signal);
+      await workerRequest(`${api}/${jobId}/frames/${frame}`, token, {
+        method: 'PUT', headers: { 'content-type': 'image/png' }, body: png,
+      }, signal);
+      onProgress?.({ phase: 'upload', frame, total: scene.durationFrames });
+    }, undefined, signal);
+
+    throwIfWorkerAborted(signal);
+    await workerRequest(`${api}/${jobId}/complete`, token, { method: 'POST' }, signal);
+    onProgress?.({ phase: 'encode' });
+    const timeoutMs = Math.max(10_000, Math.min(config.timeoutMs ?? 31 * 60_000, 35 * 60_000));
+    const deadline = Date.now() + timeoutMs;
+    let status: RenderJobStatus | null = null;
+    while (Date.now() < deadline) {
+      throwIfWorkerAborted(signal);
+      const response = await workerRequest(`${api}/${jobId}`, token, {}, signal);
+      status = await response.json() as RenderJobStatus;
+      if (status.status === 'complete') break;
+      if (status.status === 'failed') throw new Error(status.error || 'FFmpeg encoding failed');
+      await workerDelay(Math.max(250, Math.min(config.pollIntervalMs ?? 1000, 5000)), signal);
+    }
+    if (status?.status !== 'complete') throw new Error('Timed out while waiting for FFmpeg output');
+    throwIfWorkerAborted(signal);
+    onProgress?.({ phase: 'download' });
+    const output = await workerRequest(`${api}/${jobId}/output`, token, {}, signal);
+    if (!output.headers.get('content-type')?.toLowerCase().includes('video/mp4')) throw new Error('Render worker did not return an MP4 file');
+    const blob = await output.blob();
+    if (!blob.size) throw new Error('Render worker returned an empty MP4 file');
+    throwIfWorkerAborted(signal);
+    outputDownloaded = true;
+    return blob;
+  } finally {
+    if (jobId) await cleanup();
+    if (!outputDownloaded && signal?.aborted) throwIfWorkerAborted(signal);
+  }
+}
+
+/**
+ * Browser-side real-time WebM fallback. MP4/H.264 is handled by renderSceneToMp4 above.
  */
 function abortError(): Error {
   const error = new Error('Экспорт отменён');

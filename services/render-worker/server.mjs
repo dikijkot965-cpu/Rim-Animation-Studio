@@ -205,6 +205,9 @@ export function createRenderWorkerServer(options = {}) {
   const rootDir = options.rootDir ?? process.env.RIM_RENDER_DIR ?? join(tmpdir(), 'rim-render-jobs');
   const ffmpegPath = options.ffmpegPath ?? process.env.FFMPEG_PATH ?? 'ffmpeg';
   const limits = { ...DEFAULTS, ...options.limits };
+  const originInput = options.allowedOrigins ?? process.env.RIM_RENDER_ALLOWED_ORIGINS ?? '';
+  const allowedOrigins = new Set((Array.isArray(originInput) ? originInput : String(originInput).split(','))
+    .map(origin => String(origin).trim()).filter(Boolean));
   const locks = new Map();
   const processes = new Map();
 
@@ -248,6 +251,20 @@ export function createRenderWorkerServer(options = {}) {
 
   const server = createServer(async (req, res) => {
     try {
+      const origin = req.headers.origin;
+      if (origin) {
+        if (!allowedOrigins.has(origin)) throw new HttpError(403, 'Origin is not allowed by the render worker');
+        res.setHeader('access-control-allow-origin', origin);
+        res.setHeader('access-control-allow-methods', 'GET, POST, PUT, DELETE, OPTIONS');
+        res.setHeader('access-control-allow-headers', 'Authorization, Content-Type');
+        res.setHeader('access-control-max-age', '600');
+        res.setHeader('vary', 'Origin');
+      }
+      if (req.method === 'OPTIONS') {
+        if (!origin) throw new HttpError(400, 'CORS preflight requires an Origin header');
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        return res.end();
+      }
       const url = new URL(req.url ?? '/', 'http://localhost');
       if (req.method === 'GET' && url.pathname === '/healthz') {
         return json(res, 200, { status: 'ok', service: 'rim-render-worker' });
