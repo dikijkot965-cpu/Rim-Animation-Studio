@@ -42,6 +42,21 @@ try {
   assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], layers: schemaWithZ.scenes[0].layers.map((layer, index) => index === 0 ? { ...layer, zIndex: 100_001 } : layer) }] }).success, false, 'compositor depth is bounded by the project schema');
 
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
+  const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
+  const { frameFromTimelinePosition, stepTimelineFrame } = await import(`file://${join(out, 'animation/timeline.js')}`);
+  assert.equal(frameFromTimelinePosition(0, 0, 100, 101), 1, 'timeline pointer maps left edge to first frame');
+  assert.equal(frameFromTimelinePosition(100, 0, 100, 101), 101, 'timeline pointer maps right edge to last frame');
+  assert.equal(frameFromTimelinePosition(50, 0, 100, 101), 51, 'timeline pointer maps midpoint to midpoint frame');
+  assert.equal(frameFromTimelinePosition(-20, 0, 100, 101), 1, 'timeline pointer clamps before lane');
+  assert.equal(frameFromTimelinePosition(120, 0, 100, 101), 101, 'timeline pointer clamps after lane');
+  assert.equal(frameFromTimelinePosition(50, 0, 0, 101), 1, 'zero-width timeline lane is safe');
+  assert.equal(frameFromTimelinePosition(50, 0, 100, 1), 1, 'single-frame scene stays at frame one');
+  assert.equal(stepTimelineFrame(1, -1, 10), 1, 'keyboard navigation clamps at scene start');
+  assert.equal(stepTimelineFrame(10, 1, 10), 10, 'keyboard navigation clamps at scene end');
+  assert.equal(stepTimelineFrame(5, 2, 10), 7, 'keyboard navigation advances by requested delta');
+
+  const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
+  const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { evaluateObjectTransform } = await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
   const { evaluateCharacterPose } = await import(`file://${join(root, 'services/mcp-server/headlessCharacterRenderer.mjs')}`);
   const { evaluatePoseKeyframes } = await import(`file://${join(out, 'animation/skeleton.js')}`);
@@ -82,21 +97,6 @@ try {
   assert.equal(interpolateKeyframes(characterRotationKeys(10, 350), 6).rotation, 0);
   assert.equal(interpolateKeyframes(characterRotationKeys(170, -170), 6).rotation, 180);
 
-  const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
-  const { frameFromTimelinePosition, stepTimelineFrame } = await import(`file://${join(out, 'animation/timeline.js')}`);
-  assert.equal(frameFromTimelinePosition(0, 0, 100, 101), 1, 'timeline pointer maps left edge to first frame');
-  assert.equal(frameFromTimelinePosition(100, 0, 100, 101), 101, 'timeline pointer maps right edge to last frame');
-  assert.equal(frameFromTimelinePosition(50, 0, 100, 101), 51, 'timeline pointer maps midpoint to midpoint frame');
-  assert.equal(frameFromTimelinePosition(-20, 0, 100, 101), 1, 'timeline pointer clamps before lane');
-  assert.equal(frameFromTimelinePosition(120, 0, 100, 101), 101, 'timeline pointer clamps after lane');
-  assert.equal(frameFromTimelinePosition(50, 0, 0, 101), 1, 'zero-width timeline lane is safe');
-  assert.equal(frameFromTimelinePosition(50, 0, 100, 1), 1, 'single-frame scene stays at frame one');
-  assert.equal(stepTimelineFrame(1, -1, 10), 1, 'keyboard navigation clamps at scene start');
-  assert.equal(stepTimelineFrame(10, 1, 10), 10, 'keyboard navigation clamps at scene end');
-  assert.equal(stepTimelineFrame(5, 2, 10), 7, 'keyboard navigation advances by requested delta');
-
-  const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
-  const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
   const { evaluateSceneFrame, evaluateDrawingObject } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { drawCharacter, evaluateCharacterSkeleton } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
