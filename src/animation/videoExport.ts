@@ -1,18 +1,16 @@
 import type { CharacterDNA, RimProject, Scene, DrawingObject } from '../core/types';
-import { interpolateKeyframes, interpolateObjectKeyframes } from './interpolate';
+import { interpolateKeyframes } from './interpolate';
 import { evaluatePoseKeyframes } from './skeleton';
 import { drawCharacter } from './characterSkinning';
-import { evaluateSceneFrame } from './sceneEvaluator';
+import { evaluateDrawingObject, evaluateSceneFrame } from './sceneEvaluator';
 
 const MAX_BROWSER_RENDER_WIDTH = 3840;
 const MAX_BROWSER_RENDER_HEIGHT = 2160;
 const MAX_BROWSER_RENDER_PIXELS = MAX_BROWSER_RENDER_WIDTH * MAX_BROWSER_RENDER_HEIGHT;
 const MAX_BROWSER_RENDER_FRAMES = 10_800;
 
-function drawObject(ctx: CanvasRenderingContext2D, object: DrawingObject, frame: number): void {
-  const transform = interpolateObjectKeyframes(object.keyframes, frame, {
-    x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity,
-  });
+function drawObject(ctx: CanvasRenderingContext2D, object: DrawingObject, frame: number, evaluated = evaluateDrawingObject(object, frame)): void {
+  const transform = evaluated.transform;
   ctx.save();
   ctx.globalAlpha *= Math.max(0, Math.min(1, transform.opacity));
   ctx.translate(transform.x + object.width / 2, transform.y + object.height / 2);
@@ -73,7 +71,7 @@ export function renderSceneFrame(
     if (item.kind === 'layer') {
       context.save();
       context.globalAlpha *= Math.max(0, Math.min(1, item.layer.opacity));
-      for (const evaluatedObject of item.objects) drawObject(context, evaluatedObject.object, evaluated.frame);
+      for (const evaluatedObject of item.objects) drawObject(context, evaluatedObject.object, evaluated.frame, evaluatedObject);
       context.restore();
       continue;
     }
