@@ -1,6 +1,6 @@
 # RIM Animation Studio
 
-**Version 0.8.4 — multi-frame onion skin and draggable timeline**
+**Version 0.9.0 — interactive Character Mesh Studio**
 
 A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
@@ -29,6 +29,10 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Configurable brush width, shape fill and outline
 - Object inspector and editable keyframe strip
 - Character DNA records with a lock state
+- Interactive SVG mesh viewport with pointer/touch vertex dragging
+- Freeform weighted polygon creation, polygon selection, styling and deletion
+- Per-vertex bone influence editing with normalized weights
+- Mesh quality checks for duplicate IDs, invalid references/weights/styles, degenerate contours and self-intersections
 - Project validation, local persistence, import/export and PNG frame export
 - Full-scene browser WebM export at project resolution/FPS
 - Separate authenticated Node.js + FFmpeg render-worker MVP for encoding uploaded PNG frame sequences into MP4/H.264
@@ -36,7 +40,7 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Storage quota estimates, browser-persistence request and asset download/delete
 - Character reference links to locally stored asset IDs
 
-**Актуальное техническое состояние:** [docs/STATUS_0.8.4_RU.md](docs/STATUS_0.8.3_RU.md). Этот документ приоритетнее исторических handoff-файлов.
+**Актуальное техническое состояние:** [docs/STATUS_0.9.0_RU.md](docs/STATUS_0.9.0_RU.md). Этот документ приоритетнее исторических handoff-файлов.
 
 ## Development
 
@@ -49,4 +53,4 @@ npm run build
 
 **Storage limitation:** projects and imported assets currently live in the browser's IndexedDB on this device and browser profile. They are not cloud-synced and may be cleared by browser/site-data cleanup. Export `.rimanim` projects and download important source assets as separate backups. Cloud object storage, account-based sync and direct project-to-worker integration remain future milestones.
 
-Project-aware MP4/H.264 rendering, integrated render queue, cloud storage, full visual Character Studio, advanced rig editing, scene/camera tools, MCP and AI Director remain roadmap items. The standalone worker currently encodes uploaded PNG frame sequences. Browser WebM export is implemented, with device/browser-dependent limits. Onion skin preview is implemented.
+Project-aware MP4/H.264 rendering, integrated render queue, cloud storage, the full Character Studio (multi-view model sheets, facial rigging and advanced part editing), advanced rig editing, scene/camera tools, MCP and AI Director remain roadmap items. The current mesh authoring viewport is a functional foundation, not a complete professional character-design suite. The standalone worker currently encodes uploaded PNG frame sequences. Browser WebM export is implemented, with device/browser-dependent limits. Onion skin preview is implemented.
