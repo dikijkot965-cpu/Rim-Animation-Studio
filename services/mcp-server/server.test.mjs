@@ -356,9 +356,18 @@ test('MCP headless vector scene render uploads bounded PNG frames and persists M
   const project = {
     format: 'rimanim', schemaVersion: 1, id: 'mp4-project', name: 'Headless MP4',
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-    settings: { width: 32, height: 32, fps: 24 }, characters: [],
+    settings: { width: 32, height: 32, fps: 24 },
+    characters: [{
+      id: 'mp4-character', name: 'Headless actor', description: '', palette: ['#35594e', '#d9b99a', '#292522'],
+      locked: false, referenceAssetIds: [], proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+      appearance: { hair: 'dark', eyes: 'dark', clothing: 'green', accessories: [] },
+      skeleton: { rootBoneId: 'head', bones: [{ id: 'head', name: 'Head', parentId: null, length: 44, restAngle: -90, rotation: 0, minRotation: -35, maxRotation: 35 }] },
+    }],
     scenes: [{
-      id: 'scene-headless-mp4', name: 'Headless MP4 Scene', durationFrames: 2, background: '#ffffff', characters: [],
+      id: 'scene-headless-mp4', name: 'Headless MP4 Scene', durationFrames: 2, background: '#ffffff',
+      characters: [{ id: 'actor-instance', characterId: 'mp4-character', name: 'Headless actor', keyframes: [
+        { id: 'actor-k1', frame: 1, x: 16, y: 52, rotation: 0, scaleX: 1, scaleY: 1 },
+      ] }],
       layers: [{ id: 'layer-1', name: 'Shapes', visible: true, locked: false, opacity: 1, objects: [
         { id: 'rect-1', kind: 'rect', x: 4, y: 4, width: 12, height: 12, stroke: '#000000', fill: '#ff0000', strokeWidth: 1, opacity: 1 },
       ] }],
