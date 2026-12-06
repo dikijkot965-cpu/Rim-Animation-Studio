@@ -166,12 +166,30 @@ export const projectSchema = z.object({
     }
   });
 
+  const sceneIds = new Set<string>();
   project.scenes.forEach((scene, sceneIndex) => {
-    scene.layers.forEach((layer, layerIndex) => layer.objects.forEach((object, objectIndex) => {
-      object.keyframes?.forEach((keyframe, keyframeIndex) => {
-        if (keyframe.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'objects', objectIndex, 'keyframes', keyframeIndex, 'frame'], message: 'Object keyframe exceeds scene duration' });
+    if (sceneIds.has(scene.id)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'id'], message: `Duplicate scene id: ${scene.id}` });
+    }
+    sceneIds.add(scene.id);
+
+    const layerIds = new Set<string>();
+    const objectIds = new Set<string>();
+    scene.layers.forEach((layer, layerIndex) => {
+      if (layerIds.has(layer.id)) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'id'], message: `Duplicate layer id: ${layer.id}` });
+      }
+      layerIds.add(layer.id);
+      layer.objects.forEach((object, objectIndex) => {
+        if (objectIds.has(object.id)) {
+          context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'objects', objectIndex, 'id'], message: `Duplicate drawing object id: ${object.id}` });
+        }
+        objectIds.add(object.id);
+        object.keyframes?.forEach((keyframe, keyframeIndex) => {
+          if (keyframe.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'objects', objectIndex, 'keyframes', keyframeIndex, 'frame'], message: 'Object keyframe exceeds scene duration' });
+        });
       });
-    }));
+    });
     const instanceIds = new Set<string>();
     scene.characters.forEach((instance, instanceIndex) => {
       if (instanceIds.has(instance.id)) {
