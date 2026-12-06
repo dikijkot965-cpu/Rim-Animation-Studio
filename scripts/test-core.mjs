@@ -8,7 +8,7 @@ const out = mkdtempSync(join(root, '.rim-animation-core-'));
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
   const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'),
-    join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+    join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/animation/sceneEvaluator.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
@@ -29,9 +29,34 @@ try {
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
+  const { evaluateSceneFrame, evaluateDrawingObject } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { drawCharacter, evaluateCharacterSkeleton } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
   const { deformCharacterMesh, SkinningError } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
   const { createHumanoidMesh, addMeshVertex, moveMeshVertex, deleteMeshVertex, setMeshVertexWeight, addMeshPolygon, inspectCharacterMesh } = await import(`file://${join(out, 'animation/meshAuthoring.js')}`);
+  const compositorScene = createProject('Compositor order').scenes[0];
+  compositorScene.layers[0].zIndex = 0;
+  compositorScene.layers[1].zIndex = 20;
+  compositorScene.layers[2].zIndex = 40;
+  const compositorCharacter = { ...renderRigDNA, id: 'compositor-character' };
+  compositorScene.characters = [
+    { id: 'behind', characterId: compositorCharacter.id, name: 'Behind', keyframes: [], zIndex: 10 },
+    { id: 'front', characterId: compositorCharacter.id, name: 'Front', keyframes: [], zIndex: 30 },
+  ];
+  const evaluatedCompositor = evaluateSceneFrame(compositorScene, [compositorCharacter], 1, 1920, 1080);
+  assert.deepEqual(evaluatedCompositor.items.map(item => item.id), [compositorScene.layers[0].id, 'behind', compositorScene.layers[1].id, 'front', compositorScene.layers[2].id],
+    'characters can be composited between background, middle and foreground layers');
+  assert.equal(evaluateSceneFrame(compositorScene, [compositorCharacter], 0, 1920, 1080).frame, 1);
+  assert.equal(evaluateSceneFrame(compositorScene, [compositorCharacter], 999, 1920, 1080).frame, compositorScene.durationFrames);
+  assert.throws(() => evaluateSceneFrame(compositorScene, [compositorCharacter], Number.NaN, 1920, 1080), /finite/);
+  const evaluatedObject = evaluateDrawingObject({
+    id: 'animated-eval', kind: 'rect', x: 0, y: 0, width: 20, height: 10, stroke: '#000000', fill: '#ffffff', strokeWidth: 1, opacity: 1,
+    keyframes: [
+      { id: 'a', frame: 1, x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+      { id: 'b', frame: 11, x: 110, y: 220, rotation: 90, scaleX: 2, scaleY: 3, opacity: 0.5 },
+    ],
+  }, 6);
+  assert.deepEqual(evaluatedObject.transform, { x: 60, y: 120, rotation: 45, scaleX: 1.5, scaleY: 2, opacity: 0.75 });
+
   const renderCalls = { clear: 0, fill: 0, stroke: 0, save: 0, restore: 0 };
   const mockContext = {
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1,
