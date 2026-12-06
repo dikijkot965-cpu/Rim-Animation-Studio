@@ -89,6 +89,7 @@ function evaluateSkeleton(rig, rootPosition, pose = {}) {
 }
 export function evaluateCharacterPose(keyframes, frame) {
   if (!Array.isArray(keyframes) || !keyframes.length) return {};
+  if (keyframes.length > 1000) throw new Error('Character pose exceeds the 1,000 keyframe limit');
   const ordered = [...keyframes].sort((a, b) => a.frame - b.frame);
   for (let i = 0; i < ordered.length; i += 1) {
     if (!Number.isInteger(ordered[i].frame) || ordered[i].frame < 1 || (i && ordered[i].frame === ordered[i - 1].frame)) throw new Error('Character pose keyframes must use unique positive integer frames');
@@ -114,7 +115,7 @@ function deformMesh(character, rootPosition, pose) {
   const mesh = character.mesh;
   if (!mesh) return null;
   if (!character.skeleton) throw new Error('Weighted character mesh requires a skeleton');
-  if (!Array.isArray(mesh.vertices) || mesh.vertices.length > 50000 || !Array.isArray(mesh.polygons) || mesh.polygons.length > 50000) throw new Error('Character mesh exceeds the headless geometry limits');
+  if (!Array.isArray(mesh.vertices) || mesh.vertices.length > 50000 || !Array.isArray(mesh.polygons) || mesh.polygons.length > 5000) throw new Error('Character mesh exceeds the headless geometry limits');
   const bind = evaluateSkeleton(character.skeleton, { x: 0, y: 0 }, {});
   const currentRig = scaledRig(character);
   const current = evaluateSkeleton(currentRig, rootPosition, pose);
@@ -122,7 +123,10 @@ function deformMesh(character, rootPosition, pose) {
   const currentById = new Map(current.map(bone => [bone.boneId, bone]));
   const originalLengths = new Map(character.skeleton.bones.map(bone => [bone.id, bone.length]));
   const adjustedLengths = new Map(currentRig.bones.map(bone => [bone.id, bone.length]));
+  const vertexIds = new Set();
   const vertices = mesh.vertices.map(vertex => {
+    if (typeof vertex.id !== 'string' || !vertex.id || vertexIds.has(vertex.id)) throw new Error('Character mesh vertex IDs must be unique and non-empty');
+    vertexIds.add(vertex.id);
     if (!Number.isFinite(vertex.x) || !Number.isFinite(vertex.y)) throw new Error('Character mesh vertex has non-finite coordinates');
     const influences = Object.entries(vertex.weights ?? {});
     const total = influences.reduce((sum, [, weight]) => sum + weight, 0);
@@ -213,7 +217,7 @@ export function renderCharacterRaster(data, width, height, character, rootPositi
   if (!character?.skeleton) return { operations: 0, primitives: 0 };
   const root = { x: rootPosition.x, y: rootPosition.y };
   const outer = {
-    rotation: Number.isFinite(transform.rotation) ? transform.rotation : 0,
+    rotation: Number.isFinite(transform.rotation) ? clamp(transform.rotation, -360000, 360000) : 0,
     scaleX: Number.isFinite(transform.scaleX) ? transform.scaleX : 1,
     scaleY: Number.isFinite(transform.scaleY) ? transform.scaleY : 1,
   };
