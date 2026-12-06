@@ -22,6 +22,9 @@ npm run mcp
 |---|---|
 | `studio_list_projects` | список файлов проектов |
 | `studio_read_project` | чтение и SHA-256 ревизия проекта |
+| `studio_project_summary` | краткая сводка проекта и счётчики сущностей |
+| `studio_read_scene` | чтение отдельной сцены по ID |
+| `studio_read_character` | чтение отдельной записи Character DNA по ID |
 | `studio_write_project` | атомарная запись проекта с optimistic concurrency |
 | `render_worker_health` | проверка доступности worker |
 | `render_queue_list` | список сохранённых заданий |
