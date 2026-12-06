@@ -1,4 +1,5 @@
 import { deflateSync } from 'node:zlib';
+import { renderCharacterRaster, evaluateCharacterPose } from './headlessCharacterRenderer.mjs';
 
 const MAX_WIDTH = 3840;
 const MAX_HEIGHT = 2160;
@@ -192,6 +193,78 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
   }
   return operations;
 }
+
+export function rasterLine(data, width, height, points, colorValue, strokeWidth, opacity, operationBudget = MAX_RASTER_OPERATIONS) {
+  if (!Array.isArray(points) || points.length < 2 || strokeWidth <= 0 || opacity <= 0) return 0;
+  const color = parseColor(colorValue, 'Character line color');
+  const pad = strokeWidth / 2 + 1;
+  const box = boundsOf(points, pad, width, height);
+  const operations = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
+  if (operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
+  const segments = points.slice(1).map((point, index) => [points[index], point]);
+  for (let py = box.top; py <= box.bottom; py += 1) {
+    for (let px = box.left; px <= box.right; px += 1) {
+      const wx = px + 0.5;
+      const wy = py + 0.5;
+      let nearest = Infinity;
+      for (const [a, b] of segments) {
+        const vx = b.x - a.x;
+        const vy = b.y - a.y;
+        const lengthSquared = vx * vx + vy * vy;
+        const t = lengthSquared ? Math.max(0, Math.min(1, ((wx - a.x) * vx + (wy - a.y) * vy) / lengthSquared)) : 0;
+        const dx = wx - (a.x + t * vx);
+        const dy = wy - (a.y + t * vy);
+        nearest = Math.min(nearest, dx * dx + dy * dy);
+      }
+      if (nearest <= pad * pad) blend(data, width, height, px, py, color, opacity);
+    }
+  }
+  return operations;
+}
+function pointInPolygon(x, y, points) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i];
+    const b = points[j];
+    const crosses = (a.y > y) !== (b.y > y) &&
+      x < ((b.x - a.x) * (y - a.y)) / ((b.y - a.y) || Number.EPSILON) + a.x;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+export function rasterPolygon(data, width, height, points, fillValue, strokeValue, strokeWidth, opacity, operationBudget = MAX_RASTER_OPERATIONS) {
+  if (!Array.isArray(points) || points.length < 3 || opacity <= 0) return 0;
+  const fill = fillValue && fillValue !== 'transparent' ? parseColor(fillValue, 'Character polygon fill') : null;
+  const stroke = strokeValue && strokeValue !== 'transparent' && strokeWidth > 0 ? parseColor(strokeValue, 'Character polygon stroke') : null;
+  const pad = stroke ? strokeWidth / 2 + 1 : 0;
+  const box = boundsOf(points, pad, width, height);
+  const operations = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
+  if (operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
+  for (let py = box.top; py <= box.bottom; py += 1) {
+    for (let px = box.left; px <= box.right; px += 1) {
+      const x = px + 0.5;
+      const y = py + 0.5;
+      const inside = fill ? pointInPolygon(x, y, points) : false;
+      if (inside) blend(data, width, height, px, py, fill, opacity);
+      if (stroke) {
+        let nearest = Infinity;
+        for (let i = 0; i < points.length; i += 1) {
+          const a = points[i];
+          const b = points[(i + 1) % points.length];
+          const vx = b.x - a.x;
+          const vy = b.y - a.y;
+          const lengthSquared = vx * vx + vy * vy;
+          const t = lengthSquared ? Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / lengthSquared)) : 0;
+          const dx = x - (a.x + t * vx);
+          const dy = y - (a.y + t * vy);
+          nearest = Math.min(nearest, dx * dx + dy * dy);
+        }
+        if (nearest <= pad * pad) blend(data, width, height, px, py, stroke, opacity);
+      }
+    }
+  }
+  return operations;
+}
 function crc32(buffer) {
   let crc = 0xffffffff;
   for (const byte of buffer) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
@@ -227,9 +300,6 @@ function encodePng(width, height, rgba) {
 
 export function renderSceneFramePng(project, scene, requestedFrame) {
   if (!project || !scene) throw new Error('A project and scene are required');
-  if (Array.isArray(scene.characters) && scene.characters.length) {
-    throw new Error('Headless PNG renderer currently supports vector layers only; character rig/mesh rendering is not yet ported');
-  }
   const width = project.settings?.width;
   const height = project.settings?.height;
   const fps = project.settings?.fps;
@@ -248,17 +318,64 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
     rgba[offset + 2] = background[2];
     rgba[offset + 3] = background[3];
   }
-  const layers = (scene.layers ?? []).map((layer, index) => ({ layer, index, z: layer.zIndex ?? index }))
-    .filter(entry => entry.layer.visible !== false)
-    .sort((a, b) => a.z - b.z || a.index - b.index);
+  const characterById = new Map((project.characters ?? []).map(character => [character.id, character]));
+  const items = [];
+  (scene.layers ?? []).forEach((layer, index) => {
+    if (layer.visible === false) return;
+    items.push({ kind: 'layer', layer, z: layer.zIndex ?? index, order: index });
+  });
+  (scene.characters ?? []).forEach((instance, index) => {
+    const character = characterById.get(instance.characterId);
+    if (!character?.skeleton) return;
+    const keys = [...(instance.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
+    let transform = {
+      x: width * (0.32 + index * 0.24), y: height * 0.72, rotation: 0, scaleX: 1, scaleY: 1,
+    };
+    if (keys.length) {
+      for (let keyIndex = 1; keyIndex < keys.length; keyIndex += 1) {
+        if (keys[keyIndex].frame === keys[keyIndex - 1].frame) throw new Error('Character transform keyframes must use unique frame numbers');
+      }
+      if (frame <= keys[0].frame) {
+        const { x, y, rotation, scaleX, scaleY } = keys[0];
+        transform = { x, y, rotation, scaleX, scaleY };
+      } else if (frame >= keys[keys.length - 1].frame) {
+        const { x, y, rotation, scaleX, scaleY } = keys[keys.length - 1];
+        transform = { x, y, rotation, scaleX, scaleY };
+      } else {
+        const rightIndex = keys.findIndex(key => key.frame >= frame);
+        const left = keys[rightIndex - 1];
+        const right = keys[rightIndex];
+        const t = (frame - left.frame) / (right.frame - left.frame);
+        const lerp = field => left[field] + (right[field] - left[field]) * t;
+        let delta = (right.rotation - left.rotation) % 360;
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+        transform = { x: lerp('x'), y: lerp('y'), rotation: left.rotation + delta * t, scaleX: lerp('scaleX'), scaleY: lerp('scaleY') };
+      }
+    }
+    items.push({ kind: 'character', instance, character, transform, pose: evaluateCharacterPose(instance.poseKeyframes, frame),
+      z: instance.zIndex ?? (scene.layers?.length ?? 0) + index, order: (scene.layers?.length ?? 0) + index });
+  });
+  items.sort((a, b) => a.z - b.z || a.order - b.order);
   let objectCount = 0;
   let rasterOperations = 0;
-  for (const { layer } of layers) {
-    const opacity = finite(layer.opacity, 'Layer opacity', 0, 1);
-    for (const object of layer.objects ?? []) {
-      objectCount += 1;
-      if (objectCount > 5000) throw new Error('Headless PNG render limit is 5,000 visible objects per frame');
-      rasterOperations += drawShape(rgba, width, height, object, frame, opacity, MAX_RASTER_OPERATIONS - rasterOperations);
+  for (const item of items) {
+    if (item.kind === 'layer') {
+      const opacity = finite(item.layer.opacity, 'Layer opacity', 0, 1);
+      for (const object of item.layer.objects ?? []) {
+        objectCount += 1;
+        if (objectCount > 5000) throw new Error('Headless PNG render limit is 5,000 visible objects and character primitives per frame');
+        rasterOperations += drawShape(rgba, width, height, object, frame, opacity, MAX_RASTER_OPERATIONS - rasterOperations);
+      }
+    } else {
+      const rendered = renderCharacterRaster(
+        rgba, width, height, item.character,
+        { x: item.transform.x, y: item.transform.y }, item.pose, item.transform,
+        1, MAX_RASTER_OPERATIONS - rasterOperations,
+      );
+      objectCount += rendered.primitives;
+      if (objectCount > 5000) throw new Error('Headless PNG render limit is 5,000 visible objects and character primitives per frame');
+      rasterOperations += rendered.operations;
     }
   }
   const png = encodePng(width, height, rgba);

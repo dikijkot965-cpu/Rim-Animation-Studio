@@ -304,10 +304,9 @@ test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene ge
   };
   assert.deepEqual(pixel(7, 7), [255, 0, 0, 255]);
   assert.deepEqual(pixel(1, 1), [255, 255, 255, 255]);
-  assert.throws(() => renderSceneFramePng(project, { ...scene, characters: [{ id: 'char-1' }] }, 1), /vector layers only/);
 });
 
-test('MCP headless vector scene render uploads bounded PNG frames and persists MP4 output', async t => {
+test('MCP headless rigged character scene uploads bounded PNG frames and persists MP4 output', async t => {
   const projectRoot = await mkdtemp(join(tmpdir(), 'rim-mcp-headless-project-'));
   const workerRoot = await mkdtemp(join(tmpdir(), 'rim-mcp-headless-worker-'));
   const token = 'mcp-headless-render-token-with-enough-entropy-123456';
@@ -357,9 +356,18 @@ test('MCP headless vector scene render uploads bounded PNG frames and persists M
   const project = {
     format: 'rimanim', schemaVersion: 1, id: 'mp4-project', name: 'Headless MP4',
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-    settings: { width: 32, height: 32, fps: 24 }, characters: [],
+    settings: { width: 32, height: 32, fps: 24 },
+    characters: [{
+      id: 'mp4-character', name: 'Headless actor', description: '', palette: ['#35594e', '#d9b99a', '#292522'],
+      locked: false, referenceAssetIds: [], proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+      appearance: { hair: 'dark', eyes: 'dark', clothing: 'green', accessories: [] },
+      skeleton: { rootBoneId: 'head', bones: [{ id: 'head', name: 'Head', parentId: null, length: 44, restAngle: -90, rotation: 0, minRotation: -35, maxRotation: 35 }] },
+    }],
     scenes: [{
-      id: 'scene-headless-mp4', name: 'Headless MP4 Scene', durationFrames: 2, background: '#ffffff', characters: [],
+      id: 'scene-headless-mp4', name: 'Headless MP4 Scene', durationFrames: 2, background: '#ffffff',
+      characters: [{ id: 'actor-instance', characterId: 'mp4-character', name: 'Headless actor', keyframes: [
+        { id: 'actor-k1', frame: 1, x: 16, y: 52, rotation: 0, scaleX: 1, scaleY: 1 },
+      ] }],
       layers: [{ id: 'layer-1', name: 'Shapes', visible: true, locked: false, opacity: 1, objects: [
         { id: 'rect-1', kind: 'rect', x: 4, y: 4, width: 12, height: 12, stroke: '#000000', fill: '#ff0000', strokeWidth: 1, opacity: 1 },
       ] }],
@@ -376,4 +384,67 @@ test('MCP headless vector scene render uploads bounded PNG frames and persists M
   const saved = await readFile(join(projectRoot, rendered.outputPath));
   assert.equal(saved.toString(), 'mcp-headless-mp4');
   assert.equal((await readdir(workerRoot)).length, 1, 'successful MP4 downloads remove the completed Worker job');
+});
+
+test('headless PNG renderer draws procedural skeleton characters and weighted mesh polygons', () => {
+  const skeleton = {
+    rootBoneId: 'head',
+    bones: [{ id: 'head', name: 'Head', parentId: null, length: 44, restAngle: -90, rotation: 0, minRotation: -35, maxRotation: 35 }],
+  };
+  const procedural = {
+    id: 'procedural', name: 'Procedural', description: '', palette: ['#35594e', '#d9b99a', '#292522'],
+    locked: false, referenceAssetIds: [], proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: 'dark', eyes: 'dark', clothing: 'green', accessories: [] }, skeleton,
+  };
+  const proceduralProject = { settings: { width: 64, height: 64, fps: 24 }, characters: [procedural] };
+  const proceduralScene = {
+    id: 'procedural-scene', name: 'Procedural', durationFrames: 1, background: '#ffffff', layers: [],
+    characters: [{ id: 'instance', characterId: 'procedural', name: 'Actor', zIndex: 0,
+      keyframes: [{ id: 'k1', frame: 1, x: 32, y: 52, rotation: 0, scaleX: 1, scaleY: 1 }] }],
+  };
+  const rendered = renderSceneFramePng(proceduralProject, proceduralScene, 1);
+  assert.ok(rendered.objectCount >= 5);
+  const chunks = [];
+  let offset = 8;
+  while (offset < rendered.png.length) {
+    const length = rendered.png.readUInt32BE(offset);
+    const type = rendered.png.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') chunks.push(rendered.png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const pixelIndex = (x, y) => y * (64 * 4 + 1) + 1 + x * 4;
+  assert.deepEqual([...raw.subarray(pixelIndex(32, 8), pixelIndex(32, 8) + 4)], [217, 185, 154, 255]);
+
+  const meshCharacter = {
+    ...procedural, id: 'mesh-character', skeleton: {
+      rootBoneId: 'root',
+      bones: [{ id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180 }],
+    },
+    mesh: {
+      vertices: [
+        { id: 'a', x: 5, y: 5, weights: { root: 1 } },
+        { id: 'b', x: 25, y: 5, weights: { root: 1 } },
+        { id: 'c', x: 15, y: 25, weights: { root: 1 } },
+      ],
+      polygons: [{ id: 'triangle', vertexIds: ['a', 'b', 'c'], fill: '#00ff00', stroke: 'transparent', strokeWidth: 0, layer: 0 }],
+    },
+  };
+  const meshProject = { settings: { width: 64, height: 64, fps: 24 }, characters: [meshCharacter] };
+  const meshScene = {
+    id: 'mesh-scene', name: 'Mesh', durationFrames: 1, background: '#ffffff', layers: [],
+    characters: [{ id: 'mesh-instance', characterId: 'mesh-character', name: 'Mesh actor', zIndex: 0,
+      keyframes: [{ id: 'mk1', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }] }],
+  };
+  const meshRendered = renderSceneFramePng(meshProject, meshScene, 1);
+  const meshChunks = [];
+  let meshOffset = 8;
+  while (meshOffset < meshRendered.png.length) {
+    const length = meshRendered.png.readUInt32BE(meshOffset);
+    const type = meshRendered.png.toString('ascii', meshOffset + 4, meshOffset + 8);
+    if (type === 'IDAT') meshChunks.push(meshRendered.png.subarray(meshOffset + 8, meshOffset + 8 + length));
+    meshOffset += length + 12;
+  }
+  const meshRaw = inflateSync(Buffer.concat(meshChunks));
+  assert.deepEqual([...meshRaw.subarray(pixelIndex(15, 10), pixelIndex(15, 10) + 4)], [0, 255, 0, 255]);
 });

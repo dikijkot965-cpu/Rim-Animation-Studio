@@ -160,3 +160,17 @@ GitHub Actions для merge commit PR #47 завершился успешно (r
 - Добавлены тесты PNG signature/IHDR/pixel data и end-to-end MCP → PNG → authenticated Worker → fake FFmpeg → MP4 file.
 
 **Граница реализации:** headless rasterizer пока обрабатывает только vector-only сцены (rect/ellipse/path). Сцены с персонажами намеренно отклоняются: weighted mesh skinning и skeleton renderer ещё не портированы из browser Canvas. Нет subpixel antialiasing, поэтому пиксельная идентичность с браузерным Canvas пока не заявляется. Для production-quality мультфильма следующим обязательным этапом является перенос Character rig/mesh renderer и построение общих browser/headless golden-frame regression tests.
+
+
+## Дополнение: headless Character DNA renderer
+
+В следующем слое headless rendering добавлен Node-порт Character DNA pipeline:
+
+- parent-first skeleton evaluation с joint limits, attachment points, proportion-adjusted bone lengths и sparse pose keyframes/easing;
+- weighted linear-blend skinning: bind-space inverse bone transform, proportion-aware longitudinal scaling и weighted world-space vertex blend;
+- mesh polygon fill/stroke и стабильный порядок polygon layers;
+- процедурный character fallback: limbs, shoes, torso, neck, hands, head, hair silhouette, eyes и mouth;
+- scene compositor теперь сортирует слои и персонажей по общему zIndex, как editor Scene Evaluator;
+- MP4 MCP pipeline больше не отказывает персонажам: PNG кадры включают skeleton/mesh characters.
+
+Пока это не pixel-perfect порт Canvas renderer: растеризация без subpixel antialiasing, некоторые procedural curves аппроксимируются полигонами, non-uniform stroke scaling приближённая. Нужны golden-frame tests против browser Canvas на нескольких позах, proportions, weighted mesh, rotations, occlusion и крайних координатах. SVG tool остаётся vector-only; персонажи поддерживаются PNG/MP4 pipeline.
