@@ -52,10 +52,10 @@ export function moveObjectAtFrame(
   dx: number,
   dy: number,
 ): RimProject {
-  if (!Number.isFinite(frame) || frame < 1 || !Number.isFinite(dx) || !Number.isFinite(dy)) return project;
+  if (!Number.isInteger(frame) || frame < 1 || !Number.isFinite(dx) || !Number.isFinite(dy)) return project;
   const scene = project.scenes.find((item) => item.id === sceneId);
   const layer = scene?.layers.find((item) => item.id === layerId);
-  if (!scene || !layer || layer.locked) return project;
+  if (!scene || frame > scene.durationFrames || !layer || layer.locked) return project;
 
   let changed = false;
   const scenes = project.scenes.map((item) => {
@@ -113,7 +113,7 @@ export function setObjectKeyframeEasing(
 ): RimProject {
   if (!Number.isInteger(frame) || frame < 1) return project;
   const scene = project.scenes.find((item) => item.id === sceneId);
-  if (!scene) return project;
+  if (!scene || frame > scene.durationFrames) return project;
   let changed = false;
   const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : {
     ...currentScene,
@@ -139,7 +139,7 @@ export function addObjectKeyframe(
 ): RimProject {
   if (!Number.isInteger(frame) || frame < 1) return project;
   const scene = project.scenes.find((item) => item.id === sceneId);
-  if (!scene || !scene.layers.some((layer) => !layer.locked && layer.objects.some((object) => object.id === objectId))) {
+  if (!scene || frame > scene.durationFrames || !scene.layers.some((layer) => !layer.locked && layer.objects.some((object) => object.id === objectId))) {
     return project;
   }
 
@@ -197,7 +197,7 @@ export function updateObjectPropertiesAtFrame(
   if (!Number.isInteger(frame) || frame < 1) return project;
   const scene = project.scenes.find((item) => item.id === sceneId);
   const layer = scene?.layers.find((item) => item.id === layerId);
-  if (!scene || !layer || layer.locked) return project;
+  if (!scene || frame > scene.durationFrames || !layer || layer.locked) return project;
   const safe: EditableObjectProperties = {};
   for (const key of ['x','y','width','height','strokeWidth','opacity','rotation','scaleX','scaleY'] as const) {
     const value = patch[key];
@@ -302,7 +302,7 @@ export function moveObjectKeyframe(
   const scene = project.scenes.find((item) => item.id === sceneId);
   const layer = scene?.layers.find((item) => item.id === layerId);
   const object = layer?.objects.find((item) => item.id === objectId);
-  if (!scene || !layer || layer.locked || !object?.keyframes?.some((key) => key.frame === fromFrame)) return project;
+  if (!scene || toFrame > scene.durationFrames || !layer || layer.locked || !object?.keyframes?.some((key) => key.frame === fromFrame)) return project;
   if (fromFrame === toFrame || object.keyframes.some((key) => key.frame === toFrame)) return project;
   const keyframes = object.keyframes.map((key) => key.frame === fromFrame ? { ...key, frame: toFrame } : key).sort((a,b) => a.frame-b.frame);
   const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : ({

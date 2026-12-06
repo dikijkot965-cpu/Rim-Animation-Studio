@@ -49,3 +49,19 @@
 .rig-keyframe-actions label{display:flex;align-items:center;gap:5px;color:#9295a0;font-size:9px}
 .rig-keyframe-actions select{max-width:140px;background:#242630;border:1px solid #41434d;border-radius:4px;color:#d8d9df;padding:5px;font:inherit;font-size:9px}
 .rig-keyframe-actions button{flex:1;text-align:center}
+
+
+/* 0.8.0 multi-track animation timeline */
+.timeline{height:270px;min-height:210px;display:flex;flex-direction:column;gap:4px}
+.timeline-lanes{min-height:0;flex:1;overflow:auto;border-top:1px solid #2d3039;border-bottom:1px solid #2d3039;margin-top:5px;padding:3px 0;scrollbar-color:#454956 #191a21}
+.timeline-lane-row{height:25px;min-height:25px;display:grid;grid-template-columns:minmax(105px,180px) minmax(100px,1fr) 22px;align-items:center;gap:8px;padding:0 2px;border-radius:3px}
+.timeline-lane-row.active{background:#292a33}
+.timeline-lane-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aeb1bb;font-size:9px}
+.timeline-lane-row.active .timeline-lane-label{color:#f0d4a5}
+.timeline-lane{height:17px;position:relative;border-radius:3px;background:repeating-linear-gradient(90deg,#252731 0,#252731 calc(6.25% - 1px),#343640 calc(6.25% - 1px),#343640 6.25%)}
+.timeline-playhead{position:absolute;z-index:2;top:-4px;bottom:-4px;width:1px;background:#f0c879;pointer-events:none}
+.timeline-marker{position:absolute;z-index:3;top:50%;width:9px;height:9px;padding:0;border:1px solid #e9c17f;background:#b58a4f;transform:translate(-50%,-50%) rotate(45deg);border-radius:1px;cursor:pointer}
+.timeline-marker:hover,.timeline-marker.current{width:11px;height:11px;background:#f2d08f;border-color:#fff0c9;box-shadow:0 0 0 2px #d3a45e55}
+.timeline-lane-count{text-align:right;color:#747986;font-size:9px;font-variant-numeric:tabular-nums}
+.timeline-empty{padding:7px;color:#777b87;font-size:9px}
+@media(max-height:760px){.timeline{height:230px}}

@@ -159,6 +159,15 @@ try {
   const mutationLayer = mutationScene.layers[1];
   const drawing = { id: 'object-1', kind: 'rect', x: 10, y: 20, width: 40, height: 30, stroke: '#000000', fill: 'transparent', strokeWidth: 2, opacity: 1 };
   const withObject = { ...mutationBase, scenes: mutationBase.scenes.map((scene) => scene.id === mutationScene.id ? { ...scene, layers: scene.layers.map((layer) => layer.id === mutationLayer.id ? { ...layer, objects: [drawing] } : layer) } : scene) };
+  const schemaKey = { id: 'schema-key', frame: 2, x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 };
+  const duplicateObjectKeyProject = { ...withObject, scenes: withObject.scenes.map(scene => ({ ...scene, layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer, objects: [{ ...drawing, keyframes: [schemaKey, { ...schemaKey, id: 'schema-key-2' }] }] } : layer) })) };
+  assert.equal(projectSchema.safeParse(duplicateObjectKeyProject).success, false, 'project import rejects duplicate object keyframe frames');
+  const outOfRangeObjectKeyProject = { ...withObject, scenes: withObject.scenes.map(scene => ({ ...scene, layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer, objects: [{ ...drawing, keyframes: [{ ...schemaKey, frame: scene.durationFrames + 1 }] }] } : layer) })) };
+  assert.equal(projectSchema.safeParse(outOfRangeObjectKeyProject).success, false, 'project import rejects object keys beyond scene duration');
+  assert.equal(addObjectKeyframe(withObject, mutationScene.id, drawing.id, mutationScene.durationFrames + 1), withObject, 'object key creation is bounded by scene duration');
+  assert.equal(updateObjectPropertiesAtFrame(withObject, mutationScene.id, mutationLayer.id, drawing.id, mutationScene.durationFrames + 1, { x: 99 }), withObject, 'object edits cannot create out-of-range keys');
+  assert.equal(moveObjectAtFrame(withObject, mutationScene.id, mutationLayer.id, drawing.id, mutationScene.durationFrames + 1, 1, 1), withObject, 'object movement cannot create out-of-range keys');
+
   const moved = moveObjectAtFrame(withObject, mutationScene.id, mutationLayer.id, drawing.id, 1, 5, -3);
   const movedObject = moved.scenes[0].layers[1].objects[0];
   assert.equal(movedObject.x, 15); assert.equal(movedObject.y, 17);
@@ -340,6 +349,10 @@ try {
     characters: [{ id: 'scene-character-1', characterId: rigDNA.id, name: 'Кот', keyframes: [] }],
   };
   const rigProject = { ...rigProjectBase, characters: [rigDNA], scenes: [rigScene] };
+  const duplicateCharacterKeys = { ...rigProject, scenes: [{ ...rigScene, characters: [{ ...rigScene.characters[0], keyframes: [{ id: 'a', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }, { id: 'b', frame: 1, x: 1, y: 1, rotation: 0, scaleX: 1, scaleY: 1 }] }] }] };
+  assert.equal(projectSchema.safeParse(duplicateCharacterKeys).success, false, 'project import rejects duplicate character transform frames');
+  const outOfRangeCharacterKeys = { ...rigProject, scenes: [{ ...rigScene, characters: [{ ...rigScene.characters[0], keyframes: [{ id: 'a', frame: rigScene.durationFrames + 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }] }] }] };
+  assert.equal(projectSchema.safeParse(outOfRangeCharacterKeys).success, false, 'project import rejects character transform keys beyond scene duration');
   assert.equal(projectSchema.safeParse(createProject('Legacy schema-v1 project')).success, true, 'older projects without skeleton fields remain valid');
   assert.equal(projectSchema.safeParse(rigProject).success, true, 'a valid skeleton and scene instance pass project validation');
 
