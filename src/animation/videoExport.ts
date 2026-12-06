@@ -120,6 +120,7 @@ export async function renderScenePngFrames(
       const png = await encode();
       throwIfAborted(signal);
       await onFrame(frame, png);
+      throwIfAborted(signal);
       framesRendered = frame;
       onProgress?.(frame, scene.durationFrames);
     }
