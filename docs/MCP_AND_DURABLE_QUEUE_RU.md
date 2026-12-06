@@ -44,16 +44,16 @@ MCP выполняет базовую структурную проверку JS
 
 MCP server — отдельный процесс. Для локального stdio режима его нужно зарегистрировать в MCP host с командой `node` и аргументом `services/mcp-server/server.mjs`. Для удалённого облачного клиента нужен HTTP режим, HTTPS reverse proxy, секретный токен и регистрация удалённого MCP endpoint в настройках клиента. Наличие исходника не означает, что endpoint уже развёрнут или подключён к конкретному аккаунту ChatGPT; это отдельный deployment/onboarding шаг.
 
-## AI Director и headless SVG renderer
+## AI Director и headless renderer
 
 MCP предоставляет два новых производственных инструмента:
 
 - `studio_create_scene_from_plan` — AI Director передаёт декларативный план новой сцены: длительность, фон, слои, геометрию rect/ellipse/path, z-order и transform keyframes. Сервер проверяет идентификаторы, лимиты размеров/количества объектов, диапазоны координат, палитру и кадры анимации. Создание требует актуальный `expectedSha256`; перед записью создаётся snapshot проекта. Повторное использование уже существующего `sceneId` запрещено, поэтому повторная доставка запроса не создаёт дубликат.
 - `studio_render_scene_svg` — headless-рендер конкретного кадра в SVG без браузера и без запуска Vite. Рендерер использует точное положение кадра, интерполяцию transform keyframes и стабильную сортировку слоёв по zIndex. В ответе возвращаются SVG, размеры, номер кадра и число отрисованных объектов.
-- `studio_render_scene_to_mp4` — полный headless vector-only pipeline: рендер одного PNG за раз, последовательная отправка в durable Render Worker, FFmpeg encoding, потоковое сохранение MP4 в `.rim-renders/<project>/<scene>.mp4`. В памяти не накапливается вся последовательность кадров.
+- `studio_render_scene_to_mp4` — полный headless pipeline: рендер одного PNG за раз, включая процедурные Character DNA rigs и weighted mesh skinning, последовательная отправка в durable Render Worker, FFmpeg encoding, потоковое сохранение MP4 в `.rim-renders/<project>/<scene>.mp4`. В памяти не накапливается вся последовательность кадров.
 - `render_job_download` — забирает готовый MP4 из durable Worker после разрыва MCP вызова или таймаута.
 
-Headless PNG/MP4 rasterizer реализован отдельным Node.js модулем `services/mcp-server/headlessRenderer.mjs`: RGBA software rasterizer + PNG encoder на встроенном `node:zlib`. Он обрабатывает один кадр за раз, ограничивает разрешение 3840×2160, 5 000 объектов и 50 млн raster operations на кадр; MP4 output ограничен 2 GiB и записывается атомарно из временного файла. Worker job сохраняется при ошибке/таймауте, чтобы его можно было проверить, повторить или скачать отдельным MCP инструментом.
+Headless PNG/MP4 rasterizer реализован отдельными Node.js модулями `headlessRenderer.mjs` и `headlessCharacterRenderer.mjs`: RGBA software rasterizer + PNG encoder на встроенном `node:zlib`, процедурный skeleton renderer, pose interpolation и linear-blend weighted mesh skinning. Поддерживаются proportion-adjusted rigs, transform keyframes, polygon layer order и interleaved z-order персонажей/слоёв. Он обрабатывает один кадр за раз, ограничивает разрешение 3840×2160, 5 000 primitives и 50 млн raster operations на кадр; MP4 output ограничен 2 GiB и записывается атомарно из временного файла. Worker job сохраняется при ошибке/таймауте, чтобы его можно было проверить, повторить или скачать отдельным MCP инструментом.
 
 undefined
 
