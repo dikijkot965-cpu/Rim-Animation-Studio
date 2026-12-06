@@ -178,7 +178,7 @@ async function handle(message) {
   if (method === 'tools/call') {
     try {
       const value = await callTool(params.name, params.arguments ?? {});
-      return result(id, { content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value, isError: false });
+      return result(id, { content: [{ type: 'text', text: JSON.stringify(value) }], isError: false });
     } catch (error) {
       return result(id, { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }], isError: true });
     }
