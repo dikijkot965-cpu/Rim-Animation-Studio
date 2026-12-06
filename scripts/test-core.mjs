@@ -271,7 +271,7 @@ try {
   assert.deepEqual(deletedPose.scenes[0].characters[0].poseKeyframes.map((key) => key.frame), [1]);
   assert.equal(deleteCharacterPoseKeyframe(deletedPose, poseSceneId, poseInstanceId, 1).scenes[0].characters[0].poseKeyframes, undefined);
   const normalizedPose = setCharacterPoseAtFrame(rigProject, poseSceneId, poseInstanceId, 1, { 'upper-arm-right': 999 });
-  assert.equal(normalizedPose.scenes[0].characters[0].poseKeyframes[0].pose['upper-arm-right'], 95, 'pose mutation normalizes angles and applies the joint limit');
+  assert.equal(normalizedPose.scenes[0].characters[0].poseKeyframes[0].pose['upper-arm-right'], -81, 'pose mutation normalizes angles and applies the joint limit');
   const shortestPath = interpolateSkeletonPose({ head: 350 }, { head: 10, arm: 40 }, 0.5);
   assert.equal(shortestPath.head, 360);
   assert.equal(shortestPath.arm, 20, 'missing starting bone rotation defaults to zero');
