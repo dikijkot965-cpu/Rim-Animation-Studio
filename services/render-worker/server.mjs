@@ -223,7 +223,7 @@ export async function recoverRenderJobs(rootDir) {
       }
       // Remove only temporary artifacts; accepted PNG frames are the durable source of truth.
       for (const file of await readdir(directory)) {
-        if (file.endsWith('.tmp') || file.startsWith('.frame-')) {
+        if (file.endsWith('.tmp') || file === 'output.tmp.mp4' || file.startsWith('.frame-')) {
           await rm(join(directory, file), { force: true });
         }
       }
@@ -335,10 +335,10 @@ export function createRenderWorkerServer(options = {}) {
             const item = await readJob(join(rootDir, entry.name));
             jobs.push({ id: item.id, status: item.status, width: item.width, height: item.height, fps: item.fps,
               frameCount: item.frameCount, uploadedFrames: item.uploadedFrames, createdAt: item.createdAt,
-              updatedAt: item.updatedAt, priority: item.priority ?? 0, error: item.error });
+              updatedAt: item.updatedAt, error: item.error });
           } catch { /* Skip corrupt metadata without hiding other jobs. */ }
         }
-        jobs.sort((a, b) => (b.priority - a.priority) || String(a.createdAt).localeCompare(String(b.createdAt)));
+        jobs.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
         return json(res, 200, { jobs });
       }
 
