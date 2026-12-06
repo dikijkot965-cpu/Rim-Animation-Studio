@@ -4,6 +4,7 @@ import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRenderWorkerServer } from '../render-worker/server.mjs';
+import { safeProjectPath, validateProject, tools as mcpTools } from './server.mjs';
 
 function pngHeader(width, height) {
   const data = Buffer.alloc(24);
@@ -76,4 +77,23 @@ test('lists durable jobs through the queue endpoint', async t => {
   const body = await listed.json();
   assert.equal(body.jobs.length, 1);
   assert.equal(body.jobs[0].status, 'uploading');
+});
+
+test('MCP project boundary rejects traversal and malformed project payloads', () => {
+  assert.throws(() => safeProjectPath('../outside.rimanim'), /simple .rimanim filename/);
+  assert.throws(() => safeProjectPath('folder/project.rimanim'), /simple .rimanim filename/);
+  assert.throws(() => validateProject([]), /JSON object/);
+  assert.throws(() => validateProject({ id: 'x', scenes: [], characters: [] }), /schemaVersion/);
+  const valid = { id: 'project-1', schemaVersion: 1, scenes: [], characters: [] };
+  assert.equal(validateProject(valid), valid);
+});
+
+test('MCP exposes project and durable render lifecycle tools with strict input schemas', () => {
+  const names = mcpTools.map(tool => tool.name);
+  assert.ok(names.includes('studio_read_project'));
+  assert.ok(names.includes('studio_write_project'));
+  assert.ok(names.includes('render_queue_list'));
+  assert.ok(names.includes('render_job_retry'));
+  assert.ok(names.includes('render_job_cancel'));
+  for (const tool of mcpTools) assert.equal(tool.inputSchema.additionalProperties, false);
 });
