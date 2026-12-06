@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import type { CharacterDNA, DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
-import { evaluateDrawingObject } from '../animation/sceneEvaluator';
+import { evaluateDrawingObject, sortCompositorItems } from '../animation/sceneEvaluator';
 import { getOnionSkinFrames } from '../animation/onionSkin';
 import { hitTestDrawingObject } from '../animation/geometry';
 import { evaluateCharacterSkeleton, drawCharacter } from '../animation/characterSkinning';
@@ -47,10 +47,10 @@ export function CanvasStage({width,height,durationFrames,background,layers,activ
  const coords=(event:PointerEvent<HTMLCanvasElement>)=>{const rect=event.currentTarget.getBoundingClientRect();const s=scaleFor(event.currentTarget);const ox=(rect.width-width*s)/2,oy=(rect.height-height*s)/2;return{x:(event.clientX-rect.left-ox)/s,y:(event.clientY-rect.top-oy)/s};};
  useEffect(()=>{const canvas=canvasRef.current;const ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;ctx.clearRect(0,0,width,height);ctx.fillStyle=background;ctx.fillRect(0,0,width,height);
   if(onionSkin){for(const ghost of getOnionSkinFrames(frame,durationFrames,{beforeFrames:onionRadius,afterFrames:onionRadius,opacity:onionOpacity})){for(const layer of layers){if(!layer.visible)continue;ctx.save();ctx.globalAlpha=layer.opacity*ghost.opacity;for(const obj of layer.objects)drawObject(ctx,{...obj,stroke:ghost.tint,fill:obj.fill==='transparent'?'transparent':ghost.tint},ghost.frame,false);ctx.restore();}}}
-  const compositeItems = [
+  const compositeItems = sortCompositorItems([
    ...layers.filter(layer=>layer.visible).map(layer=>({kind:'layer' as const,zIndex:layer.zIndex??layers.indexOf(layer),sourceOrder:layers.indexOf(layer),layer})),
    ...rigs.map((rig,index)=>({kind:'character' as const,zIndex:rig.zIndex??layers.length+index,sourceOrder:layers.length+index,rig})),
-  ].sort((a,b)=>a.zIndex-b.zIndex||a.sourceOrder-b.sourceOrder);
+  ]);
   for(const item of compositeItems){
    if(item.kind==='layer'){ctx.save();ctx.globalAlpha*=item.layer.opacity;for(const obj of item.layer.objects)drawObject(ctx,obj,frame,obj.id===selectedObjectId);ctx.restore();}
    else drawRig(ctx,item.rig);
@@ -68,10 +68,10 @@ export function CanvasStage({width,height,durationFrames,background,layers,activ
   return null;
  };
  const hitTest=(p:Point)=>{
-  const compositeItems=[
+  const compositeItems=sortCompositorItems([
    ...layers.filter(layer=>layer.visible).map((layer,index)=>({kind:'layer' as const,zIndex:layer.zIndex??layers.indexOf(layer),sourceOrder:layers.indexOf(layer),layer})),
    ...rigs.map((rig,index)=>({kind:'character' as const,zIndex:rig.zIndex??layers.length+index,sourceOrder:layers.length+index,rig})),
-  ].sort((a,b)=>a.zIndex-b.zIndex||a.sourceOrder-b.sourceOrder);
+  ]);
   for(const item of compositeItems.reverse()){
    if(item.kind==='character'){
     const hit=hitRig(item.rig,p);
