@@ -55,6 +55,13 @@ function blend(data, width, height, x, y, color, opacity) {
   data[index + 2] = Math.round((color[2] * alpha + data[index + 2] * oldAlpha * (1 - alpha)) / outAlpha);
   data[index + 3] = Math.round(outAlpha * 255);
 }
+/** Convert signed pixel-edge distance into one-pixel coverage for stable subpixel antialiasing. */
+function edgeCoverage(distance, radius = 0) {
+  return Math.max(0, Math.min(1, radius + 0.5 - distance));
+}
+function blendCovered(data, width, height, x, y, color, opacity, coverage) {
+  if (coverage > 0) blend(data, width, height, x, y, color, opacity * coverage);
+}
 function evaluateTransform(object, frame) {
   const keys = [...(object.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
   if (keys.length > 1000) throw new Error('Object exceeds the 1,000 keyframe limit');
@@ -131,8 +138,8 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
   const fill = object.fill === 'transparent' ? null : parseColor(object.fill, 'Object fill');
   const { ox, oy, width: ow, height: oh, forward, inverse } = matrix;
   const corners = [forward(ox, oy), forward(ox + ow, oy), forward(ox + ow, oy + oh), forward(ox, oy + oh)];
-  const strokePad = strokeWidth / 2 * Math.max(Math.abs(matrix.scaleX), Math.abs(matrix.scaleY)) + 1;
-  const localStrokeRadius = strokeWidth / 2;
+  const strokeRadius = strokeWidth / 2 * Math.max(Math.abs(matrix.scaleX), Math.abs(matrix.scaleY));
+  const strokePad = strokeRadius + 1;
   if (object.kind === 'path') {
     if (strokeWidth === 0) return 0;
     if (!Array.isArray(object.points) || object.points.length < 2 || object.points.length > 10000) throw new Error('Path needs 2 to 10,000 points');
@@ -154,7 +161,8 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
           const t = lengthSquared ? Math.max(0, Math.min(1, ((wx - a.x) * vx + (wy - a.y) * vy) / lengthSquared)) : 0;
           const dx = wx - (a.x + t * vx);
           const dy = wy - (a.y + t * vy);
-          if (dx * dx + dy * dy <= strokePad * strokePad) blend(data, width, height, px, py, stroke, opacity);
+          const distance = Math.sqrt(dx * dx + dy * dy);
+          blendCovered(data, width, height, px, py, stroke, opacity, edgeCoverage(distance, strokeRadius));
         }
       }
     }
@@ -166,29 +174,30 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
   for (let py = box.top; py <= box.bottom; py += 1) {
     for (let px = box.left; px <= box.right; px += 1) {
       const local = inverse(px + 0.5, py + 0.5);
-      let inside = false;
-      let edge = false;
+      let signedInsideDistance = -Infinity;
       if (object.kind === 'rect') {
-        const left = ox;
-        const top = oy;
-        const right = ox + ow;
-        const bottom = oy + oh;
-        inside = local.x >= left && local.x <= right && local.y >= top && local.y <= bottom;
-        edge = inside && (local.x - left <= localStrokeRadius || right - local.x <= localStrokeRadius || local.y - top <= localStrokeRadius || bottom - local.y <= localStrokeRadius);
+        const qx = (Math.abs(local.x - (ox + ow / 2)) - Math.abs(ow / 2)) * Math.abs(matrix.scaleX);
+        const qy = (Math.abs(local.y - (oy + oh / 2)) - Math.abs(oh / 2)) * Math.abs(matrix.scaleY);
+        const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
+        const inside = Math.min(Math.max(qx, qy), 0);
+        signedInsideDistance = -(outside + inside);
       } else if (object.kind === 'ellipse') {
         const rx = Math.abs(ow / 2);
         const ry = Math.abs(oh / 2);
         if (rx > 0 && ry > 0) {
-          const dx = (local.x - (ox + ow / 2)) / rx;
-          const dy = (local.y - (oy + oh / 2)) / ry;
-          const radius = dx * dx + dy * dy;
-          inside = radius <= 1;
-          const thickness = strokeWidth / Math.max(1, Math.min(rx, ry));
-          edge = inside && radius >= (1 - thickness) ** 2;
+          const dx = local.x - (ox + ow / 2);
+          const dy = local.y - (oy + oh / 2);
+          const k0 = Math.sqrt((dx / rx) ** 2 + (dy / ry) ** 2);
+          const k1 = Math.sqrt((dx / (rx * rx)) ** 2 + (dy / (ry * ry)) ** 2);
+          const localSignedDistance = k1 > 0 ? (k0 * (k0 - 1)) / k1 : -Math.min(rx, ry);
+          signedInsideDistance = -localSignedDistance * Math.min(Math.abs(matrix.scaleX), Math.abs(matrix.scaleY));
         }
       } else throw new Error('Unsupported drawing object kind: ' + object.kind);
-      if (inside && fill) blend(data, width, height, px, py, fill, opacity);
-      if (edge && strokeWidth > 0) blend(data, width, height, px, py, stroke, opacity);
+      if (fill) blendCovered(data, width, height, px, py, fill, opacity, edgeCoverage(-signedInsideDistance));
+      if (strokeWidth > 0) {
+        const screenStrokeRadius = strokeWidth / 2 * (Math.abs(matrix.scaleX) + Math.abs(matrix.scaleY)) / 2;
+        blendCovered(data, width, height, px, py, stroke, opacity, edgeCoverage(Math.abs(signedInsideDistance), screenStrokeRadius));
+      }
     }
   }
   return operations;
@@ -202,8 +211,8 @@ export function rasterLine(data, width, height, points, colorValue, strokeWidth,
     finite(point.x, 'Character line point x');
     finite(point.y, 'Character line point y');
   }
-  const pad = strokeWidth / 2 + 1;
-  const box = boundsOf(points, pad, width, height);
+  const radius = strokeWidth / 2;
+  const box = boundsOf(points, radius + 1, width, height);
   const pixelCount = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
   const segments = points.slice(1).map((point, index) => [points[index], point]);
   const operations = pixelCount * segments.length;
@@ -222,7 +231,7 @@ export function rasterLine(data, width, height, points, colorValue, strokeWidth,
         const dy = wy - (a.y + t * vy);
         nearest = Math.min(nearest, dx * dx + dy * dy);
       }
-      if (nearest <= pad * pad) blend(data, width, height, px, py, color, opacity);
+      blendCovered(data, width, height, px, py, color, opacity, edgeCoverage(Math.sqrt(nearest), radius));
     }
   }
   return operations;
@@ -248,7 +257,8 @@ export function rasterPolygon(data, width, height, points, fillValue, strokeValu
   const fill = fillValue && fillValue !== 'transparent' ? parseColor(fillValue, 'Character polygon fill') : null;
   const stroke = strokeValue && strokeValue !== 'transparent' && strokeWidth > 0 ? parseColor(strokeValue, 'Character polygon stroke') : null;
   if (!fill && !stroke) return 0;
-  const pad = stroke ? strokeWidth / 2 + 1 : 0;
+  const strokeRadius = stroke ? strokeWidth / 2 : 0;
+  const pad = stroke ? strokeRadius + 1 : 1;
   const box = boundsOf(points, pad, width, height);
   const pixelCount = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
   const edgePasses = (fill ? points.length : 0) + (stroke ? points.length : 0);
@@ -258,23 +268,22 @@ export function rasterPolygon(data, width, height, points, fillValue, strokeValu
     for (let px = box.left; px <= box.right; px += 1) {
       const x = px + 0.5;
       const y = py + 0.5;
-      const inside = fill ? pointInPolygon(x, y, points) : false;
-      if (inside) blend(data, width, height, px, py, fill, opacity);
-      if (stroke) {
-        let nearest = Infinity;
-        for (let i = 0; i < points.length; i += 1) {
-          const a = points[i];
-          const b = points[(i + 1) % points.length];
-          const vx = b.x - a.x;
-          const vy = b.y - a.y;
-          const lengthSquared = vx * vx + vy * vy;
-          const t = lengthSquared ? Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / lengthSquared)) : 0;
-          const dx = x - (a.x + t * vx);
-          const dy = y - (a.y + t * vy);
-          nearest = Math.min(nearest, dx * dx + dy * dy);
-        }
-        if (nearest <= pad * pad) blend(data, width, height, px, py, stroke, opacity);
+      let nearest = Infinity;
+      for (let i = 0; i < points.length; i += 1) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        const vx = b.x - a.x;
+        const vy = b.y - a.y;
+        const lengthSquared = vx * vx + vy * vy;
+        const t = lengthSquared ? Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / lengthSquared)) : 0;
+        const dx = x - (a.x + t * vx);
+        const dy = y - (a.y + t * vy);
+        nearest = Math.min(nearest, dx * dx + dy * dy);
       }
+      const distance = Math.sqrt(nearest);
+      const inside = fill ? pointInPolygon(x, y, points) : false;
+      if (fill) blendCovered(data, width, height, px, py, fill, opacity, edgeCoverage(distance * (inside ? -1 : 1)));
+      if (stroke) blendCovered(data, width, height, px, py, stroke, opacity, edgeCoverage(distance, strokeRadius));
     }
   }
   return operations;

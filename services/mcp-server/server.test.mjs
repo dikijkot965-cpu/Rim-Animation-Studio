@@ -487,3 +487,120 @@ test('headless mesh renderer rejects broken topology before rasterization', () =
   };
   assert.throws(() => renderSceneFramePng(project, scene, 1), /unknown vertex/);
 });
+
+
+test('headless line and polygon rasterization antialiases subpixel edges without changing solid interiors', () => {
+  const linePixels = new Uint8Array(16 * 16 * 4);
+  rasterLine(linePixels, 16, 16, [{ x: 2.25, y: 5.25 }, { x: 13.25, y: 5.25 }], '#000000', 1, 1);
+  const alpha = (pixels, x, y) => pixels[(y * 16 + x) * 4 + 3];
+  assert.ok(alpha(linePixels, 5, 5) >= 180, 'line center receives high fractional coverage');
+  assert.ok(alpha(linePixels, 5, 4) > 0 && alpha(linePixels, 5, 4) < 255, 'line edge receives fractional coverage');
+  assert.equal(alpha(linePixels, 5, 2), 0, 'pixels outside the antialias fringe remain transparent');
+
+  const polygonPixels = new Uint8Array(16 * 16 * 4);
+  rasterPolygon(polygonPixels, 16, 16, [
+    { x: 3.25, y: 3.25 }, { x: 12.25, y: 3.25 }, { x: 12.25, y: 12.25 }, { x: 3.25, y: 12.25 },
+  ], '#ff0000', 'transparent', 0, 1);
+  assert.ok(alpha(polygonPixels, 7, 7) >= 240, 'polygon interior remains fully covered');
+  assert.ok(alpha(polygonPixels, 3, 7) > 0 && alpha(polygonPixels, 3, 7) < 255, 'polygon edge receives fractional coverage');
+  assert.equal(alpha(polygonPixels, 1, 7), 0, 'pixels outside the antialias fringe remain transparent');
+});
+
+test('headless path strokes use geometric width rather than the bounds padding', () => {
+  const project = { settings: { width: 24, height: 16, fps: 24 } };
+  const scene = {
+    durationFrames: 1, background: '#ffffff', characters: [],
+    layers: [{ visible: true, opacity: 1, objects: [{
+      kind: 'path', x: 0, y: 0, width: 24, height: 16, stroke: '#000000', fill: 'transparent', strokeWidth: 2, opacity: 1,
+      points: [{ x: 3.5, y: 8.5 }, { x: 20.5, y: 8.5 }],
+    }] }],
+  };
+  const rendered = renderSceneFramePng(project, scene, 1);
+  const chunks = [];
+  let offset = 8;
+  while (offset < rendered.png.length) {
+    const length = rendered.png.readUInt32BE(offset);
+    const type = rendered.png.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') chunks.push(rendered.png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const pixelAt = (x, y) => [...raw.subarray(y * (24 * 4 + 1) + 1 + x * 4, y * (24 * 4 + 1) + 1 + x * 4 + 4)];
+  assert.deepEqual(pixelAt(10, 8), [0, 0, 0, 255]);
+  assert.deepEqual(pixelAt(10, 6), [255, 255, 255, 255], 'the path must not be widened by the bounding-box safety padding');
+});
+
+
+test('headless rectangle and ellipse fills antialias transformed subpixel boundaries', () => {
+  const project = { settings: { width: 20, height: 20, fps: 24 } };
+  const scene = {
+    durationFrames: 1, background: '#000000', characters: [],
+    layers: [{ visible: true, opacity: 1, objects: [
+      { kind: 'rect', x: 3.25, y: 3.25, width: 6, height: 6, stroke: 'transparent', fill: '#ff0000', strokeWidth: 0, opacity: 1 },
+      { kind: 'ellipse', x: 11.25, y: 3.25, width: 6, height: 6, stroke: 'transparent', fill: '#00ff00', strokeWidth: 0, opacity: 1 },
+    ] }],
+  };
+  const rendered = renderSceneFramePng(project, scene, 1);
+  const chunks = [];
+  let offset = 8;
+  while (offset < rendered.png.length) {
+    const length = rendered.png.readUInt32BE(offset);
+    const type = rendered.png.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') chunks.push(rendered.png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const pixel = (x, y) => [...raw.subarray(y * (20 * 4 + 1) + 1 + x * 4, y * (20 * 4 + 1) + 1 + x * 4 + 4)];
+  assert.ok(pixel(3, 6)[0] > 0 && pixel(3, 6)[0] < 255, 'rectangle edge blends partially against the background');
+  assert.deepEqual(pixel(6, 6), [255, 0, 0, 255], 'rectangle interior remains opaque');
+  assert.ok(pixel(11, 6)[1] > 0 && pixel(11, 6)[1] < 255, 'ellipse edge blends partially against the background');
+  assert.deepEqual(pixel(14, 6), [0, 255, 0, 255], 'ellipse interior remains opaque');
+});
+
+
+test('headless compositor interleaves character meshes and drawing layers by shared z-order', () => {
+  const character = {
+    id: 'z-mesh', name: 'Z mesh', description: '', palette: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    skeleton: { rootBoneId: 'root', bones: [{
+      id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180,
+    }] },
+    mesh: {
+      vertices: [
+        { id: 'a', x: 4, y: 4, weights: { root: 1 } },
+        { id: 'b', x: 28, y: 4, weights: { root: 1 } },
+        { id: 'c', x: 16, y: 28, weights: { root: 1 } },
+      ],
+      polygons: [{ id: 'triangle', vertexIds: ['a', 'b', 'c'], fill: '#00ff00', stroke: 'transparent', strokeWidth: 0, layer: 0 }],
+    },
+  };
+  const project = { settings: { width: 32, height: 32, fps: 24 }, characters: [character] };
+  const rect = (id, x, y, width, height, fill, zIndex) => ({
+    id, name: id, visible: true, opacity: 1, zIndex,
+    objects: [{ id: id + '-shape', kind: 'rect', x, y, width, height, stroke: 'transparent', fill, strokeWidth: 0, opacity: 1 }],
+  });
+  const scene = {
+    durationFrames: 1, background: '#ffffff',
+    layers: [
+      rect('background-red', 0, 0, 32, 32, '#ff0000', 0),
+      rect('foreground-blue', 8, 8, 8, 8, '#0000ff', 2),
+    ],
+    characters: [{ id: 'actor', characterId: character.id, zIndex: 1, keyframes: [
+      { id: 'actor-key', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+    ] }],
+  };
+  const rendered = renderSceneFramePng(project, scene, 1);
+  const chunks = [];
+  let offset = 8;
+  while (offset < rendered.png.length) {
+    const length = rendered.png.readUInt32BE(offset);
+    const type = rendered.png.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') chunks.push(rendered.png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const pixel = (x, y) => [...raw.subarray(y * (32 * 4 + 1) + 1 + x * 4, y * (32 * 4 + 1) + 1 + x * 4 + 4)];
+  assert.deepEqual(pixel(2, 2), [255, 0, 0, 255], 'background layer remains behind the actor');
+  assert.deepEqual(pixel(16, 20), [0, 255, 0, 255], 'character renders above background layer');
+  assert.deepEqual(pixel(10, 10), [0, 0, 255, 255], 'foreground layer renders above character');
+});

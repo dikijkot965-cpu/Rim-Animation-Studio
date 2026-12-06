@@ -184,7 +184,7 @@ function transformPoint(point, root, transform) {
     y: root.y + dx * Math.sin(angle) + dy * Math.cos(angle),
   };
 }
-function ellipsePoints(center, rx, ry, rotation = 0, count = 24) {
+function ellipsePoints(center, rx, ry, rotation = 0, count = 48) {
   const angle = rotation * RAD;
   const points = [];
   for (let i = 0; i < count; i += 1) {
@@ -198,7 +198,7 @@ function ellipsePoints(center, rx, ry, rotation = 0, count = 24) {
   }
   return points;
 }
-function quadraticPoints(start, control, end, steps = 8) {
+function quadraticPoints(start, control, end, steps = 16) {
   const points = [];
   for (let i = 0; i <= steps; i += 1) {
     const t = i / steps;
@@ -309,8 +309,8 @@ export function renderCharacterRaster(data, width, height, character, rootPositi
     addEllipse(center, radius * 0.82, radius, skin);
     const hairPoints = [];
     const hairCenter = { x: 0, y: -radius * 0.38 };
-    for (let i = 0; i <= 16; i += 1) {
-      const angle = Math.PI + (Math.PI * i / 16);
+    for (let i = 0; i <= 32; i += 1) {
+      const angle = Math.PI + (Math.PI * i / 32);
       hairPoints.push(rotateLocal(center, {
         x: hairCenter.x + Math.cos(angle) * radius * 0.84,
         y: hairCenter.y + Math.sin(angle) * radius * 0.55,
@@ -318,7 +318,7 @@ export function renderCharacterRaster(data, width, height, character, rootPositi
     }
     const hairRight = rotateLocal(center, { x: radius * 0.72, y: -radius * 0.12 }, headAngle);
     const hairLeft = rotateLocal(center, { x: -radius * 0.72, y: -radius * 0.12 }, headAngle);
-    const fringe = quadraticPoints(hairRight, rotateLocal(center, { x: 0, y: -radius * 0.55 }, headAngle), hairLeft, 8).slice(1);
+    const fringe = quadraticPoints(hairRight, rotateLocal(center, { x: 0, y: -radius * 0.55 }, headAngle), hairLeft, 16).slice(1);
     const hairPolygon = [...hairPoints, hairRight, ...fringe];
     operations += rasterPolygon(data, width, height, hairPolygon.map(point => transformPoint(point, root, outer)), hair, null, 0, opacity, operationBudget - operations);
     primitives += 1;
@@ -331,7 +331,7 @@ export function renderCharacterRaster(data, width, height, character, rootPositi
       rotateLocal(center, { x: -radius * 0.16, y: radius * 0.38 }, headAngle),
       rotateLocal(center, { x: 0, y: radius * 0.46 }, headAngle),
       rotateLocal(center, { x: radius * 0.16, y: radius * 0.38 }, headAngle),
-      8,
+      16,
     );
     addLine(mouth, '#704b40', 1.6);
   }
