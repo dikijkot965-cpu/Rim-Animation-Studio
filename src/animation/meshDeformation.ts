@@ -1,5 +1,5 @@
 import type { CharacterDNA, Point, SkinPolygon, SkeletonPose } from '../core/types';
-import { evaluateCharacterSkeleton } from './characterSkinning';
+import { evaluateSkeleton } from './skeleton';
 
 export type DeformedSkinVertex = Point & { id: string };
 export type DeformedCharacterMesh = { vertices: DeformedSkinVertex[]; polygons: SkinPolygon[] };
@@ -41,8 +41,19 @@ export function deformCharacterMesh(
   if (!mesh) return { vertices: [], polygons: [] };
   if (!character.skeleton) throw new SkinningError('A weighted mesh requires a character skeleton');
 
-  const bind = evaluateCharacterSkeleton(character, { x: 0, y: 0 }, {});
-  const current = evaluateCharacterSkeleton(character, rootPosition, pose);
+  const safeScale = (value: number) => Math.max(0.25, Math.min(3, Number.isFinite(value) ? value : 1));
+  const headScale = safeScale(character.proportions.headScale);
+  const torsoScale = safeScale(character.proportions.torsoScale);
+  const limbScale = safeScale(character.proportions.limbScale);
+  const scaledRig = {
+    ...character.skeleton,
+    bones: character.skeleton.bones.map(bone => ({
+      ...bone,
+      length: bone.length * (bone.id === 'head' ? headScale : bone.id === 'torso' ? torsoScale : limbScale),
+    })),
+  };
+  const bind = evaluateSkeleton(scaledRig, { x: 0, y: 0 }, {});
+  const current = evaluateSkeleton(scaledRig, rootPosition, pose);
   const bindById = new Map(bind.map(bone => [bone.boneId, bone]));
   const currentById = new Map(current.map(bone => [bone.boneId, bone]));
   const deformed = mesh.vertices.map(vertex => {
