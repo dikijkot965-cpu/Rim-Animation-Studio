@@ -7,7 +7,7 @@ const root = resolve(import.meta.dirname, '..');
 const out = mkdtempSync(join(root, '.rim-animation-core-'));
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
@@ -17,6 +17,7 @@ try {
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
   const { drawCharacter, evaluateCharacterSkeleton } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
+  const { deformCharacterMesh, SkinningError } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
   const renderCalls = { clear: 0, fill: 0, stroke: 0, save: 0, restore: 0 };
   const mockContext = {
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1,
@@ -281,6 +282,38 @@ try {
   assert.ok(limitedIK.pose.upper <= 10);
 
   const rigDNA = { ...dna, id: 'rig-character', locked: true, skeleton: humanoid };
+  const meshCharacter = {
+    ...rigDNA,
+    mesh: {
+      vertices: [
+        { id: 'v0', x: 0, y: 0, weights: { pelvis: 0.5 } },
+        { id: 'v1', x: 20, y: 0, weights: { pelvis: 1 } },
+        { id: 'v2', x: 0, y: 20, weights: { pelvis: 1 } },
+      ],
+      polygons: [{ id: 'body', vertexIds: ['v0', 'v1', 'v2'], fill: '#35594e', stroke: '#202020', strokeWidth: 2, layer: 0 }],
+    },
+  };
+  const deformedMesh = deformCharacterMesh(meshCharacter, { x: 100, y: 50 }, { pelvis: 20 });
+  assert.equal(deformedMesh.vertices.length, 3);
+  assert.ok(Math.abs(deformedMesh.vertices[0].x - 100) < 1e-8);
+  assert.ok(Math.abs(deformedMesh.vertices[0].y - 50) < 1e-8);
+  assert.ok(Math.abs(deformedMesh.vertices[1].x - (100 + 20 * Math.cos(Math.PI / 9))) < 1e-8, 'weighted mesh vertices rotate around their influencing bone');
+  assert.ok(Math.abs(deformedMesh.vertices[1].y - (50 + 20 * Math.sin(Math.PI / 9))) < 1e-8);
+  assert.equal(deformedMesh.polygons[0].id, 'body');
+  const meshProject = { ...createProject('Mesh schema'), characters: [meshCharacter] };
+  assert.equal(projectSchema.safeParse(meshProject).success, true, 'weighted character mesh passes schema validation');
+  const unknownInfluence = { ...meshProject, characters: [{ ...meshCharacter, mesh: { ...meshCharacter.mesh, vertices: [{ ...meshCharacter.mesh.vertices[0], weights: { missingBone: 1 } }, ...meshCharacter.mesh.vertices.slice(1)] } }] };
+  assert.equal(projectSchema.safeParse(unknownInfluence).success, false, 'mesh import rejects unknown bone influences');
+  const unknownVertex = { ...meshProject, characters: [{ ...meshCharacter, mesh: { ...meshCharacter.mesh, polygons: [{ ...meshCharacter.mesh.polygons[0], vertexIds: ['v0', 'v1', 'missing'] }] } }] };
+  assert.equal(projectSchema.safeParse(unknownVertex).success, false, 'mesh import rejects polygons with unknown vertices');
+  assert.throws(() => deformCharacterMesh({ ...meshCharacter, mesh: { ...meshCharacter.mesh, vertices: [{ id: 'bad', x: 0, y: 0, weights: { missingBone: 1 } }], polygons: [] } }, { x: 0, y: 0 }), SkinningError);
+  const meshRenderCalls = { fill: 0, stroke: 0, paths: 0 };
+  const meshRenderContext = { ...rigRenderContext, fill() { meshRenderCalls.fill += 1; }, stroke() { meshRenderCalls.stroke += 1; }, closePath() { meshRenderCalls.paths += 1; } };
+  renderSceneFrame(meshRenderContext, renderRigScene, 1920, 1080, 1, [meshCharacter]);
+  assert.ok(meshRenderCalls.fill > 0, 'mesh polygons render as filled character artwork');
+  assert.ok(meshRenderCalls.stroke > 0, 'mesh polygon outlines render');
+  assert.ok(meshRenderCalls.paths > 0, 'mesh polygons close their contours');
+
   const rigProjectBase = createProject('Pose mutation test');
   const rigScene = {
     ...rigProjectBase.scenes[0],
@@ -383,5 +416,5 @@ try {
   assert.ok(validateSkeleton({ ...twoBoneRig, bones: [...twoBoneRig.bones, { ...twoBoneRig.bones[0] }] }).some((issue) => issue.includes('duplicate bone id')));
   assert.throws(() => evaluateSkeleton(twoBoneRig, { x: Number.NaN, y: 0 }), /finite x\/y/);
 
-  console.log('PASS: project core, drawing geometry, skeleton FK/IK, vector character skinning, pose interpolation, and project mutations');
+  console.log('PASS: project core, drawing geometry, skeleton FK/IK, weighted mesh deformation/rendering, vector fallback, pose interpolation, and project mutations');
 } finally { rmSync(out, { recursive: true, force: true }); }
