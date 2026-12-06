@@ -326,6 +326,7 @@ try {
   assert.equal(authoredMesh.vertices[0].x, authoredFirst.x, 'mesh edits are immutable');
   const weightedMesh = setMeshVertexWeight(authoredMesh, authoredFirst.id, 'torso', 0.25);
   assert.ok(Math.abs(Object.values(weightedMesh.vertices[0].weights).reduce((sum, value) => sum + value, 0) - 1) < 1e-9, 'bone weights normalize after painting');
+  assert.equal(weightedMesh.vertices[0].weights.torso, 0.25, 'weight painting preserves the exact requested influence share');
   const extendedMesh = addMeshVertex(authoredMesh, { id: 'extra-vertex', x: 1, y: 2, weights: { pelvis: 2 } });
   assert.equal(extendedMesh.vertices.at(-1).weights.pelvis, 1);
   const polygonMesh = addMeshPolygon(extendedMesh, { id: 'extra-polygon', vertexIds: authoredMesh.vertices.slice(0, 3).map(vertex => vertex.id), fill: '#ffffff', stroke: '#000000', strokeWidth: 1, layer: 30 });
