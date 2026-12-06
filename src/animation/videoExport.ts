@@ -2,6 +2,7 @@ import type { CharacterDNA, RimProject, Scene, DrawingObject } from '../core/typ
 import { interpolateKeyframes, interpolateObjectKeyframes } from './interpolate';
 import { evaluatePoseKeyframes } from './skeleton';
 import { drawCharacter } from './characterSkinning';
+import { evaluateSceneFrame } from './sceneEvaluator';
 
 const MAX_BROWSER_RENDER_WIDTH = 3840;
 const MAX_BROWSER_RENDER_HEIGHT = 2160;
@@ -67,32 +68,68 @@ export function renderSceneFrame(
   context.clearRect(0, 0, width, height);
   context.fillStyle = scene.background;
   context.fillRect(0, 0, width, height);
-  for (const layer of scene.layers) {
-    if (!layer.visible) continue;
-    context.save();
-    context.globalAlpha *= Math.max(0, Math.min(1, layer.opacity));
-    for (const object of layer.objects) drawObject(context, object, frame);
-    context.restore();
-  }
-
-  // Character rigs are part of the project render, not editor-only overlays.
-  const charactersById = new Map(characters.map((character) => [character.id, character]));
-  scene.characters.forEach((instance, index) => {
-    const character = charactersById.get(instance.characterId);
-    if (!character?.skeleton) return;
-    const transform = interpolateKeyframes(instance.keyframes, frame);
-    const rootPosition = transform
-      ? { x: transform.x, y: transform.y }
-      : { x: width * (0.32 + index * 0.24), y: height * 0.72 };
-    const pose = evaluatePoseKeyframes(instance.poseKeyframes, frame);
+  const evaluated = evaluateSceneFrame(scene, characters, frame, width, height);
+  for (const item of evaluated.items) {
+    if (item.kind === 'layer') {
+      context.save();
+      context.globalAlpha *= Math.max(0, Math.min(1, item.layer.opacity));
+      for (const evaluatedObject of item.objects) drawObject(context, evaluatedObject.object, evaluated.frame);
+      context.restore();
+      continue;
+    }
+    const { transform, character, pose } = item;
+    const rootPosition = { x: transform.x, y: transform.y };
     context.save();
     context.translate(rootPosition.x, rootPosition.y);
-    context.rotate((transform?.rotation ?? 0) * Math.PI / 180);
-    context.scale(transform?.scaleX ?? 1, transform?.scaleY ?? 1);
+    context.rotate(transform.rotation * Math.PI / 180);
+    context.scale(transform.scaleX, transform.scaleY);
     context.translate(-rootPosition.x, -rootPosition.y);
     drawCharacter(context, character, rootPosition, pose);
     context.restore();
+  }
+}
+
+/**
+ * Deterministic offline PNG frame pipeline. Only one encoded frame is retained
+ * at a time; awaiting the sink applies backpressure before the next frame renders.
+ */
+export async function renderScenePngFrames(
+  project: RimProject,
+  sceneId: string,
+  onFrame: (frame: number, png: Blob) => Promise<void> | void,
+  onProgress?: (frame: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<{ framesRendered: number; totalFrames: number }> {
+  throwIfAborted(signal);
+  if (typeof document === 'undefined') throw new Error('PNG frame rendering requires a browser canvas');
+  const scene = project.scenes.find(candidate => candidate.id === sceneId);
+  if (!scene) throw new Error('Сцена не найдена');
+  const { width, height, fps } = project.settings;
+  validateBrowserRenderSettings(width, height, fps, scene.durationFrames);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) throw new Error('Не удалось создать контекст рендеринга');
+  let framesRendered = 0;
+  const encode = () => new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Не удалось закодировать PNG-кадр')), 'image/png');
   });
+  try {
+    for (let frame = 1; frame <= scene.durationFrames; frame += 1) {
+      throwIfAborted(signal);
+      renderSceneFrame(context, scene, width, height, frame, project.characters);
+      const png = await encode();
+      throwIfAborted(signal);
+      await onFrame(frame, png);
+      framesRendered = frame;
+      onProgress?.(frame, scene.durationFrames);
+    }
+    return { framesRendered, totalFrames: scene.durationFrames };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 /**
