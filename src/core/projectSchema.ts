@@ -179,6 +179,10 @@ export const projectSchema = z.object({
       }
       instanceIds.add(instance.id);
 
+      instance.keyframes.forEach((keyframe, keyframeIndex) => {
+        if (keyframe.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'keyframes', keyframeIndex, 'frame'], message: 'Character keyframe exceeds scene duration' });
+      });
+
       const character = characters.get(instance.characterId);
       if (!character) {
         context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'characterId'], message: `Unknown Character DNA reference: ${instance.characterId}` });
