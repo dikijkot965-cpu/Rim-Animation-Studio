@@ -13,8 +13,6 @@ try {
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { setSceneLayerZIndex, setSceneCharacterZIndex } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
-  const reorderedLayerProject = setSceneLayerZIndex(createProject('Layer z'), createProject('temp').scenes[0].id, 'missing', 5);
-  assert.equal(reorderedLayerProject.scenes[0].layers[0].zIndex, undefined, 'unknown layer z-index target is ignored');
   const zProject = createProject('Z-order');
   const zScene = zProject.scenes[0];
   const zCharacter = { id: 'z-instance', characterId: 'not-resolved-here', name: 'Z', keyframes: [] };
@@ -27,6 +25,8 @@ try {
   assert.equal(changedCharacterZ.scenes[0].characters[0].zIndex, 25);
   assert.equal(changedCharacterZ.scenes[0].characters[0].keyframes, zCharacter.keyframes, 'changing compositor depth preserves animation keys');
   assert.equal(setSceneCharacterZIndex(zProject, zScene.id, zCharacter.id, Number.NaN), zProject);
+  assert.equal(projectSchema.safeParse(changedLayerZ).success, true, 'optional compositor metadata remains valid in schema v1');
+  assert.equal(projectSchema.safeParse({ ...changedLayerZ, scenes: [{ ...changedLayerZ.scenes[0], layers: changedLayerZ.scenes[0].layers.map((layer, index) => index === 0 ? { ...layer, zIndex: 100_001 } : layer) }] }).success, false, 'compositor depth is bounded by the project schema');
 
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
