@@ -115,8 +115,8 @@ const skinPolygonSchema = z.object({
   fill: z.string(), stroke: z.string(), strokeWidth: z.number().nonnegative().finite(), layer: z.number().int(),
 });
 const characterMeshSchema = z.object({
-  vertices: z.array(skinVertexSchema).min(1).max(20_000),
-  polygons: z.array(skinPolygonSchema).min(1).max(10_000),
+  vertices: z.array(skinVertexSchema).max(20_000),
+  polygons: z.array(skinPolygonSchema).max(10_000),
 }).superRefine((mesh, context) => {
   const vertexIds = new Set<string>();
   mesh.vertices.forEach((vertex, index) => {
