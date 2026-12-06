@@ -10,6 +10,7 @@ const out = await mkdtemp(join(root, '.rim-render-pipeline-test-'));
 const workerDir = await mkdtemp(join(tmpdir(), 'rim-render-pipeline-worker-'));
 const fakeFfmpeg = join(workerDir, 'fake-ffmpeg.sh');
 const token = 'integration-test-token-long-enough-for-worker-12345';
+let server;
 const makePngHeader = (width, height) => {
   const header = Buffer.alloc(24);
   Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(header, 0);
@@ -36,7 +37,7 @@ try {
 
   await writeFile(fakeFfmpeg, '#!/bin/sh\nfor arg do output="$arg"; done\nprintf "integration-mp4" > "$output"\n');
   await chmod(fakeFfmpeg, 0o700);
-  const server = createRenderWorkerServer({ token, rootDir: workerDir, ffmpegPath: fakeFfmpeg });
+  server = createRenderWorkerServer({ token, rootDir: workerDir, ffmpegPath: fakeFfmpeg });
   await new Promise(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
@@ -72,13 +73,13 @@ try {
     assert.deepEqual(progress, ['upload', 'upload', 'encode', 'download']);
     assert.deepEqual(await readdir(workerDir), ['fake-ffmpeg.sh'],
       'completed worker jobs are deleted after the MP4 has been downloaded');
-    await new Promise(resolveClose => server.close(resolveClose));
     console.log('PASS: browser PNG frames stream to the authenticated FFmpeg worker and return MP4 with cleanup');
   } finally {
     if (originalDocument === undefined) delete globalThis.document;
     else globalThis.document = originalDocument;
   }
 } finally {
+  if (server?.listening) await new Promise(resolveClose => server.close(resolveClose));
   await rm(out, { recursive: true, force: true });
   await rm(workerDir, { recursive: true, force: true });
 }
