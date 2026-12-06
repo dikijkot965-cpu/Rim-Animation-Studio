@@ -309,7 +309,8 @@ try {
   assert.throws(() => deformCharacterMesh({ ...meshCharacter, mesh: { ...meshCharacter.mesh, vertices: [{ id: 'bad', x: 0, y: 0, weights: { missingBone: 1 } }], polygons: [] } }, { x: 0, y: 0 }), SkinningError);
   const meshRenderCalls = { fill: 0, stroke: 0, paths: 0 };
   const meshRenderContext = { ...rigRenderContext, fill() { meshRenderCalls.fill += 1; }, stroke() { meshRenderCalls.stroke += 1; }, closePath() { meshRenderCalls.paths += 1; } };
-  renderSceneFrame(meshRenderContext, renderRigScene, 1920, 1080, 1, [meshCharacter]);
+  const meshRenderScene = { ...renderRigScene, characters: renderRigScene.characters.map(instance => ({ ...instance, characterId: meshCharacter.id })) };
+  renderSceneFrame(meshRenderContext, meshRenderScene, 1920, 1080, 1, [meshCharacter]);
   assert.ok(meshRenderCalls.fill > 0, 'mesh polygons render as filled character artwork');
   assert.ok(meshRenderCalls.stroke > 0, 'mesh polygon outlines render');
   assert.ok(meshRenderCalls.paths > 0, 'mesh polygons close their contours');
