@@ -49,41 +49,6 @@ try {
   const { drawCharacter, evaluateCharacterSkeleton } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
   const { deformCharacterMesh, SkinningError } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
   const { createHumanoidMesh, addMeshVertex, moveMeshVertex, deleteMeshVertex, setMeshVertexWeight, addMeshPolygon, inspectCharacterMesh } = await import(`file://${join(out, 'animation/meshAuthoring.js')}`);
-  const compositorScene = createProject('Compositor order').scenes[0];
-  compositorScene.layers[0].zIndex = 0;
-  compositorScene.layers[1].zIndex = 20;
-  compositorScene.layers[2].zIndex = 40;
-  const compositorCharacter = { ...renderRigDNA, id: 'compositor-character' };
-  compositorScene.characters = [
-    { id: 'behind', characterId: compositorCharacter.id, name: 'Behind', keyframes: [], zIndex: 10 },
-    { id: 'front', characterId: compositorCharacter.id, name: 'Front', keyframes: [], zIndex: 30 },
-  ];
-  const evaluatedCompositor = evaluateSceneFrame(compositorScene, [compositorCharacter], 1, 1920, 1080);
-  assert.deepEqual(evaluatedCompositor.items.map(item => item.id), [compositorScene.layers[0].id, 'behind', compositorScene.layers[1].id, 'front', compositorScene.layers[2].id],
-    'characters can be composited between background, middle and foreground layers');
-  compositorScene.layers[0].objects.push({ id: 'background-shape', kind: 'rect', x: 0, y: 0, width: 10, height: 10, stroke: 'transparent', fill: '#111111', strokeWidth: 0, opacity: 1 });
-  compositorScene.layers[2].objects.push({ id: 'foreground-shape', kind: 'rect', x: 0, y: 0, width: 10, height: 10, stroke: 'transparent', fill: '#333333', strokeWidth: 0, opacity: 1 });
-  compositorCharacter.mesh = {
-    vertices: [
-      { id: 'mesh-a', x: 0, y: 0, weights: { pelvis: 1 } },
-      { id: 'mesh-b', x: 12, y: 0, weights: { pelvis: 1 } },
-      { id: 'mesh-c', x: 0, y: 12, weights: { pelvis: 1 } },
-    ],
-    polygons: [{ id: 'mesh-poly', vertexIds: ['mesh-a', 'mesh-b', 'mesh-c'], fill: '#222222', stroke: 'transparent', strokeWidth: 0, layer: 0 }],
-  };
-  const compositePaintOrder = [];
-  const compositeContext = {
-    ...mockContext,
-    fillRect() { compositePaintOrder.push(this.fillStyle); },
-    fill() { compositePaintOrder.push(this.fillStyle); },
-    stroke() {}, ellipse() {}, arc() {}, quadraticCurveTo() {}, closePath() {},
-  };
-  renderSceneFrame(compositeContext, compositorScene, 1920, 1080, 1, [compositorCharacter]);
-  assert.deepEqual(compositePaintOrder.filter(color => ['#111111', '#222222', '#333333'].includes(color)), ['#111111', '#222222', '#333333'],
-    'the real frame renderer paints character artwork between the correct scene layers');
-  assert.equal(evaluateSceneFrame(compositorScene, [compositorCharacter], 0, 1920, 1080).frame, 1);
-  assert.equal(evaluateSceneFrame(compositorScene, [compositorCharacter], 999, 1920, 1080).frame, compositorScene.durationFrames);
-  assert.throws(() => evaluateSceneFrame(compositorScene, [compositorCharacter], Number.NaN, 1920, 1080), /finite/);
   const evaluatedObject = evaluateDrawingObject({
     id: 'animated-eval', kind: 'rect', x: 0, y: 0, width: 20, height: 10, stroke: '#000000', fill: '#ffffff', strokeWidth: 1, opacity: 1,
     keyframes: [
@@ -119,6 +84,41 @@ try {
     appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
     skeleton: createHumanoidSkeleton(),
   };
+  const compositorScene = createProject('Compositor order').scenes[0];
+  compositorScene.layers[0].zIndex = 0;
+  compositorScene.layers[1].zIndex = 20;
+  compositorScene.layers[2].zIndex = 40;
+  const compositorCharacter = { ...renderRigDNA, id: 'compositor-character' };
+  compositorScene.characters = [
+    { id: 'behind', characterId: compositorCharacter.id, name: 'Behind', keyframes: [], zIndex: 10 },
+    { id: 'front', characterId: compositorCharacter.id, name: 'Front', keyframes: [], zIndex: 30 },
+  ];
+  const evaluatedCompositor = evaluateSceneFrame(compositorScene, [compositorCharacter], 1, 1920, 1080);
+  assert.deepEqual(evaluatedCompositor.items.map(item => item.id), [compositorScene.layers[0].id, 'behind', compositorScene.layers[1].id, 'front', compositorScene.layers[2].id],
+    'characters can be composited between background, middle and foreground layers');
+  compositorScene.layers[0].objects.push({ id: 'background-shape', kind: 'rect', x: 0, y: 0, width: 10, height: 10, stroke: 'transparent', fill: '#111111', strokeWidth: 0, opacity: 1 });
+  compositorScene.layers[2].objects.push({ id: 'foreground-shape', kind: 'rect', x: 0, y: 0, width: 10, height: 10, stroke: 'transparent', fill: '#333333', strokeWidth: 0, opacity: 1 });
+  compositorCharacter.mesh = {
+    vertices: [
+      { id: 'mesh-a', x: 0, y: 0, weights: { pelvis: 1 } },
+      { id: 'mesh-b', x: 12, y: 0, weights: { pelvis: 1 } },
+      { id: 'mesh-c', x: 0, y: 12, weights: { pelvis: 1 } },
+    ],
+    polygons: [{ id: 'mesh-poly', vertexIds: ['mesh-a', 'mesh-b', 'mesh-c'], fill: '#222222', stroke: 'transparent', strokeWidth: 0, layer: 0 }],
+  };
+  const compositePaintOrder = [];
+  const compositeContext = {
+    ...mockContext,
+    fillRect() { compositePaintOrder.push(this.fillStyle); },
+    fill() { compositePaintOrder.push(this.fillStyle); },
+    stroke() {}, ellipse() {}, arc() {}, quadraticCurveTo() {}, closePath() {},
+  };
+  renderSceneFrame(compositeContext, compositorScene, 1920, 1080, 1, [compositorCharacter]);
+  assert.deepEqual(compositePaintOrder.filter(color => ['#111111', '#222222', '#333333'].includes(color)), ['#111111', '#222222', '#333333'],
+    'the real frame renderer paints character artwork between the correct scene layers');
+  assert.equal(evaluateSceneFrame(compositorScene, [compositorCharacter], 0, 1920, 1080).frame, 1);
+  assert.equal(evaluateSceneFrame(compositorScene, [compositorCharacter], 999, 1920, 1080).frame, compositorScene.durationFrames);
+  assert.throws(() => evaluateSceneFrame(compositorScene, [compositorCharacter], Number.NaN, 1920, 1080), /finite/);
   const renderRigScene = {
     ...renderScene,
     characters: [{ id: 'render-instance', characterId: renderRigDNA.id, name: renderRigDNA.name, keyframes: [{ id: 'instance-transform', frame: 1, x: 500, y: 400, rotation: 90, scaleX: 1.5, scaleY: 0.75 }] }],
