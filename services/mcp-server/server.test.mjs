@@ -511,7 +511,7 @@ test('headless path strokes use geometric width rather than the bounds padding',
   const scene = {
     durationFrames: 1, background: '#ffffff', characters: [],
     layers: [{ visible: true, opacity: 1, objects: [{
-      kind: 'path', x: 0, y: 0, width: 24, height: 16, stroke: '#000000', fill: 'transparent', strokeWidth: 2,
+      kind: 'path', x: 0, y: 0, width: 24, height: 16, stroke: '#000000', fill: 'transparent', strokeWidth: 2, opacity: 1,
       points: [{ x: 3.5, y: 8.5 }, { x: 20.5, y: 8.5 }],
     }] }],
   };
@@ -536,8 +536,8 @@ test('headless rectangle and ellipse fills antialias transformed subpixel bounda
   const scene = {
     durationFrames: 1, background: '#000000', characters: [],
     layers: [{ visible: true, opacity: 1, objects: [
-      { kind: 'rect', x: 3.25, y: 3.25, width: 6, height: 6, stroke: 'transparent', fill: '#ff0000', strokeWidth: 0 },
-      { kind: 'ellipse', x: 11.25, y: 3.25, width: 6, height: 6, stroke: 'transparent', fill: '#00ff00', strokeWidth: 0 },
+      { kind: 'rect', x: 3.25, y: 3.25, width: 6, height: 6, stroke: 'transparent', fill: '#ff0000', strokeWidth: 0, opacity: 1 },
+      { kind: 'ellipse', x: 11.25, y: 3.25, width: 6, height: 6, stroke: 'transparent', fill: '#00ff00', strokeWidth: 0, opacity: 1 },
     ] }],
   };
   const rendered = renderSceneFramePng(project, scene, 1);
