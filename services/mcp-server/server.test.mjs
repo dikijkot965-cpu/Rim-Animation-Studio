@@ -152,3 +152,43 @@ test('authenticated Streamable HTTP transport negotiates MCP and enforces exact 
   assert.equal(response.result.serverInfo.name, 'rim-animation-studio');
   assert.equal(response.result.protocolVersion, '2025-03-26');
 });
+
+test('MCP project updates create immutable snapshots and restore with optimistic concurrency', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'rim-mcp-projects-'));
+  t.after(async () => { await rm(root, { recursive: true, force: true }); });
+  const script = resolve('services/mcp-server/server.mjs');
+  const invoke = (name, args) => {
+    const input = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }),
+    ].join('\\n') + '\\n';
+    const child = spawnSync(process.execPath, [script], {
+      input, encoding: 'utf8', timeout: 5000,
+      env: { ...process.env, RIM_PROJECT_DIR: root },
+    });
+    assert.equal(child.status, 0, child.stderr);
+    const messages = child.stdout.trim().split('\\n').map(line => JSON.parse(line));
+    const result = messages[1].result;
+    assert.equal(result.isError, false, result.content?.[0]?.text);
+    return JSON.parse(result.content[0].text);
+  };
+
+  const original = { id: 'project-1', schemaVersion: 1, name: 'original', scenes: [], characters: [], settings: {} };
+  invoke('studio_write_project', { name: 'test.rimanim', content: JSON.stringify(original) });
+  const readOriginal = invoke('studio_read_project', { name: 'test.rimanim' });
+  const changed = { ...original, name: 'changed' };
+  const writeChanged = invoke('studio_write_project', {
+    name: 'test.rimanim', content: JSON.stringify(changed), expectedSha256: readOriginal.sha256,
+  });
+  assert.equal(writeChanged.snapshotCreated, true);
+
+  const revisions = invoke('studio_list_project_revisions', { name: 'test.rimanim' });
+  assert.equal(revisions.revisions.length, 1);
+  const current = invoke('studio_read_project', { name: 'test.rimanim' });
+  const restored = invoke('studio_restore_project_revision', {
+    name: 'test.rimanim', revisionId: revisions.revisions[0].revisionId, expectedSha256: current.sha256,
+  });
+  assert.ok(restored.sha256);
+  assert.equal(invoke('studio_read_project', { name: 'test.rimanim' }).project.name, 'original');
+  assert.equal(invoke('studio_list_project_revisions', { name: 'test.rimanim' }).revisions.length, 2);
+});
