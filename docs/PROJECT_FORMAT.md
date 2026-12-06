@@ -12,3 +12,14 @@ Drawing objects may contain an optional `keyframes` array. Each transform keyfra
 Import and save operations validate documents against a Zod schema. Unsupported schema versions are rejected rather than silently coerced. Future incompatible format changes must add an explicit migration from each supported prior version.
 
 The current v1 format embeds object data directly. A future format should move large raster/vector assets into a content-addressed asset package and retain stable asset IDs in the JSON manifest.
+
+
+## Skeleton rigs and pose animation (schema v1, optional)
+
+Character DNA may contain an optional `skeleton` object. Existing v1 projects without this field remain valid. A rig contains a `rootBoneId` and an ordered-independent list of bones. Each bone stores its stable ID, display name, parent ID, segment length, rest angle, current local rotation, signed rotation limits, and optional parent attachment fraction.
+
+Angles are measured in degrees in canvas coordinates: +X points right, +Y points down, and positive angles rotate clockwise. Bone rotations are normalized to the signed range [-180, 180] before limits are applied. The rig must have unique IDs, exactly one root, valid parent references, positive finite lengths, valid attachment fractions, and no hierarchy cycles.
+
+A scene character may contain optional `poseKeyframes`. Each pose keyframe maps bone IDs to local rotation offsets and may specify one of the supported easing modes. Missing bone values are interpreted as zero rotation. Pose keyframes are sparse and independent of the existing whole-character transform keyframes.
+
+The deterministic animation module exposes forward-kinematics evaluation, shortest-path angular interpolation, two-bone IK with explicit unreachable-target reporting, and a standard 16-segment biped rig factory. IK currently supports a direct parent-child chain where the child attaches at the parent's endpoint. These are data/engine capabilities; the editor does not yet expose a full rigging or per-joint posing workspace.
