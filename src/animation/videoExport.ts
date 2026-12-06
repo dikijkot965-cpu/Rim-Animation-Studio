@@ -77,11 +77,40 @@ export function renderSceneFrame(
  * Browser-side video export. Produces WebM; MP4/H.264 is intentionally delegated
  * to the planned server-side FFmpeg worker because MediaRecorder MP4 support varies.
  */
+function abortError(): Error {
+  const error = new Error('Экспорт отменён');
+  error.name = 'AbortError';
+  return error;
+}
+
+function throwIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw abortError();
+}
+
+function waitForFrame(delayMs: number, signal?: AbortSignal): Promise<void> {
+  if (!signal) return new Promise((resolve) => window.setTimeout(resolve, delayMs));
+  throwIfAborted(signal);
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, delayMs);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+      reject(abortError());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export async function exportSceneVideo(
   project: RimProject,
   sceneId: string,
   onProgress?: (frame: number, total: number) => void,
+  signal?: AbortSignal,
 ): Promise<Blob> {
+  throwIfAborted(signal);
   if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
     throw new Error('Этот браузер не поддерживает запись видео с холста. Попробуйте актуальный Chrome.');
   }
@@ -131,11 +160,13 @@ export async function exportSceneVideo(
     recorder.start(1000);
     const frameDelay = 1000 / fps;
     for (let frame = 1; frame <= scene.durationFrames; frame += 1) {
+      throwIfAborted(signal);
       renderSceneFrame(context, scene, width, height, frame);
       videoTrack.requestFrame?.();
       onProgress?.(frame, scene.durationFrames);
-      await new Promise<void>((resolve) => window.setTimeout(resolve, frameDelay));
+      await waitForFrame(frameDelay, signal);
     }
+    throwIfAborted(signal);
     recorder.stop();
     return await result;
   } catch (error) {
