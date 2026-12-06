@@ -40,6 +40,9 @@ try {
   assert.ok(mesh.vertices.length >= 40);
   assert.ok(mesh.polygons.length >= 12);
   assert.deepEqual(inspectCharacterMesh({ ...character, mesh }), []);
+  const clearedMesh = { vertices: [], polygons: [] };
+  assert.equal(inspectCharacterMesh({ ...character, mesh: clearedMesh })[0]?.code, 'mesh-empty', 'cleared mesh is a recoverable authoring state');
+  assert.equal(inspectCharacterMesh({ ...character, mesh: { vertices: mesh.vertices, polygons: [] } })[0]?.code, 'mesh-no-polygons', 'vertex-only mesh warns that it will not render');
 
   const first = mesh.vertices[0];
   const moved = moveMeshVertex(mesh, first.id, first.x + 5, first.y + 8);

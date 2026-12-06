@@ -374,6 +374,10 @@ try {
       polygons: [{ id: 'body', vertexIds: ['v0', 'v1', 'v2'], fill: '#35594e', stroke: '#202020', strokeWidth: 2, layer: 0 }],
     },
   };
+  const emptyMeshProject = createProject('Empty mesh roundtrip');
+  emptyMeshProject.characters.push({ ...meshCharacter, mesh: { vertices: [], polygons: [] } });
+  assert.equal(projectSchema.safeParse(emptyMeshProject).success, true, 'an intentionally cleared mesh remains saveable and reloadable');
+  assert.equal(projectSchema.safeParse({ ...emptyMeshProject, characters: [{ ...meshCharacter, mesh: { vertices: [], polygons: [{ id: 'bad', vertexIds: ['missing', 'missing-2', 'missing-3'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }] }).success, false, 'polygons still cannot reference absent vertices');
   const baseHead = evaluateSkeleton(meshCharacter.skeleton, { x: 0, y: 0 }).find(bone => bone.boneId === 'head');
   const headMesh = {
     ...meshCharacter,

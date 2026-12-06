@@ -193,6 +193,13 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
   if (!mesh) return [{ severity: 'warning', code: 'mesh-missing', message: 'У персонажа пока нет деформируемого меша' }];
 
   const issues: MeshIssue[] = [];
+  if (mesh.vertices.length === 0 && mesh.polygons.length === 0) {
+    issues.push({ severity: 'warning', code: 'mesh-empty', message: 'Сетка пуста — добавьте вершины и контуры, чтобы создать модель' });
+    return issues;
+  }
+  if (mesh.polygons.length === 0) {
+    issues.push({ severity: 'warning', code: 'mesh-no-polygons', message: 'У сетки пока нет полигонов: вершины сохранены, но модель не будет видна при рендеринге' });
+  }
   const vertexById = new Map<string, SkinVertex>();
   const polygonIds = new Set<string>();
   const boneIds = new Set(character.skeleton?.bones.map(bone => bone.id) ?? []);
