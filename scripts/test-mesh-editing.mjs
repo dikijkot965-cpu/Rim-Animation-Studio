@@ -35,6 +35,8 @@ try {
   character = setMeshVertexInfluence(character, ids[0], 'root', 0.4);
   assert.equal(character.mesh.vertices[0].weights.root, 1, 'influence weights normalize after edits');
   assert.equal(setMeshVertexInfluence(character, ids[0], 'unknown', 0.5), character, 'unknown bones are rejected');
+  assert.equal(setMeshVertexInfluence(character, ids[0], 'root', 0), character, 'the last positive influence cannot be removed');
+  assert.equal(addMeshPolygon(character, ids, { fill: '#fff', stroke: '#111111', strokeWidth: 2, layer: 0 }), character, 'invalid polygon colors are rejected');
   character = deleteMeshVertex(character, ids[1]);
   assert.equal(character.mesh.vertices.some((v) => v.id === ids[1]), false);
   assert.equal(character.mesh.polygons.length, 0, 'deleting a vertex also removes dependent polygons');
