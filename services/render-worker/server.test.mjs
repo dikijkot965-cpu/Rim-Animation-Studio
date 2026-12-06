@@ -62,6 +62,10 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
   const pngHeader = makePngHeader(1920, 1080);
   const upload = (frame) => fetch(`${base}/v1/jobs/${job.id}/frames/${frame}`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: pngHeader });
   assert.equal((await upload(2)).status, 409, 'frames must be uploaded in order');
+  const malformedPng = await fetch(`${base}/v1/jobs/${job.id}/frames/1`, {
+    method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: Buffer.alloc(24, 1),
+  });
+  assert.equal(malformedPng.status, 400, 'invalid PNG signature and IHDR must be rejected');
   const wrongDimensions = await fetch(`${base}/v1/jobs/${job.id}/frames/1`, {
     method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: makePngHeader(3840, 2160),
   });
