@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import type { CharacterDNA, DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
-import { interpolateObjectKeyframes } from '../animation/interpolate';
+import { evaluateDrawingObject } from '../animation/sceneEvaluator';
 import { getOnionSkinFrames } from '../animation/onionSkin';
 import { hitTestDrawingObject } from '../animation/geometry';
 import { evaluateCharacterSkeleton, drawCharacter } from '../animation/characterSkinning';
@@ -9,7 +9,7 @@ type Tool = 'select'|'brush'|'rect'|'ellipse';
 export type RigOverlay = { characterId:string; character:CharacterDNA; rig:SkeletonRig; pose:SkeletonPose; rootPosition:Point; rotation:number; scaleX:number; scaleY:number; selectedBoneId?:string|null };
 type Props = { width:number; height:number; durationFrames:number; background:string; layers:Layer[]; activeLayerId:string; tool:Tool; color:string; fillColor:string; strokeWidth:number; frame:number; onionSkin:boolean; onionRadius:number; onionOpacity:number; selectedObjectId:string|null; rigs?:RigOverlay[]; onBoneSelect?:(characterId:string,boneId:string)=>void; onSelect:(id:string|null)=>void; onMoveStart:()=>void; onAdd:(layerId:string, object:DrawingObject)=>void; onMove:(layerId:string,objectId:string,dx:number,dy:number)=>void };
 type Draft = { kind:Tool; start:Point; end:Point; points:Point[] };
-const transform=(obj:DrawingObject,frame:number)=>interpolateObjectKeyframes(obj.keyframes,frame,{x:obj.x,y:obj.y,rotation:0,scaleX:1,scaleY:1,opacity:obj.opacity});
+const transform=(obj:DrawingObject,frame:number)=>evaluateDrawingObject(obj,frame).transform;
 function distanceToSegment(point:Point,start:Point,end:Point):number{
  const dx=end.x-start.x,dy=end.y-start.y;
  if(dx===0&&dy===0)return Math.hypot(point.x-start.x,point.y-start.y);
