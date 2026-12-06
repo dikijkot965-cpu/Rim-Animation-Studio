@@ -8,12 +8,24 @@ const out = mkdtempSync(join(root, '.rim-animation-core-'));
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
   const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'),
-    join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+    join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
+  const { frameFromTimelinePosition, stepTimelineFrame } = await import(`file://${join(out, 'animation/timeline.js')}`);
+  assert.equal(frameFromTimelinePosition(0, 0, 100, 101), 1, 'timeline pointer maps left edge to first frame');
+  assert.equal(frameFromTimelinePosition(100, 0, 100, 101), 101, 'timeline pointer maps right edge to last frame');
+  assert.equal(frameFromTimelinePosition(50, 0, 100, 101), 51, 'timeline pointer maps midpoint to midpoint frame');
+  assert.equal(frameFromTimelinePosition(-20, 0, 100, 101), 1, 'timeline pointer clamps before lane');
+  assert.equal(frameFromTimelinePosition(120, 0, 100, 101), 101, 'timeline pointer clamps after lane');
+  assert.equal(frameFromTimelinePosition(50, 0, 0, 101), 1, 'zero-width timeline lane is safe');
+  assert.equal(frameFromTimelinePosition(50, 0, 100, 1), 1, 'single-frame scene stays at frame one');
+  assert.equal(stepTimelineFrame(1, -1, 10), 1, 'keyboard navigation clamps at scene start');
+  assert.equal(stepTimelineFrame(10, 1, 10), 10, 'keyboard navigation clamps at scene end');
+  assert.equal(stepTimelineFrame(5, 2, 10), 7, 'keyboard navigation advances by requested delta');
+
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
@@ -81,7 +93,7 @@ try {
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
   assert.deepEqual(getOnionSkinFrames(0, 0), []);
   const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
-  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
+  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA, setCharacterTransformAtFrame, deleteCharacterTransformKeyframe, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const project = createProject('Core smoke test');
   assert.equal(project.format, 'rimanim');
   assert.deepEqual(project.settings, { width: 1920, height: 1080, fps: 24 });
@@ -349,6 +361,16 @@ try {
     characters: [{ id: 'scene-character-1', characterId: rigDNA.id, name: 'Кот', keyframes: [] }],
   };
   const rigProject = { ...rigProjectBase, characters: [rigDNA], scenes: [rigScene] };
+  const transformProject = setCharacterTransformAtFrame(rigProject, rigScene.id, rigScene.characters[0].id, 12, { x: 640, y: 420, rotation: 35, scaleX: 1.25, scaleY: 0.8 });
+  const transformKeys = transformProject.scenes[0].characters[0].keyframes;
+  assert.deepEqual(transformKeys.map(key => key.frame), [1, 12], 'first character transform key seeds a baseline and requested frame');
+  assert.equal(transformKeys[1].x, 640);
+  assert.equal(transformKeys[1].rotation, 35);
+  assert.equal(setCharacterTransformAtFrame(rigProject, rigScene.id, rigScene.characters[0].id, rigScene.durationFrames + 1, { x: 1, y: 1, rotation: 0, scaleX: 1, scaleY: 1 }), rigProject, 'character transform key creation is bounded by scene duration');
+  assert.equal(setCharacterTransformAtFrame(rigProject, rigScene.id, rigScene.characters[0].id, 2, { x: 1, y: 1, rotation: 0, scaleX: 0, scaleY: 1 }), rigProject, 'character transform scales must stay positive');
+  const withoutTransformKey = deleteCharacterTransformKeyframe(transformProject, rigScene.id, rigScene.characters[0].id, 12);
+  assert.deepEqual(withoutTransformKey.scenes[0].characters[0].keyframes.map(key => key.frame), [1], 'character transform key can be deleted without removing baseline');
+
   const duplicateCharacterKeys = { ...rigProject, scenes: [{ ...rigScene, characters: [{ ...rigScene.characters[0], keyframes: [{ id: 'a', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }, { id: 'b', frame: 1, x: 1, y: 1, rotation: 0, scaleX: 1, scaleY: 1 }] }] }] };
   assert.equal(projectSchema.safeParse(duplicateCharacterKeys).success, false, 'project import rejects duplicate character transform frames');
   const outOfRangeCharacterKeys = { ...rigProject, scenes: [{ ...rigScene, characters: [{ ...rigScene.characters[0], keyframes: [{ id: 'a', frame: rigScene.durationFrames + 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }] }] }] };

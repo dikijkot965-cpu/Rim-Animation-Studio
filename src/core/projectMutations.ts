@@ -1,6 +1,6 @@
-import type { CharacterDNA, DrawingObject, ObjectKeyframe, RimProject, Scene, SkeletonPose, SkeletonPoseKeyframe } from './types';
+import type { CharacterDNA, DrawingObject, Keyframe, ObjectKeyframe, RimProject, Scene, SkeletonPose, SkeletonPoseKeyframe } from './types';
 import { uid } from './types';
-import { interpolateObjectKeyframes } from '../animation/interpolate';
+import { interpolateKeyframes, interpolateObjectKeyframes } from '../animation/interpolate';
 import { evaluatePoseKeyframes, validateSkeleton } from '../animation/skeleton';
 
 export type CharacterDNAPatch = Partial<Omit<CharacterDNA, 'id'>>;
@@ -30,6 +30,63 @@ export function updateCharacterDNA(
     character.id === characterId ? { ...character, ...patch } : character,
   );
   return { ...project, updatedAt: new Date().toISOString(), characters };
+}
+
+export type CharacterTransformPatch = Pick<Keyframe, 'x' | 'y' | 'rotation' | 'scaleX' | 'scaleY'>;
+
+/** Creates or replaces a character transform key without mutating other frames. */
+export function setCharacterTransformAtFrame(
+  project: RimProject,
+  sceneId: string,
+  sceneCharacterId: string,
+  frame: number,
+  transform: CharacterTransformPatch,
+): RimProject {
+  if (!Number.isInteger(frame) || frame < 1) return project;
+  const scene = project.scenes.find(item => item.id === sceneId);
+  const instance = scene?.characters.find(item => item.id === sceneCharacterId);
+  if (!scene || frame > scene.durationFrames || !instance) return project;
+  if (![transform.x, transform.y, transform.rotation, transform.scaleX, transform.scaleY].every(Number.isFinite) ||
+      transform.scaleX <= 0 || transform.scaleY <= 0) return project;
+  const existing = instance.keyframes ?? [];
+  if (new Set(existing.map(key => key.frame)).size !== existing.length) return project;
+  const baseline = existing.length ? existing : [{
+    id: uid(), frame: 1, x: transform.x, y: transform.y,
+    rotation: transform.rotation, scaleX: transform.scaleX, scaleY: transform.scaleY,
+  }];
+  const current = interpolateKeyframes(baseline, frame) ?? baseline[0];
+  const key: Keyframe = {
+    id: existing.find(item => item.frame === frame)?.id ?? uid(),
+    frame,
+    ...current,
+    ...transform,
+  };
+  const keyframes = [...baseline.filter(item => item.frame !== frame), key].sort((a,b) => a.frame-b.frame);
+  const scenes = project.scenes.map(item => item.id !== sceneId ? item : ({
+    ...item,
+    characters: item.characters.map(character => character.id === sceneCharacterId ? { ...character, keyframes } : character),
+  }));
+  return { ...project, updatedAt: new Date().toISOString(), scenes };
+}
+
+export function deleteCharacterTransformKeyframe(
+  project: RimProject,
+  sceneId: string,
+  sceneCharacterId: string,
+  frame: number,
+): RimProject {
+  if (!Number.isInteger(frame) || frame < 1) return project;
+  const scene = project.scenes.find(item => item.id === sceneId);
+  const instance = scene?.characters.find(item => item.id === sceneCharacterId);
+  if (!scene || !instance?.keyframes.some(key => key.frame === frame)) return project;
+  const scenes = project.scenes.map(item => item.id !== sceneId ? item : ({
+    ...item,
+    characters: item.characters.map(character => character.id !== sceneCharacterId ? character : ({
+      ...character,
+      keyframes: character.keyframes.filter(key => key.frame !== frame),
+    })),
+  }));
+  return { ...project, updatedAt: new Date().toISOString(), scenes };
 }
 
 export function updateScene(

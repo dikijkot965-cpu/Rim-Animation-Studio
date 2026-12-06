@@ -1,6 +1,6 @@
 # RIM Animation Studio
 
-**Version 0.6.2 — scene video export and FFmpeg worker MVP**
+**Version 0.8.2 — interactive timeline and character transforms
 
 A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
@@ -16,6 +16,9 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Object selection, movement, duplication and deletion
 - Layer visibility, locking and opacity
 - Timeline scrubbing and playback
+- Multi-track lanes for object transforms, character transforms and skeletal poses
+- Click-to-scrub and keyboard navigation on every lane, with one-based frame mapping and boundary clamping
+- Character transform keyframe editing for position, rotation and independent X/Y scale, including explicit key deletion
 - Transform keyframes with linear and eased interpolation
 - Frame-aware project mutations and bounded undo/redo
 - Linear, ease-in, ease-out and ease-in-out animation curves

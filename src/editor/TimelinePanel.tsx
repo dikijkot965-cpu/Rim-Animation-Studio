@@ -1,4 +1,5 @@
 import type { Scene } from '../core/types';
+import { frameFromTimelinePosition, stepTimelineFrame } from '../animation/timeline';
 
 type Props = {
   scene: Scene;
@@ -12,17 +13,18 @@ type Props = {
 
 type Marker = { id: string; frame: number; label: string };
 
-function TrackRow({ label, markers, frame, duration, active, onSelect }: {
+function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub }: {
   label: string;
   markers: Marker[];
   frame: number;
   duration: number;
   active: boolean;
   onSelect: (marker: Marker) => void;
+  onScrub: (frame: number) => void;
 }) {
   return <div className={`timeline-lane-row ${active ? 'active' : ''}`}>
     <span className="timeline-lane-label" title={label}>{label}</span>
-    <div className="timeline-lane">
+    <div className="timeline-lane" role="slider" aria-label={`Позиция на дорожке: ${label}`} aria-valuemin={1} aria-valuemax={duration} aria-valuenow={frame} tabIndex={0} onClick={event => onScrub(frameFromTimelinePosition(event.clientX, event.currentTarget.getBoundingClientRect().left, event.currentTarget.getBoundingClientRect().width, duration))} onKeyDown={event => { if (event.key === "ArrowLeft") onScrub(stepTimelineFrame(frame, -1, duration)); else if (event.key === "ArrowRight") onScrub(stepTimelineFrame(frame, 1, duration)); else if (event.key === "Home") onScrub(1); else if (event.key === "End") onScrub(duration); }}>
       <span className="timeline-playhead" style={{ left: `${duration <= 1 ? 0 : ((frame - 1) / (duration - 1)) * 100}%` }} />
       {markers.map(marker => <button
         key={marker.id}
@@ -31,7 +33,7 @@ function TrackRow({ label, markers, frame, duration, active, onSelect }: {
         style={{ left: `${duration <= 1 ? 0 : ((marker.frame - 1) / (duration - 1)) * 100}%` }}
         title={`${label}: кадр ${marker.frame}`}
         aria-label={`${label}, ключевой кадр ${marker.frame}`}
-        onClick={() => onSelect(marker)}
+        onClick={event => { event.stopPropagation(); onSelect(marker); }}
       />)}
     </div>
     <span className="timeline-lane-count">{markers.length || '—'}</span>
@@ -54,8 +56,8 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
     ];
   });
   return <div className="timeline-lanes" aria-label="Дорожки ключевых кадров">
-    {objectTracks.map(track => <TrackRow key={track.key} label={track.label} markers={track.markers} frame={frame} duration={scene.durationFrames} active={selectedObjectId === track.objectId} onSelect={marker => { onSelectObject(track.objectId); onFrameChange(marker.frame); }} />)}
-    {characterTracks.map(track => <TrackRow key={track.key} label={track.label} markers={track.markers} frame={frame} duration={scene.durationFrames} active={selectedCharacterId === track.characterId} onSelect={marker => { onSelectCharacter(track.characterId); onFrameChange(marker.frame); }} />)}
+    {objectTracks.map(track => <TrackRow key={track.key} label={track.label} markers={track.markers} frame={frame} duration={scene.durationFrames} active={selectedObjectId === track.objectId} onSelect={marker => { onSelectObject(track.objectId); onFrameChange(marker.frame); }} onScrub={onFrameChange} />)}
+    {characterTracks.map(track => <TrackRow key={track.key} label={track.label} markers={track.markers} frame={frame} duration={scene.durationFrames} active={selectedCharacterId === track.characterId} onSelect={marker => { onSelectCharacter(track.characterId); onFrameChange(marker.frame); }} onScrub={onFrameChange} />)}
     {!objectTracks.length && !characterTracks.length && <p className="timeline-empty">Добавьте рисунок или персонажа, чтобы создавать отдельные дорожки анимации</p>}
   </div>;
 }
