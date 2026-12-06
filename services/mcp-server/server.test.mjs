@@ -95,6 +95,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_project_summary'));
   assert.ok(names.includes('studio_read_scene'));
   assert.ok(names.includes('studio_read_character'));
+  assert.ok(names.includes('studio_list_project_revisions'));
+  assert.ok(names.includes('studio_restore_project_revision'));
   assert.ok(names.includes('studio_write_project'));
   assert.ok(names.includes('render_queue_list'));
   assert.ok(names.includes('render_job_retry'));
