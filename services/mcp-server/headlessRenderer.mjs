@@ -56,6 +56,7 @@ function blend(data, width, height, x, y, color, opacity) {
 }
 function evaluateTransform(object, frame) {
   const keys = [...(object.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
+  if (keys.length > 1000) throw new Error('Object exceeds the 1,000 keyframe limit');
   const base = { x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity };
   if (!keys.length) return base;
   const seen = new Set();
@@ -63,6 +64,7 @@ function evaluateTransform(object, frame) {
     if (!Number.isInteger(key.frame) || key.frame < 1 || seen.has(key.frame)) throw new Error('Object keyframes must use unique positive integer frames');
     seen.add(key.frame);
     for (const field of ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'opacity']) finite(key[field], 'Keyframe ' + field, field === 'opacity' ? 0 : field.startsWith('scale') ? -100 : -100000, field === 'opacity' ? 1 : field.startsWith('scale') ? 100 : 100000);
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) throw new Error('Unsupported keyframe easing');
   }
   if (frame <= keys[0].frame) return { ...base, ...keys[0] };
   if (frame >= keys[keys.length - 1].frame) return { ...base, ...keys[keys.length - 1] };
@@ -131,6 +133,7 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
   const strokePad = strokeWidth / 2 * Math.max(Math.abs(matrix.scaleX), Math.abs(matrix.scaleY)) + 1;
   const localStrokeRadius = strokeWidth / 2;
   if (object.kind === 'path') {
+    if (strokeWidth === 0) return 0;
     if (!Array.isArray(object.points) || object.points.length < 2 || object.points.length > 10000) throw new Error('Path needs 2 to 10,000 points');
     const points = object.points.map(point => forward(finite(point.x, 'Path point x'), finite(point.y, 'Path point y')));
     let operations = 0;
