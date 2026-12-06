@@ -87,7 +87,7 @@ function evaluateSkeleton(rig, rootPosition, pose = {}) {
   }
   return rig.bones.map(bone => transforms.get(bone.id));
 }
-function evaluatePose(keyframes, frame) {
+export function evaluateCharacterPose(keyframes, frame) {
   if (!Array.isArray(keyframes) || !keyframes.length) return {};
   const ordered = [...keyframes].sort((a, b) => a.frame - b.frame);
   for (let i = 0; i < ordered.length; i += 1) {
