@@ -31,6 +31,8 @@ npm run mcp
 | `studio_read_character` | чтение отдельной записи Character DNA по ID |
 | `studio_create_scene_from_plan` | AI Director: создание сцены из проверяемого плана |
 | `studio_render_scene_svg` | headless SVG-рендер конкретного кадра векторной сцены |
+| `studio_render_scene_to_mp4` | headless PNG → durable Worker → FFmpeg → MP4 |
+| `render_job_download` | скачивание завершённого задания в каталог рендера проекта |
 | `studio_write_project` | атомарная запись проекта с optimistic concurrency |
 | `render_worker_health` | проверка доступности worker |
 | `render_queue_list` | список сохранённых заданий |
