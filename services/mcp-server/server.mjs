@@ -107,7 +107,7 @@ function finiteNumber(value, label, min = -100000, max = 100000) {
 }
 function safeSvgColor(value, label) {
   if (typeof value !== 'string' || value.length > 64 ||
-      !(/^(#[0-9a-f]{3,8}|[a-z]{1,20}|rgba?\\([0-9.,%\\s]+\\))$/i).test(value)) {
+      !(/^(#[0-9a-f]{3,8}|[a-z]{1,20})$/i).test(value)) {
     throw new Error(label + ' must be a simple CSS color');
   }
   return value;
