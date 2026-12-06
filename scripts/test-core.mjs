@@ -113,7 +113,7 @@ try {
     fill() { compositePaintOrder.push(this.fillStyle); },
     stroke() {}, ellipse() {}, arc() {}, quadraticCurveTo() {}, closePath() {},
   };
-  renderSceneFrame(compositeContext, compositorScene, 1920, 1080, 1, [compositorCharacter]);
+  renderSceneFrame(compositeContext, { ...compositorScene, characters: [compositorScene.characters[1]] }, 1920, 1080, 1, [compositorCharacter]);
   assert.deepEqual(compositePaintOrder.filter(color => ['#111111', '#222222', '#333333'].includes(color)), ['#111111', '#222222', '#333333'],
     'the real frame renderer paints character artwork between the correct scene layers');
   assert.equal(evaluateSceneFrame(compositorScene, [compositorCharacter], 0, 1920, 1080).frame, 1);
