@@ -15,6 +15,38 @@ function makePngHeader(width, height) {
   return header;
 }
 
+test('enforces exact CORS origin allowlist and answers browser preflight', async (t) => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'rim-render-cors-'));
+  const token = 'cors-test-token-that-is-long-enough-for-tests-123';
+  const server = createRenderWorkerServer({ token, rootDir, allowedOrigins: ['https://studio.example'] });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(rootDir, { recursive: true, force: true });
+  });
+
+  const preflight = await fetch(`${base}/v1/jobs`, {
+    method: 'OPTIONS',
+    headers: {
+      origin: 'https://studio.example',
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization,content-type',
+    },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), 'https://studio.example');
+  assert.match(preflight.headers.get('access-control-allow-headers') ?? '', /Authorization/i);
+
+  const denied = await fetch(`${base}/healthz`, { headers: { origin: 'https://evil.example' } });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get('access-control-allow-origin'), null);
+
+  const health = await fetch(`${base}/healthz`, { headers: { origin: 'https://studio.example' } });
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get('access-control-allow-origin'), 'https://studio.example');
+});
+
 test('validates bounded render profiles and rejects unsafe dimensions', () => {
   assert.deepEqual(validateRenderJob({ width: 1920, height: 1080, fps: 24, frameCount: 240 }), {
     width: 1920, height: 1080, fps: 24, frameCount: 240,
