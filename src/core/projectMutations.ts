@@ -1,6 +1,35 @@
-import type { DrawingObject, ObjectKeyframe, RimProject, Scene } from './types';
+import type { CharacterDNA, DrawingObject, ObjectKeyframe, RimProject, Scene } from './types';
 import { uid } from './types';
 import { interpolateObjectKeyframes } from '../animation/interpolate';
+
+export type CharacterDNAPatch = Partial<Omit<CharacterDNA, 'id'>>;
+
+/**
+ * Applies a Character DNA edit while enforcing Character Lock in the domain layer.
+ * A locked record can only be explicitly unlocked; content changes require a
+ * separate subsequent operation after that unlock has been persisted.
+ */
+export function updateCharacterDNA(
+  project: RimProject,
+  characterId: string,
+  patch: CharacterDNAPatch,
+): RimProject {
+  const current = project.characters.find((character) => character.id === characterId);
+  if (!current) return project;
+
+  const patchKeys = Object.keys(patch);
+  const isExplicitUnlock = current.locked &&
+    patchKeys.length === 1 &&
+    patch.locked === false;
+
+  if (current.locked && !isExplicitUnlock) return project;
+  if (patchKeys.length === 0) return project;
+
+  const characters = project.characters.map((character) =>
+    character.id === characterId ? { ...character, ...patch } : character,
+  );
+  return { ...project, updatedAt: new Date().toISOString(), characters };
+}
 
 export function updateScene(
   project: RimProject,
@@ -195,13 +224,47 @@ export function updateObjectPropertiesAtFrame(
         const transformPatch = { ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}), ...(opacity !== undefined ? { opacity } : {}), ...(rotation !== undefined ? { rotation } : {}), ...(scaleX !== undefined ? { scaleX } : {}), ...(scaleY !== undefined ? { scaleY } : {}) };
         if (Object.keys(transformPatch).length) {
           const keys = object.keyframes ?? [];
-          if (keys.length) {
-            const current = interpolateObjectKeyframes(keys, frame, { x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity });
-            const existing = keys.find((key) => key.frame === frame);
-            const updatedKey: ObjectKeyframe = { id: existing?.id ?? uid(), frame, ...current, ...transformPatch, ...(existing?.easing ? { easing: existing.easing } : {}) };
-            next.keyframes = [...keys.filter((key) => key.frame !== frame), updatedKey].sort((a,b) => a.frame-b.frame);
+          const requiresKeyframe = keys.length > 0 || frame > 1 ||
+            rotation !== undefined || scaleX !== undefined || scaleY !== undefined;
+
+          if (requiresKeyframe) {
+            // A transform edited away from frame 1 must not silently change the
+            // entire object. Seed an explicit baseline so the new pose interpolates
+            // from the object's original transform.
+            const baseline: ObjectKeyframe[] = keys.length ? keys : [{
+              id: uid(),
+              frame: 1,
+              x: object.x,
+              y: object.y,
+              rotation: 0,
+              scaleX: 1,
+              scaleY: 1,
+              opacity: object.opacity,
+            }];
+            const current = interpolateObjectKeyframes(baseline, frame, {
+              x: object.x,
+              y: object.y,
+              rotation: 0,
+              scaleX: 1,
+              scaleY: 1,
+              opacity: object.opacity,
+            });
+            const existing = baseline.find((key) => key.frame === frame);
+            const updatedKey: ObjectKeyframe = {
+              id: existing?.id ?? uid(),
+              frame,
+              ...current,
+              ...transformPatch,
+              ...(existing?.easing ? { easing: existing.easing } : {}),
+            };
+            next.keyframes = [...baseline.filter((key) => key.frame !== frame), updatedKey]
+              .sort((a, b) => a.frame - b.frame);
           } else {
-            Object.assign(next, { ...(x !== undefined ? { x } : {}), ...(y !== undefined ? { y } : {}), ...(opacity !== undefined ? { opacity } : {}) });
+            Object.assign(next, {
+              ...(x !== undefined ? { x } : {}),
+              ...(y !== undefined ? { y } : {}),
+              ...(opacity !== undefined ? { opacity } : {}),
+            });
           }
         }
         return next;

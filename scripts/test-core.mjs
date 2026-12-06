@@ -38,7 +38,7 @@ try {
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
   assert.deepEqual(getOnionSkinFrames(0, 0), []);
   const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
-  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
+  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const project = createProject('Core smoke test');
   assert.equal(project.format, 'rimanim');
   assert.deepEqual(project.settings, { width: 1920, height: 1080, fps: 24 });
@@ -78,6 +78,39 @@ try {
   const redone = redoHistory(undone.history, { value: 3 });
   assert.equal(redone?.value.value, 4);
   assert.equal(redone?.history.past.length, 2);
+  const dna = {
+    id: 'character-1',
+    name: 'Кот',
+    description: 'Зафиксированный паспорт',
+    palette: ['#123456'],
+    locked: true,
+    referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: 'тёмные', eyes: 'карие', clothing: 'тёмная одежда', accessories: [] },
+  };
+  const projectWithDNA = { ...createProject('DNA lock test'), characters: [dna] };
+  assert.equal(
+    updateCharacterDNA(projectWithDNA, dna.id, { name: 'Подменённый персонаж' }),
+    projectWithDNA,
+    'locked Character DNA must reject name changes',
+  );
+  assert.equal(
+    updateCharacterDNA(projectWithDNA, dna.id, { referenceAssetIds: ['unexpected-asset'] }),
+    projectWithDNA,
+    'locked Character DNA must reject asset-reference changes',
+  );
+  const unlockedDNA = updateCharacterDNA(projectWithDNA, dna.id, { locked: false });
+  assert.equal(unlockedDNA.characters[0].locked, false);
+  const editedDNA = updateCharacterDNA(unlockedDNA, dna.id, { name: 'Кот — обновлённый паспорт' });
+  assert.equal(editedDNA.characters[0].name, 'Кот — обновлённый паспорт');
+  const relockedDNA = updateCharacterDNA(editedDNA, dna.id, { locked: true });
+  assert.equal(relockedDNA.characters[0].locked, true);
+  assert.equal(
+    updateCharacterDNA(relockedDNA, dna.id, { description: 'unauthorized' }),
+    relockedDNA,
+    'relocking must restore the domain-level write guard',
+  );
+
   const mutationBase = createProject('Mutation test');
   const mutationScene = mutationBase.scenes[0];
   const mutationLayer = mutationScene.layers[1];
@@ -106,6 +139,35 @@ try {
   const clampedScale = updateObjectPropertiesAtFrame(rotated, mutationScene.id, mutationLayer.id, drawing.id, 8, { scaleX: -5 });
   assert.equal(clampedScale.scenes[0].layers[1].objects[0].keyframes.find((key) => key.frame === 8).scaleX, 0.01);
   assert.equal(rotated.scenes[0].layers[1].objects[0].keyframes.length, 3);
+  // Regression: rotation/scale edits on an object without existing keyframes
+  // must create persisted transform data instead of being silently discarded.
+  const firstFrameTransform = updateObjectPropertiesAtFrame(
+    withObject, mutationScene.id, mutationLayer.id, drawing.id, 1,
+    { rotation: 35, scaleX: 1.25, scaleY: 0.75 },
+  );
+  const firstFrameObject = firstFrameTransform.scenes[0].layers[1].objects[0];
+  assert.equal(firstFrameObject.keyframes?.length, 1);
+  assert.equal(firstFrameObject.keyframes?.[0].frame, 1);
+  assert.equal(firstFrameObject.keyframes?.[0].rotation, 35);
+  assert.equal(firstFrameObject.keyframes?.[0].scaleX, 1.25);
+  assert.equal(firstFrameObject.keyframes?.[0].scaleY, 0.75);
+
+  // Regression: editing a later frame on a static object seeds frame 1 and
+  // changes only the requested frame, preserving the original pose.
+  const laterFrameTransform = updateObjectPropertiesAtFrame(
+    withObject, mutationScene.id, mutationLayer.id, drawing.id, 12,
+    { x: 90, y: 44, rotation: 20, opacity: 0.6 },
+  );
+  const laterFrameObject = laterFrameTransform.scenes[0].layers[1].objects[0];
+  assert.deepEqual(laterFrameObject.keyframes?.map((key) => key.frame), [1, 12]);
+  assert.equal(laterFrameObject.keyframes?.[0].x, drawing.x);
+  assert.equal(laterFrameObject.keyframes?.[0].y, drawing.y);
+  assert.equal(laterFrameObject.keyframes?.[1].x, 90);
+  assert.equal(laterFrameObject.keyframes?.[1].y, 44);
+  assert.equal(laterFrameObject.keyframes?.[1].rotation, 20);
+  assert.equal(laterFrameObject.keyframes?.[1].opacity, 0.6);
+  assert.equal(laterFrameObject.x, drawing.x, 'base object geometry remains unchanged');
+
   assert.equal(updateObjectPropertiesAtFrame(lockedProject, mutationScene.id, mutationLayer.id, drawing.id, 1, { x: 99 }), lockedProject);
   const movedKey = moveObjectKeyframe(editedProps, mutationScene.id, mutationLayer.id, drawing.id, 12, 14);
   assert.deepEqual(movedKey.scenes[0].layers[1].objects[0].keyframes.map((key) => key.frame), [1, 14]);
