@@ -487,3 +487,45 @@ test('headless mesh renderer rejects broken topology before rasterization', () =
   };
   assert.throws(() => renderSceneFramePng(project, scene, 1), /unknown vertex/);
 });
+
+
+test('headless line and polygon rasterization antialiases subpixel edges without changing solid interiors', () => {
+  const linePixels = new Uint8Array(16 * 16 * 4);
+  rasterLine(linePixels, 16, 16, [{ x: 2.25, y: 5.5 }, { x: 13.25, y: 5.5 }], '#000000', 1, 1);
+  const alpha = (pixels, x, y) => pixels[(y * 16 + x) * 4 + 3];
+  assert.ok(alpha(linePixels, 5, 5) >= 240, 'line center remains fully covered');
+  assert.ok(alpha(linePixels, 5, 4) > 0 && alpha(linePixels, 5, 4) < 255, 'line edge receives fractional coverage');
+  assert.equal(alpha(linePixels, 5, 2), 0, 'pixels outside the antialias fringe remain transparent');
+
+  const polygonPixels = new Uint8Array(16 * 16 * 4);
+  rasterPolygon(polygonPixels, 16, 16, [
+    { x: 3.25, y: 3.25 }, { x: 12.25, y: 3.25 }, { x: 12.25, y: 12.25 }, { x: 3.25, y: 12.25 },
+  ], '#ff0000', 'transparent', 0, 1);
+  assert.ok(alpha(polygonPixels, 7, 7) >= 240, 'polygon interior remains fully covered');
+  assert.ok(alpha(polygonPixels, 3, 7) > 0 && alpha(polygonPixels, 3, 7) < 255, 'polygon edge receives fractional coverage');
+  assert.equal(alpha(polygonPixels, 1, 7), 0, 'pixels outside the antialias fringe remain transparent');
+});
+
+test('headless path strokes use geometric width rather than the bounds padding', () => {
+  const project = { settings: { width: 24, height: 16, fps: 24 } };
+  const scene = {
+    durationFrames: 1, background: '#ffffff', characters: [],
+    layers: [{ visible: true, opacity: 1, objects: [{
+      kind: 'path', x: 0, y: 0, width: 24, height: 16, stroke: '#000000', fill: 'transparent', strokeWidth: 2,
+      points: [{ x: 3.5, y: 8.5 }, { x: 20.5, y: 8.5 }],
+    }] }],
+  };
+  const rendered = renderSceneFramePng(project, scene, 1);
+  const chunks = [];
+  let offset = 8;
+  while (offset < rendered.png.length) {
+    const length = rendered.png.readUInt32BE(offset);
+    const type = rendered.png.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') chunks.push(rendered.png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const alphaAt = (x, y) => raw[y * (24 * 4 + 1) + 1 + x * 4 + 3];
+  assert.ok(alphaAt(10, 8) > 240);
+  assert.ok(alphaAt(10, 6) < 10, 'the path must not be widened by the bounding-box safety padding');
+});
