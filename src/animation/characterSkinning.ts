@@ -91,7 +91,9 @@ export function drawCharacter(
     const vertices = new Map(mesh.vertices.map(vertex => [vertex.id, vertex]));
     ctx.save();
     ctx.lineJoin = 'round';
-    for (const polygon of mesh.polygons) {
+    const orderedPolygons = mesh.polygons.map((polygon, index) => ({ polygon, index }))
+      .sort((a, b) => a.polygon.layer - b.polygon.layer || a.index - b.index);
+    for (const { polygon } of orderedPolygons) {
       const points = polygon.vertexIds.map(id => vertices.get(id));
       if (points.some(point => !point)) continue;
       ctx.beginPath();

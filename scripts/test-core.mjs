@@ -8,10 +8,29 @@ const out = mkdtempSync(join(root, '.rim-animation-core-'));
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
   const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'),
-    join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+    join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/animation/sceneEvaluator.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
+  const { setSceneLayerZIndex, setSceneCharacterZIndex } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
+  const zProject = createProject('Z-order');
+  const zScene = zProject.scenes[0];
+  const zCharacter = { id: 'z-instance', characterId: 'not-resolved-here', name: 'Z', keyframes: [] };
+  zScene.characters.push(zCharacter);
+  const changedLayerZ = setSceneLayerZIndex(zProject, zScene.id, zScene.layers[0].id, -20);
+  assert.equal(changedLayerZ.scenes[0].layers[0].zIndex, -20);
+  assert.equal(zProject.scenes[0].layers[0].zIndex, undefined, 'z-index mutations are immutable');
+  assert.equal(setSceneLayerZIndex(zProject, zScene.id, zScene.layers[0].id, 100_001), zProject, 'out-of-range z-index is rejected');
+  const changedCharacterZ = setSceneCharacterZIndex(zProject, zScene.id, zCharacter.id, 25);
+  assert.equal(changedCharacterZ.scenes[0].characters[0].zIndex, 25);
+  assert.equal(changedCharacterZ.scenes[0].characters[0].keyframes, zCharacter.keyframes, 'changing compositor depth preserves animation keys');
+  assert.equal(setSceneCharacterZIndex(zProject, zScene.id, zCharacter.id, Number.NaN), zProject);
+  const schemaZProject = createProject('Schema z-index');
+  const schemaZScene = schemaZProject.scenes[0];
+  const schemaWithZ = setSceneLayerZIndex(schemaZProject, schemaZScene.id, schemaZScene.layers[0].id, -20);
+  assert.equal(projectSchema.safeParse(schemaWithZ).success, true, 'optional compositor metadata remains valid in schema v1');
+  assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], layers: schemaWithZ.scenes[0].layers.map((layer, index) => index === 0 ? { ...layer, zIndex: 100_001 } : layer) }] }).success, false, 'compositor depth is bounded by the project schema');
+
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
   const { frameFromTimelinePosition, stepTimelineFrame } = await import(`file://${join(out, 'animation/timeline.js')}`);
@@ -29,9 +48,19 @@ try {
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
+  const { evaluateSceneFrame, evaluateDrawingObject } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { drawCharacter, evaluateCharacterSkeleton } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
   const { deformCharacterMesh, SkinningError } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
   const { createHumanoidMesh, addMeshVertex, moveMeshVertex, deleteMeshVertex, setMeshVertexWeight, addMeshPolygon, inspectCharacterMesh } = await import(`file://${join(out, 'animation/meshAuthoring.js')}`);
+  const evaluatedObject = evaluateDrawingObject({
+    id: 'animated-eval', kind: 'rect', x: 0, y: 0, width: 20, height: 10, stroke: '#000000', fill: '#ffffff', strokeWidth: 1, opacity: 1,
+    keyframes: [
+      { id: 'a', frame: 1, x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+      { id: 'b', frame: 11, x: 110, y: 220, rotation: 90, scaleX: 2, scaleY: 3, opacity: 0.5 },
+    ],
+  }, 6);
+  assert.deepEqual(evaluatedObject.transform, { x: 60, y: 120, rotation: 45, scaleX: 1.5, scaleY: 2, opacity: 0.75 });
+
   const renderCalls = { clear: 0, fill: 0, stroke: 0, save: 0, restore: 0 };
   const mockContext = {
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1,
@@ -58,6 +87,41 @@ try {
     appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
     skeleton: createHumanoidSkeleton(),
   };
+  const compositorScene = createProject('Compositor order').scenes[0];
+  compositorScene.layers[0].zIndex = 0;
+  compositorScene.layers[1].zIndex = 20;
+  compositorScene.layers[2].zIndex = 40;
+  const compositorCharacter = { ...renderRigDNA, id: 'compositor-character' };
+  compositorScene.characters = [
+    { id: 'behind', characterId: compositorCharacter.id, name: 'Behind', keyframes: [], zIndex: 10 },
+    { id: 'front', characterId: compositorCharacter.id, name: 'Front', keyframes: [], zIndex: 30 },
+  ];
+  const evaluatedCompositor = evaluateSceneFrame(compositorScene, [compositorCharacter], 1, 1920, 1080);
+  assert.deepEqual(evaluatedCompositor.items.map(item => item.id), [compositorScene.layers[0].id, 'behind', compositorScene.layers[1].id, 'front', compositorScene.layers[2].id],
+    'characters can be composited between background, middle and foreground layers');
+  compositorScene.layers[0].objects.push({ id: 'background-shape', kind: 'rect', x: 0, y: 0, width: 10, height: 10, stroke: 'transparent', fill: '#111111', strokeWidth: 0, opacity: 1 });
+  compositorScene.layers[2].objects.push({ id: 'foreground-shape', kind: 'rect', x: 0, y: 0, width: 10, height: 10, stroke: 'transparent', fill: '#333333', strokeWidth: 0, opacity: 1 });
+  compositorCharacter.mesh = {
+    vertices: [
+      { id: 'mesh-a', x: 0, y: 0, weights: { pelvis: 1 } },
+      { id: 'mesh-b', x: 12, y: 0, weights: { pelvis: 1 } },
+      { id: 'mesh-c', x: 0, y: 12, weights: { pelvis: 1 } },
+    ],
+    polygons: [{ id: 'mesh-poly', vertexIds: ['mesh-a', 'mesh-b', 'mesh-c'], fill: '#222222', stroke: 'transparent', strokeWidth: 0, layer: 0 }],
+  };
+  const compositePaintOrder = [];
+  const compositeContext = {
+    ...mockContext,
+    fillRect() { compositePaintOrder.push(this.fillStyle); },
+    fill() { compositePaintOrder.push(this.fillStyle); },
+    stroke() {}, ellipse() {}, arc() {}, quadraticCurveTo() {}, closePath() {},
+  };
+  renderSceneFrame(compositeContext, { ...compositorScene, characters: [compositorScene.characters[1]] }, 1920, 1080, 1, [compositorCharacter]);
+  assert.deepEqual(compositePaintOrder.filter(color => ['#111111', '#222222', '#333333'].includes(color)), ['#111111', '#222222', '#333333'],
+    'the real frame renderer paints character artwork between the correct scene layers');
+  assert.equal(evaluateSceneFrame(compositorScene, [compositorCharacter], 0, 1920, 1080).frame, 1);
+  assert.equal(evaluateSceneFrame(compositorScene, [compositorCharacter], 999, 1920, 1080).frame, compositorScene.durationFrames);
+  assert.throws(() => evaluateSceneFrame(compositorScene, [compositorCharacter], Number.NaN, 1920, 1080), /finite/);
   const renderRigScene = {
     ...renderScene,
     characters: [{ id: 'render-instance', characterId: renderRigDNA.id, name: renderRigDNA.name, keyframes: [{ id: 'instance-transform', frame: 1, x: 500, y: 400, rotation: 90, scaleX: 1.5, scaleY: 0.75 }] }],

@@ -16,7 +16,7 @@ const drawingObjectSchema = z.object({
   width: z.number().finite(), height: z.number().finite(), stroke: z.string(), fill: z.string(),
   strokeWidth: z.number().nonnegative().finite(), opacity: z.number().min(0).max(1), keyframes: objectKeyframesSchema.optional()
 });
-const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema) });
+const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
 const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().finite(), scaleY: z.number().finite() });
 const characterKeyframesSchema = z.array(keyframeSchema).superRefine((keys, context) => {
   const frames = new Set<number>(); const ids = new Set<string>();
@@ -149,7 +149,7 @@ const characterSchema = z.object({
     }));
   }
 });
-const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.string().min(1), name: z.string(), keyframes: characterKeyframesSchema, poseKeyframes: poseKeyframesSchema.optional() });
+const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.string().min(1), name: z.string(), keyframes: characterKeyframesSchema, poseKeyframes: poseKeyframesSchema.optional(), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
 const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive(), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema) });
 export const projectSchema = z.object({
   format: z.literal('rimanim'), schemaVersion: z.literal(1), id: z.string().min(1), name: z.string().min(1),
