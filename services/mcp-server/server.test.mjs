@@ -1,0 +1,194 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createRenderWorkerServer } from '../render-worker/server.mjs';
+import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer } from './server.mjs';
+
+function pngHeader(width, height) {
+  const data = Buffer.alloc(24);
+  Buffer.from([137,80,78,71,13,10,26,10]).copy(data);
+  data.writeUInt32BE(13, 8);
+  data.write('IHDR', 12, 'ascii');
+  data.writeUInt32BE(width, 16);
+  data.writeUInt32BE(height, 20);
+  return data;
+}
+async function listen(server) {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  return `http://127.0.0.1:${server.address().port}`;
+}
+async function close(server) {
+  if (server.listening) await new Promise(resolve => server.close(resolve));
+}
+
+test('reconciles durable frame files and recovers interrupted encoding after restart', async t => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'rim-recovery-'));
+  const token = 'restart-recovery-test-token-with-sufficient-length';
+  const auth = { authorization: `Bearer ${token}` };
+  let server = createRenderWorkerServer({ token, rootDir });
+  let base = await listen(server);
+  t.after(async () => { await close(server); await rm(rootDir, { recursive: true, force: true }); });
+
+  const created = await fetch(base + '/v1/jobs', {
+    method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }),
+  });
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  const uploaded = await fetch(`${base}/v1/jobs/${id}/frames/1`, {
+    method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: pngHeader(1920, 1080),
+  });
+  assert.equal(uploaded.status, 201);
+  await close(server);
+
+  const manifestPath = join(rootDir, id, 'job.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  manifest.status = 'encoding';
+  await writeFile(manifestPath, JSON.stringify(manifest));
+
+  server = createRenderWorkerServer({ token, rootDir, ffmpegPath: '/missing-ffmpeg' });
+  base = await listen(server);
+  const status = await fetch(base + '/v1/jobs/' + id, { headers: auth });
+  assert.equal(status.status, 200);
+  const recovered = await status.json();
+  assert.equal(recovered.status, 'uploading');
+  assert.equal(recovered.uploadedFrames, 1);
+  assert.match(recovered.error, /interrupted by worker restart/);
+
+  const retry = await fetch(base + '/v1/jobs/' + id + '/retry', { method: 'POST', headers: auth });
+  assert.equal(retry.status, 202);
+});
+
+test('lists durable jobs through the queue endpoint', async t => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'rim-queue-list-'));
+  const token = 'queue-list-test-token-with-sufficient-length';
+  const server = createRenderWorkerServer({ token, rootDir });
+  const base = await listen(server);
+  t.after(async () => { await close(server); await rm(rootDir, { recursive: true, force: true }); });
+  const created = await fetch(base + '/v1/jobs', {
+    method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }),
+  });
+  assert.equal(created.status, 201);
+  const listed = await fetch(base + '/v1/jobs', { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(listed.status, 200);
+  const body = await listed.json();
+  assert.equal(body.jobs.length, 1);
+  assert.equal(body.jobs[0].status, 'uploading');
+});
+
+test('MCP project boundary rejects traversal and malformed project payloads', () => {
+  assert.throws(() => safeProjectPath('../outside.rimanim'), /simple .rimanim filename/);
+  assert.throws(() => safeProjectPath('folder/project.rimanim'), /simple .rimanim filename/);
+  assert.throws(() => validateProject([]), /JSON object/);
+  assert.throws(() => validateProject({ id: 'x', scenes: [], characters: [] }), /schemaVersion/);
+  const valid = { id: 'project-1', schemaVersion: 1, scenes: [], characters: [] };
+  assert.equal(validateProject(valid), valid);
+});
+
+test('MCP exposes project and durable render lifecycle tools with strict input schemas', () => {
+  const names = mcpTools.map(tool => tool.name);
+  assert.ok(names.includes('studio_read_project'));
+  assert.ok(names.includes('studio_project_summary'));
+  assert.ok(names.includes('studio_read_scene'));
+  assert.ok(names.includes('studio_read_character'));
+  assert.ok(names.includes('studio_list_project_revisions'));
+  assert.ok(names.includes('studio_restore_project_revision'));
+  assert.ok(names.includes('studio_write_project'));
+  assert.ok(names.includes('render_queue_list'));
+  assert.ok(names.includes('render_job_retry'));
+  assert.ok(names.includes('render_job_cancel'));
+  for (const tool of mcpTools) assert.equal(tool.inputSchema.additionalProperties, false);
+});
+
+test('MCP stdio process negotiates protocol and advertises tools using JSON-RPC', () => {
+  const script = resolve('services/mcp-server/server.mjs');
+  const input = [
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+  ].join('\n') + '\n';
+  const child = spawnSync(process.execPath, [script], { input, encoding: 'utf8', timeout: 5000 });
+  assert.equal(child.status, 0, child.stderr);
+  const messages = child.stdout.trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(messages[0].result.serverInfo.name, 'rim-animation-studio');
+  assert.equal(messages[0].result.protocolVersion, '2025-03-26');
+  assert.ok(messages[1].result.tools.some(tool => tool.name === 'studio_read_project'));
+  assert.ok(messages[1].result.tools.some(tool => tool.name === 'render_job_retry'));
+});
+
+test('authenticated Streamable HTTP transport negotiates MCP and enforces exact Origin allowlist', async t => {
+  const token = 'mcp-http-transport-token-with-at-least-32-chars';
+  const server = createMcpHttpServer({ token, allowedOrigins: ['https://studio.example'] });
+  const base = await listen(server);
+  t.after(async () => { await close(server); });
+
+  const health = await fetch(base + '/healthz');
+  assert.equal(health.status, 200);
+  assert.equal((await health.json()).transport, 'streamable-http');
+
+  const denied = await fetch(base + '/mcp', {
+    method: 'POST', headers: { origin: 'https://attacker.example', authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+  });
+  assert.equal(denied.status, 403);
+
+  const unauthorized = await fetch(base + '/mcp', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+  });
+  assert.equal(unauthorized.status, 401);
+
+  const initialized = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { origin: 'https://studio.example', authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }),
+  });
+  assert.equal(initialized.status, 200);
+  assert.equal(initialized.headers.get('access-control-allow-origin'), 'https://studio.example');
+  const response = await initialized.json();
+  assert.equal(response.result.serverInfo.name, 'rim-animation-studio');
+  assert.equal(response.result.protocolVersion, '2025-03-26');
+});
+
+test('MCP project updates create immutable snapshots and restore with optimistic concurrency', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'rim-mcp-projects-'));
+  t.after(async () => { await rm(root, { recursive: true, force: true }); });
+  const script = resolve('services/mcp-server/server.mjs');
+  const invoke = (name, args) => {
+    const input = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }),
+    ].join('\n') + '\n';
+    const child = spawnSync(process.execPath, [script], {
+      input, encoding: 'utf8', timeout: 5000,
+      env: { ...process.env, RIM_PROJECT_DIR: root },
+    });
+    assert.equal(child.status, 0, child.stderr);
+    const messages = child.stdout.trim().split('\n').map(line => JSON.parse(line));
+    const result = messages[1].result;
+    assert.equal(result.isError, false, result.content?.[0]?.text);
+    return JSON.parse(result.content[0].text);
+  };
+
+  const original = { id: 'project-1', schemaVersion: 1, name: 'original', scenes: [], characters: [], settings: {} };
+  invoke('studio_write_project', { name: 'test.rimanim', content: JSON.stringify(original) });
+  const readOriginal = invoke('studio_read_project', { name: 'test.rimanim' });
+  const changed = { ...original, name: 'changed' };
+  const writeChanged = invoke('studio_write_project', {
+    name: 'test.rimanim', content: JSON.stringify(changed), expectedSha256: readOriginal.sha256,
+  });
+  assert.equal(writeChanged.snapshotCreated, true);
+
+  const revisions = invoke('studio_list_project_revisions', { name: 'test.rimanim' });
+  assert.equal(revisions.revisions.length, 1);
+  const current = invoke('studio_read_project', { name: 'test.rimanim' });
+  const restored = invoke('studio_restore_project_revision', {
+    name: 'test.rimanim', revisionId: revisions.revisions[0].revisionId, expectedSha256: current.sha256,
+  });
+  assert.ok(restored.sha256);
+  assert.equal(invoke('studio_read_project', { name: 'test.rimanim' }).project.name, 'original');
+  assert.equal(invoke('studio_list_project_revisions', { name: 'test.rimanim' }).revisions.length, 2);
+});
