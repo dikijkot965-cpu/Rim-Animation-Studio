@@ -2,14 +2,30 @@ import { z } from 'zod';
 
 const pointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
 const objectKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().positive(), scaleY: z.number().positive(), opacity: z.number().min(0).max(1), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
+const objectKeyframesSchema = z.array(objectKeyframeSchema).superRefine((keys, context) => {
+  const frames = new Set<number>(); const ids = new Set<string>();
+  keys.forEach((key, index) => {
+    if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate object keyframe frame: ${key.frame}` });
+    if (ids.has(key.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: `Duplicate object keyframe id: ${key.id}` });
+    frames.add(key.frame); ids.add(key.id);
+  });
+});
 const drawingObjectSchema = z.object({
   id: z.string().min(1), kind: z.enum(['path', 'ellipse', 'rect']),
   points: z.array(pointSchema).optional(), x: z.number().finite(), y: z.number().finite(),
   width: z.number().finite(), height: z.number().finite(), stroke: z.string(), fill: z.string(),
-  strokeWidth: z.number().nonnegative().finite(), opacity: z.number().min(0).max(1), keyframes: z.array(objectKeyframeSchema).optional()
+  strokeWidth: z.number().nonnegative().finite(), opacity: z.number().min(0).max(1), keyframes: objectKeyframesSchema.optional()
 });
 const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema) });
 const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().finite(), scaleY: z.number().finite() });
+const characterKeyframesSchema = z.array(keyframeSchema).superRefine((keys, context) => {
+  const frames = new Set<number>(); const ids = new Set<string>();
+  keys.forEach((key, index) => {
+    if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate character keyframe frame: ${key.frame}` });
+    if (ids.has(key.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: `Duplicate character keyframe id: ${key.id}` });
+    frames.add(key.frame); ids.add(key.id);
+  });
+});
 const skeletonBoneSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -133,7 +149,7 @@ const characterSchema = z.object({
     }));
   }
 });
-const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.string().min(1), name: z.string(), keyframes: z.array(keyframeSchema), poseKeyframes: poseKeyframesSchema.optional() });
+const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.string().min(1), name: z.string(), keyframes: characterKeyframesSchema, poseKeyframes: poseKeyframesSchema.optional() });
 const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive(), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema) });
 export const projectSchema = z.object({
   format: z.literal('rimanim'), schemaVersion: z.literal(1), id: z.string().min(1), name: z.string().min(1),
@@ -151,6 +167,11 @@ export const projectSchema = z.object({
   });
 
   project.scenes.forEach((scene, sceneIndex) => {
+    scene.layers.forEach((layer, layerIndex) => layer.objects.forEach((object, objectIndex) => {
+      object.keyframes?.forEach((keyframe, keyframeIndex) => {
+        if (keyframe.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'objects', objectIndex, 'keyframes', keyframeIndex, 'frame'], message: 'Object keyframe exceeds scene duration' });
+      });
+    }));
     const instanceIds = new Set<string>();
     scene.characters.forEach((instance, instanceIndex) => {
       if (instanceIds.has(instance.id)) {
