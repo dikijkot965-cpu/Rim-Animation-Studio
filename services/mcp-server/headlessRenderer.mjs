@@ -62,7 +62,7 @@ function edgeCoverage(distance, radius = 0) {
 function blendCovered(data, width, height, x, y, color, opacity, coverage) {
   if (coverage > 0) blend(data, width, height, x, y, color, opacity * coverage);
 }
-function evaluateTransform(object, frame) {
+export function evaluateObjectTransform(object, frame) {
   const keys = [...(object.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
   if (keys.length > 1000) throw new Error('Object exceeds the 1,000 keyframe limit');
   const base = { x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity };
@@ -86,7 +86,13 @@ function evaluateTransform(object, frame) {
       : easing === 'ease-in-out' ? raw < 0.5 ? 2 * raw * raw : 1 - ((-2 * raw + 2) ** 2) / 2
         : raw;
   const lerp = field => left[field] + (right[field] - left[field]) * t;
-  return { x: lerp('x'), y: lerp('y'), rotation: lerp('rotation'), scaleX: lerp('scaleX'), scaleY: lerp('scaleY'), opacity: lerp('opacity') };
+  let rotationDelta = (right.rotation - left.rotation) % 360;
+  if (rotationDelta > 180) rotationDelta -= 360;
+  if (rotationDelta < -180) rotationDelta += 360;
+  return {
+    x: lerp('x'), y: lerp('y'), rotation: left.rotation + rotationDelta * t,
+    scaleX: lerp('scaleX'), scaleY: lerp('scaleY'), opacity: lerp('opacity'),
+  };
 }
 function makeTransform(object, transform) {
   const width = finite(object.width, 'Object width', 0, 100000);
@@ -128,7 +134,7 @@ function boundsOf(points, pad, width, height) {
   };
 }
 function drawShape(data, width, height, object, frame, layerOpacity, operationBudget) {
-  const transform = evaluateTransform(object, frame);
+  const transform = evaluateObjectTransform(object, frame);
   const matrix = makeTransform(object, transform);
   if (matrix.scaleX === 0 || matrix.scaleY === 0) return 0;
   const opacity = finite(transform.opacity, 'Object opacity', 0, 1) * layerOpacity;
