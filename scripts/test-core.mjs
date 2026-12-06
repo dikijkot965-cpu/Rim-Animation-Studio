@@ -7,7 +7,8 @@ const root = resolve(import.meta.dirname, '..');
 const out = mkdtempSync(join(root, '.rim-animation-core-'));
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'),
+    join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
@@ -18,6 +19,7 @@ try {
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
   const { drawCharacter, evaluateCharacterSkeleton } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
   const { deformCharacterMesh, SkinningError } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
+  const { createHumanoidMesh, addMeshVertex, moveMeshVertex, deleteMeshVertex, setMeshVertexWeight, addMeshPolygon, inspectCharacterMesh } = await import(`file://${join(out, 'animation/meshAuthoring.js')}`);
   const renderCalls = { clear: 0, fill: 0, stroke: 0, save: 0, restore: 0 };
   const mockContext = {
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1,
@@ -315,6 +317,22 @@ try {
   assert.ok(meshRenderCalls.stroke > 0, 'mesh polygon outlines render');
   assert.ok(meshRenderCalls.paths > 0, 'mesh polygons close their contours');
 
+  const authoredMesh = createHumanoidMesh(renderRigDNA);
+  assert.ok(authoredMesh.vertices.length >= 40 && authoredMesh.polygons.length >= 12, 'humanoid mesh template creates editable geometry');
+  assert.deepEqual(inspectCharacterMesh({ ...renderRigDNA, mesh: authoredMesh }), [], 'generated template passes mesh QC');
+  const authoredFirst = authoredMesh.vertices[0];
+  const movedMesh = moveMeshVertex(authoredMesh, authoredFirst.id, authoredFirst.x + 5, authoredFirst.y + 8);
+  assert.equal(movedMesh.vertices[0].x, authoredFirst.x + 5);
+  assert.equal(authoredMesh.vertices[0].x, authoredFirst.x, 'mesh edits are immutable');
+  const weightedMesh = setMeshVertexWeight(authoredMesh, authoredFirst.id, 'torso', 0.25);
+  assert.ok(Math.abs(Object.values(weightedMesh.vertices[0].weights).reduce((sum, value) => sum + value, 0) - 1) < 1e-9, 'bone weights normalize after painting');
+  const extendedMesh = addMeshVertex(authoredMesh, { id: 'extra-vertex', x: 1, y: 2, weights: { pelvis: 2 } });
+  assert.equal(extendedMesh.vertices.at(-1).weights.pelvis, 1);
+  const polygonMesh = addMeshPolygon(extendedMesh, { id: 'extra-polygon', vertexIds: authoredMesh.vertices.slice(0, 3).map(vertex => vertex.id), fill: '#ffffff', stroke: '#000000', strokeWidth: 1, layer: 30 });
+  assert.equal(polygonMesh.polygons.length, authoredMesh.polygons.length + 1);
+  assert.equal(deleteMeshVertex(polygonMesh, 'extra-vertex').vertices.some(vertex => vertex.id === 'extra-vertex'), false);
+  assert.ok(inspectCharacterMesh({ ...renderRigDNA, mesh: { ...authoredMesh, vertices: [{ ...authoredFirst, weights: { ghost: 1 } }] } }).some(issue => issue.code === 'bone-missing'), 'mesh QC detects missing bone references');
+
   const rigProjectBase = createProject('Pose mutation test');
   const rigScene = {
     ...rigProjectBase.scenes[0],
@@ -417,5 +435,5 @@ try {
   assert.ok(validateSkeleton({ ...twoBoneRig, bones: [...twoBoneRig.bones, { ...twoBoneRig.bones[0] }] }).some((issue) => issue.includes('duplicate bone id')));
   assert.throws(() => evaluateSkeleton(twoBoneRig, { x: Number.NaN, y: 0 }), /finite x\/y/);
 
-  console.log('PASS: project core, drawing geometry, skeleton FK/IK, weighted mesh deformation/rendering, vector fallback, pose interpolation, and project mutations');
+  console.log('PASS: project core, drawing geometry, skeleton FK/IK, weighted mesh deformation/rendering and authoring, mesh QC, vector fallback, pose interpolation, and project mutations');
 } finally { rmSync(out, { recursive: true, force: true }); }
