@@ -55,12 +55,7 @@ MCP предоставляет два новых производственны�
 
 Headless PNG/MP4 rasterizer реализован отдельным Node.js модулем `services/mcp-server/headlessRenderer.mjs`: RGBA software rasterizer + PNG encoder на встроенном `node:zlib`. Он обрабатывает один кадр за раз, ограничивает разрешение 3840×2160, 5 000 объектов и 50 млн raster operations на кадр; MP4 output ограничен 2 GiB и записывается атомарно из временного файла. Worker job сохраняется при ошибке/таймауте, чтобы его можно было проверить, повторить или скачать отдельным MCP инструментом.
 
-Ограничения headless renderer версии:
-- Поддерживаются векторные `rect`, `ellipse` и `path`.
-- Разрешение берётся из настроек проекта; максимум 5 000 видимых объектов на кадр.
-- Цвета ограничены безопасными CSS named colors и hex-значениями; произвольные CSS-функции/URL запрещены.
-- Сцены с Character instances намеренно отклоняются: rig/mesh renderer пока работает в browser Canvas и ещё не портирован в headless runtime.
-- PNG/MP4 headless pipeline работает только для vector-only сцен; сцены с Character instances отклоняются, чтобы не выпускать файл с молча пропущенными персонажами. Software rasterizer пока не имеет subpixel antialiasing и не обещает pixel-perfect parity с browser Canvas. Для MP4 нужен отдельно развернутый FFmpeg Render Worker. Следующий этап — перенос Character rig/mesh skinning и единый compositor между browser и headless backends.
+undefined
 
 ## Durable Render Worker
 
