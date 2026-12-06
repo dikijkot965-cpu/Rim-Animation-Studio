@@ -13,8 +13,9 @@
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc -b --pretty",
     "test:core": "node scripts/test-core.mjs",
+    "test:mesh": "node scripts/test-mesh-editing.mjs",
     "test:worker": "node --test services/render-worker/server.test.mjs",
-    "test:all": "npm run test:core && npm run test:worker"
+    "test:all": "npm run test:core && npm run test:mesh && npm run test:worker"
   },
   "dependencies": {
     "idb": "8.0.2",
