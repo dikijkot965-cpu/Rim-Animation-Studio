@@ -106,6 +106,35 @@ try {
   const clampedScale = updateObjectPropertiesAtFrame(rotated, mutationScene.id, mutationLayer.id, drawing.id, 8, { scaleX: -5 });
   assert.equal(clampedScale.scenes[0].layers[1].objects[0].keyframes.find((key) => key.frame === 8).scaleX, 0.01);
   assert.equal(rotated.scenes[0].layers[1].objects[0].keyframes.length, 3);
+  // Regression: rotation/scale edits on an object without existing keyframes
+  // must create persisted transform data instead of being silently discarded.
+  const firstFrameTransform = updateObjectPropertiesAtFrame(
+    withObject, mutationScene.id, mutationLayer.id, drawing.id, 1,
+    { rotation: 35, scaleX: 1.25, scaleY: 0.75 },
+  );
+  const firstFrameObject = firstFrameTransform.scenes[0].layers[1].objects[0];
+  assert.equal(firstFrameObject.keyframes?.length, 1);
+  assert.equal(firstFrameObject.keyframes?.[0].frame, 1);
+  assert.equal(firstFrameObject.keyframes?.[0].rotation, 35);
+  assert.equal(firstFrameObject.keyframes?.[0].scaleX, 1.25);
+  assert.equal(firstFrameObject.keyframes?.[0].scaleY, 0.75);
+
+  // Regression: editing a later frame on a static object seeds frame 1 and
+  // changes only the requested frame, preserving the original pose.
+  const laterFrameTransform = updateObjectPropertiesAtFrame(
+    withObject, mutationScene.id, mutationLayer.id, drawing.id, 12,
+    { x: 90, y: 44, rotation: 20, opacity: 0.6 },
+  );
+  const laterFrameObject = laterFrameTransform.scenes[0].layers[1].objects[0];
+  assert.deepEqual(laterFrameObject.keyframes?.map((key) => key.frame), [1, 12]);
+  assert.equal(laterFrameObject.keyframes?.[0].x, drawing.x);
+  assert.equal(laterFrameObject.keyframes?.[0].y, drawing.y);
+  assert.equal(laterFrameObject.keyframes?.[1].x, 90);
+  assert.equal(laterFrameObject.keyframes?.[1].y, 44);
+  assert.equal(laterFrameObject.keyframes?.[1].rotation, 20);
+  assert.equal(laterFrameObject.keyframes?.[1].opacity, 0.6);
+  assert.equal(laterFrameObject.x, drawing.x, 'base object geometry remains unchanged');
+
   assert.equal(updateObjectPropertiesAtFrame(lockedProject, mutationScene.id, mutationLayer.id, drawing.id, 1, { x: 99 }), lockedProject);
   const movedKey = moveObjectKeyframe(editedProps, mutationScene.id, mutationLayer.id, drawing.id, 12, 14);
   assert.deepEqual(movedKey.scenes[0].layers[1].objects[0].keyframes.map((key) => key.frame), [1, 14]);
