@@ -14,8 +14,9 @@
     "typecheck": "tsc -b --pretty",
     "test:core": "node scripts/test-core.mjs",
     "test:worker": "node --test services/render-worker/server.test.mjs",
-    "test:all": "npm run test:core && npm run test:mesh && npm run test:worker",
-    "test:mesh": "node scripts/test-mesh-authoring.mjs"
+    "test:all": "npm run test:core && npm run test:mesh && npm run test:worker && npm run test:render",
+    "test:mesh": "node scripts/test-mesh-authoring.mjs",
+    "test:render": "node scripts/test-render-pipeline.mjs"
   },
   "dependencies": {
     "idb": "8.0.2",
