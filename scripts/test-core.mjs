@@ -254,7 +254,7 @@ try {
   let poseKeys = firstPose.scenes[0].characters[0].poseKeyframes;
   assert.deepEqual(poseKeys.map((key) => key.frame), [1, 10], 'later pose edits must seed a rest-pose baseline');
   assert.deepEqual(poseKeys[0].pose, {});
-  assert.equal(evaluatePoseKeyframes(poseKeys, 5)['upper-arm-right'], 25);
+  assert.ok(Math.abs(evaluatePoseKeyframes(poseKeys, 5)['upper-arm-right'] - (200 / 9)) < 1e-10, 'pose interpolation uses the exact frame interval');
   const secondPose = setCharacterPoseAtFrame(firstPose, poseSceneId, poseInstanceId, 10, { 'forearm-right': -40 });
   poseKeys = secondPose.scenes[0].characters[0].poseKeyframes;
   assert.equal(poseKeys[1].pose['upper-arm-right'], 50, 'partial bone edits preserve the other animated joints');
