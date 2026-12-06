@@ -128,7 +128,9 @@ function deformMesh(character, rootPosition, pose) {
     if (typeof vertex.id !== 'string' || !vertex.id || vertexIds.has(vertex.id)) throw new Error('Character mesh vertex IDs must be unique and non-empty');
     vertexIds.add(vertex.id);
     if (!Number.isFinite(vertex.x) || !Number.isFinite(vertex.y)) throw new Error('Character mesh vertex has non-finite coordinates');
-    const influences = Object.entries(vertex.weights ?? {});
+    if (!vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights)) throw new Error('Character mesh vertex weights must be an object');
+    const influences = Object.entries(vertex.weights);
+    if (influences.length > 256) throw new Error('Character mesh vertex exceeds the 256 bone influence limit');
     const total = influences.reduce((sum, [, weight]) => sum + weight, 0);
     if (!influences.length || !Number.isFinite(total) || total <= 0) throw new Error('Character mesh vertex has no positive bone weights');
     let x = 0;
@@ -154,6 +156,22 @@ function deformMesh(character, rootPosition, pose) {
     }
     return { id: vertex.id, x, y };
   });
+  const polygonIds = new Set();
+  for (const polygon of mesh.polygons) {
+    if (typeof polygon.id !== 'string' || !polygon.id || polygonIds.has(polygon.id)) throw new Error('Character mesh polygon IDs must be unique and non-empty');
+    polygonIds.add(polygon.id);
+    if (!Array.isArray(polygon.vertexIds) || polygon.vertexIds.length < 3 || polygon.vertexIds.length > 512) {
+      throw new Error('Character mesh polygon must contain 3 to 512 vertices');
+    }
+    if (new Set(polygon.vertexIds).size !== polygon.vertexIds.length) throw new Error('Character mesh polygon contains duplicate vertex references');
+    for (const vertexId of polygon.vertexIds) {
+      if (!vertexIds.has(vertexId)) throw new Error('Character mesh polygon references an unknown vertex: ' + vertexId);
+    }
+    if (!Number.isFinite(polygon.layer) || !Number.isFinite(polygon.strokeWidth) || polygon.strokeWidth < 0 || polygon.strokeWidth > 1000) {
+      throw new Error('Character mesh polygon contains invalid layer or stroke geometry');
+    }
+    if (typeof polygon.fill !== 'string' || typeof polygon.stroke !== 'string') throw new Error('Character mesh polygon styles must be strings');
+  }
   const polygons = [...mesh.polygons].sort((a, b) => a.layer - b.layer || String(a.id).localeCompare(String(b.id)));
   return { vertices, polygons };
 }
