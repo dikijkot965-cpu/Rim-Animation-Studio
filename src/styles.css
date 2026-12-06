@@ -82,3 +82,19 @@
 .character-transform-editor .rig-keyframes span{width:100%}
 .character-transform-editor .rig-keyframe-actions{display:flex;gap:5px;flex-wrap:wrap}
 .character-transform-editor .rig-keyframe-actions button{flex:1}
+
+/* Character mesh authoring viewport */
+.mesh-viewport{display:block;width:100%;height:280px;margin:8px 0;border:1px solid #3a3c47;border-radius:6px;background:#20232a;touch-action:none;user-select:none}
+.mesh-viewport polygon{cursor:pointer;transition:filter .12s}
+.mesh-viewport polygon.selected{filter:brightness(1.35);stroke:#f0c16f;stroke-width:2.5}
+.mesh-viewport .mesh-vertex{fill:#e9bd72;stroke:#282b31;stroke-width:1.5;cursor:grab;touch-action:none}
+.mesh-viewport .mesh-vertex.selected{fill:#fff2d1;stroke:#b47a2e;stroke-width:2}
+.mesh-viewport .mesh-vertex:active{cursor:grabbing}
+.mesh-polygon-editor{display:grid;gap:7px;margin:9px 0;padding:9px;border:1px solid #3a3c47;border-radius:5px;background:#20232a}
+.mesh-polygon-editor>strong{font-size:10px;color:#e7c48b}
+.mesh-polygon-editor label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#bfc1ca}
+.mesh-polygon-editor input[type=color]{width:42px;height:25px;padding:1px}
+.mesh-polygon-editor input[type=number]{width:76px}
+.mesh-qc{display:grid;gap:4px;margin-top:9px;padding:8px;border:1px solid #3a3c47;border-radius:5px}
+.mesh-qc strong{font-size:10px;color:#e7c48b}
+.mesh-qc small{font-size:9px;line-height:1.4}
