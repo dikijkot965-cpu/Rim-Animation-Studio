@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { inflateSync } from 'node:zlib';
-import { renderSceneFramePng, rasterLine, rasterPolygon } from './headlessRenderer.mjs';
+import { renderSceneFramePng, rasterLine, rasterPolygon, evaluateObjectTransform } from './headlessRenderer.mjs';
 import { createRenderWorkerServer } from '../render-worker/server.mjs';
 import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer } from './server.mjs';
 
@@ -25,6 +25,27 @@ async function listen(server) {
 async function close(server) {
   if (server.listening) await new Promise(resolve => server.close(resolve));
 }
+
+test('headless object transform uses browser-compatible shortest-path rotation interpolation', () => {
+  const makeObject = (from, to, easing = 'linear') => ({
+    x: 0, y: 0, opacity: 1,
+    keyframes: [
+      { id: 'a', frame: 1, x: 0, y: 0, rotation: from, scaleX: 1, scaleY: 1, opacity: 1, easing },
+      { id: 'b', frame: 11, x: 10, y: 20, rotation: to, scaleX: 2, scaleY: 3, opacity: 0.5 },
+    ],
+  });
+  assert.equal(evaluateObjectTransform(makeObject(350, 10), 6).rotation, 360,
+    '350° to 10° takes the positive 20° path rather than rotating backwards through 340°');
+  assert.equal(evaluateObjectTransform(makeObject(10, 350), 6).rotation, 0,
+    '10° to 350° takes the negative 20° path');
+  assert.equal(evaluateObjectTransform(makeObject(170, -170), 6).rotation, 180,
+    'angles across the ±180° boundary interpolate over the shortest path');
+  const eased = evaluateObjectTransform(makeObject(350, 10, 'ease-in'), 6);
+  assert.equal(eased.rotation, 355);
+  assert.equal(eased.x, 2.5);
+  assert.equal(eased.y, 5);
+  assert.equal(eased.opacity, 0.875);
+});
 
 test('reconciles durable frame files and recovers interrupted encoding after restart', async t => {
   const rootDir = await mkdtemp(join(tmpdir(), 'rim-recovery-'));
