@@ -304,6 +304,7 @@ test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene ge
   };
   assert.deepEqual(pixel(7, 7), [255, 0, 0, 255]);
   assert.deepEqual(pixel(1, 1), [255, 255, 255, 255]);
+  assert.throws(() => renderSceneFramePng(project, { ...scene, characters: [{ id: 'char-1' }] }, 1), /vector layers only/);
 });
 
 test('MCP headless vector scene render uploads bounded PNG frames and persists MP4 output', async t => {
@@ -356,6 +357,7 @@ test('MCP headless vector scene render uploads bounded PNG frames and persists M
   });
   assert.equal(rendered.frameCount, 2);
   assert.equal(rendered.bytes, Buffer.byteLength('mcp-headless-mp4'));
+  assert.match(rendered.sha256, /^[0-9a-f]{64}$/);
   assert.match(rendered.outputPath, /\.rim-renders\/headless\.rimanim\/scene-headless-mp4\.mp4$/);
   const saved = await readFile(join(projectRoot, rendered.outputPath));
   assert.equal(saved.toString(), 'mcp-headless-mp4');
