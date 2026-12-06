@@ -262,6 +262,7 @@ async function workerBinaryRequest(path, method = 'GET', body, timeoutMs = 12000
     const detail = type.includes('json') ? (await response.json().catch(() => ({}))).error : null;
     throw new Error(detail ?? 'Render worker returned HTTP ' + response.status);
   }
+  if (method === 'PUT') await response.arrayBuffer();
   return response;
 }
 async function renderOutputDirectory(name, sceneId) {
