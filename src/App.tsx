@@ -9,6 +9,7 @@ import { CanvasStage } from './editor/CanvasStage';
 import { TimelinePanel } from './editor/TimelinePanel';
 import { MeshAuthoringPanel } from './editor/MeshAuthoringPanel';
 import { exportSceneVideo } from './animation/videoExport';
+import { evaluateSceneFrame } from './animation/sceneEvaluator';
 import { createHumanoidSkeleton, evaluatePoseKeyframes } from './animation/skeleton';
 import { interpolateKeyframes } from './animation/interpolate';
 import { exportProject, importProject, listProjects, loadProject, saveProject, saveAsset, listAssets, loadAsset, deleteAsset, getLocalStorageUsage, requestPersistentStorage, downloadBlob, type AssetInfo } from './storage/projectStore';
@@ -44,7 +45,7 @@ export default function App(){
  const selectedBone=selectedCharacter?.skeleton?.bones.find(bone=>bone.id===selectedBoneId)??null;
  const selectedPoseKeyframe=selectedSceneCharacter?.poseKeyframes?.find(key=>key.frame===frame)??null;
  const selectedBoneRotation=selectedBoneId?(((selectedCharacterPose[selectedBoneId]??0)+180)%360+360)%360-180:0;
- const rigOverlays=useMemo(()=>scene.characters.flatMap((instance,index)=>{const character=project.characters.find(item=>item.id===instance.characterId);if(!character?.skeleton)return[];const transform=interpolateKeyframes(instance.keyframes,frame);let pose:Record<string,number>={};try{pose=evaluatePoseKeyframes(instance.poseKeyframes,frame)}catch{return[]}return[{characterId:instance.characterId,character,rig:character.skeleton,pose,rootPosition:transform?{x:transform.x,y:transform.y}:{x:project.settings.width*(0.32+index*0.24),y:project.settings.height*0.72},rotation:transform?.rotation??0,scaleX:transform?.scaleX??1,scaleY:transform?.scaleY??1,zIndex:instance.zIndex??scene.layers.length+index,selectedBoneId:instance.characterId===selectedCharacterId?selectedBoneId:null}] }),[scene.characters,project.characters,project.settings.width,project.settings.height,frame,selectedCharacterId,selectedBoneId]);
+ const rigOverlays=useMemo(()=>evaluateSceneFrame(scene,project.characters,frame,project.settings.width,project.settings.height).items.flatMap(item=>item.kind==='character'?[{characterId:item.instance.characterId,character:item.character,rig:item.character.skeleton!,pose:item.pose,rootPosition:{x:item.transform.x,y:item.transform.y},rotation:item.transform.rotation,scaleX:item.transform.scaleX,scaleY:item.transform.scaleY,zIndex:item.zIndex,selectedBoneId:item.instance.characterId===selectedCharacterId?selectedBoneId:null}]:[]),[scene,project.characters,project.settings.width,project.settings.height,frame,selectedCharacterId,selectedBoneId]);
  const save=async()=>{try{await saveProject(projectRef.current);setSaved(true);setNotice('Проект сохранён в локальном хранилище');setSavedProjects(await listProjects())}catch(e){setNotice(`Ошибка сохранения: ${String(e)}`)}};
  const undo=()=>{const result=undoHistory(history.current,clone(projectRef.current));if(!result)return;history.current=result.history;applyProject(result.value,false);setNotice('Отменено')};
  const redo=()=>{const result=redoHistory(history.current,clone(projectRef.current));if(!result)return;history.current=result.history;applyProject(result.value,false);setNotice('Повторено')};
