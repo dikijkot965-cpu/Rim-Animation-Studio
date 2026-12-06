@@ -200,6 +200,57 @@ function acquireLock(locks, id, task) {
   });
 }
 
+export async function recoverRenderJobs(rootDir) {
+  await mkdir(rootDir, { recursive: true, mode: 0o700 });
+  const entries = await readdir(rootDir, { withFileTypes: true });
+  const recovered = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !JOB_ID_PATTERN.test(entry.name)) continue;
+    const directory = join(rootDir, entry.name);
+    try {
+      const job = await readJob(directory);
+      let contiguous = 0;
+      let totalBytes = 0;
+      for (let frame = 1; frame <= job.frameCount; frame += 1) {
+        const framePath = join(directory, `frame-${String(frame).padStart(6, '0')}.png`);
+        const frameStat = await stat(framePath).catch(() => null);
+        if (!frameStat) break;
+        const dimensions = await readPngHeader(framePath);
+        if (!dimensions || dimensions.width !== job.width || dimensions.height !== job.height) break;
+        contiguous += 1;
+        totalBytes += frameStat.size;
+      }
+      // Remove only temporary artifacts; accepted PNG frames are the durable source of truth.
+      for (const file of await readdir(directory)) {
+        if (file.endsWith('.tmp') || file.startsWith('.frame-')) {
+          await rm(join(directory, file), { force: true });
+        }
+      }
+      const previousStatus = job.status;
+      job.uploadedFrames = contiguous;
+      job.totalBytes = totalBytes;
+      if (previousStatus === 'encoding') {
+        // A child process cannot survive a worker restart. Re-encode from durable PNGs.
+        job.status = 'uploading';
+        job.error = 'Encoding was interrupted by worker restart; all accepted frames were retained. Submit complete to retry.';
+      } else if (previousStatus === 'uploading' && contiguous !== job.uploadedFrames) {
+        job.error = 'Upload manifest reconciled from durable frame files after restart.';
+      }
+      if (previousStatus === 'complete' && !(await stat(join(directory, 'output.mp4')).catch(() => null))) {
+        job.status = contiguous === job.frameCount ? 'uploading' : 'failed';
+        job.error = 'Completed output was missing during recovery; source frames were retained.';
+      }
+      job.recoveredAt = new Date().toISOString();
+      job.updatedAt = job.recoveredAt;
+      await saveJob(directory, job);
+      recovered.push({ id: job.id, previousStatus, status: job.status, uploadedFrames: contiguous });
+    } catch {
+      // Keep unreadable directories intact for operator inspection.
+    }
+  }
+  return recovered;
+}
+
 export function createRenderWorkerServer(options = {}) {
   const token = options.token ?? process.env.RIM_RENDER_TOKEN;
   const rootDir = options.rootDir ?? process.env.RIM_RENDER_DIR ?? join(tmpdir(), 'rim-render-jobs');
@@ -210,6 +261,7 @@ export function createRenderWorkerServer(options = {}) {
     .map(origin => String(origin).trim()).filter(Boolean));
   const locks = new Map();
   const processes = new Map();
+  const recovery = recoverRenderJobs(rootDir);
 
   async function encodeJob(id, directory, job) {
     const inputPattern = join(directory, 'frame-%06d.png');
@@ -251,6 +303,7 @@ export function createRenderWorkerServer(options = {}) {
 
   const server = createServer(async (req, res) => {
     try {
+      await recovery;
       const origin = req.headers.origin;
       if (origin) {
         if (!allowedOrigins.has(origin)) throw new HttpError(403, 'Origin is not allowed by the render worker');
@@ -271,6 +324,43 @@ export function createRenderWorkerServer(options = {}) {
       }
       if (!isAuthorized(req, token)) throw new HttpError(401, 'Unauthorized');
       const parts = url.pathname.split('/').filter(Boolean);
+
+      if (req.method === 'GET' && parts.length === 2 && parts[0] === 'v1' && parts[1] === 'jobs') {
+        const entries = await readdir(rootDir, { withFileTypes: true }).catch(() => []);
+        const jobs = [];
+        for (const entry of entries) {
+          if (!entry.isDirectory() || !JOB_ID_PATTERN.test(entry.name)) continue;
+          try {
+            const item = await readJob(join(rootDir, entry.name));
+            jobs.push({ id: item.id, status: item.status, width: item.width, height: item.height, fps: item.fps,
+              frameCount: item.frameCount, uploadedFrames: item.uploadedFrames, createdAt: item.createdAt,
+              updatedAt: item.updatedAt, priority: item.priority ?? 0, error: item.error });
+          } catch { /* Skip corrupt metadata without hiding other jobs. */ }
+        }
+        jobs.sort((a, b) => (b.priority - a.priority) || String(a.createdAt).localeCompare(String(b.createdAt)));
+        return json(res, 200, { jobs });
+      }
+
+      if (req.method === 'POST' && parts.length === 4 && parts[3] === 'retry') {
+        const id = parts[2];
+        if (!JOB_ID_PATTERN.test(id)) throw new HttpError(404, 'Render job not found');
+        const directory = join(rootDir, id);
+        return await acquireLock(locks, id, async () => {
+          const currentJob = await readJob(directory);
+          if (!['failed', 'uploading'].includes(currentJob.status)) throw new HttpError(409, 'Job cannot be retried in its current state');
+          if (currentJob.uploadedFrames !== currentJob.frameCount) throw new HttpError(409, 'Not all source frames are available');
+          currentJob.status = 'encoding';
+          currentJob.error = undefined;
+          currentJob.updatedAt = new Date().toISOString();
+          await saveJob(directory, currentJob);
+          void encodeJob(id, directory, currentJob).catch(async (error) => {
+            currentJob.status = 'failed';
+            currentJob.error = error instanceof Error ? error.message : 'Unknown render error';
+            await saveJob(directory, currentJob).catch(() => {});
+          });
+          return json(res, 202, { id, status: 'encoding', retry: true });
+        });
+      }
 
       if (req.method === 'POST' && parts.length === 2 && parts[0] === 'v1' && parts[1] === 'jobs') {
         const config = validateRenderJob(await readJson(req), limits);
