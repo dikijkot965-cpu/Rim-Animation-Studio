@@ -120,15 +120,16 @@ function boundsOf(points, pad, width, height) {
 function drawShape(data, width, height, object, frame, layerOpacity, operationBudget) {
   const transform = evaluateTransform(object, frame);
   const matrix = makeTransform(object, transform);
-  if (matrix.scaleX === 0 || matrix.scaleY === 0) return;
+  if (matrix.scaleX === 0 || matrix.scaleY === 0) return 0;
   const opacity = finite(transform.opacity, 'Object opacity', 0, 1) * layerOpacity;
-  if (opacity <= 0) return;
+  if (opacity <= 0) return 0;
   const strokeWidth = finite(object.strokeWidth, 'Stroke width', 0, 1000);
   const stroke = parseColor(object.stroke, 'Object stroke');
   const fill = object.fill === 'transparent' ? null : parseColor(object.fill, 'Object fill');
   const { ox, oy, width: ow, height: oh, forward, inverse } = matrix;
   const corners = [forward(ox, oy), forward(ox + ow, oy), forward(ox + ow, oy + oh), forward(ox, oy + oh)];
-  const strokePad = strokeWidth / 2 + 1;
+  const strokePad = strokeWidth / 2 * Math.max(Math.abs(matrix.scaleX), Math.abs(matrix.scaleY)) + 1;
+  const localStrokeRadius = strokeWidth / 2;
   if (object.kind === 'path') {
     if (!Array.isArray(object.points) || object.points.length < 2 || object.points.length > 10000) throw new Error('Path needs 2 to 10,000 points');
     const points = object.points.map(point => forward(finite(point.x, 'Path point x'), finite(point.y, 'Path point y')));
@@ -155,7 +156,7 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
     }
     return operations;
   }
-  const box = boundsOf(corners, strokePad * Math.max(Math.abs(matrix.scaleX), Math.abs(matrix.scaleY)), width, height);
+  const box = boundsOf(corners, strokePad, width, height);
   const operations = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
   if (operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
   for (let py = box.top; py <= box.bottom; py += 1) {
@@ -169,7 +170,7 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
         const right = ox + ow;
         const bottom = oy + oh;
         inside = local.x >= left && local.x <= right && local.y >= top && local.y <= bottom;
-        edge = inside && (local.x - left <= strokePad || right - local.x <= strokePad || local.y - top <= strokePad || bottom - local.y <= strokePad);
+        edge = inside && (local.x - left <= localStrokeRadius || right - local.x <= localStrokeRadius || local.y - top <= localStrokeRadius || bottom - local.y <= localStrokeRadius);
       } else if (object.kind === 'ellipse') {
         const rx = Math.abs(ow / 2);
         const ry = Math.abs(oh / 2);
