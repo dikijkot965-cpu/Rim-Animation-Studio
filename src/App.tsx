@@ -4,7 +4,7 @@ import type { ChangeEvent } from 'react';
 import { Film, FolderOpen, Save, Download, Upload, MousePointer2, Pencil, Square, Circle, Plus, Play, Pause, Layers, Users, Clapperboard, Lock, Eye, EyeOff, Undo2, Redo2, Trash2, Copy, KeyRound, ImageDown } from 'lucide-react';
 import { createProject, uid, type DrawingObject, type RimProject, type Scene } from './core/types';
 import { createHistory, recordHistory, undoHistory, redoHistory } from './core/history';
-import { addObjectKeyframe, moveObjectAtFrame, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } from './core/projectMutations';
+import { addObjectKeyframe, moveObjectAtFrame, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, updateCharacterDNA, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } from './core/projectMutations';
 import { CanvasStage } from './editor/CanvasStage';
 import { TimelinePanel } from './editor/TimelinePanel';
 import { MeshAuthoringPanel } from './editor/MeshAuthoringPanel';
