@@ -109,10 +109,11 @@ function finiteNumber(value, label, min = -100000, max = 100000) {
   if (!Number.isFinite(value) || value < min || value > max) throw new Error(label + ' must be a finite number from ' + min + ' to ' + max);
   return value;
 }
+const SAFE_NAMED_COLORS = new Set(['black', 'white', 'red', 'green', 'blue', 'yellow', 'gray', 'grey', 'silver', 'maroon', 'purple', 'fuchsia', 'lime', 'olive', 'navy', 'teal', 'aqua', 'orange', 'transparent']);
 function safeSvgColor(value, label) {
   if (typeof value !== 'string' || value.length > 64 ||
-      !(/^(#[0-9a-f]{3,8}|[a-z]{1,20})$/i).test(value)) {
-    throw new Error(label + ' must be a simple CSS color');
+      (!/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value) && !SAFE_NAMED_COLORS.has(value.toLowerCase()))) {
+    throw new Error(label + ' must be a supported named color or hex value');
   }
   return value;
 }
