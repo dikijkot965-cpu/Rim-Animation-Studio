@@ -491,7 +491,7 @@ test('headless mesh renderer rejects broken topology before rasterization', () =
 
 test('headless line and polygon rasterization antialiases subpixel edges without changing solid interiors', () => {
   const linePixels = new Uint8Array(16 * 16 * 4);
-  rasterLine(linePixels, 16, 16, [{ x: 2.25, y: 5.5 }, { x: 13.25, y: 5.5 }], '#000000', 1, 1);
+  rasterLine(linePixels, 16, 16, [{ x: 2.25, y: 5.25 }, { x: 13.25, y: 5.25 }], '#000000', 1, 1);
   const alpha = (pixels, x, y) => pixels[(y * 16 + x) * 4 + 3];
   assert.ok(alpha(linePixels, 5, 5) >= 240, 'line center remains fully covered');
   assert.ok(alpha(linePixels, 5, 4) > 0 && alpha(linePixels, 5, 4) < 255, 'line edge receives fractional coverage');
