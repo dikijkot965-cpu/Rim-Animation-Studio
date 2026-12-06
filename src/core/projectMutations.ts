@@ -536,3 +536,30 @@ export function moveCharacterPoseKeyframe(
   }));
   return { ...project, updatedAt: new Date().toISOString(), scenes };
 }
+
+
+/** Sets explicit compositor depth for a scene layer. Lower values render behind higher values. */
+export function setSceneLayerZIndex(project: RimProject, sceneId: string, layerId: string, zIndex: number): RimProject {
+  if (!Number.isInteger(zIndex) || zIndex < -100_000 || zIndex > 100_000) return project;
+  const scene = project.scenes.find(item => item.id === sceneId);
+  if (!scene?.layers.some(layer => layer.id === layerId)) return project;
+  return {
+    ...project, updatedAt: new Date().toISOString(),
+    scenes: project.scenes.map(item => item.id !== sceneId ? item : ({
+      ...item, layers: item.layers.map(layer => layer.id === layerId ? { ...layer, zIndex } : layer),
+    })),
+  };
+}
+
+/** Sets explicit compositor depth for a character instance without altering its DNA or animation. */
+export function setSceneCharacterZIndex(project: RimProject, sceneId: string, instanceId: string, zIndex: number): RimProject {
+  if (!Number.isInteger(zIndex) || zIndex < -100_000 || zIndex > 100_000) return project;
+  const scene = project.scenes.find(item => item.id === sceneId);
+  if (!scene?.characters.some(instance => instance.id === instanceId)) return project;
+  return {
+    ...project, updatedAt: new Date().toISOString(),
+    scenes: project.scenes.map(item => item.id !== sceneId ? item : ({
+      ...item, characters: item.characters.map(instance => instance.id === instanceId ? { ...instance, zIndex } : instance),
+    })),
+  };
+}
