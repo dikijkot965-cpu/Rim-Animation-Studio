@@ -203,7 +203,7 @@ export async function renderSceneToMp4(
   const parsedBase = new URL(suppliedBase);
   if (parsedBase.username || parsedBase.password || parsedBase.search || parsedBase.hash) throw new Error('Do not include credentials, query parameters or fragments in the render worker URL');
   const baseUrl = `${parsedBase.origin}${parsedBase.pathname.replace(/\/+$/, '')}`;
-  const token = token.trim();
+  const token = config.token.trim();
   if (!token) throw new Error('Render worker token is required');
   const scene = project.scenes.find(candidate => candidate.id === sceneId);
   if (!scene) throw new Error('Scene not found');
@@ -215,10 +215,10 @@ export async function renderSceneToMp4(
   let outputDownloaded = false;
   const cleanup = async () => {
     if (!jobId) return;
-    try { await workerRequest(`${api}/${jobId}`, config.token, { method: 'DELETE' }); } catch { /* Encoding jobs reject deletion; worker retention handles cleanup. */ }
+    try { await workerRequest(`${api}/${jobId}`, token, { method: 'DELETE' }); } catch { /* Encoding jobs reject deletion; worker retention handles cleanup. */ }
   };
   try {
-    const created = await workerRequest(api, config.token, {
+    const created = await workerRequest(api, token, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ width, height, fps, frameCount: scene.durationFrames }),
@@ -229,21 +229,21 @@ export async function renderSceneToMp4(
 
     await renderScenePngFrames(project, sceneId, async (frame, png) => {
       throwIfWorkerAborted(signal);
-      await workerRequest(`${api}/${jobId}/frames/${frame}`, config.token, {
+      await workerRequest(`${api}/${jobId}/frames/${frame}`, token, {
         method: 'PUT', headers: { 'content-type': 'image/png' }, body: png,
       }, signal);
       onProgress?.({ phase: 'upload', frame, total: scene.durationFrames });
     }, undefined, signal);
 
     throwIfWorkerAborted(signal);
-    await workerRequest(`${api}/${jobId}/complete`, config.token, { method: 'POST' }, signal);
+    await workerRequest(`${api}/${jobId}/complete`, token, { method: 'POST' }, signal);
     onProgress?.({ phase: 'encode' });
     const timeoutMs = Math.max(10_000, Math.min(config.timeoutMs ?? 31 * 60_000, 35 * 60_000));
     const deadline = Date.now() + timeoutMs;
     let status: RenderJobStatus | null = null;
     while (Date.now() < deadline) {
       throwIfWorkerAborted(signal);
-      const response = await workerRequest(`${api}/${jobId}`, config.token, {}, signal);
+      const response = await workerRequest(`${api}/${jobId}`, token, {}, signal);
       status = await response.json() as RenderJobStatus;
       if (status.status === 'complete') break;
       if (status.status === 'failed') throw new Error(status.error || 'FFmpeg encoding failed');
@@ -252,7 +252,7 @@ export async function renderSceneToMp4(
     if (status?.status !== 'complete') throw new Error('Timed out while waiting for FFmpeg output');
     throwIfWorkerAborted(signal);
     onProgress?.({ phase: 'download' });
-    const output = await workerRequest(`${api}/${jobId}/output`, config.token, {}, signal);
+    const output = await workerRequest(`${api}/${jobId}/output`, token, {}, signal);
     if (!output.headers.get('content-type')?.toLowerCase().includes('video/mp4')) throw new Error('Render worker did not return an MP4 file');
     const blob = await output.blob();
     if (!blob.size) throw new Error('Render worker returned an empty MP4 file');
@@ -266,8 +266,7 @@ export async function renderSceneToMp4(
 }
 
 /**
- * Browser-side video export. Produces WebM; MP4/H.264 is intentionally delegated
- * to the planned server-side FFmpeg worker because MediaRecorder MP4 support varies.
+ * Browser-side real-time WebM fallback. MP4/H.264 is handled by renderSceneToMp4 above.
  */
 function abortError(): Error {
   const error = new Error('Экспорт отменён');
