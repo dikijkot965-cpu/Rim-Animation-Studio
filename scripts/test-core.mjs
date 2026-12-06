@@ -22,7 +22,7 @@ try {
     clearRect() { renderCalls.clear += 1; }, fillRect() { renderCalls.fill += 1; },
     strokeRect() { renderCalls.stroke += 1; }, save() { renderCalls.save += 1; },
     restore() { renderCalls.restore += 1; }, translate() {}, rotate() {}, scale() {},
-    beginPath() {}, ellipse() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {},
+    beginPath() {}, ellipse() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {},
   };
   const renderScene = createProject('Render test').scenes[0];
   renderScene.layers[0].objects.push({ id:'render-rect', kind:'rect', x:20, y:30, width:80, height:50, stroke:'#111111', fill:'#ffffff', strokeWidth:2, opacity:1 });
@@ -31,6 +31,31 @@ try {
   assert.equal(renderCalls.clear, 1);
   assert.equal(renderCalls.fill, 2, 'background and visible filled object render; hidden layer is skipped');
   assert.equal(renderCalls.stroke, 1);
+  const renderRigDNA = {
+    id: 'render-character',
+    name: 'Render character',
+    description: '',
+    palette: [],
+    locked: true,
+    referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
+    skeleton: createHumanoidSkeleton(),
+  };
+  const renderRigScene = {
+    ...renderScene,
+    characters: [{ id: 'render-instance', characterId: renderRigDNA.id, name: renderRigDNA.name, keyframes: [] }],
+  };
+  const rigRenderCalls = { stroke: 0, arc: 0 };
+  const rigRenderContext = {
+    ...mockContext,
+    stroke() { rigRenderCalls.stroke += 1; },
+    arc() { rigRenderCalls.arc += 1; },
+  };
+  renderSceneFrame(rigRenderContext, renderRigScene, 1920, 1080, 1, [renderRigDNA]);
+  assert.equal(rigRenderCalls.stroke, 17, 'the export renderer includes the scene drawing and all 16 rig segments');
+  assert.equal(rigRenderCalls.arc, 16, 'the export renderer includes rig joints');
+
   assert.doesNotThrow(() => validateBrowserRenderSettings(1920, 1080, 24, 240));
   assert.throws(() => validateBrowserRenderSettings(7680, 1080, 24, 240), /3840/);
   assert.throws(() => validateBrowserRenderSettings(1920, 1080, 61, 240), /60 FPS/);
