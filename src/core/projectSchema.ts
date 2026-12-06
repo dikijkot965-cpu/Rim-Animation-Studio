@@ -101,4 +101,45 @@ export const projectSchema = z.object({
   createdAt: z.string().datetime(), updatedAt: z.string().datetime(),
   settings: z.object({ width: z.number().int().positive().max(7680), height: z.number().int().positive().max(4320), fps: z.number().positive().max(120) }),
   characters: z.array(characterSchema), scenes: z.array(sceneSchema).min(1)
+}).superRefine((project, context) => {
+  const characters = new Map<string, z.infer<typeof characterSchema>>();
+  project.characters.forEach((character, index) => {
+    if (characters.has(character.id)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['characters', index, 'id'], message: `Duplicate character id: ${character.id}` });
+    } else {
+      characters.set(character.id, character);
+    }
+  });
+
+  project.scenes.forEach((scene, sceneIndex) => {
+    const instanceIds = new Set<string>();
+    scene.characters.forEach((instance, instanceIndex) => {
+      if (instanceIds.has(instance.id)) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'id'], message: `Duplicate scene character id: ${instance.id}` });
+      }
+      instanceIds.add(instance.id);
+
+      const character = characters.get(instance.characterId);
+      if (!character) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'characterId'], message: `Unknown Character DNA reference: ${instance.characterId}` });
+        return;
+      }
+      if (instance.poseKeyframes?.length && !character.skeleton) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'poseKeyframes'], message: 'Pose keyframes require a Character DNA skeleton' });
+      }
+      instance.poseKeyframes?.forEach((keyframe, keyframeIndex) => {
+        if (keyframe.frame > scene.durationFrames) {
+          context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'poseKeyframes', keyframeIndex, 'frame'], message: 'Pose keyframe exceeds scene duration' });
+        }
+        if (character.skeleton) {
+          const boneIds = new Set(character.skeleton.bones.map((bone) => bone.id));
+          for (const boneId of Object.keys(keyframe.pose)) {
+            if (!boneIds.has(boneId)) {
+              context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'poseKeyframes', keyframeIndex, 'pose', boneId], message: `Unknown bone id in pose: ${boneId}` });
+            }
+          }
+        }
+      });
+    });
+  });
 });
