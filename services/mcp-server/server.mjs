@@ -49,6 +49,7 @@ function validateProject(value) {
   return value;
 }
 async function historyDirectory(name) {
+  safeProjectPath(name);
   const base = join(projectRoot, '.rim-history');
   await mkdir(base, { recursive: true, mode: 0o700 });
   const baseInfo = await lstat(base);
@@ -177,7 +178,7 @@ async function callTool(name, args = {}) {
       const entries = await readdir(directory, { withFileTypes: true });
       const revisions = [];
       for (const entry of entries) {
-        if (!entry.isFile() || !/^[0-9a-f-]{36}\\.rimanim$/i.test(entry.name)) continue;
+        if (!entry.isFile() || !/^[0-9a-f-]{36}\.rimanim$/i.test(entry.name)) continue;
         const path = join(directory, entry.name);
         const info = await lstat(path);
         if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) continue;
