@@ -117,7 +117,8 @@ export function setMeshVertexInfluence(character: CharacterDNA, vertexId: string
     const weights = { ...vertex.weights };
     if (weight === 0) delete weights[boneId]; else weights[boneId] = weight;
     const total = Object.values(weights).reduce((sum, value) => sum + value, 0);
-    if (total > 0) for (const key of Object.keys(weights)) weights[key] /= total;
+    if (!Number.isFinite(total) || total <= 0) return vertex;
+    for (const key of Object.keys(weights)) weights[key] /= total;
     return { ...vertex, weights };
   });
   return withMesh(character, { ...character.mesh, vertices });
@@ -125,6 +126,9 @@ export function setMeshVertexInfluence(character: CharacterDNA, vertexId: string
 
 export function addMeshPolygon(character: CharacterDNA, vertexIds: string[], style: Pick<SkinPolygon, 'fill' | 'stroke' | 'strokeWidth' | 'layer'>): CharacterDNA {
   if (!editable(character) || !character.mesh || character.mesh.polygons.length >= 10000 ||
+      !/^#[0-9a-f]{6}$/i.test(style.fill) || !/^#[0-9a-f]{6}$/i.test(style.stroke) ||
+      !finite(style.strokeWidth) || style.strokeWidth < 0 || style.strokeWidth > 512 ||
+      !Number.isInteger(style.layer) || style.layer < -10000 || style.layer > 10000 ||
       vertexIds.length < 3 || vertexIds.length > 256 || new Set(vertexIds).size !== vertexIds.length ||
       vertexIds.some((id) => !character.mesh?.vertices.some((vertex) => vertex.id === id))) return character;
   const polygon: SkinPolygon = { id: uid(), vertexIds: [...vertexIds], ...style };
@@ -135,6 +139,8 @@ export function addMeshPolygon(character: CharacterDNA, vertexIds: string[], sty
 
 export function updateMeshPolygon(character: CharacterDNA, polygonId: string, patch: Partial<Pick<SkinPolygon, 'fill' | 'stroke' | 'strokeWidth' | 'layer'>>): CharacterDNA {
   if (!editable(character) || !character.mesh?.polygons.some((p) => p.id === polygonId)) return character;
+  if (patch.fill !== undefined && !/^#[0-9a-f]{6}$/i.test(patch.fill)) return character;
+  if (patch.stroke !== undefined && !/^#[0-9a-f]{6}$/i.test(patch.stroke)) return character;
   if (patch.strokeWidth !== undefined && (!finite(patch.strokeWidth) || patch.strokeWidth < 0 || patch.strokeWidth > 512)) return character;
   if (patch.layer !== undefined && (!Number.isInteger(patch.layer) || patch.layer < -10000 || patch.layer > 10000)) return character;
   return withMesh(character, { ...character.mesh, polygons: character.mesh.polygons.map((p) => p.id === polygonId ? { ...p, ...patch } : p) });
