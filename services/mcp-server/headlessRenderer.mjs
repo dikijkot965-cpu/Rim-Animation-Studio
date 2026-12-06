@@ -1,4 +1,5 @@
 import { deflateSync } from 'node:zlib';
+import { renderCharacterRaster, evaluateCharacterPose } from './headlessCharacterRenderer.mjs';
 
 const MAX_WIDTH = 3840;
 const MAX_HEIGHT = 2160;
@@ -299,9 +300,6 @@ function encodePng(width, height, rgba) {
 
 export function renderSceneFramePng(project, scene, requestedFrame) {
   if (!project || !scene) throw new Error('A project and scene are required');
-  if (Array.isArray(scene.characters) && scene.characters.length) {
-    throw new Error('Headless PNG renderer currently supports vector layers only; character rig/mesh rendering is not yet ported');
-  }
   const width = project.settings?.width;
   const height = project.settings?.height;
   const fps = project.settings?.fps;
@@ -320,17 +318,64 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
     rgba[offset + 2] = background[2];
     rgba[offset + 3] = background[3];
   }
-  const layers = (scene.layers ?? []).map((layer, index) => ({ layer, index, z: layer.zIndex ?? index }))
-    .filter(entry => entry.layer.visible !== false)
-    .sort((a, b) => a.z - b.z || a.index - b.index);
+  const characterById = new Map((project.characters ?? []).map(character => [character.id, character]));
+  const items = [];
+  (scene.layers ?? []).forEach((layer, index) => {
+    if (layer.visible === false) return;
+    items.push({ kind: 'layer', layer, z: layer.zIndex ?? index, order: index });
+  });
+  (scene.characters ?? []).forEach((instance, index) => {
+    const character = characterById.get(instance.characterId);
+    if (!character?.skeleton) return;
+    const keys = [...(instance.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
+    let transform = {
+      x: width * (0.32 + index * 0.24), y: height * 0.72, rotation: 0, scaleX: 1, scaleY: 1,
+    };
+    if (keys.length) {
+      for (let keyIndex = 1; keyIndex < keys.length; keyIndex += 1) {
+        if (keys[keyIndex].frame === keys[keyIndex - 1].frame) throw new Error('Character transform keyframes must use unique frame numbers');
+      }
+      if (frame <= keys[0].frame) {
+        const { x, y, rotation, scaleX, scaleY } = keys[0];
+        transform = { x, y, rotation, scaleX, scaleY };
+      } else if (frame >= keys[keys.length - 1].frame) {
+        const { x, y, rotation, scaleX, scaleY } = keys[keys.length - 1];
+        transform = { x, y, rotation, scaleX, scaleY };
+      } else {
+        const rightIndex = keys.findIndex(key => key.frame >= frame);
+        const left = keys[rightIndex - 1];
+        const right = keys[rightIndex];
+        const t = (frame - left.frame) / (right.frame - left.frame);
+        const lerp = field => left[field] + (right[field] - left[field]) * t;
+        let delta = (right.rotation - left.rotation) % 360;
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+        transform = { x: lerp('x'), y: lerp('y'), rotation: left.rotation + delta * t, scaleX: lerp('scaleX'), scaleY: lerp('scaleY') };
+      }
+    }
+    items.push({ kind: 'character', instance, character, transform, pose: evaluateCharacterPose(instance.poseKeyframes, frame),
+      z: instance.zIndex ?? (scene.layers?.length ?? 0) + index, order: (scene.layers?.length ?? 0) + index });
+  });
+  items.sort((a, b) => a.z - b.z || a.order - b.order);
   let objectCount = 0;
   let rasterOperations = 0;
-  for (const { layer } of layers) {
-    const opacity = finite(layer.opacity, 'Layer opacity', 0, 1);
-    for (const object of layer.objects ?? []) {
-      objectCount += 1;
-      if (objectCount > 5000) throw new Error('Headless PNG render limit is 5,000 visible objects per frame');
-      rasterOperations += drawShape(rgba, width, height, object, frame, opacity, MAX_RASTER_OPERATIONS - rasterOperations);
+  for (const item of items) {
+    if (item.kind === 'layer') {
+      const opacity = finite(item.layer.opacity, 'Layer opacity', 0, 1);
+      for (const object of item.layer.objects ?? []) {
+        objectCount += 1;
+        if (objectCount > 5000) throw new Error('Headless PNG render limit is 5,000 visible objects and character primitives per frame');
+        rasterOperations += drawShape(rgba, width, height, object, frame, opacity, MAX_RASTER_OPERATIONS - rasterOperations);
+      }
+    } else {
+      const rendered = renderCharacterRaster(
+        rgba, width, height, item.character,
+        { x: item.transform.x, y: item.transform.y }, item.pose, item.transform,
+        1, MAX_RASTER_OPERATIONS - rasterOperations,
+      );
+      objectCount += rendered.primitives;
+      if (objectCount > 5000) throw new Error('Headless PNG render limit is 5,000 visible objects and character primitives per frame');
+      rasterOperations += rendered.operations;
     }
   }
   const png = encodePng(width, height, rgba);
