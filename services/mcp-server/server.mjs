@@ -338,7 +338,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       const server = createMcpHttpServer();
       const port = Number(process.env.PORT ?? process.env.RIM_MCP_PORT ?? 8788);
       server.listen(port, process.env.HOST ?? '0.0.0.0', () => {
-        process.stderr.write(\`RIM MCP HTTP server listening on \${port}\n\`);
+        process.stderr.write('RIM MCP HTTP server listening on ' + port + '\n');
       });
     }
   } else {
