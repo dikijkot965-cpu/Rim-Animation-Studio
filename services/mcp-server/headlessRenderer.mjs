@@ -192,6 +192,78 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
   }
   return operations;
 }
+
+export function rasterLine(data, width, height, points, colorValue, strokeWidth, opacity, operationBudget = MAX_RASTER_OPERATIONS) {
+  if (!Array.isArray(points) || points.length < 2 || strokeWidth <= 0 || opacity <= 0) return 0;
+  const color = parseColor(colorValue, 'Character line color');
+  const pad = strokeWidth / 2 + 1;
+  const box = boundsOf(points, pad, width, height);
+  const operations = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
+  if (operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
+  const segments = points.slice(1).map((point, index) => [points[index], point]);
+  for (let py = box.top; py <= box.bottom; py += 1) {
+    for (let px = box.left; px <= box.right; px += 1) {
+      const wx = px + 0.5;
+      const wy = py + 0.5;
+      let nearest = Infinity;
+      for (const [a, b] of segments) {
+        const vx = b.x - a.x;
+        const vy = b.y - a.y;
+        const lengthSquared = vx * vx + vy * vy;
+        const t = lengthSquared ? Math.max(0, Math.min(1, ((wx - a.x) * vx + (wy - a.y) * vy) / lengthSquared)) : 0;
+        const dx = wx - (a.x + t * vx);
+        const dy = wy - (a.y + t * vy);
+        nearest = Math.min(nearest, dx * dx + dy * dy);
+      }
+      if (nearest <= pad * pad) blend(data, width, height, px, py, color, opacity);
+    }
+  }
+  return operations;
+}
+function pointInPolygon(x, y, points) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i];
+    const b = points[j];
+    const crosses = (a.y > y) !== (b.y > y) &&
+      x < ((b.x - a.x) * (y - a.y)) / ((b.y - a.y) || Number.EPSILON) + a.x;
+    if (crosses) inside = !inside;
+  }
+  return inside;
+}
+export function rasterPolygon(data, width, height, points, fillValue, strokeValue, strokeWidth, opacity, operationBudget = MAX_RASTER_OPERATIONS) {
+  if (!Array.isArray(points) || points.length < 3 || opacity <= 0) return 0;
+  const fill = fillValue && fillValue !== 'transparent' ? parseColor(fillValue, 'Character polygon fill') : null;
+  const stroke = strokeValue && strokeValue !== 'transparent' && strokeWidth > 0 ? parseColor(strokeValue, 'Character polygon stroke') : null;
+  const pad = stroke ? strokeWidth / 2 + 1 : 0;
+  const box = boundsOf(points, pad, width, height);
+  const operations = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
+  if (operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
+  for (let py = box.top; py <= box.bottom; py += 1) {
+    for (let px = box.left; px <= box.right; px += 1) {
+      const x = px + 0.5;
+      const y = py + 0.5;
+      const inside = fill ? pointInPolygon(x, y, points) : false;
+      if (inside) blend(data, width, height, px, py, fill, opacity);
+      if (stroke) {
+        let nearest = Infinity;
+        for (let i = 0; i < points.length; i += 1) {
+          const a = points[i];
+          const b = points[(i + 1) % points.length];
+          const vx = b.x - a.x;
+          const vy = b.y - a.y;
+          const lengthSquared = vx * vx + vy * vy;
+          const t = lengthSquared ? Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / lengthSquared)) : 0;
+          const dx = x - (a.x + t * vx);
+          const dy = y - (a.y + t * vy);
+          nearest = Math.min(nearest, dx * dx + dy * dy);
+        }
+        if (nearest <= pad * pad) blend(data, width, height, px, py, stroke, opacity);
+      }
+    }
+  }
+  return operations;
+}
 function crc32(buffer) {
   let crc = 0xffffffff;
   for (const byte of buffer) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
