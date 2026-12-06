@@ -25,8 +25,11 @@ try {
   assert.equal(changedCharacterZ.scenes[0].characters[0].zIndex, 25);
   assert.equal(changedCharacterZ.scenes[0].characters[0].keyframes, zCharacter.keyframes, 'changing compositor depth preserves animation keys');
   assert.equal(setSceneCharacterZIndex(zProject, zScene.id, zCharacter.id, Number.NaN), zProject);
-  assert.equal(projectSchema.safeParse(changedLayerZ).success, true, 'optional compositor metadata remains valid in schema v1');
-  assert.equal(projectSchema.safeParse({ ...changedLayerZ, scenes: [{ ...changedLayerZ.scenes[0], layers: changedLayerZ.scenes[0].layers.map((layer, index) => index === 0 ? { ...layer, zIndex: 100_001 } : layer) }] }).success, false, 'compositor depth is bounded by the project schema');
+  const schemaZProject = createProject('Schema z-index');
+  const schemaZScene = schemaZProject.scenes[0];
+  const schemaWithZ = setSceneLayerZIndex(schemaZProject, schemaZScene.id, schemaZScene.layers[0].id, -20);
+  assert.equal(projectSchema.safeParse(schemaWithZ).success, true, 'optional compositor metadata remains valid in schema v1');
+  assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], layers: schemaWithZ.scenes[0].layers.map((layer, index) => index === 0 ? { ...layer, zIndex: 100_001 } : layer) }] }).success, false, 'compositor depth is bounded by the project schema');
 
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
