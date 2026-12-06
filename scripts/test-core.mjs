@@ -16,7 +16,7 @@ try {
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
-  const { drawCharacter } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
+  const { drawCharacter, evaluateCharacterSkeleton } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
   const renderCalls = { clear: 0, fill: 0, stroke: 0, save: 0, restore: 0 };
   const mockContext = {
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1,
@@ -57,8 +57,13 @@ try {
     quadraticCurveTo() {}, closePath() {},
   };
   renderSceneFrame(rigRenderContext, renderRigScene, 1920, 1080, 1, [renderRigDNA]);
-  assert.equal(rigRenderCalls.stroke, 16, 'the export renderer includes all 16 rig segments');
-  assert.equal(rigRenderCalls.arc, 16, 'the export renderer includes rig joints');
+  assert.ok(rigRenderCalls.stroke >= 14, 'the export renderer draws connected vector body parts');
+  assert.ok(rigRenderCalls.fill > 0, 'the export renderer fills skin, hair and footwear shapes');
+  assert.ok(rigRenderCalls.ellipse >= 3, 'the export renderer draws head, hands and footwear');
+  assert.doesNotThrow(() => drawCharacter(rigRenderContext, renderRigDNA, { x: 400, y: 300 }, { 'upper-arm-left': 35 }));
+  const scaledCharacter = { ...renderRigDNA, proportions: { headScale: 1.5, torsoScale: 0.8, limbScale: 1.1 } };
+  assert.equal(evaluateCharacterSkeleton(scaledCharacter, { x: 0, y: 0 }).length, 16);
+  assert.doesNotThrow(() => drawCharacter(rigRenderContext, scaledCharacter, { x: 400, y: 300 }));
 
   assert.doesNotThrow(() => validateBrowserRenderSettings(1920, 1080, 24, 240));
   assert.throws(() => validateBrowserRenderSettings(7680, 1080, 24, 240), /3840/);

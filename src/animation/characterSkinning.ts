@@ -63,6 +63,16 @@ function ellipse(
   ctx.restore();
 }
 
+/** Evaluates the same proportion-adjusted rig used by the visible character renderer. */
+export function evaluateCharacterSkeleton(
+  character: CharacterDNA,
+  rootPosition: Point,
+  pose: SkeletonPose = {},
+): BoneTransform[] {
+  if (!character.skeleton) return [];
+  return evaluateSkeleton(scaledRig(character), rootPosition, pose);
+}
+
 /**
  * Draws a deterministic, editable-by-rig vector character.
  * Body parts are attached to evaluated bone transforms, so the editor and export
@@ -75,8 +85,7 @@ export function drawCharacter(
   pose: SkeletonPose = {},
 ): void {
   if (!character.skeleton) return;
-  const rig = scaledRig(character);
-  const transforms = evaluateSkeleton(rig, rootPosition, pose);
+  const transforms = evaluateCharacterSkeleton(character, rootPosition, pose);
   const byId = new Map(transforms.map((bone) => [bone.boneId, bone]));
   const bone = (id: string) => byId.get(id);
   const palette = character.palette ?? [];
