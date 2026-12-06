@@ -197,11 +197,17 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
 export function rasterLine(data, width, height, points, colorValue, strokeWidth, opacity, operationBudget = MAX_RASTER_OPERATIONS) {
   if (!Array.isArray(points) || points.length < 2 || strokeWidth <= 0 || opacity <= 0) return 0;
   const color = parseColor(colorValue, 'Character line color');
+  if (points.length > 10000) throw new Error('Character line exceeds the 10,000 point limit');
+  for (const point of points) {
+    finite(point.x, 'Character line point x');
+    finite(point.y, 'Character line point y');
+  }
   const pad = strokeWidth / 2 + 1;
   const box = boundsOf(points, pad, width, height);
-  const operations = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
-  if (operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
+  const pixelCount = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
   const segments = points.slice(1).map((point, index) => [points[index], point]);
+  const operations = pixelCount * segments.length;
+  if (!Number.isSafeInteger(operations) || operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
   for (let py = box.top; py <= box.bottom; py += 1) {
     for (let px = box.left; px <= box.right; px += 1) {
       const wx = px + 0.5;
@@ -234,12 +240,20 @@ function pointInPolygon(x, y, points) {
 }
 export function rasterPolygon(data, width, height, points, fillValue, strokeValue, strokeWidth, opacity, operationBudget = MAX_RASTER_OPERATIONS) {
   if (!Array.isArray(points) || points.length < 3 || opacity <= 0) return 0;
+  if (points.length > 512) throw new Error('Character polygon exceeds the 512 vertex limit');
+  for (const point of points) {
+    finite(point.x, 'Character polygon point x');
+    finite(point.y, 'Character polygon point y');
+  }
   const fill = fillValue && fillValue !== 'transparent' ? parseColor(fillValue, 'Character polygon fill') : null;
   const stroke = strokeValue && strokeValue !== 'transparent' && strokeWidth > 0 ? parseColor(strokeValue, 'Character polygon stroke') : null;
+  if (!fill && !stroke) return 0;
   const pad = stroke ? strokeWidth / 2 + 1 : 0;
   const box = boundsOf(points, pad, width, height);
-  const operations = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
-  if (operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
+  const pixelCount = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
+  const edgePasses = (fill ? points.length : 0) + (stroke ? points.length : 0);
+  const operations = pixelCount * (1 + edgePasses);
+  if (!Number.isSafeInteger(operations) || operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
   for (let py = box.top; py <= box.bottom; py += 1) {
     for (let px = box.left; px <= box.right; px += 1) {
       const x = px + 0.5;
