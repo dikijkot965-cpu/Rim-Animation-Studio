@@ -11,6 +11,16 @@ try {
     join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/animation/sceneEvaluator.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
+  const { sortCompositorItems } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
+  const painterItems = sortCompositorItems([
+    { id: 'front-character', zIndex: 30, sourceOrder: 4 },
+    { id: 'middle-layer', zIndex: 20, sourceOrder: 1 },
+    { id: 'back-layer', zIndex: 0, sourceOrder: 0 },
+    { id: 'tie-later', zIndex: 20, sourceOrder: 3 },
+    { id: 'tie-earlier', zIndex: 20, sourceOrder: 2 },
+  ]);
+  assert.deepEqual(painterItems.map(item => item.id), ['back-layer', 'middle-layer', 'tie-earlier', 'tie-later', 'front-character'],
+    'shared compositor ordering respects z-index and stable source order for both painting and hit-testing');
   const { setSceneLayerZIndex, setSceneCharacterZIndex } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
   const zProject = createProject('Z-order');
