@@ -10,11 +10,13 @@ try {
   const compile = spawnSync('tsc', [
     join(root, 'src/core/types.ts'),
     join(root, 'src/animation/skeleton.ts'),
+    join(root, 'src/animation/meshDeformation.ts'),
     join(root, 'src/animation/meshAuthoring.ts'),
     '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck',
   ], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createHumanoidSkeleton } = await import(`file://${join(out, 'animation/skeleton.js')}`);
+  const { deformCharacterMesh } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
   const {
     createHumanoidMesh, addMeshVertex, moveMeshVertex, deleteMeshVertex,
     setMeshVertexWeight, addMeshPolygon, updateMeshPolygon, deleteMeshPolygon,
@@ -29,6 +31,12 @@ try {
     skeleton: createHumanoidSkeleton(),
   };
   const mesh = createHumanoidMesh(character);
+  const scaledCharacter = { ...character, proportions: { headScale: 1.6, torsoScale: 0.7, limbScale: 1.25 } };
+  const scaledMesh = createHumanoidMesh(scaledCharacter);
+  assert.deepEqual(scaledMesh, mesh, 'mesh authoring always uses the original bind pose, independent of display proportions');
+  const baselineDeformation = deformCharacterMesh({ ...character, mesh }, { x: 0, y: 0 });
+  const scaledDeformation = deformCharacterMesh({ ...scaledCharacter, mesh: scaledMesh }, { x: 0, y: 0 });
+  assert.notDeepEqual(scaledDeformation.vertices, baselineDeformation.vertices, 'DNA proportions are applied during mesh deformation');
   assert.ok(mesh.vertices.length >= 40);
   assert.ok(mesh.polygons.length >= 12);
   assert.deepEqual(inspectCharacterMesh({ ...character, mesh }), []);

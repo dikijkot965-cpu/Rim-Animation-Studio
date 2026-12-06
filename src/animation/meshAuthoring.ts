@@ -49,16 +49,9 @@ function validPolygonStyle(polygon: Pick<SkinPolygon, 'fill' | 'stroke' | 'strok
 /** Creates a deterministic starter mesh from the current rig. */
 export function createHumanoidMesh(character: CharacterDNA): CharacterMesh {
   if (!character.skeleton) throw new Error('Для меша необходим скелет персонажа');
-  const scale = (value: number) => Math.max(0.25, Math.min(3, Number.isFinite(value) ? value : 1));
-  const { headScale, torsoScale, limbScale } = character.proportions;
-  const rig = {
-    ...character.skeleton,
-    bones: character.skeleton.bones.map(bone => ({
-      ...bone,
-      length: bone.length * (bone.id === 'head' ? scale(headScale) : bone.id === 'torso' ? scale(torsoScale) : scale(limbScale)),
-    })),
-  };
-  const bones = evaluateSkeleton(rig, { x: 0, y: 0 }, {});
+  // Author mesh vertices in the unscaled bind pose. Character proportions are
+  // applied exactly once by deformCharacterMesh at evaluation/render time.
+  const bones = evaluateSkeleton(character.skeleton, { x: 0, y: 0 }, {});
   const vertices: SkinVertex[] = [];
   const polygons: SkinPolygon[] = [];
   const addPolygon = (id: string, points: { x: number; y: number }[], boneId: string, fill: string, layer: number) => {
