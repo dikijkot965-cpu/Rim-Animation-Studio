@@ -48,7 +48,7 @@ export function CanvasStage({width,height,durationFrames,background,layers,activ
  useEffect(()=>{const canvas=canvasRef.current;const ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;ctx.clearRect(0,0,width,height);ctx.fillStyle=background;ctx.fillRect(0,0,width,height);
   if(onionSkin){for(const ghost of getOnionSkinFrames(frame,durationFrames,{beforeFrames:onionRadius,afterFrames:onionRadius,opacity:onionOpacity})){for(const layer of layers){if(!layer.visible)continue;ctx.save();ctx.globalAlpha=layer.opacity*ghost.opacity;for(const obj of layer.objects)drawObject(ctx,{...obj,stroke:ghost.tint,fill:obj.fill==='transparent'?'transparent':ghost.tint},ghost.frame,false);ctx.restore();}}}
   const compositeItems = [
-   ...layers.filter(layer=>layer.visible).map((layer,index)=>({kind:'layer' as const,zIndex:layer.zIndex??layers.indexOf(layer),sourceOrder:layers.indexOf(layer),layer})),
+   ...layers.filter(layer=>layer.visible).map(layer=>({kind:'layer' as const,zIndex:layer.zIndex??layers.indexOf(layer),sourceOrder:layers.indexOf(layer),layer})),
    ...rigs.map((rig,index)=>({kind:'character' as const,zIndex:rig.zIndex??layers.length+index,sourceOrder:layers.length+index,rig})),
   ].sort((a,b)=>a.zIndex-b.zIndex||a.sourceOrder-b.sourceOrder);
   for(const item of compositeItems){
