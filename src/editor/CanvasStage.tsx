@@ -17,8 +17,8 @@ function distanceToSegment(point:Point,start:Point,end:Point):number{
  return Math.hypot(point.x-(start.x+t*dx),point.y-(start.y+t*dy));
 }
 function drawRig(ctx:CanvasRenderingContext2D,overlay:RigOverlay){
+ ctx.save();
  try{
-  ctx.save();
   ctx.translate(overlay.rootPosition.x,overlay.rootPosition.y);
   ctx.rotate(overlay.rotation*Math.PI/180);
   ctx.scale(overlay.scaleX,overlay.scaleY);
@@ -29,8 +29,8 @@ function drawRig(ctx:CanvasRenderingContext2D,overlay:RigOverlay){
    const selected=evaluateCharacterSkeleton(overlay.character,overlay.rootPosition,overlay.pose).find(bone=>bone.boneId===overlay.selectedBoneId);
    if(selected){ctx.save();ctx.beginPath();ctx.moveTo(selected.start.x,selected.start.y);ctx.lineTo(selected.end.x,selected.end.y);ctx.strokeStyle='#d19d4d';ctx.lineWidth=4;ctx.setLineDash([7,5]);ctx.stroke();ctx.restore();}
   }
-  ctx.restore();
  }catch(error){console.warn('Skipping invalid character skin overlay',error);}
+ finally{ctx.restore();}
 }
 function drawObject(ctx:CanvasRenderingContext2D,obj:DrawingObject,frame:number,selected=false){
  const t=transform(obj,frame); ctx.save(); ctx.globalAlpha*=t.opacity; ctx.translate(t.x+obj.width/2,t.y+obj.height/2);ctx.rotate(t.rotation*Math.PI/180);ctx.scale(t.scaleX,t.scaleY);ctx.translate(-obj.x-obj.width/2,-obj.y-obj.height/2);
