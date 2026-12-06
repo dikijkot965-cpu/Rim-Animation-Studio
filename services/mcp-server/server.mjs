@@ -117,6 +117,13 @@ function xml(value) {
 }
 function evaluateDirectorObject(object, requestedFrame) {
   const keys = [...(object.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
+  const seen = new Set();
+  for (const key of keys) {
+    if (!Number.isInteger(key.frame) || key.frame < 1 || seen.has(key.frame)) throw new Error('Object keyframes must use unique positive integer frames');
+    seen.add(key.frame);
+    for (const field of ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'opacity']) finiteNumber(key[field], 'Keyframe ' + field, field === 'opacity' ? 0 : -100000, field === 'opacity' ? 1 : 100000);
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) throw new Error('Unsupported keyframe easing');
+  }
   if (!keys.length) return { x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity };
   const frame = Math.max(1, requestedFrame);
   if (frame <= keys[0].frame) return keys[0];
@@ -135,8 +142,14 @@ function evaluateDirectorObject(object, requestedFrame) {
 }
 function renderSceneFrameSvg(project, scene, requestedFrame) {
   if (scene.characters?.length) throw new Error('SVG headless renderer currently supports vector drawing layers only; character rig/mesh rendering remains in the browser renderer');
-  const width = project.settings.width;
-  const height = project.settings.height;
+  const width = project.settings?.width;
+  const height = project.settings?.height;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 16 || height < 16 || width > 3840 || height > 2160 || width * height > 3840 * 2160) {
+    throw new Error('Project render dimensions must be valid integers within 3840×2160');
+  }
+  if (!Number.isInteger(scene.durationFrames) || scene.durationFrames < 1 || scene.durationFrames > 10800) throw new Error('Scene duration is outside the headless render limit');
+  if (!Number.isFinite(project.settings?.fps) || project.settings.fps < 1 || project.settings.fps > 60) throw new Error('Project FPS is outside the headless render limit');
+  if (!Number.isFinite(requestedFrame)) throw new Error('Requested frame must be finite');
   const frame = Math.max(1, Math.min(scene.durationFrames, Math.round(requestedFrame)));
   const layers = scene.layers.map((layer, index) => ({ layer, index, z: layer.zIndex ?? index }))
     .filter(item => item.layer.visible)
