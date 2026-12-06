@@ -93,7 +93,7 @@ try {
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
   assert.deepEqual(getOnionSkinFrames(0, 0), []);
   const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
-  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA, setCharacterTransformAtFrame, deleteCharacterTransformKeyframe, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
+  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA, setCharacterTransformAtFrame, deleteCharacterTransformKeyframe, moveCharacterTransformKeyframe, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const project = createProject('Core smoke test');
   assert.equal(project.format, 'rimanim');
   assert.deepEqual(project.settings, { width: 1920, height: 1080, fps: 24 });
@@ -239,6 +239,36 @@ try {
   const deletedKey = deleteObjectKeyframe(movedKey, mutationScene.id, mutationLayer.id, drawing.id, 14);
   assert.deepEqual(deletedKey.scenes[0].layers[1].objects[0].keyframes.map((key) => key.frame), [1]);
   assert.equal(deleteObjectKeyframe(lockedProject, mutationScene.id, mutationLayer.id, drawing.id, 1), lockedProject);
+
+  const transformSceneCharacter = {
+    id: 'scene-character-1', characterId: dna.id, name: dna.name,
+    keyframes: [
+      { id: 'character-key-1', frame: 1, x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1 },
+      { id: 'character-key-2', frame: 10, x: 90, y: 40, rotation: 30, scaleX: 1.5, scaleY: 0.75 },
+    ],
+  };
+  const characterTransformProject = {
+    ...mutationBase,
+    characters: [dna],
+    scenes: mutationBase.scenes.map(scene => scene.id === mutationScene.id
+      ? { ...scene, characters: [transformSceneCharacter] }
+      : scene),
+  };
+  const movedCharacterTransform = moveCharacterTransformKeyframe(
+    characterTransformProject, mutationScene.id, transformSceneCharacter.id, 10, 18,
+  );
+  assert.deepEqual(movedCharacterTransform.scenes[0].characters[0].keyframes.map(key => key.frame), [1, 18]);
+  assert.equal(movedCharacterTransform.scenes[0].characters[0].keyframes[1].x, 90,
+    'moving a character transform key preserves its animated values');
+  assert.equal(moveCharacterTransformKeyframe(characterTransformProject, mutationScene.id, transformSceneCharacter.id, 10, 1), characterTransformProject,
+    'character transform keys cannot overwrite occupied frames');
+  assert.equal(moveCharacterTransformKeyframe(characterTransformProject, mutationScene.id, transformSceneCharacter.id, 10, mutationScene.durationFrames + 1), characterTransformProject,
+    'character transform keys cannot move beyond the scene duration');
+  assert.equal(moveCharacterTransformKeyframe(characterTransformProject, mutationScene.id, transformSceneCharacter.id, 10, 10), characterTransformProject,
+    'moving a character transform key to its current frame is a no-op');
+  assert.equal(projectSchema.safeParse(movedCharacterTransform).success, true,
+    'moving a character transform key keeps the project schema-valid');
+
 
   const pathObject = { id: 'path-1', kind: 'path', x: 0, y: 0, width: 1, height: 1, stroke: '#000000', fill: 'transparent', strokeWidth: 3, opacity: 1, points: [{x: 20, y: 30}, {x: 180, y: 45}, {x: 60, y: 140}] };
   assert.deepEqual(getDrawingBounds(pathObject), {x:20,y:30,width:160,height:110});
