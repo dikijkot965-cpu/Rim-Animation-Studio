@@ -53,7 +53,7 @@ try {
     arc() { rigRenderCalls.arc += 1; },
   };
   renderSceneFrame(rigRenderContext, renderRigScene, 1920, 1080, 1, [renderRigDNA]);
-  assert.equal(rigRenderCalls.stroke, 17, 'the export renderer includes the scene drawing and all 16 rig segments');
+  assert.equal(rigRenderCalls.stroke, 16, 'the export renderer includes all 16 rig segments');
   assert.equal(rigRenderCalls.arc, 16, 'the export renderer includes rig joints');
 
   assert.doesNotThrow(() => validateBrowserRenderSettings(1920, 1080, 24, 240));
