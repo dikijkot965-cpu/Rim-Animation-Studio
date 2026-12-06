@@ -556,3 +556,51 @@ test('headless rectangle and ellipse fills antialias transformed subpixel bounda
   assert.ok(pixel(11, 6)[3] > 0 && pixel(11, 6)[3] < 255, 'ellipse edge has fractional alpha');
   assert.deepEqual(pixel(14, 6), [0, 255, 0, 255], 'ellipse interior remains opaque');
 });
+
+
+test('headless compositor interleaves character meshes and drawing layers by shared z-order', () => {
+  const character = {
+    id: 'z-mesh', name: 'Z mesh', description: '', palette: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    skeleton: { rootBoneId: 'root', bones: [{
+      id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180,
+    }] },
+    mesh: {
+      vertices: [
+        { id: 'a', x: 4, y: 4, weights: { root: 1 } },
+        { id: 'b', x: 28, y: 4, weights: { root: 1 } },
+        { id: 'c', x: 16, y: 28, weights: { root: 1 } },
+      ],
+      polygons: [{ id: 'triangle', vertexIds: ['a', 'b', 'c'], fill: '#00ff00', stroke: 'transparent', strokeWidth: 0, layer: 0 }],
+    },
+  };
+  const project = { settings: { width: 32, height: 32, fps: 24 }, characters: [character] };
+  const rect = (id, x, y, width, height, fill, zIndex) => ({
+    id, name: id, visible: true, opacity: 1, zIndex,
+    objects: [{ id: id + '-shape', kind: 'rect', x, y, width, height, stroke: 'transparent', fill, strokeWidth: 0, opacity: 1 }],
+  });
+  const scene = {
+    durationFrames: 1, background: '#ffffff',
+    layers: [
+      rect('background-red', 0, 0, 32, 32, '#ff0000', 0),
+      rect('foreground-blue', 8, 8, 8, 8, '#0000ff', 2),
+    ],
+    characters: [{ id: 'actor', characterId: character.id, zIndex: 1, keyframes: [
+      { id: 'actor-key', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+    ] }],
+  };
+  const rendered = renderSceneFramePng(project, scene, 1);
+  const chunks = [];
+  let offset = 8;
+  while (offset < rendered.png.length) {
+    const length = rendered.png.readUInt32BE(offset);
+    const type = rendered.png.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IDAT') chunks.push(rendered.png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const pixel = (x, y) => [...raw.subarray(y * (32 * 4 + 1) + 1 + x * 4, y * (32 * 4 + 1) + 1 + x * 4 + 4)];
+  assert.deepEqual(pixel(2, 2), [255, 0, 0, 255], 'background layer remains behind the actor');
+  assert.deepEqual(pixel(16, 20), [0, 255, 0, 255], 'character renders above background layer');
+  assert.deepEqual(pixel(10, 10), [0, 0, 255, 255], 'foreground layer renders above character');
+});
