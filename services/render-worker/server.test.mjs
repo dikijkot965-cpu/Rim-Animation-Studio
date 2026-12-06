@@ -5,6 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRenderWorkerServer, validateRenderJob, buildFfmpegArgs } from './server.mjs';
 
+function makePngHeader(width, height) {
+  const header = Buffer.alloc(24);
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(header, 0);
+  header.writeUInt32BE(13, 8);
+  header.write('IHDR', 12, 'ascii');
+  header.writeUInt32BE(width, 16);
+  header.writeUInt32BE(height, 20);
+  return header;
+}
+
 test('validates bounded render profiles and rejects unsafe dimensions', () => {
   assert.deepEqual(validateRenderJob({ width: 1920, height: 1080, fps: 24, frameCount: 240 }), {
     width: 1920, height: 1080, fps: 24, frameCount: 240,
@@ -49,9 +59,13 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
   const secondJob = await fetch(`${base}/v1/jobs`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }) });
   assert.equal(secondJob.status, 429, 'active job limit is enforced');
 
-  const pngHeader = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
+  const pngHeader = makePngHeader(1920, 1080);
   const upload = (frame) => fetch(`${base}/v1/jobs/${job.id}/frames/${frame}`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: pngHeader });
   assert.equal((await upload(2)).status, 409, 'frames must be uploaded in order');
+  const wrongDimensions = await fetch(`${base}/v1/jobs/${job.id}/frames/1`, {
+    method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: makePngHeader(3840, 2160),
+  });
+  assert.equal(wrongDimensions.status, 400, 'PNG dimensions must match the declared render profile');
   const wrongType = await fetch(`${base}/v1/jobs/${job.id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: pngHeader });
   assert.equal(wrongType.status, 415);
   // Competing payloads for the same sequence number must not overwrite one another.
@@ -134,7 +148,7 @@ test('serializes job deletion against concurrent frame uploads', async (t) => {
   });
   assert.equal(created.status, 201);
   const { id } = await created.json();
-  const frame = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, ...new Array(256 * 1024).fill(7)]);
+  const frame = Buffer.concat([makePngHeader(1920, 1080), Buffer.alloc(256 * 1024, 7)]);
   const upload = fetch(`${base}/v1/jobs/${id}/frames/1`, {
     method: 'PUT',
     headers: { ...auth, 'content-type': 'image/png' },
