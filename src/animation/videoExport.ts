@@ -1,6 +1,4 @@
 import type { CharacterDNA, RimProject, Scene, DrawingObject } from '../core/types';
-import { interpolateKeyframes } from './interpolate';
-import { evaluatePoseKeyframes } from './skeleton';
 import { drawCharacter } from './characterSkinning';
 import { evaluateDrawingObject, evaluateSceneFrame } from './sceneEvaluator';
 
