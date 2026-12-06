@@ -1,18 +1,20 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
 const root = resolve(import.meta.dirname, '..');
-const out = mkdtempSync(join(tmpdir(), 'rim-animation-core-'));
+const out = mkdtempSync(join(root, '.rim-animation-core-'));
+writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/projectSchema.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
+  const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
+  const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
   const renderCalls = { clear: 0, fill: 0, stroke: 0, save: 0, restore: 0 };
   const mockContext = {
@@ -20,7 +22,7 @@ try {
     clearRect() { renderCalls.clear += 1; }, fillRect() { renderCalls.fill += 1; },
     strokeRect() { renderCalls.stroke += 1; }, save() { renderCalls.save += 1; },
     restore() { renderCalls.restore += 1; }, translate() {}, rotate() {}, scale() {},
-    beginPath() {}, ellipse() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {},
+    beginPath() {}, ellipse() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {},
   };
   const renderScene = createProject('Render test').scenes[0];
   renderScene.layers[0].objects.push({ id:'render-rect', kind:'rect', x:20, y:30, width:80, height:50, stroke:'#111111', fill:'#ffffff', strokeWidth:2, opacity:1 });
@@ -29,6 +31,31 @@ try {
   assert.equal(renderCalls.clear, 1);
   assert.equal(renderCalls.fill, 2, 'background and visible filled object render; hidden layer is skipped');
   assert.equal(renderCalls.stroke, 1);
+  const renderRigDNA = {
+    id: 'render-character',
+    name: 'Render character',
+    description: '',
+    palette: [],
+    locked: true,
+    referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
+    skeleton: createHumanoidSkeleton(),
+  };
+  const renderRigScene = {
+    ...renderScene,
+    characters: [{ id: 'render-instance', characterId: renderRigDNA.id, name: renderRigDNA.name, keyframes: [] }],
+  };
+  const rigRenderCalls = { stroke: 0, arc: 0 };
+  const rigRenderContext = {
+    ...mockContext,
+    stroke() { rigRenderCalls.stroke += 1; },
+    arc() { rigRenderCalls.arc += 1; },
+  };
+  renderSceneFrame(rigRenderContext, renderRigScene, 1920, 1080, 1, [renderRigDNA]);
+  assert.equal(rigRenderCalls.stroke, 16, 'the export renderer includes all 16 rig segments');
+  assert.equal(rigRenderCalls.arc, 16, 'the export renderer includes rig joints');
+
   assert.doesNotThrow(() => validateBrowserRenderSettings(1920, 1080, 24, 240));
   assert.throws(() => validateBrowserRenderSettings(7680, 1080, 24, 240), /3840/);
   assert.throws(() => validateBrowserRenderSettings(1920, 1080, 61, 240), /60 FPS/);
@@ -38,7 +65,7 @@ try {
   assert.deepEqual(getOnionSkinFrames(10, 10), [{frame:9,opacity:0.2,tint:'#e07b65'}]);
   assert.deepEqual(getOnionSkinFrames(0, 0), []);
   const { createHistory, recordHistory, undoHistory, redoHistory } = await import(`file://${join(out, 'core/history.js')}`);
-  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA } = await import(`file://${join(out, 'core/projectMutations.js')}`);
+  const { moveObjectAtFrame, addObjectKeyframe, setObjectKeyframeEasing, updateObjectPropertiesAtFrame, deleteObjectKeyframe, moveObjectKeyframe, updateCharacterDNA, setCharacterPoseAtFrame, setCharacterPoseEasing, deleteCharacterPoseKeyframe, moveCharacterPoseKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const project = createProject('Core smoke test');
   assert.equal(project.format, 'rimanim');
   assert.deepEqual(project.settings, { width: 1920, height: 1080, fps: 24 });
@@ -185,5 +212,163 @@ try {
   assert.equal(hitTestDrawingObject(transformedRect, 1, {x:230,y:100}, 0), false);
   assert.equal(hitTestDrawingObject(transformedRect, 1, {x:Number.NaN,y:0}, 0), false);
 
-  console.log('PASS: project factory, keyframe interpolation, bounded history, and project mutations');
+  // Skeleton Engine: topology validation, parent-first FK, pose interpolation and two-bone IK.
+  const humanoid = createHumanoidSkeleton();
+  assert.equal(humanoid.bones.length, 16);
+  assert.deepEqual(validateSkeleton(humanoid), []);
+  const humanoidWorld = evaluateSkeleton(humanoid, { x: 500, y: 300 });
+  assert.equal(humanoidWorld.length, 16);
+  const pelvisWorld = humanoidWorld.find((bone) => bone.boneId === 'pelvis');
+  const torsoWorld = humanoidWorld.find((bone) => bone.boneId === 'torso');
+  assert.deepEqual(pelvisWorld.start, { x: 500, y: 300 });
+  assert.equal(torsoWorld.start.x, 523, 'torso attachment is evaluated at 50% of the pelvis segment');
+  assert.equal(torsoWorld.start.y, 300);
+  assert.ok(torsoWorld.end.y < torsoWorld.start.y, 'negative rest angle points upward in canvas coordinates');
+  const raisedArm = evaluateSkeleton(humanoid, { x: 500, y: 300 }, { 'upper-arm-right': 45 });
+  assert.notDeepEqual(
+    raisedArm.find((bone) => bone.boneId === 'forearm-right').end,
+    humanoidWorld.find((bone) => bone.boneId === 'forearm-right').end,
+  );
+  const clampedPose = evaluateSkeleton(humanoid, { x: 0, y: 0 }, { pelvis: 999 });
+  assert.equal(clampedPose.find((bone) => bone.boneId === 'pelvis').localRotation, -20, 'wrapped 999-degree input normalizes to -81 and clamps at the negative joint limit');
+  assert.throws(() => evaluateSkeleton(humanoid, { x: 0, y: 0 }, { unknown: 10 }), /unknown bone/);
+
+  const twoBoneRig = {
+    rootBoneId: 'upper',
+    // Deliberately reverse the array to verify parent-first evaluation is topology-based.
+    bones: [
+      { id: 'lower', name: 'Lower', parentId: 'upper', length: 10, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180 },
+      { id: 'upper', name: 'Upper', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180 },
+    ],
+  };
+  assert.deepEqual(validateSkeleton(twoBoneRig), []);
+  const wrappedRotation = evaluateSkeleton(twoBoneRig, { x: 0, y: 0 }, { upper: 360 });
+  assert.equal(wrappedRotation.find((bone) => bone.boneId === 'upper').localRotation, 0, '360 degrees is equivalent to zero before joint clamping');
+  const wrappedNegative = evaluateSkeleton(twoBoneRig, { x: 0, y: 0 }, { upper: 350 });
+  assert.equal(wrappedNegative.find((bone) => bone.boneId === 'upper').localRotation, -10);
+  const fk = evaluateSkeleton(twoBoneRig, { x: 0, y: 0 }, { upper: 90 });
+  assert.ok(Math.abs(fk.find((bone) => bone.boneId === 'upper').end.x) < 1e-8);
+  assert.ok(Math.abs(fk.find((bone) => bone.boneId === 'lower').end.y - 20) < 1e-8);
+  const ik = solveTwoBoneIK(twoBoneRig, 'upper', 'lower', { x: 0, y: 0 }, { x: 10, y: 10 });
+  assert.equal(ik.reachable, true);
+  assert.ok(ik.error < 0.01, `reachable IK target error: ${ik.error}`);
+  assert.ok(Math.abs(ik.actualEnd.x - 10) < 0.01);
+  assert.ok(Math.abs(ik.actualEnd.y - 10) < 0.01);
+  const unreachableIK = solveTwoBoneIK(twoBoneRig, 'upper', 'lower', { x: 0, y: 0 }, { x: 50, y: 0 });
+  assert.equal(unreachableIK.reachable, false);
+  assert.ok(unreachableIK.error > 20);
+  const alternateIK = solveTwoBoneIK(twoBoneRig, 'upper', 'lower', { x: 0, y: 0 }, { x: 10, y: 10 }, {}, -1);
+  assert.equal(alternateIK.reachable, true);
+  assert.notEqual(alternateIK.pose.upper, ik.pose.upper, 'bend direction selects the alternate elbow solution');
+  const limitedRig = {
+    ...twoBoneRig,
+    bones: twoBoneRig.bones.map((bone) => bone.id === 'upper' ? { ...bone, maxRotation: 10 } : bone),
+  };
+  const limitedIK = solveTwoBoneIK(limitedRig, 'upper', 'lower', { x: 0, y: 0 }, { x: 0, y: 20 });
+  assert.ok(limitedIK.pose.upper <= 10);
+
+  const rigDNA = { ...dna, id: 'rig-character', locked: true, skeleton: humanoid };
+  const rigProjectBase = createProject('Pose mutation test');
+  const rigScene = {
+    ...rigProjectBase.scenes[0],
+    characters: [{ id: 'scene-character-1', characterId: rigDNA.id, name: 'Кот', keyframes: [] }],
+  };
+  const rigProject = { ...rigProjectBase, characters: [rigDNA], scenes: [rigScene] };
+  assert.equal(projectSchema.safeParse(createProject('Legacy schema-v1 project')).success, true, 'older projects without skeleton fields remain valid');
+  assert.equal(projectSchema.safeParse(rigProject).success, true, 'a valid skeleton and scene instance pass project validation');
+
+  const poseSceneId = rigScene.id;
+  const poseInstanceId = 'scene-character-1';
+  const firstPose = setCharacterPoseAtFrame(rigProject, poseSceneId, poseInstanceId, 10, { 'upper-arm-right': 50 });
+  let poseKeys = firstPose.scenes[0].characters[0].poseKeyframes;
+  assert.deepEqual(poseKeys.map((key) => key.frame), [1, 10], 'later pose edits must seed a rest-pose baseline');
+  assert.deepEqual(poseKeys[0].pose, {});
+  assert.ok(Math.abs(evaluatePoseKeyframes(poseKeys, 5)['upper-arm-right'] - (200 / 9)) < 1e-10, 'pose interpolation uses the exact frame interval');
+  const legacyPoseProject = {
+    ...rigProject,
+    scenes: [{
+      ...rigScene,
+      characters: [{
+        ...rigScene.characters[0],
+        poseKeyframes: [{ id: 'legacy-pose', frame: 10, pose: { 'upper-arm-right': 50 } }],
+      }],
+    }],
+  };
+  const editedLegacyPose = setCharacterPoseAtFrame(legacyPoseProject, poseSceneId, poseInstanceId, 5, { 'forearm-right': -20 });
+  const legacyKeys = editedLegacyPose.scenes[0].characters[0].poseKeyframes;
+  assert.deepEqual(legacyKeys.map((key) => key.frame), [1, 5, 10]);
+  assert.deepEqual(legacyKeys[0].pose, {}, 'an imported sparse timeline receives an explicit rest-pose baseline');
+  assert.ok(Math.abs(legacyKeys[1].pose['upper-arm-right'] - (200 / 9)) < 1e-10);
+  assert.equal(legacyKeys[1].pose['forearm-right'], -20);
+  assert.equal(legacyKeys[2].pose['upper-arm-right'], 50, 'editing an earlier frame preserves later pose keys');
+  const secondPose = setCharacterPoseAtFrame(firstPose, poseSceneId, poseInstanceId, 10, { 'forearm-right': -40 });
+  poseKeys = secondPose.scenes[0].characters[0].poseKeyframes;
+  assert.equal(poseKeys[1].pose['upper-arm-right'], 50, 'partial bone edits preserve the other animated joints');
+  assert.equal(poseKeys[1].pose['forearm-right'], -40);
+  assert.equal(setCharacterPoseAtFrame(secondPose, poseSceneId, poseInstanceId, 10, { unknownBone: 20 }), secondPose);
+  assert.equal(setCharacterPoseAtFrame(secondPose, poseSceneId, poseInstanceId, 999, { 'upper-arm-right': 20 }), secondPose);
+  const easedPose = setCharacterPoseEasing(secondPose, poseSceneId, poseInstanceId, 10, 'ease-in');
+  assert.equal(easedPose.scenes[0].characters[0].poseKeyframes[1].easing, 'ease-in');
+  const movedPose = moveCharacterPoseKeyframe(easedPose, poseSceneId, poseInstanceId, 10, 12);
+  assert.deepEqual(movedPose.scenes[0].characters[0].poseKeyframes.map((key) => key.frame), [1, 12]);
+  assert.equal(moveCharacterPoseKeyframe(movedPose, poseSceneId, poseInstanceId, 12, 1), movedPose);
+  const deletedPose = deleteCharacterPoseKeyframe(movedPose, poseSceneId, poseInstanceId, 12);
+  assert.deepEqual(deletedPose.scenes[0].characters[0].poseKeyframes.map((key) => key.frame), [1]);
+  assert.equal(deleteCharacterPoseKeyframe(deletedPose, poseSceneId, poseInstanceId, 1).scenes[0].characters[0].poseKeyframes, undefined);
+  const normalizedPose = setCharacterPoseAtFrame(rigProject, poseSceneId, poseInstanceId, 1, { 'upper-arm-right': 999 });
+  assert.equal(normalizedPose.scenes[0].characters[0].poseKeyframes[0].pose['upper-arm-right'], -81, 'pose mutation normalizes angles and applies the joint limit');
+  const shortestPath = interpolateSkeletonPose({ head: 350 }, { head: 10, arm: 40 }, 0.5);
+  assert.equal(shortestPath.head, 360);
+  assert.equal(shortestPath.arm, 20, 'missing starting bone rotation defaults to zero');
+  assert.equal(interpolateSkeletonPose({ arm: 0 }, { arm: 90 }, 0.5, 'ease-in').arm, 22.5);
+  const poseKeyframeFixtures = [
+    { id: 'pose-a', frame: 1, pose: { arm: 350 } },
+    { id: 'pose-b', frame: 11, pose: { arm: 10, head: 20 }, easing: 'linear' },
+  ];
+  assert.deepEqual(evaluatePoseKeyframes(poseKeyframeFixtures, 1), { arm: 350 });
+  assert.deepEqual(evaluatePoseKeyframes(poseKeyframeFixtures, 11), { arm: 10, head: 20 });
+  assert.deepEqual(evaluatePoseKeyframes(poseKeyframeFixtures, 6), { arm: 360, head: 10 });
+  assert.deepEqual(evaluatePoseKeyframes(undefined, 6), {});
+  assert.throws(() => evaluatePoseKeyframes([
+    { id: 'a', frame: 4, pose: {} },
+    { id: 'b', frame: 4, pose: {} },
+  ], 4), /Duplicate pose keyframe/);
+
+  const cyclicRig = {
+    rootBoneId: 'a',
+    bones: [
+      { id: 'a', name: 'A', parentId: 'b', length: 1, restAngle: 0, rotation: 0, minRotation: -1, maxRotation: 1 },
+      { id: 'b', name: 'B', parentId: 'a', length: 1, restAngle: 0, rotation: 0, minRotation: -1, maxRotation: 1 },
+    ],
+  };
+  const invalidRigProject = { ...rigProject, characters: [{ ...rigDNA, skeleton: cyclicRig }] };
+  assert.equal(projectSchema.safeParse(invalidRigProject).success, false, 'project import rejects cyclic rig hierarchies');
+  const unknownPoseProject = {
+    ...rigProject,
+    scenes: [{
+      ...rigScene,
+      characters: [{
+        ...rigScene.characters[0],
+        poseKeyframes: [{ id: 'bad-pose', frame: 1, pose: { unknownBone: 20 } }],
+      }],
+    }],
+  };
+  assert.equal(projectSchema.safeParse(unknownPoseProject).success, false, 'project import rejects pose references to unknown bones');
+  const duplicatePoseProject = {
+    ...rigProject,
+    scenes: [{
+      ...rigScene,
+      characters: [{
+        ...rigScene.characters[0],
+        poseKeyframes: [{ id: 'a', frame: 1, pose: {} }, { id: 'b', frame: 1, pose: {} }],
+      }],
+    }],
+  };
+  assert.equal(projectSchema.safeParse(duplicatePoseProject).success, false, 'project import rejects duplicate pose frame numbers');
+  assert.ok(validateSkeleton(cyclicRig).some((issue) => issue.includes('cycle detected')));
+  assert.throws(() => evaluateSkeleton(cyclicRig, { x: 0, y: 0 }), SkeletonValidationError);
+  assert.ok(validateSkeleton({ ...twoBoneRig, bones: [...twoBoneRig.bones, { ...twoBoneRig.bones[0] }] }).some((issue) => issue.includes('duplicate bone id')));
+  assert.throws(() => evaluateSkeleton(twoBoneRig, { x: Number.NaN, y: 0 }), /finite x\/y/);
+
+  console.log('PASS: project core, drawing geometry, skeleton FK/IK, pose interpolation, and project mutations');
 } finally { rmSync(out, { recursive: true, force: true }); }

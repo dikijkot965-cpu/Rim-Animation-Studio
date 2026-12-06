@@ -7,15 +7,36 @@ export type DrawingObject = {
   stroke: string; fill: string; strokeWidth: number; opacity: number;
   keyframes?: ObjectKeyframe[];
 };
+export type SkeletonBone = {
+  id: string;
+  name: string;
+  parentId: string | null;
+  /** Segment length in character-local canvas units. Must be finite and > 0. */
+  length: number;
+  /** Rest angle in degrees; positive angles rotate clockwise in canvas coordinates. */
+  restAngle: number;
+  /** Animated offset from restAngle, in degrees. */
+  rotation: number;
+  minRotation: number;
+  maxRotation: number;
+  /** Attachment point along the parent segment, from 0 (start) to 1 (end). */
+  attachment?: number;
+};
+export type SkeletonRig = { rootBoneId: string; bones: SkeletonBone[] };
+export type SkeletonPose = Record<string, number>;
+export type SkeletonPoseKeyframe = { id: string; frame: number; pose: SkeletonPose; easing?: KeyframeEasing };
+
 export type CharacterDNA = {
   id: string; name: string; description: string; palette: string[];
   locked: boolean; referenceAssetIds: string[];
   proportions: { headScale: number; torsoScale: number; limbScale: number };
   appearance: { hair: string; eyes: string; clothing: string; accessories: string[] };
+  /** Optional for backwards compatibility with existing schema-v1 projects. */
+  skeleton?: SkeletonRig;
 };
 export type Layer = { id: string; name: string; visible: boolean; locked: boolean; opacity: number; objects: DrawingObject[] };
 export type Keyframe = { id: string; frame: number; x: number; y: number; rotation: number; scaleX: number; scaleY: number };
-export type SceneCharacter = { id: string; characterId: string; name: string; keyframes: Keyframe[] };
+export type SceneCharacter = { id: string; characterId: string; name: string; keyframes: Keyframe[]; poseKeyframes?: SkeletonPoseKeyframe[] };
 export type Scene = { id: string; name: string; durationFrames: number; background: string; layers: Layer[]; characters: SceneCharacter[] };
 export type RimProject = { format: 'rimanim'; schemaVersion: 1; id: string; name: string; createdAt: string; updatedAt: string; settings: { width: number; height: number; fps: number }; characters: CharacterDNA[]; scenes: Scene[] };
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? `id-${Date.now()}-${Math.random().toString(16).slice(2)}`;

@@ -33,3 +33,19 @@
 .asset-row button{width:25px;height:25px;flex:0 0 auto;display:grid;place-items:center;border:1px solid #3a3c47;border-radius:4px;background:#252731;color:#c9cbd3;cursor:pointer}
 .asset-row button:hover{border-color:#c99d5d;color:#f0d4a5}
 .asset-library .empty-hint{margin:6px 0}
+
+
+/* v0.6.3 skeletal rig viewport and pose inspector */
+.rig-editor{margin-top:10px;padding-top:10px;border-top:1px solid #343640}
+.rig-bone-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;max-height:190px;overflow:auto;margin:7px 0}
+.rig-bone-list button,.rig-keyframes button,.rig-keyframe-actions button{min-width:0;border:1px solid #3a3c47;border-radius:4px;background:#242630;color:#bfc1ca;padding:6px 7px;font:inherit;font-size:9px;text-align:left;cursor:pointer}
+.rig-bone-list button:hover,.rig-keyframes button:hover,.rig-keyframe-actions button:hover{border-color:#c99d5d;color:#f0d4a5}
+.rig-bone-list button.chosen,.rig-keyframes button.chosen{background:#72552e;border-color:#d3a45e;color:#fff0d6}
+.rig-rotation-control{display:block;margin:8px 0;color:#bfc1ca;font-size:9px}
+.rig-rotation-control input{display:block;width:100%;margin-top:6px;accent-color:#d3a45e}
+.rig-keyframes{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:8px 0;color:#9295a0;font-size:9px}
+.rig-keyframes span{flex-basis:100%}
+.rig-keyframe-actions{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.rig-keyframe-actions label{display:flex;align-items:center;gap:5px;color:#9295a0;font-size:9px}
+.rig-keyframe-actions select{max-width:140px;background:#242630;border:1px solid #41434d;border-radius:4px;color:#d8d9df;padding:5px;font:inherit;font-size:9px}
+.rig-keyframe-actions button{flex:1;text-align:center}

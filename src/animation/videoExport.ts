@@ -1,5 +1,6 @@
-import type { RimProject, Scene, DrawingObject } from '../core/types';
-import { interpolateObjectKeyframes } from './interpolate';
+import type { CharacterDNA, RimProject, Scene, DrawingObject } from '../core/types';
+import { interpolateKeyframes, interpolateObjectKeyframes } from './interpolate';
+import { evaluatePoseKeyframes, evaluateSkeleton } from './skeleton';
 
 const MAX_BROWSER_RENDER_WIDTH = 3840;
 const MAX_BROWSER_RENDER_HEIGHT = 2160;
@@ -60,6 +61,7 @@ export function renderSceneFrame(
   width: number,
   height: number,
   frame: number,
+  characters: CharacterDNA[] = [],
 ): void {
   context.clearRect(0, 0, width, height);
   context.fillStyle = scene.background;
@@ -71,6 +73,35 @@ export function renderSceneFrame(
     for (const object of layer.objects) drawObject(context, object, frame);
     context.restore();
   }
+
+  // Character rigs are part of the project render, not editor-only overlays.
+  const charactersById = new Map(characters.map((character) => [character.id, character]));
+  scene.characters.forEach((instance, index) => {
+    const character = charactersById.get(instance.characterId);
+    if (!character?.skeleton) return;
+    const transform = interpolateKeyframes(instance.keyframes, frame);
+    const rootPosition = transform
+      ? { x: transform.x, y: transform.y }
+      : { x: width * (0.32 + index * 0.24), y: height * 0.72 };
+    const pose = evaluatePoseKeyframes(instance.poseKeyframes, frame);
+    const bones = evaluateSkeleton(character.skeleton, rootPosition, pose);
+    context.save();
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    for (const bone of bones) {
+      context.beginPath();
+      context.moveTo(bone.start.x, bone.start.y);
+      context.lineTo(bone.end.x, bone.end.y);
+      context.strokeStyle = '#4b8d83';
+      context.lineWidth = 7;
+      context.stroke();
+      context.beginPath();
+      context.arc(bone.start.x, bone.start.y, 5, 0, Math.PI * 2);
+      context.fillStyle = '#d8eee8';
+      context.fill();
+    }
+    context.restore();
+  });
 }
 
 /**
@@ -161,7 +192,7 @@ export async function exportSceneVideo(
     const frameDelay = 1000 / fps;
     for (let frame = 1; frame <= scene.durationFrames; frame += 1) {
       throwIfAborted(signal);
-      renderSceneFrame(context, scene, width, height, frame);
+      renderSceneFrame(context, scene, width, height, frame, project.characters);
       videoTrack.requestFrame?.();
       onProgress?.(frame, scene.durationFrames);
       await waitForFrame(frameDelay, signal);

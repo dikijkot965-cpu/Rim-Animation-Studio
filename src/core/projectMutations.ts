@@ -1,6 +1,7 @@
-import type { CharacterDNA, DrawingObject, ObjectKeyframe, RimProject, Scene } from './types';
+import type { CharacterDNA, DrawingObject, ObjectKeyframe, RimProject, Scene, SkeletonPose, SkeletonPoseKeyframe } from './types';
 import { uid } from './types';
 import { interpolateObjectKeyframes } from '../animation/interpolate';
+import { evaluatePoseKeyframes, validateSkeleton } from '../animation/skeleton';
 
 export type CharacterDNAPatch = Partial<Omit<CharacterDNA, 'id'>>;
 
@@ -309,6 +310,145 @@ export function moveObjectKeyframe(
     layers: currentScene.layers.map((currentLayer) => currentLayer.id !== layerId ? currentLayer : ({
       ...currentLayer,
       objects: currentLayer.objects.map((item) => item.id === objectId ? { ...item, keyframes } : item),
+    })),
+  }));
+  return { ...project, updatedAt: new Date().toISOString(), scenes };
+}
+
+function normalizeCharacterPose(rig: NonNullable<CharacterDNA['skeleton']>, patch: SkeletonPose): SkeletonPose | null {
+  if (validateSkeleton(rig).length) return null;
+  const bones = new Map(rig.bones.map((bone) => [bone.id, bone]));
+  const normalized: SkeletonPose = {};
+  for (const [boneId, value] of Object.entries(patch)) {
+    const bone = bones.get(boneId);
+    if (!bone || !Number.isFinite(value)) return null;
+    let angle = value % 360;
+    if (angle > 180) angle -= 360;
+    if (angle < -180) angle += 360;
+    normalized[boneId] = Math.max(bone.minRotation, Math.min(bone.maxRotation, angle));
+  }
+  return normalized;
+}
+
+/**
+ * Sets one or more local bone rotations at a scene frame. Later edits preserve the
+ * interpolated pose of untouched bones and seed a rest-pose baseline at frame 1.
+ */
+export function setCharacterPoseAtFrame(
+  project: RimProject,
+  sceneId: string,
+  sceneCharacterId: string,
+  frame: number,
+  patch: SkeletonPose,
+): RimProject {
+  if (!Number.isInteger(frame) || frame < 1 || !Object.keys(patch).length) return project;
+  const scene = project.scenes.find((item) => item.id === sceneId);
+  const instance = scene?.characters.find((item) => item.id === sceneCharacterId);
+  const character = instance && project.characters.find((item) => item.id === instance.characterId);
+  if (!scene || !instance || !character?.skeleton || frame > scene.durationFrames) return project;
+  const normalizedPatch = normalizeCharacterPose(character.skeleton, patch);
+  if (!normalizedPatch) return project;
+
+  const existing = instance.poseKeyframes ?? [];
+  let baseline: SkeletonPoseKeyframe[] = [...existing];
+  if (baseline.length && new Set(baseline.map((key) => key.frame)).size !== baseline.length) return project;
+  if ((!baseline.length || baseline[0].frame > 1) && frame > 1) {
+    baseline = [{ id: uid(), frame: 1, pose: {} }, ...baseline];
+  }
+
+  let currentPose: SkeletonPose;
+  try {
+    currentPose = evaluatePoseKeyframes(baseline, frame);
+  } catch {
+    return project;
+  }
+  const pose = { ...currentPose, ...normalizedPatch };
+  const currentKey = baseline.find((key) => key.frame === frame);
+  const nextKey: SkeletonPoseKeyframe = {
+    id: currentKey?.id ?? uid(),
+    frame,
+    pose,
+    ...(currentKey?.easing ? { easing: currentKey.easing } : {}),
+  };
+  const poseKeyframes = [...baseline.filter((key) => key.frame !== frame), nextKey]
+    .sort((a, b) => a.frame - b.frame);
+  const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : ({
+    ...currentScene,
+    characters: currentScene.characters.map((current) => current.id === sceneCharacterId
+      ? { ...current, poseKeyframes }
+      : current),
+  }));
+  return { ...project, updatedAt: new Date().toISOString(), scenes };
+}
+
+export function setCharacterPoseEasing(
+  project: RimProject,
+  sceneId: string,
+  sceneCharacterId: string,
+  frame: number,
+  easing: import('../animation/interpolate').EasingMode,
+): RimProject {
+  if (!Number.isInteger(frame) || frame < 1) return project;
+  const scene = project.scenes.find((item) => item.id === sceneId);
+  const instance = scene?.characters.find((item) => item.id === sceneCharacterId);
+  if (!scene || !instance?.poseKeyframes?.some((key) => key.frame === frame)) return project;
+  const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : ({
+    ...currentScene,
+    characters: currentScene.characters.map((current) => current.id !== sceneCharacterId ? current : ({
+      ...current,
+      poseKeyframes: current.poseKeyframes?.map((key) => key.frame === frame ? { ...key, easing } : key),
+    })),
+  }));
+  return { ...project, updatedAt: new Date().toISOString(), scenes };
+}
+
+export function deleteCharacterPoseKeyframe(
+  project: RimProject,
+  sceneId: string,
+  sceneCharacterId: string,
+  frame: number,
+): RimProject {
+  if (!Number.isInteger(frame) || frame < 1) return project;
+  const scene = project.scenes.find((item) => item.id === sceneId);
+  const instance = scene?.characters.find((item) => item.id === sceneCharacterId);
+  if (!scene || !instance?.poseKeyframes?.some((key) => key.frame === frame)) return project;
+  let poseKeyframes = instance.poseKeyframes.filter((key) => key.frame !== frame);
+  if (poseKeyframes.length && poseKeyframes[0].frame > 1) {
+    poseKeyframes = [{ id: uid(), frame: 1, pose: {} }, ...poseKeyframes];
+  }
+  const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : ({
+    ...currentScene,
+    characters: currentScene.characters.map((current) => current.id !== sceneCharacterId ? current : ({
+      ...current,
+      poseKeyframes: poseKeyframes.length ? poseKeyframes : undefined,
+    })),
+  }));
+  return { ...project, updatedAt: new Date().toISOString(), scenes };
+}
+
+export function moveCharacterPoseKeyframe(
+  project: RimProject,
+  sceneId: string,
+  sceneCharacterId: string,
+  fromFrame: number,
+  toFrame: number,
+): RimProject {
+  if (!Number.isInteger(fromFrame) || !Number.isInteger(toFrame) || fromFrame < 1 || toFrame < 1) return project;
+  const scene = project.scenes.find((item) => item.id === sceneId);
+  const instance = scene?.characters.find((item) => item.id === sceneCharacterId);
+  const keys = instance?.poseKeyframes;
+  if (!scene || !keys?.some((key) => key.frame === fromFrame) || keys.some((key) => key.frame === toFrame)) return project;
+  if (toFrame > scene.durationFrames) return project;
+  let poseKeyframes = keys.map((key) => key.frame === fromFrame ? { ...key, frame: toFrame } : key)
+    .sort((a, b) => a.frame - b.frame);
+  if (poseKeyframes.length && poseKeyframes[0].frame > 1) {
+    poseKeyframes = [{ id: uid(), frame: 1, pose: {} }, ...poseKeyframes];
+  }
+  const scenes = project.scenes.map((currentScene) => currentScene.id !== sceneId ? currentScene : ({
+    ...currentScene,
+    characters: currentScene.characters.map((current) => current.id !== sceneCharacterId ? current : ({
+      ...current,
+      poseKeyframes,
     })),
   }));
   return { ...project, updatedAt: new Date().toISOString(), scenes };

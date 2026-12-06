@@ -27,7 +27,7 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 ## Service boundaries
 - `editor`: UI, drawing interactions, selection, timeline and history.
 - `core`: project/scene/character domain types and validation.
-- `animation`: deterministic transform interpolation and later rig evaluation.
+- `animation`: deterministic transform interpolation, parent-first skeletal forward kinematics, two-bone inverse kinematics, and sparse pose-keyframe evaluation.
 - `storage`: IndexedDB persistence, binary asset library, quota inspection, project import/export and explicit downloads.
 - `cloud-storage`: planned authenticated object storage adapter (R2-compatible) with signed uploads/downloads, checksums and lifecycle policy.
 - `mcp`: authenticated command interface (planned separate package).
@@ -40,4 +40,4 @@ The current asset library stores original file Blobs in the browser's IndexedDB,
 The cloud-storage adapter must use private buckets, short-lived signed URLs, per-user/project authorization, content hashes, resumable multipart uploads for large videos, explicit retention/deletion, and a restore path. Supabase should hold ownership/metadata; R2 should hold binary objects. Never expose service credentials in the browser.
 
 ## Known implementation boundary
-The current milestone (v0.6.2) includes a Canvas 2D editor foundation, transform keyframes, onion skin preview, browser WebM export and a separate FFmpeg worker that encodes uploaded PNG sequences. It is not yet a full professional animation suite: skeletal rigging, IK/FK, a project-aware server renderer, authenticated cloud storage, integrated render queue, MCP and automated visual QC remain future milestones.
+The current milestone (v0.6.3) includes a Canvas 2D editor foundation, transform keyframes, onion skin preview, browser WebM export and a separate FFmpeg worker that encodes uploaded PNG sequences. The v0.6.3 increment adds a deterministic 16-bone humanoid rig template, validated skeleton topology, joint limits, forward kinematics, two-bone IK and sparse pose-keyframe interpolation. The editor can display/select rig bones on the canvas, edit a selected bone's rotation at the current frame, and manage pose keyframes. Mesh/skin deformation, drag-target IK handles, full rig authoring, project-aware server rendering, authenticated cloud storage, integrated render queue, MCP and automated visual QC remain future milestones.
