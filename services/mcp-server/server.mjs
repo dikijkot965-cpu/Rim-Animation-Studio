@@ -2,9 +2,13 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdir, readdir, readFile, rename, rm, stat, lstat } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
+import { renderSceneFramePng } from './headlessRenderer.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
 const SERVER_VERSION = '0.1.0';
@@ -242,6 +246,97 @@ function validateDirectorScenePlan(plan, project) {
     return { id: randomUUID(), name: layer.name.trim(), visible: layer.visible !== false, locked: Boolean(layer.locked), opacity: finiteNumber(layer.opacity ?? 1, 'Layer opacity', 0, 1), zIndex, objects };
   });
   return { id: plan.sceneId, name: plan.name.trim(), durationFrames: plan.durationFrames, background: plan.background, layers };
+}
+
+async function workerBinaryRequest(path, method = 'GET', body, timeoutMs = 120000) {
+  if (!workerUrl || !workerToken) throw new Error('Set RIM_RENDER_WORKER_URL and RIM_RENDER_TOKEN to enable server-side MP4 rendering');
+  const headers = { authorization: 'Bearer ' + workerToken };
+  if (body) headers['content-type'] = 'image/png';
+  const response = await fetch(workerUrl + path, {
+    method, headers, body,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) {
+    const type = response.headers.get('content-type') ?? '';
+    const detail = type.includes('json') ? (await response.json().catch(() => ({}))).error : null;
+    throw new Error(detail ?? 'Render worker returned HTTP ' + response.status);
+  }
+  return response;
+}
+async function renderOutputDirectory(name, sceneId) {
+  if (typeof sceneId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(sceneId)) throw new Error('Scene ID cannot be used as a render output filename');
+  const root = join(projectRoot, '.rim-renders');
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const rootInfo = await lstat(root);
+  if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) throw new Error('Render output root must be a regular directory');
+  const directory = join(root, name);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const directoryInfo = await lstat(directory);
+  if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) throw new Error('Render output project entry must be a regular directory');
+  return { directory, outputPath: join(directory, sceneId + '.mp4') };
+}
+async function downloadWorkerJobOutput(jobId, name, sceneId) {
+  const id = safeJobId(jobId);
+  const status = await workerRequest('/v1/jobs/' + id);
+  if (status.status !== 'complete') throw new Error('Render job must be complete before output download; current state: ' + status.status);
+  const response = await workerBinaryRequest('/v1/jobs/' + id + '/output');
+  if (!(response.headers.get('content-type') ?? '').toLowerCase().includes('video/mp4')) throw new Error('Render worker did not return an MP4 file');
+  const { directory, outputPath } = await renderOutputDirectory(name, sceneId);
+  const temporary = join(directory, sceneId + '.' + randomUUID() + '.tmp');
+  const hash = createHash('sha256');
+  let bytes = 0;
+  const limiter = new Transform({
+    transform(chunk, encoding, callback) {
+      bytes += chunk.length;
+      if (bytes > 2 * 1024 * 1024 * 1024) return callback(new Error('MP4 output exceeds the 2 GiB storage limit'));
+      hash.update(chunk);
+      callback(null, chunk);
+    },
+  });
+  try {
+    await pipeline(Readable.fromWeb(response.body), limiter, createWriteStream(temporary, { flags: 'wx', mode: 0o600 }));
+    if (bytes < 1) throw new Error('Render worker returned an empty MP4 file');
+    await rename(temporary, outputPath);
+    return { outputPath: relative(projectRoot, outputPath), bytes, sha256: hash.digest('hex'), jobId: id };
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}
+async function renderSceneToWorker(project, scene, name, timeoutMs = 30 * 60 * 1000) {
+  if (!Number.isInteger(project.settings.width) || !Number.isInteger(project.settings.height) ||
+      project.settings.width % 2 || project.settings.height % 2 || !Number.isInteger(project.settings.fps)) {
+    throw new Error('Server MP4 render requires even integer dimensions and integer FPS');
+  }
+  if (scene.characters?.length) throw new Error('Server MP4 render currently supports vector-only scenes; character rig/mesh rendering is the next renderer stage');
+  const created = await workerRequest('/v1/jobs', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ width: project.settings.width, height: project.settings.height, fps: project.settings.fps, frameCount: scene.durationFrames }),
+  });
+  const jobId = safeJobId(created.id);
+  try {
+    for (let frame = 1; frame <= scene.durationFrames; frame += 1) {
+      const rendered = renderSceneFramePng(project, scene, frame);
+      if (rendered.bytes > 12 * 1024 * 1024) throw new Error('PNG frame ' + frame + ' exceeds the Render Worker 12 MiB per-frame limit');
+      await workerBinaryRequest('/v1/jobs/' + jobId + '/frames/' + frame, 'PUT', rendered.png);
+    }
+    await workerRequest('/v1/jobs/' + jobId + '/complete', { method: 'POST' });
+    const deadline = Date.now() + Math.max(10000, Math.min(timeoutMs, 35 * 60 * 1000));
+    let status;
+    while (Date.now() < deadline) {
+      status = await workerRequest('/v1/jobs/' + jobId);
+      if (status.status === 'complete') break;
+      if (status.status === 'failed') throw new Error(status.error || 'FFmpeg encoding failed');
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+    if (status?.status !== 'complete') throw new Error('Timed out waiting for FFmpeg output; job remains in the durable Worker queue');
+    const output = await downloadWorkerJobOutput(jobId, name, scene.id);
+    await workerRequest('/v1/jobs/' + jobId, { method: 'DELETE' }).catch(() => {});
+    return { ...output, sceneId: scene.id, sceneName: scene.name, frameCount: scene.durationFrames, fps: project.settings.fps };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(message + '; durable Worker job retained for inspection/retry: ' + jobId);
+  }
 }
 async function workerRequest(path, options = {}) {
   if (!workerUrl || !workerToken) throw new Error('Set RIM_RENDER_WORKER_URL and RIM_RENDER_TOKEN to enable render queue tools');
