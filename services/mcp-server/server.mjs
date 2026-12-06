@@ -83,6 +83,166 @@ async function snapshotProject(name, bytes) {
   finally { await handle.close(); }
   return { revisionId, sha256: digest(bytes), bytes: bytes.length };
 }
+
+async function readProjectForMutation(name, expectedSha256) {
+  const path = safeProjectPath(name);
+  const info = await lstat(path);
+  if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+  const bytes = await readFile(path);
+  const actualSha256 = digest(bytes);
+  if (actualSha256 !== expectedSha256) throw new Error('Project changed since it was read; refresh the project and retry with its current SHA-256');
+  return { path, bytes, project: validateProject(JSON.parse(bytes.toString('utf8'))) };
+}
+async function commitProjectMutation(name, currentBytes, path, project) {
+  await snapshotProject(name, currentBytes);
+  project.updatedAt = new Date().toISOString();
+  const serialized = Buffer.from(JSON.stringify(project, null, 2));
+  if (serialized.length > MAX_PROJECT_BYTES) throw new Error('Updated project exceeds the 64 MiB MCP write limit');
+  await saveAtomic(path, serialized);
+  return { name, sha256: digest(serialized), bytes: serialized.length, snapshotCreated: true };
+}
+function finiteNumber(value, label, min = -100000, max = 100000) {
+  if (!Number.isFinite(value) || value < min || value > max) throw new Error(label + ' must be a finite number from ' + min + ' to ' + max);
+  return value;
+}
+function safeSvgColor(value, label) {
+  if (typeof value !== 'string' || value.length > 64 ||
+      !(/^(#[0-9a-f]{3,8}|[a-z]{1,20})$/i).test(value)) {
+    throw new Error(label + ' must be a simple CSS color');
+  }
+  return value;
+}
+function xml(value) {
+  return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&apos;');
+}
+function evaluateDirectorObject(object, requestedFrame) {
+  const keys = [...(object.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
+  const seen = new Set();
+  for (const key of keys) {
+    if (!Number.isInteger(key.frame) || key.frame < 1 || seen.has(key.frame)) throw new Error('Object keyframes must use unique positive integer frames');
+    seen.add(key.frame);
+    for (const field of ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'opacity']) finiteNumber(key[field], 'Keyframe ' + field, field === 'opacity' ? 0 : -100000, field === 'opacity' ? 1 : 100000);
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) throw new Error('Unsupported keyframe easing');
+  }
+  if (!keys.length) return { x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity };
+  const frame = Math.max(1, requestedFrame);
+  if (frame <= keys[0].frame) return keys[0];
+  if (frame >= keys[keys.length - 1].frame) return keys[keys.length - 1];
+  const rightIndex = keys.findIndex(key => key.frame >= frame);
+  const left = keys[rightIndex - 1];
+  const right = keys[rightIndex];
+  const raw = (frame - left.frame) / (right.frame - left.frame);
+  const easing = left.easing ?? 'linear';
+  const t = easing === 'ease-in' ? raw * raw
+    : easing === 'ease-out' ? 1 - (1 - raw) * (1 - raw)
+      : easing === 'ease-in-out' ? raw < 0.5 ? 2 * raw * raw : 1 - Math.pow(-2 * raw + 2, 2) / 2
+        : raw;
+  const lerp = key => left[key] + (right[key] - left[key]) * t;
+  return { x: lerp('x'), y: lerp('y'), rotation: lerp('rotation'), scaleX: lerp('scaleX'), scaleY: lerp('scaleY'), opacity: lerp('opacity') };
+}
+function renderSceneFrameSvg(project, scene, requestedFrame) {
+  if (scene.characters?.length) throw new Error('SVG headless renderer currently supports vector drawing layers only; character rig/mesh rendering remains in the browser renderer');
+  const width = project.settings?.width;
+  const height = project.settings?.height;
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 16 || height < 16 || width > 3840 || height > 2160 || width * height > 3840 * 2160) {
+    throw new Error('Project render dimensions must be valid integers within 3840×2160');
+  }
+  if (!Number.isInteger(scene.durationFrames) || scene.durationFrames < 1 || scene.durationFrames > 10800) throw new Error('Scene duration is outside the headless render limit');
+  if (!Number.isFinite(project.settings?.fps) || project.settings.fps < 1 || project.settings.fps > 60) throw new Error('Project FPS is outside the headless render limit');
+  if (!Number.isFinite(requestedFrame)) throw new Error('Requested frame must be finite');
+  const frame = Math.max(1, Math.min(scene.durationFrames, Math.round(requestedFrame)));
+  const layers = scene.layers.map((layer, index) => ({ layer, index, z: layer.zIndex ?? index }))
+    .filter(item => item.layer.visible)
+    .sort((a, b) => a.z - b.z || a.index - b.index);
+  const parts = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="' + xml(scene.name) + ' frame ' + frame + '">',
+    '<rect width="100%" height="100%" fill="' + xml(safeSvgColor(scene.background, 'Scene background')) + '"/>',
+  ];
+  let objectCount = 0;
+  for (const { layer } of layers) {
+    const layerOpacity = finiteNumber(layer.opacity, 'Layer opacity', 0, 1);
+    for (const object of layer.objects ?? []) {
+      objectCount += 1;
+      if (objectCount > 5000) throw new Error('SVG headless render limit is 5,000 visible drawing objects per frame');
+      const transform = evaluateDirectorObject(object, frame);
+      const opacity = Math.max(0, Math.min(1, finiteNumber(transform.opacity, 'Object opacity', 0, 1) * layerOpacity));
+      const x = finiteNumber(transform.x, 'Object x');
+      const y = finiteNumber(transform.y, 'Object y');
+      const rotation = finiteNumber(transform.rotation, 'Object rotation', -360000, 360000);
+      const scaleX = finiteNumber(transform.scaleX, 'Object scaleX', -100, 100);
+      const scaleY = finiteNumber(transform.scaleY, 'Object scaleY', -100, 100);
+      const objectX = finiteNumber(object.x, 'Object geometry x');
+      const objectY = finiteNumber(object.y, 'Object geometry y');
+      const objectWidth = finiteNumber(object.width, 'Object width', 0, 100000);
+      const objectHeight = finiteNumber(object.height, 'Object height', 0, 100000);
+      const stroke = xml(safeSvgColor(object.stroke, 'Object stroke'));
+      const fill = object.fill === 'transparent' ? 'none' : xml(safeSvgColor(object.fill, 'Object fill'));
+      const strokeWidth = finiteNumber(object.strokeWidth, 'Stroke width', 0, 1000);
+      const cx = objectX + objectWidth / 2;
+      const cy = objectY + objectHeight / 2;
+      const transformAttr = 'translate(' + (x + objectWidth / 2) + ' ' + (y + objectHeight / 2) + ') rotate(' + rotation + ') scale(' + scaleX + ' ' + scaleY + ') translate(' + (-cx) + ' ' + (-cy) + ')';
+      const common = ' transform="' + transformAttr + '" opacity="' + opacity + '" stroke="' + stroke + '" stroke-width="' + strokeWidth + '" fill="' + fill + '"';
+      if (object.kind === 'rect') parts.push('<rect x="' + objectX + '" y="' + objectY + '" width="' + objectWidth + '" height="' + objectHeight + '"' + common + '/>');
+      else if (object.kind === 'ellipse') parts.push('<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + Math.abs(objectWidth / 2) + '" ry="' + Math.abs(objectHeight / 2) + '"' + common + '/>');
+      else if (object.kind === 'path') {
+        if (!Array.isArray(object.points) || object.points.length < 2 || object.points.length > 10000) throw new Error('Path object must contain 2 to 10,000 points');
+        const d = object.points.map((point, index) => (index ? 'L ' : 'M ') + finiteNumber(point.x, 'Path point x') + ' ' + finiteNumber(point.y, 'Path point y')).join(' ');
+        parts.push('<path d="' + d + '"' + common.replace(' fill="' + fill + '"', ' fill="none"') + '/>');
+      } else throw new Error('Unsupported drawing object kind: ' + object.kind);
+    }
+  }
+  parts.push('</svg>');
+  return { frame, width, height, objectCount, svg: parts.join('') };
+}
+function validateDirectorScenePlan(plan, project) {
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan)) throw new Error('Scene plan must be an object');
+  if (typeof plan.sceneId !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(plan.sceneId)) throw new Error('sceneId must be a simple 1-80 character identifier');
+  if (project.scenes.some(scene => scene.id === plan.sceneId)) throw new Error('A scene with this sceneId already exists; refusing to duplicate it');
+  if (typeof plan.name !== 'string' || !plan.name.trim() || plan.name.length > 120) throw new Error('Scene name must contain 1 to 120 characters');
+  if (!Number.isInteger(plan.durationFrames) || plan.durationFrames < 1 || plan.durationFrames > 10800) throw new Error('durationFrames must be an integer from 1 to 10,800');
+  safeSvgColor(plan.background, 'Scene background');
+  if (!Array.isArray(plan.layers) || plan.layers.length < 1 || plan.layers.length > 100) throw new Error('Scene plan must contain 1 to 100 layers');
+  let totalObjects = 0;
+  const layers = plan.layers.map((layer, layerIndex) => {
+    if (!layer || typeof layer.name !== 'string' || !layer.name.trim() || layer.name.length > 120) throw new Error('Each layer needs a name of at most 120 characters');
+    if (!Array.isArray(layer.objects) || layer.objects.length > 1000) throw new Error('Each layer must contain at most 1,000 objects');
+    const zIndex = layer.zIndex === undefined ? layerIndex : finiteNumber(layer.zIndex, 'Layer zIndex', -100000, 100000);
+    const objects = layer.objects.map(object => {
+      totalObjects += 1;
+      if (totalObjects > 5000) throw new Error('A scene plan may contain at most 5,000 drawing objects');
+      if (!['rect', 'ellipse', 'path'].includes(object.kind)) throw new Error('Object kind must be rect, ellipse or path');
+      const x = finiteNumber(object.x, 'Object x');
+      const y = finiteNumber(object.y, 'Object y');
+      const width = finiteNumber(object.width, 'Object width', 0, 100000);
+      const height = finiteNumber(object.height, 'Object height', 0, 100000);
+      const stroke = safeSvgColor(object.stroke ?? '#222222', 'Object stroke');
+      const fill = object.fill === 'transparent' ? 'transparent' : safeSvgColor(object.fill ?? 'transparent', 'Object fill');
+      const strokeWidth = finiteNumber(object.strokeWidth ?? 2, 'Stroke width', 0, 1000);
+      const opacity = finiteNumber(object.opacity ?? 1, 'Object opacity', 0, 1);
+      const points = object.kind === 'path' ? object.points : undefined;
+      if (object.kind === 'path' && (!Array.isArray(points) || points.length < 2 || points.length > 10000)) throw new Error('Path objects require 2 to 10,000 points');
+      if (points) for (const point of points) { finiteNumber(point.x, 'Path point x'); finiteNumber(point.y, 'Path point y'); }
+      const keyframes = object.keyframes ?? [];
+      if (!Array.isArray(keyframes) || keyframes.length > 1000) throw new Error('Object keyframes must be an array of at most 1,000 entries');
+      const seenFrames = new Set();
+      const normalizedKeys = keyframes.map(key => {
+        if (!Number.isInteger(key.frame) || key.frame < 1 || key.frame > plan.durationFrames || seenFrames.has(key.frame)) throw new Error('Keyframe positions must be unique integers inside the scene duration');
+        seenFrames.add(key.frame);
+        const easing = key.easing ?? 'linear';
+        if (!['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(easing)) throw new Error('Unsupported keyframe easing');
+        return { id: randomUUID(), frame: key.frame, x: finiteNumber(key.x, 'Keyframe x'), y: finiteNumber(key.y, 'Keyframe y'),
+          rotation: finiteNumber(key.rotation ?? 0, 'Keyframe rotation', -360000, 360000),
+          scaleX: finiteNumber(key.scaleX ?? 1, 'Keyframe scaleX', -100, 100),
+          scaleY: finiteNumber(key.scaleY ?? 1, 'Keyframe scaleY', -100, 100),
+          opacity: finiteNumber(key.opacity ?? opacity, 'Keyframe opacity', 0, 1), easing };
+      }).sort((a, b) => a.frame - b.frame);
+      return { id: randomUUID(), kind: object.kind, x, y, width, height, stroke, fill, strokeWidth, opacity, ...(points ? { points: points.map(point => ({ x: point.x, y: point.y })) } : {}), ...(normalizedKeys.length ? { keyframes: normalizedKeys } : {}) };
+    });
+    return { id: randomUUID(), name: layer.name.trim(), visible: layer.visible !== false, locked: Boolean(layer.locked), opacity: finiteNumber(layer.opacity ?? 1, 'Layer opacity', 0, 1), zIndex, objects };
+  });
+  return { id: plan.sceneId, name: plan.name.trim(), durationFrames: plan.durationFrames, background: plan.background, layers };
+}
 async function workerRequest(path, options = {}) {
   if (!workerUrl || !workerToken) throw new Error('Set RIM_RENDER_WORKER_URL and RIM_RENDER_TOKEN to enable render queue tools');
   const response = await fetch(workerUrl + path, {
@@ -107,6 +267,30 @@ const tools = [
   { name: 'studio_read_project', description: 'Read a project and return its content hash for safe optimistic-concurrency updates.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}\\.rimanim$' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_list_project_revisions', description: 'List immutable project snapshots created before previous writes and restores.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_restore_project_revision', description: 'Restore a prior project snapshot, requiring the current project SHA to prevent overwriting concurrent edits.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, revisionId: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'revisionId', 'expectedSha256'], additionalProperties: false } },
+  { name: 'studio_create_scene_from_plan', description: 'AI Director: append a validated vector scene with transform keyframes. Requires the latest project SHA-256 and snapshots the project before writing.', inputSchema: { type: 'object', properties: {
+    name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+    plan: { type: 'object', properties: {
+      sceneId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,80}$' }, name: { type: 'string', minLength: 1, maxLength: 120 },
+      durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, background: { type: 'string', maxLength: 64 },
+      layers: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', properties: {
+        name: { type: 'string', minLength: 1, maxLength: 120 }, visible: { type: 'boolean' }, locked: { type: 'boolean' },
+        opacity: { type: 'number', minimum: 0, maximum: 1 }, zIndex: { type: 'number' },
+        objects: { type: 'array', maxItems: 1000, items: { type: 'object', properties: {
+          kind: { type: 'string', enum: ['rect', 'ellipse', 'path'] }, x: { type: 'number' }, y: { type: 'number' },
+          width: { type: 'number', minimum: 0 }, height: { type: 'number', minimum: 0 },
+          stroke: { type: 'string' }, fill: { type: 'string' }, strokeWidth: { type: 'number', minimum: 0 },
+          opacity: { type: 'number', minimum: 0, maximum: 1 },
+          points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'], additionalProperties: false } },
+          keyframes: { type: 'array', maxItems: 1000, items: { type: 'object', properties: {
+            frame: { type: 'integer', minimum: 1 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' },
+            scaleX: { type: 'number' }, scaleY: { type: 'number' }, opacity: { type: 'number', minimum: 0, maximum: 1 },
+            easing: { type: 'string', enum: ['linear', 'ease-in', 'ease-out', 'ease-in-out'] },
+          }, required: ['frame', 'x', 'y'], additionalProperties: false } },
+        }, required: ['kind', 'x', 'y', 'width', 'height'], additionalProperties: false } },
+      }, required: ['name', 'objects'], additionalProperties: false } },
+    }, required: ['sceneId', 'name', 'durationFrames', 'background', 'layers'], additionalProperties: false },
+  }, required: ['name', 'expectedSha256', 'plan'], additionalProperties: false } },
+  { name: 'studio_render_scene_svg', description: 'Render one vector-only scene frame as deterministic headless SVG. Character rig/mesh scenes are explicitly rejected until the headless character renderer is complete.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, frame: { type: 'integer', minimum: 1 } }, required: ['name', 'sceneId'], additionalProperties: false } },
   { name: 'studio_write_project', description: 'Create or replace a structurally checked .rimanim project. Existing files require the current expectedSha256 returned by studio_read_project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, content: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'content'], additionalProperties: false } },
   { name: 'render_queue_list', description: 'List durable render jobs and their persisted lifecycle state.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'render_job_status', description: 'Get status and progress for one render job.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
@@ -155,6 +339,23 @@ async function callTool(name, args = {}) {
       if (file.length > MAX_PROJECT_BYTES) throw new Error('Project exceeds the 64 MiB MCP read limit');
       const project = validateProject(JSON.parse(file.toString('utf8')));
       return { name: args.name, project, sha256: digest(file) };
+    }
+    case 'studio_create_scene_from_plan': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = validateDirectorScenePlan(args.plan, project);
+      project.scenes.push(scene);
+      const saved = await commitProjectMutation(args.name, bytes, path, project);
+      return { ...saved, scene: { id: scene.id, name: scene.name, durationFrames: scene.durationFrames, layers: scene.layers.length, objects: scene.layers.reduce((sum, layer) => sum + layer.objects.length, 0) } };
+    }
+    case 'studio_render_scene_svg': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const rendered = renderSceneFrameSvg(project, scene, args.frame ?? 1);
+      return { sceneId: scene.id, sceneName: scene.name, fps: project.settings.fps, ...rendered };
     }
     case 'studio_write_project': {
       const path = safeProjectPath(args.name);

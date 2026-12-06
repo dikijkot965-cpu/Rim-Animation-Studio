@@ -12,6 +12,10 @@ npm run mcp
 
 Переменные окружения:
 
+- `RIM_MCP_TRANSPORT` — `stdio` (по умолчанию) или `http` для stateless Streamable HTTP.
+- `RIM_MCP_TOKEN` — Bearer secret не короче 32 символов для HTTP transport.
+- `RIM_MCP_ALLOWED_ORIGINS` — точные browser origins через запятую; без wildcard.
+- `PORT` / `RIM_MCP_PORT` и `HOST` — bind-параметры HTTP сервера.
 - `RIM_PROJECT_DIR` — каталог проектов `.rimanim` (по умолчанию `./projects`).
 - `RIM_RENDER_WORKER_URL` — базовый HTTPS URL Render Worker.
 - `RIM_RENDER_TOKEN` — Bearer token Worker; не записывается в проекты.
@@ -25,6 +29,8 @@ npm run mcp
 | `studio_project_summary` | краткая сводка проекта и счётчики сущностей |
 | `studio_read_scene` | чтение отдельной сцены по ID |
 | `studio_read_character` | чтение отдельной записи Character DNA по ID |
+| `studio_create_scene_from_plan` | AI Director: создание сцены из проверяемого плана |
+| `studio_render_scene_svg` | headless SVG-рендер конкретного кадра векторной сцены |
 | `studio_write_project` | атомарная запись проекта с optimistic concurrency |
 | `render_worker_health` | проверка доступности worker |
 | `render_queue_list` | список сохранённых заданий |
@@ -35,6 +41,20 @@ npm run mcp
 MCP выполняет базовую структурную проверку JSON (schemaVersion, id, scenes, characters), но не подменяет полную Zod-валидацию редактора. Перед использованием изменённого проекта его следует открыть в Studio и дать приложению выполнить полную проверку схемы. Перед каждой заменой существующего проекта MCP сохраняет неизменяемую копию в `.rim-history/<project-name>/`. Доступны просмотр версий и восстановление выбранной ревизии; восстановление также сохраняет текущую версию перед заменой. Запись существующего проекта требует `expectedSha256`, полученного из последнего чтения. Это предотвращает незаметное затирание изменений, внесённых другим клиентом. Проекты ограничены 64 MiB, имена ограничены форматом простого имени файла, символические ссылки отклоняются, запись выполняется через временный файл и атомарное переименование.
 
 MCP server — отдельный процесс. Для локального stdio режима его нужно зарегистрировать в MCP host с командой `node` и аргументом `services/mcp-server/server.mjs`. Для удалённого облачного клиента нужен HTTP режим, HTTPS reverse proxy, секретный токен и регистрация удалённого MCP endpoint в настройках клиента. Наличие исходника не означает, что endpoint уже развёрнут или подключён к конкретному аккаунту ChatGPT; это отдельный deployment/onboarding шаг.
+
+## AI Director и headless SVG renderer
+
+MCP предоставляет два новых производственных инструмента:
+
+- `studio_create_scene_from_plan` — AI Director передаёт декларативный план новой сцены: длительность, фон, слои, геометрию rect/ellipse/path, z-order и transform keyframes. Сервер проверяет идентификаторы, лимиты размеров/количества объектов, диапазоны координат, палитру и кадры анимации. Создание требует актуальный `expectedSha256`; перед записью создаётся snapshot проекта. Повторное использование уже существующего `sceneId` запрещено, поэтому повторная доставка запроса не создаёт дубликат.
+- `studio_render_scene_svg` — headless-рендер конкретного кадра в SVG без браузера и без запуска Vite. Рендерер использует точное положение кадра, интерполяцию transform keyframes и стабильную сортировку слоёв по zIndex. В ответе возвращаются SVG, размеры, номер кадра и число отрисованных объектов.
+
+Ограничения headless SVG версии:
+- Поддерживаются векторные `rect`, `ellipse` и `path`.
+- Разрешение берётся из настроек проекта; максимум 5 000 видимых объектов на кадр.
+- Цвета ограничены безопасными CSS named colors и hex-значениями; произвольные CSS-функции/URL запрещены.
+- Сцены с Character instances намеренно отклоняются: rig/mesh renderer пока работает в browser Canvas и ещё не портирован в headless runtime.
+- SVG-кадр — это не MP4. Для H.264 требуется PNG pipeline и отдельно развернутый FFmpeg Render Worker. Следующий этап — headless PNG rasterizer с полным совпадением browser compositor и character rig.
 
 ## Durable Render Worker
 

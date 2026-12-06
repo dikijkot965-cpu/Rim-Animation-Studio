@@ -114,3 +114,34 @@
 - Каждую новую команду строить на доменной операции, которую можно тестировать отдельно от UI.
 - Любой рендер должен иметь ограничения памяти, размеров, времени и дискового пространства.
 - Сначала feature branch + PR + CI; публикацию считать успешной только после подтверждённого Pages deployment.
+
+
+## Дополнение: подтверждённый статус после PR #45–#47
+
+Предыдущие разделы документа фиксируют исходный аудит и историю этапов. После их написания в `main` объединены:
+
+- PR #45: единый Scene Evaluator, z-order compositor и последовательный PNG frame pipeline.
+- PR #46: end-to-end MP4 worker pipeline с потоковой загрузкой PNG, FFmpeg и cleanup.
+- PR #47: durable render queue recovery, MCP stdio/Streamable HTTP, инструменты управления проектами, immutable snapshots и restore.
+
+GitHub Actions для merge commit PR #47 завершился успешно (run #202): core, mesh, Worker, MCP, end-to-end render integration, TypeScript strict build, Vite production build и GitHub Pages deployment.
+
+### Текущая реализация AI Director / headless
+
+В следующем этапе добавляется:
+
+- `studio_create_scene_from_plan`: декларативное создание новой сцены через MCP с проверкой лимитов, геометрии, цветов, keyframes и optimistic concurrency; перед изменением создаётся snapshot.
+- `studio_render_scene_svg`: детерминированный headless SVG render одного кадра для векторных слоёв; учитываются transform keyframes, easing, opacity и zIndex.
+
+Это первая headless render ступень, не финальный offline renderer: сцены с Character instances пока отклоняются, потому что rig/mesh skinning остаётся browser Canvas кодом. SVG кадр не равен PNG/MP4. Для полного project-to-MP4 конвейера ещё необходимы headless rasterization, перенос общего Character rig/mesh renderer, PNG upload и интеграция с FFmpeg Worker.
+
+### Следующие P0/P1 задачи
+
+1. Общий render backend, который даёт пиксельно согласованные browser preview и headless frame output.
+2. Headless rasterization SVG/vector + character rig/mesh с PNG output.
+3. MCP batch rendering с ограничением памяти, отменой, прогрессом и возобновлением после перезапуска.
+4. AI Director storyboard/shot planning и безопасное применение плана к существующим проектам, не только создание новой сцены.
+5. Browser E2E и visual regression tests на эталонных кадрах.
+6. Production deployment MCP и Render Worker с persistent storage, HTTPS, секретами и health monitoring.
+
+Не считать MCP подключённым к ChatGPT или FFmpeg Worker развёрнутым, пока отдельный deployment и клиентская регистрация не проверены.

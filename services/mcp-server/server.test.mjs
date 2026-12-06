@@ -98,6 +98,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_list_project_revisions'));
   assert.ok(names.includes('studio_restore_project_revision'));
   assert.ok(names.includes('studio_write_project'));
+  assert.ok(names.includes('studio_create_scene_from_plan'));
+  assert.ok(names.includes('studio_render_scene_svg'));
   assert.ok(names.includes('render_queue_list'));
   assert.ok(names.includes('render_job_retry'));
   assert.ok(names.includes('render_job_cancel'));
@@ -191,4 +193,80 @@ test('MCP project updates create immutable snapshots and restore with optimistic
   assert.ok(restored.sha256);
   assert.equal(invoke('studio_read_project', { name: 'test.rimanim' }).project.name, 'original');
   assert.equal(invoke('studio_list_project_revisions', { name: 'test.rimanim' }).revisions.length, 2);
+});
+
+test('AI Director creates a versioned scene plan and headless SVG renderer evaluates exact keyframes', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'rim-ai-director-'));
+  t.after(async () => { await rm(root, { recursive: true, force: true }); });
+  const script = resolve('services/mcp-server/server.mjs');
+  const invoke = (name, args) => {
+    const input = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }),
+    ].join('\n') + '\n';
+    const child = spawnSync(process.execPath, [script], {
+      input, encoding: 'utf8', timeout: 5000,
+      env: { ...process.env, RIM_PROJECT_DIR: root },
+    });
+    assert.equal(child.status, 0, child.stderr);
+    const messages = child.stdout.trim().split('\n').map(line => JSON.parse(line));
+    const result = messages[1].result;
+    if (result.isError) throw new Error(result.content?.[0]?.text ?? 'MCP tool failed');
+    return JSON.parse(result.content[0].text);
+  };
+
+  const initial = {
+    format: 'rimanim', schemaVersion: 1, id: 'director-project', name: 'Director Test',
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    settings: { width: 1920, height: 1080, fps: 24 }, characters: [],
+    scenes: [{ id: 'scene-existing', name: 'Existing', durationFrames: 24, background: '#ffffff', layers: [], characters: [] }],
+  };
+  invoke('studio_write_project', { name: 'director.rimanim', content: JSON.stringify(initial) });
+  const current = invoke('studio_read_project', { name: 'director.rimanim' });
+  const plan = {
+    sceneId: 'scene-director-001', name: 'AI Director Scene', durationFrames: 11, background: '#f0f0f0',
+    layers: [{ name: 'Main Shapes', zIndex: 2, objects: [
+      {
+        kind: 'rect', x: 10, y: 20, width: 20, height: 20, stroke: '#111111', fill: '#ff0000',
+        keyframes: [
+          { frame: 1, x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+          { frame: 11, x: 110, y: 20, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+        ],
+      },
+      { kind: 'ellipse', x: 40, y: 40, width: 30, height: 20, stroke: 'black', fill: 'transparent' },
+      { kind: 'path', x: 0, y: 0, width: 10, height: 10, stroke: '#000000', fill: 'transparent', points: [{ x: 1, y: 2 }, { x: 3, y: 4 }] },
+    ] }],
+  };
+  assert.throws(() => invoke('studio_create_scene_from_plan', {
+    name: 'director.rimanim', expectedSha256: current.sha256,
+    plan: { ...plan, sceneId: 'scene-unsafe', layers: [{ name: 'Unsafe', objects: [{ kind: 'rect', x: 0, y: 0, width: 1, height: 1, fill: 'url(https://attacker.invalid)' }] }] },
+  }), /simple CSS color/);
+
+  const created = invoke('studio_create_scene_from_plan', {
+    name: 'director.rimanim', expectedSha256: current.sha256, plan,
+  });
+  assert.equal(created.scene.id, plan.sceneId);
+  assert.equal(created.scene.objects, 3);
+  assert.equal(created.snapshotCreated, true);
+
+  const frame = invoke('studio_render_scene_svg', {
+    name: 'director.rimanim', sceneId: plan.sceneId, frame: 6,
+  });
+  assert.equal(frame.frame, 6);
+  assert.equal(frame.objectCount, 3);
+  assert.match(frame.svg, /<svg /);
+  assert.match(frame.svg, /fill="#ff0000"/);
+  assert.match(frame.svg, /translate\(70 30\)/);
+  assert.match(frame.svg, /<ellipse /);
+  assert.match(frame.svg, /<path d="M 1 2 L 3 4"/);
+
+  const afterCreate = invoke('studio_read_project', { name: 'director.rimanim' });
+  assert.throws(() => invoke('studio_create_scene_from_plan', {
+    name: 'director.rimanim', expectedSha256: afterCreate.sha256,
+    plan: { ...plan, name: 'Duplicate Scene' },
+  }), /already exists/);
+  assert.throws(() => invoke('studio_create_scene_from_plan', {
+    name: 'director.rimanim', expectedSha256: current.sha256,
+    plan: { ...plan, sceneId: 'scene-stale', name: 'Stale Plan' },
+  }), /Project changed since it was read/);
 });
