@@ -81,7 +81,13 @@ try {
   assert.ok(rigRenderCalls.scales.some(([x, y]) => x === 1.5 && y === 0.75), 'character instance scale is applied during export');
   assert.doesNotThrow(() => drawCharacter(rigRenderContext, renderRigDNA, { x: 400, y: 300 }, { 'upper-arm-left': 35 }));
   const scaledCharacter = { ...renderRigDNA, proportions: { headScale: 1.5, torsoScale: 0.8, limbScale: 1.1 } };
-  assert.equal(evaluateCharacterSkeleton(scaledCharacter, { x: 0, y: 0 }).length, 16);
+  const baselineCharacterBones = evaluateCharacterSkeleton(renderRigDNA, { x: 0, y: 0 });
+  const scaledCharacterBones = evaluateCharacterSkeleton(scaledCharacter, { x: 0, y: 0 });
+  assert.equal(scaledCharacterBones.length, 16);
+  const endpoint = (bones, id) => bones.find(bone => bone.boneId === id).end;
+  assert.notDeepEqual(endpoint(scaledCharacterBones, 'head'), endpoint(baselineCharacterBones, 'head'), 'headScale changes the rendered head bone endpoint');
+  assert.notDeepEqual(endpoint(scaledCharacterBones, 'torso'), endpoint(baselineCharacterBones, 'torso'), 'torsoScale changes the rendered torso bone endpoint');
+  assert.notDeepEqual(endpoint(scaledCharacterBones, 'foot-left'), endpoint(baselineCharacterBones, 'foot-left'), 'limbScale changes the rendered limb chain endpoint');
   assert.doesNotThrow(() => drawCharacter(rigRenderContext, scaledCharacter, { x: 400, y: 300 }));
 
   assert.doesNotThrow(() => validateBrowserRenderSettings(1920, 1080, 24, 240));
