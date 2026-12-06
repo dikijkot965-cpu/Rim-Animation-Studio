@@ -48,13 +48,17 @@ MCP предоставляет два новых производственны�
 
 - `studio_create_scene_from_plan` — AI Director передаёт декларативный план новой сцены: длительность, фон, слои, геометрию rect/ellipse/path, z-order и transform keyframes. Сервер проверяет идентификаторы, лимиты размеров/количества объектов, диапазоны координат, палитру и кадры анимации. Создание требует актуальный `expectedSha256`; перед записью создаётся snapshot проекта. Повторное использование уже существующего `sceneId` запрещено, поэтому повторная доставка запроса не создаёт дубликат.
 - `studio_render_scene_svg` — headless-рендер конкретного кадра в SVG без браузера и без запуска Vite. Рендерер использует точное положение кадра, интерполяцию transform keyframes и стабильную сортировку слоёв по zIndex. В ответе возвращаются SVG, размеры, номер кадра и число отрисованных объектов.
+- `studio_render_scene_to_mp4` — полный headless vector-only pipeline: рендер одного PNG за раз, последовательная отправка в durable Render Worker, FFmpeg encoding, потоковое сохранение MP4 в `.rim-renders/<project>/<scene>.mp4`. В памяти не накапливается вся последовательность кадров.
+- `render_job_download` — забирает готовый MP4 из durable Worker после разрыва MCP вызова или таймаута.
 
-Ограничения headless SVG версии:
+Headless PNG/MP4 rasterizer реализован отдельным Node.js модулем `services/mcp-server/headlessRenderer.mjs`: RGBA software rasterizer + PNG encoder на встроенном `node:zlib`. Он обрабатывает один кадр за раз, ограничивает разрешение 3840×2160, 5 000 объектов и 50 млн raster operations на кадр; MP4 output ограничен 2 GiB и записывается атомарно из временного файла. Worker job сохраняется при ошибке/таймауте, чтобы его можно было проверить, повторить или скачать отдельным MCP инструментом.
+
+Ограничения headless renderer версии:
 - Поддерживаются векторные `rect`, `ellipse` и `path`.
 - Разрешение берётся из настроек проекта; максимум 5 000 видимых объектов на кадр.
 - Цвета ограничены безопасными CSS named colors и hex-значениями; произвольные CSS-функции/URL запрещены.
 - Сцены с Character instances намеренно отклоняются: rig/mesh renderer пока работает в browser Canvas и ещё не портирован в headless runtime.
-- SVG-кадр — это не MP4. Для H.264 требуется PNG pipeline и отдельно развернутый FFmpeg Render Worker. Следующий этап — headless PNG rasterizer с полным совпадением browser compositor и character rig.
+- PNG/MP4 headless pipeline работает только для vector-only сцен; сцены с Character instances отклоняются, чтобы не выпускать файл с молча пропущенными персонажами. Software rasterizer пока не имеет subpixel antialiasing и не обещает pixel-perfect parity с browser Canvas. Для MP4 нужен отдельно развернутый FFmpeg Render Worker. Следующий этап — перенос Character rig/mesh skinning и единый compositor между browser и headless backends.
 
 ## Durable Render Worker
 
