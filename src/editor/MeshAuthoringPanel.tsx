@@ -14,10 +14,11 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
   const [selectedPolygonId, setSelectedPolygonId] = useState('');
   const [boneId, setBoneId] = useState(character.skeleton?.rootBoneId ?? '');
   const [draggingVertexId, setDraggingVertexId] = useState('');
+  const [dragPreviewMesh, setDragPreviewMesh] = useState<CharacterMesh | null>(null);
   const [drawingContour, setDrawingContour] = useState(false);
   const [contourPoints, setContourPoints] = useState<Point[]>([]);
   const [contourFill, setContourFill] = useState('#35594e');
-  const mesh = character.mesh;
+  const mesh = dragPreviewMesh ?? character.mesh;
   const selectedVertex = mesh?.vertices.find(vertex => vertex.id === selectedVertexId);
   const selectedPolygon = mesh?.polygons.find(polygon => polygon.id === selectedPolygonId);
   const issues = useMemo(() => inspectCharacterMesh(character), [character]);
@@ -50,6 +51,7 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
     svg.setPointerCapture(event.pointerId);
     setSelectedVertexId(vertexId);
     setSelectedPolygonId('');
+    setDragPreviewMesh(mesh);
     setDraggingVertexId(vertexId);
   };
 
@@ -84,7 +86,13 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
   const moveVertex = (event: ReactPointerEvent<SVGSVGElement>) => {
     if (!draggingVertexId || !mesh || disabled) return;
     const point = toMeshPoint(event);
-    if (point) patch(moveMeshVertex(mesh, draggingVertexId, point.x, point.y));
+    if (point) setDragPreviewMesh(moveMeshVertex(mesh, draggingVertexId, point.x, point.y));
+  };
+
+  const finishVertexDrag = () => {
+    setDraggingVertexId('');
+    if (dragPreviewMesh && dragPreviewMesh !== character.mesh) patch(dragPreviewMesh);
+    setDragPreviewMesh(null);
   };
 
   const create = () => {
@@ -124,8 +132,8 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
         aria-label="Редактор геометрии персонажа: перетаскивайте круглые маркеры вершин"
         onPointerDown={addContourPoint}
         onPointerMove={moveVertex}
-        onPointerUp={event => { setDraggingVertexId(''); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
-        onPointerCancel={() => setDraggingVertexId('')}
+        onPointerUp={event => { finishVertexDrag(); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
+        onPointerCancel={finishVertexDrag}
       >
         <defs><pattern id="mesh-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#777" strokeOpacity=".16" strokeWidth=".7"/></pattern></defs>
         <rect x="-190" y="-260" width="380" height="540" fill="url(#mesh-grid)"/>
