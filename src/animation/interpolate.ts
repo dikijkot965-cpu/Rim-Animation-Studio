@@ -20,7 +20,10 @@ export function interpolateKeyframes(keys: Keyframe[], frame: number): Omit<Keyf
   const rightIndex = ordered.findIndex(k => k.frame >= frame); const a = ordered[rightIndex-1]; const b = ordered[rightIndex];
   const t = clamp01((frame-a.frame)/(b.frame-a.frame));
   const lerp = (x:number,y:number) => x+(y-x)*t;
-  return { x:lerp(a.x,b.x), y:lerp(a.y,b.y), rotation:lerp(a.rotation,b.rotation), scaleX:lerp(a.scaleX,b.scaleX), scaleY:lerp(a.scaleY,b.scaleY) };
+  let rotationDelta = (b.rotation-a.rotation)%360;
+  if(rotationDelta>180)rotationDelta-=360;
+  if(rotationDelta< -180)rotationDelta+=360;
+  return { x:lerp(a.x,b.x), y:lerp(a.y,b.y), rotation:a.rotation+rotationDelta*t, scaleX:lerp(a.scaleX,b.scaleX), scaleY:lerp(a.scaleY,b.scaleY) };
 }
 
 
