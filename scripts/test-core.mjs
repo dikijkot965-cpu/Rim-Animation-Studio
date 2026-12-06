@@ -100,9 +100,9 @@ try {
     { frame: 7, opacity: 0.1155, tint: '#69b9d0' },
   ], 'multi-frame onion skin fades older and future frames by distance');
   assert.deepEqual(getOnionSkinFrames(1, 10, { beforeFrames: 4, afterFrames: 3 }).map(item => item.frame), [2, 3, 4],
-    'onion skin clips future guides to the scene start boundary');
+    'onion skin omits previous guides at the scene start');
   assert.deepEqual(getOnionSkinFrames(10, 10, { beforeFrames: 3, afterFrames: 4 }).map(item => item.frame), [7, 8, 9],
-    'onion skin clips previous guides to the scene end boundary');
+    'onion skin omits future guides at the scene end');
   assert.deepEqual(getOnionSkinFrames(5, 10, { beforeFrames: 0, afterFrames: 0 }), [],
     'zero onion skin range disables all ghost frames');
   assert.deepEqual(getOnionSkinFrames(5, 10, { beforeFrames: 99, afterFrames: 99 }).map(item => item.frame), [1, 2, 3, 4, 6, 7, 8, 9],
