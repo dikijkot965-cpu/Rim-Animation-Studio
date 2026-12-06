@@ -310,7 +310,6 @@ async function renderSceneToWorker(project, scene, name, timeoutMs = 30 * 60 * 1
       project.settings.width % 2 || project.settings.height % 2 || !Number.isInteger(project.settings.fps)) {
     throw new Error('Server MP4 render requires even integer dimensions and integer FPS');
   }
-  if (scene.characters?.length) throw new Error('Server MP4 render currently supports vector-only scenes; character rig/mesh rendering is the next renderer stage');
   const created = await workerRequest('/v1/jobs', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ width: project.settings.width, height: project.settings.height, fps: project.settings.fps, frameCount: scene.durationFrames }),
