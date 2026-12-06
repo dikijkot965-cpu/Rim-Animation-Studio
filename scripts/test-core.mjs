@@ -374,6 +374,23 @@ try {
       polygons: [{ id: 'body', vertexIds: ['v0', 'v1', 'v2'], fill: '#35594e', stroke: '#202020', strokeWidth: 2, layer: 0 }],
     },
   };
+  const baseHead = evaluateSkeleton(meshCharacter.skeleton, { x: 0, y: 0 }).find(bone => bone.boneId === 'head');
+  const headMesh = {
+    ...meshCharacter,
+    mesh: {
+      vertices: [
+        { id: 'head-tip', x: baseHead.end.x, y: baseHead.end.y, weights: { head: 1 } },
+        { id: 'head-side-a', x: baseHead.end.x + 4, y: baseHead.end.y, weights: { head: 1 } },
+        { id: 'head-side-b', x: baseHead.end.x, y: baseHead.end.y + 4, weights: { head: 1 } },
+      ],
+      polygons: [{ id: 'head-triangle', vertexIds: ['head-tip', 'head-side-a', 'head-side-b'], fill: '#ffffff', stroke: '#000000', strokeWidth: 1, layer: 0 }],
+    },
+  };
+  const enlargedHead = { ...headMesh, proportions: { ...headMesh.proportions, headScale: 1.5 } };
+  const enlargedHeadMesh = deformCharacterMesh(enlargedHead, { x: 0, y: 0 });
+  const expectedHeadTip = evaluateCharacterSkeleton(enlargedHead, { x: 0, y: 0 }).find(bone => bone.boneId === 'head').end;
+  assert.ok(Math.abs(enlargedHeadMesh.vertices[0].x - expectedHeadTip.x) < 1e-8, 'mesh head tip follows headScale along the head bone');
+  assert.ok(Math.abs(enlargedHeadMesh.vertices[0].y - expectedHeadTip.y) < 1e-8, 'mesh head tip follows headScale along the head bone');
   const deformedMesh = deformCharacterMesh(meshCharacter, { x: 100, y: 50 }, { pelvis: 20 });
   assert.equal(deformedMesh.vertices.length, 3);
   assert.ok(Math.abs(deformedMesh.vertices[0].x - 100) < 1e-8);
