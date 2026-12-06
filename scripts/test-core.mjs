@@ -61,6 +61,26 @@ try {
   const evaluatedCompositor = evaluateSceneFrame(compositorScene, [compositorCharacter], 1, 1920, 1080);
   assert.deepEqual(evaluatedCompositor.items.map(item => item.id), [compositorScene.layers[0].id, 'behind', compositorScene.layers[1].id, 'front', compositorScene.layers[2].id],
     'characters can be composited between background, middle and foreground layers');
+  compositorScene.layers[0].objects.push({ id: 'background-shape', kind: 'rect', x: 0, y: 0, width: 10, height: 10, stroke: 'transparent', fill: '#111111', strokeWidth: 0, opacity: 1 });
+  compositorScene.layers[2].objects.push({ id: 'foreground-shape', kind: 'rect', x: 0, y: 0, width: 10, height: 10, stroke: 'transparent', fill: '#333333', strokeWidth: 0, opacity: 1 });
+  compositorCharacter.mesh = {
+    vertices: [
+      { id: 'mesh-a', x: 0, y: 0, weights: { pelvis: 1 } },
+      { id: 'mesh-b', x: 12, y: 0, weights: { pelvis: 1 } },
+      { id: 'mesh-c', x: 0, y: 12, weights: { pelvis: 1 } },
+    ],
+    polygons: [{ id: 'mesh-poly', vertexIds: ['mesh-a', 'mesh-b', 'mesh-c'], fill: '#222222', stroke: 'transparent', strokeWidth: 0, layer: 0 }],
+  };
+  const compositePaintOrder = [];
+  const compositeContext = {
+    ...mockContext,
+    fillRect() { compositePaintOrder.push(this.fillStyle); },
+    fill() { compositePaintOrder.push(this.fillStyle); },
+    stroke() {}, ellipse() {}, arc() {}, quadraticCurveTo() {}, closePath() {},
+  };
+  renderSceneFrame(compositeContext, compositorScene, 1920, 1080, 1, [compositorCharacter]);
+  assert.deepEqual(compositePaintOrder.filter(color => ['#111111', '#222222', '#333333'].includes(color)), ['#111111', '#222222', '#333333'],
+    'the real frame renderer paints character artwork between the correct scene layers');
   assert.equal(evaluateSceneFrame(compositorScene, [compositorCharacter], 0, 1920, 1080).frame, 1);
   assert.equal(evaluateSceneFrame(compositorScene, [compositorCharacter], 999, 1920, 1080).frame, compositorScene.durationFrames);
   assert.throws(() => evaluateSceneFrame(compositorScene, [compositorCharacter], Number.NaN, 1920, 1080), /finite/);
