@@ -73,6 +73,20 @@ const poseKeyframeSchema = z.object({
   pose: z.record(z.number().finite()),
   easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional(),
 });
+const poseKeyframesSchema = z.array(poseKeyframeSchema).superRefine((keyframes, context) => {
+  const frames = new Set<number>();
+  const ids = new Set<string>();
+  keyframes.forEach((keyframe, index) => {
+    if (frames.has(keyframe.frame)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate pose keyframe frame: ${keyframe.frame}` });
+    }
+    if (ids.has(keyframe.id)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: `Duplicate pose keyframe id: ${keyframe.id}` });
+    }
+    frames.add(keyframe.frame);
+    ids.add(keyframe.id);
+  });
+});
 const characterSchema = z.object({
   id: z.string().min(1), name: z.string().min(1), description: z.string(), palette: z.array(z.string()),
   locked: z.boolean(), referenceAssetIds: z.array(z.string()),
@@ -80,7 +94,7 @@ const characterSchema = z.object({
   appearance: z.object({ hair: z.string(), eyes: z.string(), clothing: z.string(), accessories: z.array(z.string()) }),
   skeleton: skeletonRigSchema.optional(),
 });
-const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.string().min(1), name: z.string(), keyframes: z.array(keyframeSchema), poseKeyframes: z.array(poseKeyframeSchema).optional() });
+const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.string().min(1), name: z.string(), keyframes: z.array(keyframeSchema), poseKeyframes: poseKeyframesSchema.optional() });
 const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive(), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema) });
 export const projectSchema = z.object({
   format: z.literal('rimanim'), schemaVersion: z.literal(1), id: z.string().min(1), name: z.string().min(1),
