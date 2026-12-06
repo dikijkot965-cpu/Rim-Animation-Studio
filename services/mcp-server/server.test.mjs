@@ -203,13 +203,13 @@ test('AI Director creates a versioned scene plan and headless SVG renderer evalu
     const input = [
       JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
       JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }),
-    ].join('\\n') + '\\n';
+    ].join('\n') + '\n';
     const child = spawnSync(process.execPath, [script], {
       input, encoding: 'utf8', timeout: 5000,
       env: { ...process.env, RIM_PROJECT_DIR: root },
     });
     assert.equal(child.status, 0, child.stderr);
-    const messages = child.stdout.trim().split('\\n').map(line => JSON.parse(line));
+    const messages = child.stdout.trim().split('\n').map(line => JSON.parse(line));
     const result = messages[1].result;
     if (result.isError) throw new Error(result.content?.[0]?.text ?? 'MCP tool failed');
     return JSON.parse(result.content[0].text);
@@ -249,9 +249,8 @@ test('AI Director creates a versioned scene plan and headless SVG renderer evalu
   assert.match(frame.svg, /fill="#ff0000"/);
   assert.match(frame.svg, /translate\(70 30\)/);
 
-  const staleWrite = invoke('studio_create_scene_from_plan', {
+  assert.throws(() => invoke('studio_create_scene_from_plan', {
     name: 'director.rimanim', expectedSha256: current.sha256,
     plan: { ...plan, sceneId: 'scene-stale', name: 'Stale Plan' },
-  });
-  assert.equal(staleWrite, undefined);
-}).catch(() => {});
+  }), /Project changed since it was read/);
+});
