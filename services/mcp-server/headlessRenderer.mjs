@@ -140,7 +140,6 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
   const corners = [forward(ox, oy), forward(ox + ow, oy), forward(ox + ow, oy + oh), forward(ox, oy + oh)];
   const strokeRadius = strokeWidth / 2 * Math.max(Math.abs(matrix.scaleX), Math.abs(matrix.scaleY));
   const strokePad = strokeRadius + 1;
-  const localStrokeRadius = strokeWidth / 2;
   if (object.kind === 'path') {
     if (strokeWidth === 0) return 0;
     if (!Array.isArray(object.points) || object.points.length < 2 || object.points.length > 10000) throw new Error('Path needs 2 to 10,000 points');
