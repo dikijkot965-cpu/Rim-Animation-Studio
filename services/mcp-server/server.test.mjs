@@ -107,10 +107,10 @@ test('MCP stdio process negotiates protocol and advertises tools using JSON-RPC'
   const input = [
     JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }),
     JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
-  ].join('\\n') + '\\n';
+  ].join('\n') + '\n';
   const child = spawnSync(process.execPath, [script], { input, encoding: 'utf8', timeout: 5000 });
   assert.equal(child.status, 0, child.stderr);
-  const messages = child.stdout.trim().split('\\n').map(line => JSON.parse(line));
+  const messages = child.stdout.trim().split('\n').map(line => JSON.parse(line));
   assert.equal(messages[0].result.serverInfo.name, 'rim-animation-studio');
   assert.equal(messages[0].result.protocolVersion, '2025-03-26');
   assert.ok(messages[1].result.tools.some(tool => tool.name === 'studio_read_project'));
