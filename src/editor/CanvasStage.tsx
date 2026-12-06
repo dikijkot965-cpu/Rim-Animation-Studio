@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
-import type { DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
+import type { CharacterDNA, DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
 import { interpolateObjectKeyframes } from '../animation/interpolate';
 import { getOnionSkinFrames } from '../animation/onionSkin';
 import { hitTestDrawingObject } from '../animation/geometry';
-import { evaluateSkeleton } from '../animation/skeleton';
+import { evaluateCharacterSkeleton, drawCharacter } from '../animation/characterSkinning';
 type Tool = 'select'|'brush'|'rect'|'ellipse';
-export type RigOverlay = { characterId:string; rig:SkeletonRig; pose:SkeletonPose; rootPosition:Point; selectedBoneId?:string|null };
+export type RigOverlay = { characterId:string; character:CharacterDNA; rig:SkeletonRig; pose:SkeletonPose; rootPosition:Point; selectedBoneId?:string|null };
 type Props = { width:number; height:number; durationFrames:number; background:string; layers:Layer[]; activeLayerId:string; tool:Tool; color:string; fillColor:string; strokeWidth:number; frame:number; onionSkin:boolean; selectedObjectId:string|null; rigs?:RigOverlay[]; onBoneSelect?:(characterId:string,boneId:string)=>void; onSelect:(id:string|null)=>void; onMoveStart:()=>void; onAdd:(layerId:string, object:DrawingObject)=>void; onMove:(layerId:string,objectId:string,dx:number,dy:number)=>void };
 type Draft = { kind:Tool; start:Point; end:Point; points:Point[] };
 const transform=(obj:DrawingObject,frame:number)=>interpolateObjectKeyframes(obj.keyframes,frame,{x:obj.x,y:obj.y,rotation:0,scaleX:1,scaleY:1,opacity:obj.opacity});
@@ -18,17 +18,13 @@ function distanceToSegment(point:Point,start:Point,end:Point):number{
 }
 function drawRig(ctx:CanvasRenderingContext2D,overlay:RigOverlay){
  try{
-  const bones=evaluateSkeleton(overlay.rig,overlay.rootPosition,overlay.pose);
-  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-  for(const bone of bones){
-   const selected=overlay.selectedBoneId===bone.boneId;
-   ctx.beginPath();ctx.moveTo(bone.start.x,bone.start.y);ctx.lineTo(bone.end.x,bone.end.y);
-   ctx.strokeStyle=selected?'#d19d4d':'#4b8d83';ctx.lineWidth=selected?10:7;ctx.stroke();
-   ctx.beginPath();ctx.arc(bone.start.x,bone.start.y,selected?7:5,0,Math.PI*2);
-   ctx.fillStyle=selected?'#f0c36b':'#d8eee8';ctx.fill();
+  drawCharacter(ctx,overlay.character,overlay.rootPosition,overlay.pose);
+  // Selection remains a visible editor-only affordance over the rendered artwork.
+  if(overlay.selectedBoneId){
+   const selected=evaluateCharacterSkeleton(overlay.character,overlay.rootPosition,overlay.pose).find(bone=>bone.boneId===overlay.selectedBoneId);
+   if(selected){ctx.save();ctx.beginPath();ctx.moveTo(selected.start.x,selected.start.y);ctx.lineTo(selected.end.x,selected.end.y);ctx.strokeStyle='#d19d4d';ctx.lineWidth=4;ctx.setLineDash([7,5]);ctx.stroke();ctx.restore();}
   }
-  ctx.restore();
- }catch(error){console.warn('Skipping invalid character rig overlay',error);}
+ }catch(error){console.warn('Skipping invalid character skin overlay',error);}
 }
 function drawObject(ctx:CanvasRenderingContext2D,obj:DrawingObject,frame:number,selected=false){
  const t=transform(obj,frame); ctx.save(); ctx.globalAlpha*=t.opacity; ctx.translate(t.x+obj.width/2,t.y+obj.height/2);ctx.rotate(t.rotation*Math.PI/180);ctx.scale(t.scaleX,t.scaleY);ctx.translate(-obj.x-obj.width/2,-obj.y-obj.height/2);
@@ -50,7 +46,7 @@ export function CanvasStage({width,height,durationFrames,background,layers,activ
   if(draft){ctx.save();ctx.strokeStyle=color;ctx.fillStyle=fillColor==='transparent'?'#000000':fillColor;ctx.lineWidth=strokeWidth;ctx.setLineDash([]);if(draft.kind==='brush'&&draft.points.length){ctx.beginPath();ctx.moveTo(draft.points[0].x,draft.points[0].y);for(const p of draft.points.slice(1))ctx.lineTo(p.x,p.y);ctx.stroke()}else if(draft.kind==='rect'){if(fillColor!=='transparent')ctx.fillRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y);ctx.strokeRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y)}else if(draft.kind==='ellipse'){ctx.beginPath();ctx.ellipse((draft.start.x+draft.end.x)/2,(draft.start.y+draft.end.y)/2,Math.abs(draft.end.x-draft.start.x)/2,Math.abs(draft.end.y-draft.start.y)/2,0,0,Math.PI*2);if(fillColor!=='transparent')ctx.fill();ctx.stroke()}ctx.restore();}
  },[width,height,durationFrames,background,layers,frame,onionSkin,selectedObjectId,rigs,draft,color,fillColor,strokeWidth]);
  const hitTest=(p:Point)=>{for(const layer of [...layers].reverse()){if(!layer.visible||layer.locked)continue;for(const obj of [...layer.objects].reverse()){if(hitTestDrawingObject(obj,frame,p,12))return{obj,layer};}}return null};
- const hitRig=(p:Point)=>{for(const rig of [...rigs].reverse()){try{const bones=evaluateSkeleton(rig.rig,rig.rootPosition,rig.pose);for(const bone of [...bones].reverse()){if(distanceToSegment(p,bone.start,bone.end)<=12)return{characterId:rig.characterId,boneId:bone.boneId}}}catch{continue}}return null};
+ const hitRig=(p:Point)=>{for(const rig of [...rigs].reverse()){try{const bones=evaluateCharacterSkeleton(rig.character,rig.rootPosition,rig.pose);for(const bone of [...bones].reverse()){if(distanceToSegment(p,bone.start,bone.end)<=12)return{characterId:rig.characterId,boneId:bone.boneId}}}catch{continue}}return null};
  const down=(e:PointerEvent<HTMLCanvasElement>)=>{const p=coords(e);if(tool==='select'){const rigHit=hitRig(p);if(rigHit){onSelect(null);onBoneSelect?.(rigHit.characterId,rigHit.boneId);return;}const hit=hitTest(p);onSelect(hit?.obj.id??null);if(hit&&!hit.layer.locked){e.currentTarget.setPointerCapture(e.pointerId);onMoveStart();dragRef.current={id:hit.obj.id,layerId:hit.layer.id,last:p};}return;}const layer=layers.find(l=>l.id===activeLayerId);if(!layer||layer.locked||!layer.visible)return;e.currentTarget.setPointerCapture(e.pointerId);const d={kind:tool,start:p,end:p,points:[p]};draftRef.current=d;setDraft(d);};
  const move=(e:PointerEvent<HTMLCanvasElement>)=>{const p=coords(e);if(dragRef.current){const d=dragRef.current;onMove(d.layerId,d.id,p.x-d.last.x,p.y-d.last.y);dragRef.current={...d,last:p};return;}if(!draftRef.current)return;const old=draftRef.current;const next={...old,end:p,points:old.kind==='brush'?[...old.points,p]:old.points};draftRef.current=next;setDraft(next);};
  const up=(_e:PointerEvent<HTMLCanvasElement>)=>{if(dragRef.current){dragRef.current=null;return;}const d=draftRef.current;if(!d)return;const points=d.kind==='brush'?d.points:[d.start,d.end];const bounds=points.reduce((value,p)=>({minX:Math.min(value.minX,p.x),minY:Math.min(value.minY,p.y),maxX:Math.max(value.maxX,p.x),maxY:Math.max(value.maxY,p.y)}),{minX:Number.POSITIVE_INFINITY,minY:Number.POSITIVE_INFINITY,maxX:Number.NEGATIVE_INFINITY,maxY:Number.NEGATIVE_INFINITY});const x=bounds.minX,y=bounds.minY,w=Math.max(1,bounds.maxX-bounds.minX),h=Math.max(1,bounds.maxY-bounds.minY);const common={id:crypto.randomUUID(),x,y,width:w,height:h,stroke:color,fill:d.kind==='brush'?'transparent':fillColor,strokeWidth,opacity:1};let object:DrawingObject|null=null;if(d.kind==='brush'&&d.points.length>1)object={...common,kind:'path',points:d.points};if(d.kind==='rect'&&w>1&&h>1)object={...common,kind:'rect'};if(d.kind==='ellipse'&&w>1&&h>1)object={...common,kind:'ellipse'};if(object)onAdd(activeLayerId,object);draftRef.current=null;setDraft(null);};

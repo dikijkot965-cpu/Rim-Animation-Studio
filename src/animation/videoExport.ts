@@ -1,6 +1,7 @@
 import type { CharacterDNA, RimProject, Scene, DrawingObject } from '../core/types';
 import { interpolateKeyframes, interpolateObjectKeyframes } from './interpolate';
-import { evaluatePoseKeyframes, evaluateSkeleton } from './skeleton';
+import { evaluatePoseKeyframes } from './skeleton';
+import { drawCharacter } from './characterSkinning';
 
 const MAX_BROWSER_RENDER_WIDTH = 3840;
 const MAX_BROWSER_RENDER_HEIGHT = 2160;
@@ -84,23 +85,7 @@ export function renderSceneFrame(
       ? { x: transform.x, y: transform.y }
       : { x: width * (0.32 + index * 0.24), y: height * 0.72 };
     const pose = evaluatePoseKeyframes(instance.poseKeyframes, frame);
-    const bones = evaluateSkeleton(character.skeleton, rootPosition, pose);
-    context.save();
-    context.lineCap = 'round';
-    context.lineJoin = 'round';
-    for (const bone of bones) {
-      context.beginPath();
-      context.moveTo(bone.start.x, bone.start.y);
-      context.lineTo(bone.end.x, bone.end.y);
-      context.strokeStyle = '#4b8d83';
-      context.lineWidth = 7;
-      context.stroke();
-      context.beginPath();
-      context.arc(bone.start.x, bone.start.y, 5, 0, Math.PI * 2);
-      context.fillStyle = '#d8eee8';
-      context.fill();
-    }
-    context.restore();
+    drawCharacter(context, character, rootPosition, pose);
   });
 }
 
