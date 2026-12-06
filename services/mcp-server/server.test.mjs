@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { inflateSync } from 'node:zlib';
-import { renderSceneFramePng } from './headlessRenderer.mjs';
+import { renderSceneFramePng, rasterLine, rasterPolygon } from './headlessRenderer.mjs';
 import { createRenderWorkerServer } from '../render-worker/server.mjs';
 import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer } from './server.mjs';
 
@@ -447,4 +447,43 @@ test('headless PNG renderer draws procedural skeleton characters and weighted me
   }
   const meshRaw = inflateSync(Buffer.concat(meshChunks));
   assert.deepEqual([...meshRaw.subarray(pixelIndex(15, 10), pixelIndex(15, 10) + 4)], [0, 255, 0, 255]);
+});
+
+
+test('headless raster operation budgets include per-segment and per-edge work', () => {
+  const pixels = new Uint8Array(64 * 64 * 4);
+  assert.throws(() => rasterLine(pixels, 64, 64, [{ x: 1, y: 1 }, { x: 60, y: 60 }, { x: 1, y: 60 }], '#000000', 2, 1, 1000), /raster operation budget/);
+  assert.throws(() => rasterPolygon(pixels, 64, 64, [
+    { x: 1, y: 1 }, { x: 60, y: 1 }, { x: 60, y: 60 }, { x: 1, y: 60 },
+  ], '#ff0000', '#000000', 1, 1, 1000), /raster operation budget/);
+  assert.throws(() => rasterPolygon(pixels, 64, 64, Array.from({ length: 513 }, (_, index) => ({
+    x: 32 + Math.cos(index * Math.PI * 2 / 513) * 20,
+    y: 32 + Math.sin(index * Math.PI * 2 / 513) * 20,
+  })), '#ff0000', 'transparent', 0, 1), /512 vertex limit/);
+});
+
+test('headless mesh renderer rejects broken topology before rasterization', () => {
+  const character = {
+    id: 'mesh-invalid', name: 'Invalid mesh', description: '', palette: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    skeleton: { rootBoneId: 'root', bones: [{
+      id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180,
+    }] },
+    mesh: {
+      vertices: [
+        { id: 'a', x: 2, y: 2, weights: { root: 1 } },
+        { id: 'b', x: 20, y: 2, weights: { root: 1 } },
+        { id: 'c', x: 10, y: 20, weights: { root: 1 } },
+      ],
+      polygons: [{ id: 'broken', vertexIds: ['a', 'b', 'missing'], fill: '#ff0000', stroke: 'transparent', strokeWidth: 0, layer: 0 }],
+    },
+  };
+  const project = { settings: { width: 32, height: 32, fps: 24 }, characters: [character] };
+  const scene = {
+    durationFrames: 1, background: '#ffffff', layers: [],
+    characters: [{ id: 'instance', characterId: character.id, keyframes: [
+      { id: 'key', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+    ] }],
+  };
+  assert.throws(() => renderSceneFramePng(project, scene, 1), /unknown vertex/);
 });
