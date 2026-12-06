@@ -159,14 +159,9 @@ export function evaluateSkeleton(
     const requestedRotation = pose[bone.id] ?? bone.rotation;
     const localRotation = clamp(requestedRotation, bone.minRotation, bone.maxRotation);
     const parent = bone.parentId ? transforms.get(bone.parentId) : undefined;
-    const start = parent
-      ? {
-          x: parent.start.x + Math.cos(parent.worldAngle * DEG_TO_RAD) * bone.parentId!.length * 0,
-          y: parent.start.y,
-        }
-      : rootPosition;
+    const start: Point = parent ? { ...parent.end } : { ...rootPosition };
 
-    // Child attachment is measured along the parent's local segment, not its world origin.
+    // Child attachment is measured along the parent's segment, not from its endpoint.
     if (parent) {
       const parentBone = rig.bones.find((candidate) => candidate.id === bone.parentId)!;
       const attachment = bone.attachment ?? 1;
