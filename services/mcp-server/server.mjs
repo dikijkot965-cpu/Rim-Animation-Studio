@@ -62,6 +62,9 @@ async function workerRequest(path, options = {}) {
 
 const tools = [
   { name: 'studio_list_projects', description: 'List .rimanim projects in the configured project directory.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'studio_project_summary', description: 'Return project settings and counts of scenes, characters and assets without returning full drawing data.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
+  { name: 'studio_read_scene', description: 'Read one scene by ID from a project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name', 'sceneId'], additionalProperties: false } },
+  { name: 'studio_read_character', description: 'Read one Character DNA record by ID from a project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name', 'characterId'], additionalProperties: false } },
   { name: 'studio_read_project', description: 'Read a project and return its content hash for safe optimistic-concurrency updates.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}\\.rimanim$' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_write_project', description: 'Create or replace a structurally checked .rimanim project. Existing files require the current expectedSha256 returned by studio_read_project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, content: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'content'], additionalProperties: false } },
   { name: 'render_queue_list', description: 'List durable render jobs and their persisted lifecycle state.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
@@ -75,6 +78,33 @@ async function callTool(name, args = {}) {
   switch (name) {
     case 'studio_list_projects':
       return await projectFiles();
+    case 'studio_project_summary': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse((await readFile(path, 'utf8'))));
+      return { id: project.id, name: project.name, schemaVersion: project.schemaVersion,
+        settings: project.settings, scenes: project.scenes.length, characters: project.characters.length,
+        assets: Array.isArray(project.assets) ? project.assets.length : 0 };
+    }
+    case 'studio_read_scene': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse((await readFile(path, 'utf8'))));
+      const scene = project.scenes.find(item => item?.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return scene;
+    }
+    case 'studio_read_character': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse((await readFile(path, 'utf8'))));
+      const character = project.characters.find(item => item?.id === args.characterId);
+      if (!character) throw new Error('Character DNA not found');
+      return character;
+    }
     case 'studio_read_project': {
       const path = safeProjectPath(args.name);
       const info = await lstat(path);
