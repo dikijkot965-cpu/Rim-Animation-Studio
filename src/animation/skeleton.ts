@@ -81,7 +81,7 @@ export function validateSkeleton(rig: SkeletonRig): string[] {
     if (!Number.isFinite(bone.length) || bone.length <= 0) issues.push(`bone "${bone.id}" length must be finite and positive`);
     if (!Number.isFinite(bone.restAngle)) issues.push(`bone "${bone.id}" restAngle must be finite`);
     if (!Number.isFinite(bone.rotation)) issues.push(`bone "${bone.id}" rotation must be finite`);
-    if (!Number.isFinite(bone.minRotation) || !Number.isFinite(bone.maxRotation) || bone.minRotation > bone.maxRotation) {
+    if (!Number.isFinite(bone.minRotation) || !Number.isFinite(bone.maxRotation) || bone.minRotation < -180 || bone.maxRotation > 180 || bone.minRotation > bone.maxRotation) {
       issues.push(`bone "${bone.id}" has invalid rotation limits`);
     }
     if (bone.attachment !== undefined && (!Number.isFinite(bone.attachment) || bone.attachment < 0 || bone.attachment > 1)) {
@@ -157,7 +157,7 @@ export function evaluateSkeleton(
   const transforms = new Map<string, BoneWorldTransform>();
   for (const bone of orderedBones(rig)) {
     const requestedRotation = pose[bone.id] ?? bone.rotation;
-    const localRotation = clamp(requestedRotation, bone.minRotation, bone.maxRotation);
+    const localRotation = clamp(normalizeDegrees(requestedRotation), bone.minRotation, bone.maxRotation);
     const parent = bone.parentId ? transforms.get(bone.parentId) : undefined;
     const start: Point = parent ? { ...parent.end } : { ...rootPosition };
 
