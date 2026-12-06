@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import type { CharacterDNA, DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
-import { evaluateDrawingObject } from '../animation/sceneEvaluator';
+import { evaluateDrawingObject, sortCompositorItems } from '../animation/sceneEvaluator';
 import { getOnionSkinFrames } from '../animation/onionSkin';
 import { hitTestDrawingObject } from '../animation/geometry';
 import { evaluateCharacterSkeleton, drawCharacter } from '../animation/characterSkinning';
@@ -47,25 +47,45 @@ export function CanvasStage({width,height,durationFrames,background,layers,activ
  const coords=(event:PointerEvent<HTMLCanvasElement>)=>{const rect=event.currentTarget.getBoundingClientRect();const s=scaleFor(event.currentTarget);const ox=(rect.width-width*s)/2,oy=(rect.height-height*s)/2;return{x:(event.clientX-rect.left-ox)/s,y:(event.clientY-rect.top-oy)/s};};
  useEffect(()=>{const canvas=canvasRef.current;const ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;ctx.clearRect(0,0,width,height);ctx.fillStyle=background;ctx.fillRect(0,0,width,height);
   if(onionSkin){for(const ghost of getOnionSkinFrames(frame,durationFrames,{beforeFrames:onionRadius,afterFrames:onionRadius,opacity:onionOpacity})){for(const layer of layers){if(!layer.visible)continue;ctx.save();ctx.globalAlpha=layer.opacity*ghost.opacity;for(const obj of layer.objects)drawObject(ctx,{...obj,stroke:ghost.tint,fill:obj.fill==='transparent'?'transparent':ghost.tint},ghost.frame,false);ctx.restore();}}}
-  const compositeItems = [
+  const compositeItems = sortCompositorItems([
    ...layers.filter(layer=>layer.visible).map(layer=>({kind:'layer' as const,zIndex:layer.zIndex??layers.indexOf(layer),sourceOrder:layers.indexOf(layer),layer})),
    ...rigs.map((rig,index)=>({kind:'character' as const,zIndex:rig.zIndex??layers.length+index,sourceOrder:layers.length+index,rig})),
-  ].sort((a,b)=>a.zIndex-b.zIndex||a.sourceOrder-b.sourceOrder);
+  ]);
   for(const item of compositeItems){
    if(item.kind==='layer'){ctx.save();ctx.globalAlpha*=item.layer.opacity;for(const obj of item.layer.objects)drawObject(ctx,obj,frame,obj.id===selectedObjectId);ctx.restore();}
    else drawRig(ctx,item.rig);
   }
   if(draft){ctx.save();ctx.strokeStyle=color;ctx.fillStyle=fillColor==='transparent'?'#000000':fillColor;ctx.lineWidth=strokeWidth;ctx.setLineDash([]);if(draft.kind==='brush'&&draft.points.length){ctx.beginPath();ctx.moveTo(draft.points[0].x,draft.points[0].y);for(const p of draft.points.slice(1))ctx.lineTo(p.x,p.y);ctx.stroke()}else if(draft.kind==='rect'){if(fillColor!=='transparent')ctx.fillRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y);ctx.strokeRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y)}else if(draft.kind==='ellipse'){ctx.beginPath();ctx.ellipse((draft.start.x+draft.end.x)/2,(draft.start.y+draft.end.y)/2,Math.abs(draft.end.x-draft.start.x)/2,Math.abs(draft.end.y-draft.start.y)/2,0,0,Math.PI*2);if(fillColor!=='transparent')ctx.fill();ctx.stroke()}ctx.restore();}
  },[width,height,durationFrames,background,layers,frame,onionSkin,onionRadius,onionOpacity,selectedObjectId,rigs,draft,color,fillColor,strokeWidth]);
- const hitTest=(p:Point)=>{for(const layer of [...layers].reverse()){if(!layer.visible||layer.locked)continue;for(const obj of [...layer.objects].reverse()){if(hitTestDrawingObject(obj,frame,p,12))return{obj,layer};}}return null};
- const hitRig=(p:Point)=>{for(const rig of [...rigs].reverse()){try{
-  const sx=Math.max(0.01,Math.abs(rig.scaleX)),sy=Math.max(0.01,Math.abs(rig.scaleY));
-  const dx=p.x-rig.rootPosition.x,dy=p.y-rig.rootPosition.y,angle=-rig.rotation*Math.PI/180;
-  const local={x:rig.rootPosition.x+(dx*Math.cos(angle)-dy*Math.sin(angle))/sx,y:rig.rootPosition.y+(dx*Math.sin(angle)+dy*Math.cos(angle))/sy};
-  const bones=evaluateCharacterSkeleton(rig.character,rig.rootPosition,rig.pose);
-  for(const bone of [...bones].reverse()){if(distanceToSegment(local,bone.start,bone.end)<=12/Math.min(sx,sy))return{characterId:rig.characterId,boneId:bone.boneId}}
- }catch{continue}}return null};
- const down=(e:PointerEvent<HTMLCanvasElement>)=>{const p=coords(e);if(tool==='select'){const rigHit=hitRig(p);if(rigHit){onSelect(null);onBoneSelect?.(rigHit.characterId,rigHit.boneId);return;}const hit=hitTest(p);onSelect(hit?.obj.id??null);if(hit&&!hit.layer.locked){e.currentTarget.setPointerCapture(e.pointerId);onMoveStart();dragRef.current={id:hit.obj.id,layerId:hit.layer.id,last:p};}return;}const layer=layers.find(l=>l.id===activeLayerId);if(!layer||layer.locked||!layer.visible)return;e.currentTarget.setPointerCapture(e.pointerId);const d={kind:tool,start:p,end:p,points:[p]};draftRef.current=d;setDraft(d);};
+ const hitRig=(rig:RigOverlay,p:Point)=>{
+  try{
+   const sx=Math.max(0.01,Math.abs(rig.scaleX)),sy=Math.max(0.01,Math.abs(rig.scaleY));
+   const dx=p.x-rig.rootPosition.x,dy=p.y-rig.rootPosition.y,angle=-rig.rotation*Math.PI/180;
+   const local={x:rig.rootPosition.x+(dx*Math.cos(angle)-dy*Math.sin(angle))/sx,y:rig.rootPosition.y+(dx*Math.sin(angle)+dy*Math.cos(angle))/sy};
+   const bones=evaluateCharacterSkeleton(rig.character,rig.rootPosition,rig.pose);
+   for(const bone of [...bones].reverse()){if(distanceToSegment(local,bone.start,bone.end)<=12/Math.min(sx,sy))return{characterId:rig.characterId,boneId:bone.boneId}}
+  }catch{/* Invalid rig geometry must not block selection of lower compositor items. */}
+  return null;
+ };
+ const hitTest=(p:Point)=>{
+  const compositeItems=sortCompositorItems([
+   ...layers.filter(layer=>layer.visible).map(layer=>({kind:'layer' as const,zIndex:layer.zIndex??layers.indexOf(layer),sourceOrder:layers.indexOf(layer),layer})),
+   ...rigs.map((rig,index)=>({kind:'character' as const,zIndex:rig.zIndex??layers.length+index,sourceOrder:layers.length+index,rig})),
+  ]);
+  for(const item of compositeItems.reverse()){
+   if(item.kind==='character'){
+    const hit=hitRig(item.rig,p);
+    if(hit)return{kind:'character' as const,hit};
+    continue;
+   }
+   if(item.layer.locked)continue;
+   for(const obj of [...item.layer.objects].reverse()){
+    if(hitTestDrawingObject(obj,frame,p,12))return{kind:'layer' as const,obj,layer:item.layer};
+   }
+  }
+  return null;
+ };
+ const down=(e:PointerEvent<HTMLCanvasElement>)=>{const p=coords(e);if(tool==='select'){const hit=hitTest(p);if(hit?.kind==='character'){onSelect(null);onBoneSelect?.(hit.hit.characterId,hit.hit.boneId);return;}onSelect(hit?.kind==='layer'?hit.obj.id:null);if(hit?.kind==='layer'){e.currentTarget.setPointerCapture(e.pointerId);onMoveStart();dragRef.current={id:hit.obj.id,layerId:hit.layer.id,last:p};}return;}const layer=layers.find(l=>l.id===activeLayerId);if(!layer||layer.locked||!layer.visible)return;e.currentTarget.setPointerCapture(e.pointerId);const d={kind:tool,start:p,end:p,points:[p]};draftRef.current=d;setDraft(d);};
  const move=(e:PointerEvent<HTMLCanvasElement>)=>{const p=coords(e);if(dragRef.current){const d=dragRef.current;onMove(d.layerId,d.id,p.x-d.last.x,p.y-d.last.y);dragRef.current={...d,last:p};return;}if(!draftRef.current)return;const old=draftRef.current;const next={...old,end:p,points:old.kind==='brush'?[...old.points,p]:old.points};draftRef.current=next;setDraft(next);};
  const up=(_e:PointerEvent<HTMLCanvasElement>)=>{if(dragRef.current){dragRef.current=null;return;}const d=draftRef.current;if(!d)return;const points=d.kind==='brush'?d.points:[d.start,d.end];const bounds=points.reduce((value,p)=>({minX:Math.min(value.minX,p.x),minY:Math.min(value.minY,p.y),maxX:Math.max(value.maxX,p.x),maxY:Math.max(value.maxY,p.y)}),{minX:Number.POSITIVE_INFINITY,minY:Number.POSITIVE_INFINITY,maxX:Number.NEGATIVE_INFINITY,maxY:Number.NEGATIVE_INFINITY});const x=bounds.minX,y=bounds.minY,w=Math.max(1,bounds.maxX-bounds.minX),h=Math.max(1,bounds.maxY-bounds.minY);const common={id:crypto.randomUUID(),x,y,width:w,height:h,stroke:color,fill:d.kind==='brush'?'transparent':fillColor,strokeWidth,opacity:1};let object:DrawingObject|null=null;if(d.kind==='brush'&&d.points.length>1)object={...common,kind:'path',points:d.points};if(d.kind==='rect'&&w>1&&h>1)object={...common,kind:'rect'};if(d.kind==='ellipse'&&w>1&&h>1)object={...common,kind:'ellipse'};if(object)onAdd(activeLayerId,object);draftRef.current=null;setDraft(null);};
  const cancel=(_e:PointerEvent<HTMLCanvasElement>)=>{if(dragRef.current){dragRef.current=null;return;}draftRef.current=null;setDraft(null);};

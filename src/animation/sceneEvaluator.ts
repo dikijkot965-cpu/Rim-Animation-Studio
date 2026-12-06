@@ -13,6 +13,11 @@ export type EvaluatedCharacter = {
 export type EvaluatedSceneItem = EvaluatedLayer | EvaluatedCharacter;
 export type EvaluatedSceneFrame = { frame: number; items: EvaluatedSceneItem[] };
 
+/** Shared stable painter order for rendering and pointer hit-testing. */
+export function sortCompositorItems<T extends { zIndex: number; sourceOrder: number }>(items: T[]): T[] {
+  return [...items].sort((a, b) => a.zIndex - b.zIndex || a.sourceOrder - b.sourceOrder);
+}
+
 export function evaluateDrawingObject(object: DrawingObject, frame: number): EvaluatedObject {
   return { object, transform: interpolateObjectKeyframes(object.keyframes, frame, {
     x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity,
@@ -42,6 +47,5 @@ export function evaluateSceneFrame(scene: Scene, characters: CharacterDNA[], req
       pose: evaluatePoseKeyframes(instance.poseKeyframes, frame),
     });
   });
-  items.sort((a, b) => a.zIndex - b.zIndex || a.sourceOrder - b.sourceOrder);
-  return { frame, items };
+  return { frame, items: sortCompositorItems(items) };
 }
