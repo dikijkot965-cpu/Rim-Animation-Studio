@@ -1,6 +1,6 @@
 # RIM Animation Studio
 
-**Version 0.8.2 — interactive timeline and character transforms
+**Version 0.8.3 — draggable multi-track keyframes**
 
 A modular 2D animation editor foundation built with React, TypeScript and Vite.
 
@@ -18,6 +18,8 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Timeline scrubbing and playback
 - Multi-track lanes for object transforms, character transforms and skeletal poses
 - Click-to-scrub and keyboard navigation on every lane, with one-based frame mapping and boundary clamping
+- Drag-and-drop keyframe retiming on object, character-transform and skeletal-pose tracks (mouse, pen and touch)
+- Keyboard keyframe nudging with Arrow keys and Home/End frame snapping; occupied frames and scene boundaries are protected
 - Character transform keyframe editing for position, rotation and independent X/Y scale, including explicit key deletion
 - Transform keyframes with linear and eased interpolation
 - Frame-aware project mutations and bounded undo/redo
@@ -33,6 +35,8 @@ GitHub Pages must be enabled in repository Settings → Pages → Build and depl
 - Storage quota estimates, browser-persistence request and asset download/delete
 - Character reference links to locally stored asset IDs
 
+**Актуальное техническое состояние:** [docs/STATUS_0.8.3_RU.md](docs/STATUS_0.8.3_RU.md). Этот документ приоритетнее исторических handoff-файлов.
+
 ## Development
 
 ```bash
@@ -44,4 +48,4 @@ npm run build
 
 **Storage limitation:** projects and imported assets currently live in the browser's IndexedDB on this device and browser profile. They are not cloud-synced and may be cleared by browser/site-data cleanup. Export `.rimanim` projects and download important source assets as separate backups. Cloud object storage, account-based sync and direct project-to-worker integration remain future milestones.
 
-Project-aware MP4/H.264 rendering, integrated render queue, cloud storage, skeleton rigging, IK/FK, scene/camera tools, MCP and AI Director remain roadmap items. The standalone worker currently encodes uploaded PNG frame sequences. Browser WebM export is implemented, with device/browser-dependent limits. Onion skin preview is implemented.
+Project-aware MP4/H.264 rendering, integrated render queue, cloud storage, full visual Character Studio, advanced rig editing, scene/camera tools, MCP and AI Director remain roadmap items. The standalone worker currently encodes uploaded PNG frame sequences. Browser WebM export is implemented, with device/browser-dependent limits. Onion skin preview is implemented.

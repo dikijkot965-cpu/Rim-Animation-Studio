@@ -11,6 +11,23 @@ Drawing objects may contain an optional `keyframes` array. Each transform keyfra
 
 Import and save operations validate documents against a Zod schema. Unsupported schema versions are rejected rather than silently coerced. Future incompatible format changes must add an explicit migration from each supported prior version.
 
+
+## Character mesh and skinning (schema v1, optional)
+
+Character DNA may include an optional `mesh` object. A mesh contains:
+- `vertices`: stable vertex IDs, bind-pose x/y coordinates and a map of bone influence weights.
+- `polygons`: stable polygon IDs, ordered vertex ID references, fill/stroke styling and a layer ordering value.
+
+A weighted mesh requires a skeleton. Every influence bone ID must exist in that skeleton; every polygon vertex ID must exist in the mesh. Vertex and polygon IDs must be unique within their respective collections. The deformation engine normalizes positive influence weights at evaluation time to tolerate small floating-point drift. Mesh QC reports non-normalized weights and malformed geometry; it does not silently rewrite the authored source mesh.
+
+## Timeline and keyframe invariants
+
+Object transform keys, scene-character transform keys and skeleton-pose keys use one-based integer frame indices. Each track rejects duplicate frame positions and duplicate key IDs. The project validator rejects keys beyond the owning scene duration. Moving a key must preserve its animated values, reject occupied frames and remain within scene bounds.
+
+## Referential integrity
+
+Character IDs are unique across the project. Scene IDs are unique across the project. Layer IDs and drawing-object IDs are unique within a scene. Scene-character instance IDs are unique within a scene. A scene-character must reference an existing Character DNA record. Pose keyframes require a skeleton and may reference only bone IDs in that skeleton.
+
 The current v1 format embeds object data directly. A future format should move large raster/vector assets into a content-addressed asset package and retain stable asset IDs in the JSON manifest.
 
 

@@ -61,6 +61,9 @@
 .timeline-lane{height:17px;position:relative;border-radius:3px;background:repeating-linear-gradient(90deg,#252731 0,#252731 calc(6.25% - 1px),#343640 calc(6.25% - 1px),#343640 6.25%)}
 .timeline-playhead{position:absolute;z-index:2;top:-4px;bottom:-4px;width:1px;background:#f0c879;pointer-events:none}
 .timeline-marker{position:absolute;z-index:3;top:50%;width:9px;height:9px;padding:0;border:1px solid #e9c17f;background:#b58a4f;transform:translate(-50%,-50%) rotate(45deg);border-radius:1px;cursor:pointer}
+.timeline-marker{touch-action:none;cursor:grab;}
+.timeline-marker:active{cursor:grabbing;}
+
 .timeline-marker:hover,.timeline-marker.current{width:11px;height:11px;background:#f2d08f;border-color:#fff0c9;box-shadow:0 0 0 2px #d3a45e55}
 .timeline-lane-count{text-align:right;color:#747986;font-size:9px;font-variant-numeric:tabular-nums}
 .timeline-empty{padding:7px;color:#777b87;font-size:9px}
