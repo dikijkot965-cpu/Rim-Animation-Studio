@@ -275,13 +275,13 @@ try {
   assert.equal(shortestPath.head, 360);
   assert.equal(shortestPath.arm, 20, 'missing starting bone rotation defaults to zero');
   assert.equal(interpolateSkeletonPose({ arm: 0 }, { arm: 90 }, 0.5, 'ease-in').arm, 22.5);
-  const poseKeys = [
+  const poseKeyframeFixtures = [
     { id: 'pose-a', frame: 1, pose: { arm: 350 } },
     { id: 'pose-b', frame: 11, pose: { arm: 10, head: 20 }, easing: 'linear' },
   ];
-  assert.deepEqual(evaluatePoseKeyframes(poseKeys, 1), { arm: 350 });
-  assert.deepEqual(evaluatePoseKeyframes(poseKeys, 11), { arm: 10, head: 20 });
-  assert.deepEqual(evaluatePoseKeyframes(poseKeys, 6), { arm: 360, head: 10 });
+  assert.deepEqual(evaluatePoseKeyframes(poseKeyframeFixtures, 1), { arm: 350 });
+  assert.deepEqual(evaluatePoseKeyframes(poseKeyframeFixtures, 11), { arm: 10, head: 20 });
+  assert.deepEqual(evaluatePoseKeyframes(poseKeyframeFixtures, 6), { arm: 360, head: 10 });
   assert.deepEqual(evaluatePoseKeyframes(undefined, 6), {});
   assert.throws(() => evaluatePoseKeyframes([
     { id: 'a', frame: 4, pose: {} },
