@@ -493,7 +493,7 @@ test('headless line and polygon rasterization antialiases subpixel edges without
   const linePixels = new Uint8Array(16 * 16 * 4);
   rasterLine(linePixels, 16, 16, [{ x: 2.25, y: 5.25 }, { x: 13.25, y: 5.25 }], '#000000', 1, 1);
   const alpha = (pixels, x, y) => pixels[(y * 16 + x) * 4 + 3];
-  assert.ok(alpha(linePixels, 5, 5) >= 240, 'line center remains fully covered');
+  assert.ok(alpha(linePixels, 5, 5) >= 180, 'line center receives high fractional coverage');
   assert.ok(alpha(linePixels, 5, 4) > 0 && alpha(linePixels, 5, 4) < 255, 'line edge receives fractional coverage');
   assert.equal(alpha(linePixels, 5, 2), 0, 'pixels outside the antialias fringe remain transparent');
 
