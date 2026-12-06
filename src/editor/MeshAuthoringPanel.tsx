@@ -1,27 +1,207 @@
 import { useMemo, useState } from 'react';
-import type { CharacterDNA, CharacterMesh } from '../core/types';
-import { addMeshVertex, createHumanoidMesh, deleteMeshVertex, inspectCharacterMesh, moveMeshVertex, setMeshVertexWeight } from '../animation/meshAuthoring';
-type Props={character:CharacterDNA;onChange:(mesh:CharacterMesh)=>void;disabled?:boolean};
-export function MeshAuthoringPanel({character,onChange,disabled=false}:Props){
- const [selected,setSelected]=useState('');
- const [bone,setBone]=useState(character.skeleton?.rootBoneId??'');
- const mesh=character.mesh;
- const vertex=mesh?.vertices.find(v=>v.id===selected);
- const issues=useMemo(()=>inspectCharacterMesh(character),[character]);
- const patch=(next:CharacterMesh)=>onChange(next);
- const create=()=>{try{patch(createHumanoidMesh(character));setSelected('');}catch(error){window.alert(error instanceof Error?error.message:String(error));}};
- const add=()=>{if(!mesh||!bone)return;const id=`vertex-${crypto.randomUUID()}`;const next=addMeshVertex(mesh,{id,x:0,y:0,weights:{[bone]:1}});if(next!==mesh){patch(next);setSelected(id)}};
- return <div className="rig-editor mesh-authoring">
-  <div className="section-heading">МЕШ И ДЕФОРМАЦИЯ</div>
-  {!mesh?<><p className="hint">Создайте базовую полигональную модель, привязанную к костям рига. Старый процедурный рендер останется резервным вариантом.</p><button className="lock-toggle" onClick={create} disabled={disabled||!character.skeleton}>Создать базовый меш персонажа</button></>:<>
-   <div className="property-row"><span>Вершины / полигоны</span><strong>{mesh.vertices.length} / {mesh.polygons.length}</strong></div>
-   <label>Вершина<select value={selected} onChange={e=>setSelected(e.target.value)}><option value="">Выберите вершину</option>{mesh.vertices.map(v=><option key={v.id} value={v.id}>{v.id} · {Math.round(v.x)},{Math.round(v.y)}</option>)}</select></label>
-   <div className="property-grid"><label>X<input type="number" value={vertex?.x??0} disabled={!vertex||disabled} onChange={e=>patch(moveMeshVertex(mesh,selected,Number(e.target.value),vertex?.y??0))}/></label><label>Y<input type="number" value={vertex?.y??0} disabled={!vertex||disabled} onChange={e=>patch(moveMeshVertex(mesh,selected,vertex?.x??0,Number(e.target.value)))}/></label></div>
-   <label>Кость влияния<select value={bone} onChange={e=>setBone(e.target.value)}>{character.skeleton?.bones.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-   <label>Вес кости<input type="range" min="0" max="1" step="0.01" value={vertex?.weights[bone]??0} disabled={!vertex||disabled} onChange={e=>patch(setMeshVertexWeight(mesh,selected,bone,Number(e.target.value)))}/></label>
-   <div className="property-row"><span>Вес выбранной кости</span><strong>{((vertex?.weights[bone]??0)*100).toFixed(0)}%</strong></div>
-   <div className="mesh-actions"><button className="lock-toggle" onClick={add} disabled={disabled}>＋ Вершина</button><button className="lock-toggle" onClick={()=>{if(vertex){patch(deleteMeshVertex(mesh,selected));setSelected('')}}} disabled={!vertex||disabled}>Удалить вершину</button></div>
-   <div className="mesh-qc"><strong>Проверка сетки: {issues.filter(i=>i.severity==='error').length} ошибок · {issues.filter(i=>i.severity==='warning').length} предупреждений</strong>{issues.slice(0,5).map((issue,i)=><small key={i} className={issue.severity==='error'?'error':'hint'}>{issue.message}</small>)}</div>
-  </>}
- </div>;
+import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { CharacterDNA, CharacterMesh, Point, SkinPolygon } from '../core/types';
+import {
+  addMeshPolygon, addMeshVertex, createHumanoidMesh, deleteMeshPolygon, deleteMeshVertex,
+  inspectCharacterMesh, moveMeshVertex, setMeshVertexWeight, updateMeshPolygon,
+} from '../animation/meshAuthoring';
+
+type Props = { character: CharacterDNA; onChange: (mesh: CharacterMesh) => void; disabled?: boolean };
+const VIEW_BOX = '-190 -260 380 540';
+
+export function MeshAuthoringPanel({ character, onChange, disabled = false }: Props) {
+  const [selectedVertexId, setSelectedVertexId] = useState('');
+  const [selectedPolygonId, setSelectedPolygonId] = useState('');
+  const [boneId, setBoneId] = useState(character.skeleton?.rootBoneId ?? '');
+  const [draggingVertexId, setDraggingVertexId] = useState('');
+  const [drawingContour, setDrawingContour] = useState(false);
+  const [contourPoints, setContourPoints] = useState<Point[]>([]);
+  const [contourFill, setContourFill] = useState('#35594e');
+  const mesh = character.mesh;
+  const selectedVertex = mesh?.vertices.find(vertex => vertex.id === selectedVertexId);
+  const selectedPolygon = mesh?.polygons.find(polygon => polygon.id === selectedPolygonId);
+  const issues = useMemo(() => inspectCharacterMesh(character), [character]);
+  const patch = (next: CharacterMesh) => onChange(next);
+
+  const toMeshPointFromClient = (svg: SVGSVGElement, clientX: number, clientY: number) => {
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return null;
+    const point = svg.createSVGPoint();
+    point.x = clientX;
+    point.y = clientY;
+    const local = point.matrixTransform(matrix.inverse());
+    return Number.isFinite(local.x) && Number.isFinite(local.y) ? { x: local.x, y: local.y } : null;
+  };
+
+  const toMeshPoint = (event: ReactPointerEvent<SVGSVGElement>) =>
+    toMeshPointFromClient(event.currentTarget, event.clientX, event.clientY);
+
+  const beginVertexDrag = (event: ReactPointerEvent<SVGCircleElement>, vertexId: string) => {
+    if (disabled || !mesh) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (drawingContour) {
+      const vertex = mesh.vertices.find(item => item.id === vertexId);
+      if (vertex) setContourPoints(current => [...current, { x: vertex.x, y: vertex.y }]);
+      return;
+    }
+    const svg = event.currentTarget.ownerSVGElement;
+    if (!svg) return;
+    svg.setPointerCapture(event.pointerId);
+    setSelectedVertexId(vertexId);
+    setSelectedPolygonId('');
+    setDraggingVertexId(vertexId);
+  };
+
+  const addContourPoint = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (!drawingContour || disabled || !mesh) return;
+    const point = toMeshPoint(event);
+    if (point) setContourPoints(current => [...current, point]);
+  };
+
+  const finishContour = () => {
+    if (!mesh || contourPoints.length < 3 || !boneId) return;
+    const polygonId = `custom-poly-${crypto.randomUUID()}`;
+    let next = mesh;
+    const vertexIds = contourPoints.map((point, index) => {
+      const id = `${polygonId}-v${index}`;
+      next = addMeshVertex(next, { id, x: point.x, y: point.y, weights: { [boneId]: 1 } });
+      return id;
+    });
+    const polygon: SkinPolygon = {
+      id: polygonId, vertexIds, fill: contourFill, stroke: '#252a28', strokeWidth: 3, layer: 30,
+    };
+    next = addMeshPolygon(next, polygon);
+    if (next !== mesh) {
+      patch(next);
+      setSelectedPolygonId(polygonId);
+      setSelectedVertexId('');
+    }
+    setContourPoints([]);
+    setDrawingContour(false);
+  };
+
+  const moveVertex = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (!draggingVertexId || !mesh || disabled) return;
+    const point = toMeshPoint(event);
+    if (point) patch(moveMeshVertex(mesh, draggingVertexId, point.x, point.y));
+  };
+
+  const create = () => {
+    try {
+      patch(createHumanoidMesh(character));
+      setSelectedVertexId('');
+      setSelectedPolygonId('');
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const addVertex = () => {
+    if (!mesh || !boneId) return;
+    const id = `vertex-${crypto.randomUUID()}`;
+    const next = addMeshVertex(mesh, { id, x: 0, y: 0, weights: { [boneId]: 1 } });
+    if (next !== mesh) setSelectedVertexId(id);
+    patch(next);
+  };
+
+  const updateSelectedPolygon = (values: Partial<Pick<CharacterMesh['polygons'][number], 'fill' | 'stroke' | 'strokeWidth' | 'layer'>>) => {
+    if (!mesh || !selectedPolygon) return;
+    patch(updateMeshPolygon(mesh, selectedPolygon.id, values));
+  };
+
+  return <div className="rig-editor mesh-authoring">
+    <div className="section-heading">МЕШ И ДЕФОРМАЦИЯ</div>
+    {!mesh ? <>
+      <p className="hint">Создайте базовую полигональную модель, привязанную к костям рига. Затем перемещайте вершины прямо на холсте.</p>
+      <button className="lock-toggle" onClick={create} disabled={disabled || !character.skeleton}>Создать базовый меш персонажа</button>
+    </> : <>
+      <div className="property-row"><span>Вершины / полигоны</span><strong>{mesh.vertices.length} / {mesh.polygons.length}</strong></div>
+      <svg
+        className="mesh-viewport"
+        viewBox={VIEW_BOX}
+        role="img"
+        aria-label="Редактор геометрии персонажа: перетаскивайте круглые маркеры вершин"
+        onPointerDown={addContourPoint}
+        onPointerMove={moveVertex}
+        onPointerUp={event => { setDraggingVertexId(''); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
+        onPointerCancel={() => setDraggingVertexId('')}
+      >
+        <defs><pattern id="mesh-grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#777" strokeOpacity=".16" strokeWidth=".7"/></pattern></defs>
+        <rect x="-190" y="-260" width="380" height="540" fill="url(#mesh-grid)"/>
+        <line x1="0" y1="-260" x2="0" y2="280" stroke="#a4a4a4" strokeOpacity=".3" strokeDasharray="4 5"/>
+        {mesh.polygons.slice().sort((a, b) => a.layer - b.layer).map(polygon => {
+          const points = polygon.vertexIds.map(id => mesh.vertices.find(vertex => vertex.id === id)).filter(Boolean);
+          if (points.length !== polygon.vertexIds.length) return null;
+          return <polygon
+            key={polygon.id}
+            points={points.map(point => `${point!.x},${point!.y}`).join(' ')}
+            fill={polygon.fill}
+            fillOpacity=".78"
+            stroke={polygon.stroke}
+            strokeWidth={polygon.strokeWidth}
+            vectorEffect="non-scaling-stroke"
+            className={selectedPolygonId === polygon.id ? 'selected' : ''}
+            onPointerDown={event => {
+              event.stopPropagation();
+              if (drawingContour) {
+                const svg = event.currentTarget.ownerSVGElement;
+                const point = svg ? toMeshPointFromClient(svg, event.clientX, event.clientY) : null;
+                if (point) setContourPoints(current => [...current, point]);
+                return;
+              }
+              setSelectedPolygonId(polygon.id);
+              setSelectedVertexId('');
+            }}
+          />;
+        })}
+        {drawingContour && contourPoints.length > 0 && <>
+          <polyline points={contourPoints.map(point => `${point.x},${point.y}`).join(' ')} fill="none" stroke="#f0c16f" strokeWidth="2" strokeDasharray="5 3" vectorEffect="non-scaling-stroke"/>
+          {contourPoints.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r="3" fill="#fff2d1" stroke="#b47a2e" vectorEffect="non-scaling-stroke"/>)}
+        </>}
+        {mesh.vertices.map(vertex => <circle
+          key={vertex.id}
+          cx={vertex.x}
+          cy={vertex.y}
+          r={selectedVertexId === vertex.id ? 5.5 : 3.5}
+          className={selectedVertexId === vertex.id ? 'mesh-vertex selected' : 'mesh-vertex'}
+          onPointerDown={event => beginVertexDrag(event, vertex.id)}
+        />)}
+      </svg>
+      <small className="hint">Перетаскивайте маркеры для редактирования формы. Выберите полигон, чтобы изменить его оформление и порядок отрисовки. Можно также нарисовать новый контур касаниями или мышью.</small>
+      <div className="mesh-actions">
+        {!drawingContour ? <button className="lock-toggle" onClick={() => { setDrawingContour(true); setContourPoints([]); setSelectedPolygonId(''); setSelectedVertexId(''); }} disabled={disabled}>＋ Нарисовать полигон</button> : <>
+          <button className="lock-toggle" onClick={finishContour} disabled={disabled || contourPoints.length < 3 || !boneId}>Завершить контур ({contourPoints.length}/3+)</button>
+          <button className="lock-toggle" onClick={() => { setDrawingContour(false); setContourPoints([]); }} disabled={disabled}>Отмена</button>
+        </>}
+      </div>
+      {drawingContour && <label>Цвет нового полигона<input type="color" value={contourFill} onChange={event => setContourFill(event.target.value)}/></label>}
+      <label>Вершина<select value={selectedVertexId} onChange={event => setSelectedVertexId(event.target.value)}><option value="">Выберите вершину</option>{mesh.vertices.map(vertex => <option key={vertex.id} value={vertex.id}>{vertex.id} · {Math.round(vertex.x)},{Math.round(vertex.y)}</option>)}</select></label>
+      <div className="property-grid">
+        <label>X<input type="number" value={selectedVertex?.x ?? 0} disabled={!selectedVertex || disabled} onChange={event => patch(moveMeshVertex(mesh, selectedVertexId, Number(event.target.value), selectedVertex?.y ?? 0))}/></label>
+        <label>Y<input type="number" value={selectedVertex?.y ?? 0} disabled={!selectedVertex || disabled} onChange={event => patch(moveMeshVertex(mesh, selectedVertexId, selectedVertex?.x ?? 0, Number(event.target.value)))}/></label>
+      </div>
+      <label>Кость влияния<select value={boneId} onChange={event => setBoneId(event.target.value)}>{character.skeleton?.bones.map(bone => <option key={bone.id} value={bone.id}>{bone.name}</option>)}</select></label>
+      <label>Вес выбранной кости<input type="range" min="0" max="1" step="0.01" value={selectedVertex?.weights[boneId] ?? 0} disabled={!selectedVertex || disabled} onChange={event => patch(setMeshVertexWeight(mesh, selectedVertexId, boneId, Number(event.target.value)))}/></label>
+      <div className="property-row"><span>Влияние кости</span><strong>{((selectedVertex?.weights[boneId] ?? 0) * 100).toFixed(0)}%</strong></div>
+      <div className="mesh-actions">
+        <button className="lock-toggle" onClick={addVertex} disabled={disabled}>＋ Вершина</button>
+        <button className="lock-toggle" onClick={() => { if (selectedVertex) { patch(deleteMeshVertex(mesh, selectedVertexId)); setSelectedVertexId(''); } }} disabled={!selectedVertex || disabled}>Удалить вершину</button>
+      </div>
+      {selectedPolygon && <div className="mesh-polygon-editor">
+        <strong>Полигон: {selectedPolygon.id}</strong>
+        <label>Заливка<input type="color" value={/^#[0-9a-f]{6}$/i.test(selectedPolygon.fill) ? selectedPolygon.fill : '#ffffff'} disabled={disabled} onChange={event => updateSelectedPolygon({ fill: event.target.value })}/></label>
+        <label>Контур<input type="color" value={/^#[0-9a-f]{6}$/i.test(selectedPolygon.stroke) ? selectedPolygon.stroke : '#252a28'} disabled={disabled} onChange={event => updateSelectedPolygon({ stroke: event.target.value })}/></label>
+        <div className="property-grid">
+          <label>Толщина<input type="number" min="0" max="32" step=".5" value={selectedPolygon.strokeWidth} disabled={disabled} onChange={event => updateSelectedPolygon({ strokeWidth: Number(event.target.value) })}/></label>
+          <label>Слой<input type="number" min="0" step="1" value={selectedPolygon.layer} disabled={disabled} onChange={event => updateSelectedPolygon({ layer: Number(event.target.value) })}/></label>
+        </div>
+        <button className="lock-toggle" onClick={() => { patch(deleteMeshPolygon(mesh, selectedPolygon.id)); setSelectedPolygonId(''); }} disabled={disabled}>Удалить полигон</button>
+      </div>}
+      <div className="mesh-qc">
+        <strong>Проверка сетки: {issues.filter(issue => issue.severity === 'error').length} ошибок · {issues.filter(issue => issue.severity === 'warning').length} предупреждений</strong>
+        {issues.slice(0, 8).map((issue, index) => <small key={`${issue.code}-${issue.vertexId ?? issue.polygonId ?? index}`} className={issue.severity === 'error' ? 'error' : 'hint'}>{issue.message}</small>)}
+      </div>
+    </>}
+  </div>;
 }
