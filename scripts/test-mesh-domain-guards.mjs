@@ -93,6 +93,13 @@ try {
   } });
   assert.ok(topologyBudgetIssues.some(issue => issue.code === 'polygon-topology-budget'),
     'mesh QC enforces one aggregate ceiling across quadratic polygon-intersection scans');
+  const rigBudgetIssues = inspectCharacterMesh({
+    ...character,
+    skeleton: { ...skeleton, bones: Array(CHARACTER_MESH_LIMITS.skeletonBones + 1).fill(skeleton.bones[0]) },
+    mesh: emptyPolygonMesh,
+  });
+  assert.ok(rigBudgetIssues.some(issue => issue.code === 'mesh-rig-resource-limit'),
+    'mesh QC short-circuits oversized imported rigs before traversing their bone records');
   assert.equal(commitCharacterMeshEdit(character, {
     vertices: [validVertex, { ...validVertex }], polygons: [],
   }), null, 'duplicate vertex identities are rejected');
