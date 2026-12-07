@@ -1,0 +1,84 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '..');
+const out = mkdtempSync(join(root, '.rim-mesh-domain-test-'));
+writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
+try {
+  const sources = [
+    'src/core/types.ts',
+    'src/animation/interpolate.ts',
+    'src/animation/skeleton.ts',
+    'src/animation/meshDeformation.ts',
+    'src/animation/meshAuthoring.ts',
+  ].map(path => join(root, path));
+  const compile = spawnSync('tsc', [
+    ...sources, '--target', 'ES2022', '--module', 'commonjs',
+    '--outDir', out, '--strict', '--skipLibCheck',
+  ], { stdio: 'inherit' });
+  if (compile.status !== 0) process.exit(compile.status ?? 1);
+
+  const { createHumanoidSkeleton } = await import(`file://${join(out, 'animation/skeleton.js')}`);
+  const { createHumanoidMesh, commitCharacterMeshEdit, CHARACTER_MESH_LIMITS } =
+    await import(`file://${join(out, 'animation/meshAuthoring.js')}`);
+  const skeleton = createHumanoidSkeleton();
+  const character = {
+    id: 'domain-test', name: 'Domain test', description: '', palette: [],
+    locked: false, referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
+    skeleton,
+  };
+  const validMesh = createHumanoidMesh(character);
+  const accepted = commitCharacterMeshEdit(character, validMesh);
+  assert.ok(accepted, 'valid generated mesh is accepted');
+  assert.notEqual(accepted, validMesh, 'committed mesh is detached from mutable editor preview state');
+  assert.equal(commitCharacterMeshEdit({ ...character, locked: true }, validMesh), null,
+    'Character Lock is enforced at the commit boundary');
+  assert.equal(commitCharacterMeshEdit({ ...character, skeleton: undefined }, validMesh), null,
+    'meshes without a valid rig cannot be committed');
+
+  const rootBone = skeleton.rootBoneId;
+  const validVertex = { id: 'v', x: 0, y: 0, weights: { [rootBone]: 1 } };
+  const emptyPolygonMesh = { vertices: [validVertex], polygons: [] };
+  assert.ok(commitCharacterMeshEdit(character, emptyPolygonMesh),
+    'non-fatal authoring warnings do not prevent incremental editing');
+
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [{ ...validVertex, weights: { ghost: 1 } }], polygons: [],
+  }), null, 'unknown bone influences are rejected');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [{ ...validVertex, x: Number.POSITIVE_INFINITY }], polygons: [],
+  }), null, 'non-finite geometry is rejected');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [{ ...validVertex, x: CHARACTER_MESH_LIMITS.coordinateMagnitude + 1 }], polygons: [],
+  }), null, 'coordinates outside the documented authoring envelope are rejected');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [null], polygons: [],
+  }), null, 'malformed null vertex records are rejected without throwing');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [validVertex],
+    polygons: [{ id: 'bad-layer', vertexIds: ['v', 'v2', 'v3'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 10_001 }],
+  }), null, 'excessive polygon layers are rejected');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [validVertex, { ...validVertex }], polygons: [],
+  }), null, 'duplicate vertex identities are rejected');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [validVertex],
+    polygons: [{ id: 'bad', vertexIds: ['v', 'missing', 'v3'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }],
+  }), null, 'dangling polygon references are rejected');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: Array.from({ length: CHARACTER_MESH_LIMITS.vertices + 1 }, (_, i) =>
+      ({ id: 'v' + i, x: 0, y: 0, weights: { [rootBone]: 1 } })),
+    polygons: [],
+  }), null, 'vertex resource ceiling is enforced before expensive topology inspection');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [validVertex],
+    polygons: [{ id: 'large', vertexIds: Array(CHARACTER_MESH_LIMITS.polygonReferences + 1).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }],
+  }), null, 'polygon-reference budget is enforced before topology inspection');
+  console.log('PASS: Character Lock, skeleton validity, detached commits, malformed data rejection and mesh resource budgets');
+} finally {
+  rmSync(out, { recursive: true, force: true });
+}

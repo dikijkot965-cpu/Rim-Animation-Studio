@@ -1,5 +1,5 @@
 import type { CharacterDNA, CharacterMesh, SkinPolygon, SkinVertex } from '../core/types';
-import { evaluateSkeleton } from './skeleton';
+import { evaluateSkeleton, validateSkeleton } from './skeleton';
 
 export type MeshIssue = {
   severity: 'error' | 'warning';
@@ -270,4 +270,50 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
     }
   }
   return issues;
+}
+
+
+export const CHARACTER_MESH_LIMITS = {
+  vertices: 20_000,
+  polygons: 10_000,
+  polygonReferences: 100_000,
+  coordinateMagnitude: 100_000,
+  strokeWidth: 64,
+} as const;
+
+/**
+ * Final commit boundary for editor-originated mesh changes.
+ * UI disabled states are advisory; this function independently enforces Character Lock,
+ * a valid rig, bounded resource use and structural mesh invariants before data is committed.
+ * Non-fatal topology warnings remain editable so artists can repair an in-progress contour.
+ */
+export function commitCharacterMeshEdit(character: CharacterDNA, candidate: CharacterMesh): CharacterMesh | null {
+  if (character.locked || !character.skeleton || !Array.isArray(candidate?.vertices) || !Array.isArray(candidate?.polygons)) {
+    return null;
+  }
+  if (validateSkeleton(character.skeleton).length > 0) return null;
+  if (candidate.vertices.length > CHARACTER_MESH_LIMITS.vertices ||
+      candidate.polygons.length > CHARACTER_MESH_LIMITS.polygons) return null;
+
+  let polygonReferences = 0;
+  for (const polygon of candidate.polygons) {
+    if (!polygon || typeof polygon.id !== 'string' || !Array.isArray(polygon.vertexIds) ||
+        !Number.isInteger(polygon.layer) || polygon.layer < 0 || polygon.layer > 10_000 ||
+        !Number.isFinite(polygon.strokeWidth) || polygon.strokeWidth < 0 ||
+        polygon.strokeWidth > CHARACTER_MESH_LIMITS.strokeWidth) return null;
+    polygonReferences += polygon.vertexIds.length;
+    if (polygonReferences > CHARACTER_MESH_LIMITS.polygonReferences) return null;
+  }
+  for (const vertex of candidate.vertices) {
+    if (!vertex || typeof vertex.id !== 'string' || !vertex.id.trim() ||
+        !Number.isFinite(vertex.x) || !Number.isFinite(vertex.y) ||
+        Math.abs(vertex.x) > CHARACTER_MESH_LIMITS.coordinateMagnitude ||
+        Math.abs(vertex.y) > CHARACTER_MESH_LIMITS.coordinateMagnitude ||
+        !vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights)) return null;
+  }
+
+  const errors = inspectCharacterMesh({ ...character, mesh: candidate })
+    .filter(issue => issue.severity === 'error');
+  if (errors.length) return null;
+  return clone(candidate);
 }
