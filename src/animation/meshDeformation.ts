@@ -52,9 +52,12 @@ export function deformCharacterMesh(
   const mesh = character.mesh;
   if (!mesh) return { vertices: [], polygons: [] };
   if (!character.skeleton) throw new SkinningError('A weighted mesh requires a character skeleton');
-  if (!Array.isArray(character.skeleton.bones) ||
+  if (typeof character.skeleton.rootBoneId !== 'string' ||
+      !Array.isArray(character.skeleton.bones) ||
       character.skeleton.bones.length > 256 ||
-      character.skeleton.bones.some(bone => !bone || typeof bone !== 'object')) {
+      character.skeleton.bones.some(bone => !bone || typeof bone !== 'object' ||
+        typeof bone.id !== 'string' || typeof bone.name !== 'string' ||
+        (bone.parentId !== null && typeof bone.parentId !== 'string'))) {
     throw new SkinningError('Character skeleton is malformed or exceeds the rig resource budget');
   }
   if (!Array.isArray(mesh.vertices) || !Array.isArray(mesh.polygons) ||
