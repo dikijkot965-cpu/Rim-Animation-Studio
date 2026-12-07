@@ -10,8 +10,8 @@ const root = resolve(import.meta.dirname, '..');
 const fixturePath = join(root, 'fixtures/pixel-diff-v1.rimanim');
 const reportPath = resolve(process.env.RIM_PIXEL_DIFF_REPORT ?? join(tmpdir(), 'rim-pixel-diff-report.json'));
 const frameOutputDir = resolve(process.env.RIM_PIXEL_DIFF_FRAME_DIR ?? reportPath + '.frames');
-const maxDiffPixelPercent = Number(process.env.RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT ?? 10);
-const maxMeanChannelError = Number(process.env.RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR ?? 1);
+const maxDiffPixelPercent = Number(process.env.RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT ?? 5.5);
+const maxMeanChannelError = Number(process.env.RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR ?? 0.5);
 const project = JSON.parse(await readFile(fixturePath, 'utf8'));
 
 function findExecutable(candidates) {
@@ -103,25 +103,53 @@ function comparePngs(reference, actual) {
   assert.equal(reference.width, actual.width, 'Canvas and Node image widths match');
   assert.equal(reference.height, actual.height, 'Canvas and Node image heights match');
   const channelNames = ['red', 'green', 'blue', 'alpha'];
-  const channelAbsoluteError = [0, 0, 0, 0];
-  const channelMaxError = [0, 0, 0, 0];
-  let absoluteError = 0, maxChannelError = 0;
-  let exactDifferentPixels = 0, differentPixels = 0;
+  const visibleAbsoluteError = [0, 0, 0, 0];
+  const visibleMaxError = [0, 0, 0, 0];
+  let visibleAbsoluteErrorTotal = 0, maxChannelError = 0;
+  let straightAbsoluteErrorTotal = 0, maxStraightRgbChannelError = 0, maxAlphaChannelError = 0;
+  let exactDifferentPixels = 0, differentPixels = 0, exactStraightDifferentPixels = 0;
   let exactAlphaDifferentPixels = 0, alphaDifferentPixels = 0;
   let minX = reference.width, minY = reference.height, maxX = -1, maxY = -1;
   for (let pixel = 0; pixel < reference.width * reference.height; pixel += 1) {
-    let pixelExactlyDifferent = false, pixelDifferent = false;
-    for (let channel = 0; channel < 4; channel += 1) {
-      const delta = Math.abs(reference.rgba[pixel * 4 + channel] - actual.rgba[pixel * 4 + channel]);
-      absoluteError += delta;
-      channelAbsoluteError[channel] += delta;
-      maxChannelError = Math.max(maxChannelError, delta);
-      channelMaxError[channel] = Math.max(channelMaxError[channel], delta);
-      if (delta !== 0) pixelExactlyDifferent = true;
-      if (delta > 2) pixelDifferent = true;
-      if (channel === 3 && delta !== 0) exactAlphaDifferentPixels += 1;
-      if (channel === 3 && delta > 2) alphaDifferentPixels += 1;
+    const offset = pixel * 4;
+    const referenceAlpha = reference.rgba[offset + 3] / 255;
+    const actualAlpha = actual.rgba[offset + 3] / 255;
+    let pixelExactlyDifferent = false, pixelDifferent = false, pixelStraightDifferent = false;
+    for (let channel = 0; channel < 3; channel += 1) {
+      const straightDelta = Math.abs(reference.rgba[offset + channel] - actual.rgba[offset + channel]);
+      straightAbsoluteErrorTotal += straightDelta;
+      maxStraightRgbChannelError = Math.max(maxStraightRgbChannelError, straightDelta);
+      if (straightDelta !== 0) pixelStraightDifferent = true;
+      // Compare visible color in premultiplied-alpha space. Straight RGB values
+      // at nearly-transparent antialiased edge pixels can differ dramatically
+      // while contributing almost no visible color to the final composite.
+      const referencePremultiplied = Math.round(reference.rgba[offset + channel] * referenceAlpha);
+      const actualPremultiplied = Math.round(actual.rgba[offset + channel] * actualAlpha);
+      const visibleDelta = Math.abs(referencePremultiplied - actualPremultiplied);
+      visibleAbsoluteErrorTotal += visibleDelta;
+      visibleAbsoluteError[channel] += visibleDelta;
+      maxChannelError = Math.max(maxChannelError, visibleDelta);
+      visibleMaxError[channel] = Math.max(visibleMaxError[channel], visibleDelta);
+      if (visibleDelta !== 0) pixelExactlyDifferent = true;
+      if (visibleDelta > 2) pixelDifferent = true;
     }
+    const alphaDelta = Math.abs(reference.rgba[offset + 3] - actual.rgba[offset + 3]);
+    straightAbsoluteErrorTotal += alphaDelta;
+    visibleAbsoluteErrorTotal += alphaDelta;
+    visibleAbsoluteError[3] += alphaDelta;
+    maxChannelError = Math.max(maxChannelError, alphaDelta);
+    visibleMaxError[3] = Math.max(visibleMaxError[3], alphaDelta);
+    maxAlphaChannelError = Math.max(maxAlphaChannelError, alphaDelta);
+    if (alphaDelta !== 0) {
+      pixelExactlyDifferent = true;
+      pixelStraightDifferent = true;
+      exactAlphaDifferentPixels += 1;
+    }
+    if (alphaDelta > 2) {
+      pixelDifferent = true;
+      alphaDifferentPixels += 1;
+    }
+    if (pixelStraightDifferent) exactStraightDifferentPixels += 1;
     if (pixelExactlyDifferent) exactDifferentPixels += 1;
     if (pixelDifferent) {
       differentPixels += 1;
@@ -133,13 +161,18 @@ function comparePngs(reference, actual) {
   return {
     width: reference.width, height: reference.height,
     maxChannelError,
-    maxChannelErrorByChannel: Object.fromEntries(channelNames.map((name, index) => [name, channelMaxError[index]])),
-    meanAbsoluteChannelError: Number((absoluteError / (pixelCount * 4)).toFixed(4)),
-    meanAbsoluteChannelErrorByChannel: Object.fromEntries(channelNames.map((name, index) => [name, Number((channelAbsoluteError[index] / pixelCount).toFixed(4))])),
+    maxChannelErrorByChannel: Object.fromEntries(channelNames.map((name, index) => [name, visibleMaxError[index]])),
+    meanAbsoluteChannelError: Number((visibleAbsoluteErrorTotal / (pixelCount * 4)).toFixed(4)),
+    meanAbsoluteChannelErrorByChannel: Object.fromEntries(channelNames.map((name, index) => [name, Number((visibleAbsoluteError[index] / pixelCount).toFixed(4))])),
+    maxStraightRgbChannelError,
+    maxAlphaChannelError,
+    meanAbsoluteStraightRgbaChannelError: Number((straightAbsoluteErrorTotal / (pixelCount * 4)).toFixed(4)),
     exactDifferentPixels,
     exactDifferentPixelPercent: Number((exactDifferentPixels / pixelCount * 100).toFixed(4)),
     differentPixels,
     differentPixelPercent: Number((differentPixels / pixelCount * 100).toFixed(4)),
+    exactStraightDifferentPixels,
+    exactStraightDifferentPixelPercent: Number((exactStraightDifferentPixels / pixelCount * 100).toFixed(4)),
     exactAlphaDifferentPixels,
     alphaDifferentPixels,
     exactAlphaDifferentPixelPercent: Number((exactAlphaDifferentPixels / pixelCount * 100).toFixed(4)),
@@ -212,7 +245,7 @@ try {
     frameArtifactsDirectory: frameOutputDir,
     browser: version.Browser,
     renderers: { browser: 'CanvasStage.drawSceneContent / CanvasRenderingContext2D', node: 'renderSceneFramePng / software RGBA rasterizer' },
-    thresholds: { maxDiffPixelPercent, maxMeanChannelError, maxChannelError: Number(process.env.RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 100), pixelChannelDeltaIgnoredForTolerantCount: 2 },
+    thresholds: { maxDiffPixelPercent, maxMeanChannelError, maxChannelError: Number(process.env.RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 64), pixelChannelDeltaIgnoredForTolerantCount: 2, colorComparison: 'premultiplied-alpha RGB plus straight alpha' },
     frames: reports,
     summary: {
       frames: reports.length,
@@ -221,6 +254,8 @@ try {
       worstMaxChannelError: Math.max(...reports.map(item => item.maxChannelError)),
       worstAlphaDifferentPixelPercent: Math.max(...reports.map(item => item.alphaDifferentPixelPercent)),
       worstExactDifferentPixelPercent: Math.max(...reports.map(item => item.exactDifferentPixelPercent)),
+      worstStraightRgbChannelError: Math.max(...reports.map(item => item.maxStraightRgbChannelError)),
+      worstAlphaChannelError: Math.max(...reports.map(item => item.maxAlphaChannelError)),
     },
   };
   await mkdir(join(reportPath, '..'), { recursive: true });
@@ -228,6 +263,7 @@ try {
   for (const item of reports) {
     console.log('PIXEL-DIFF', JSON.stringify({ sceneId: item.sceneId, frame: item.frame, differentPixelPercent: item.differentPixelPercent,
       meanAbsoluteChannelError: item.meanAbsoluteChannelError, maxChannelError: item.maxChannelError,
+      maxStraightRgbChannelError: item.maxStraightRgbChannelError, maxAlphaChannelError: item.maxAlphaChannelError,
       exactDifferentPixelPercent: item.exactDifferentPixelPercent, alphaDifferentPixelPercent: item.alphaDifferentPixelPercent,
       differenceBounds: item.differenceBounds }));
   }
