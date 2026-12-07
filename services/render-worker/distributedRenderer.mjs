@@ -105,6 +105,13 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   process.once('SIGINT',()=>controller.abort(new Error('SIGINT')));
   process.once('SIGTERM',()=>controller.abort(new Error('SIGTERM')));
   const concurrency=Number(process.env.RIM_DISTRIBUTED_CONCURRENCY??1);
-  process.stdout.write('RIM distributed render worker '+queue.workerId+' starting with concurrency '+concurrency+'\n');
-  await runDistributedRenderPool({queue,concurrency,signal:controller.signal,handler:(payload,context)=>renderStoredFrames(payload,context,{storage,ffmpegPath:process.env.FFMPEG_PATH??'ffmpeg',tempRoot:process.env.RIM_DISTRIBUTED_TMP??join(tmpdir(),'rim-distributed-render') }),onError:error=>process.stderr.write('distributed worker: '+(error instanceof Error?error.message:String(error))+'\n')});
+  const maxRuntimeMs=Number(process.env.RIM_DISTRIBUTED_MAX_RUNTIME_MS??0);
+  if(maxRuntimeMs!==0&&(!Number.isSafeInteger(maxRuntimeMs)||maxRuntimeMs<60_000||maxRuntimeMs>30*60_000)) throw new RangeError('RIM_DISTRIBUTED_MAX_RUNTIME_MS must be 60,000..1,800,000 ms');
+  process.stdout.write('RIM distributed render worker '+queue.workerId+' starting with concurrency '+concurrency+(maxRuntimeMs?' for '+Math.round(maxRuntimeMs/60000)+' minutes':'')+'\\n');
+  const runtimeTimer=maxRuntimeMs?setTimeout(()=>controller.abort(new Error('Configured worker runtime reached; active job will be released for lease recovery')),maxRuntimeMs):null;
+  try {
+    await runDistributedRenderPool({queue,concurrency,signal:controller.signal,handler:(payload,context)=>renderStoredFrames(payload,context,{storage,ffmpegPath:process.env.FFMPEG_PATH??'ffmpeg',tempRoot:process.env.RIM_DISTRIBUTED_TMP??join(tmpdir(),'rim-distributed-render') }),onError:error=>process.stderr.write('distributed worker: '+(error instanceof Error?error.message:String(error))+'\\n')});
+  } finally {
+    if(runtimeTimer) clearTimeout(runtimeTimer);
+  }
 }
