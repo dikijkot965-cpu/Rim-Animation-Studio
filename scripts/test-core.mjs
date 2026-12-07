@@ -7,7 +7,7 @@ const root = resolve(import.meta.dirname, '..');
 const out = mkdtempSync(join(root, '.rim-animation-core-'));
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'),
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/pathSmoothing.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'),
     join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/animation/sceneEvaluator.ts'), join(root, 'src/animation/camera.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   copyFileSync(join(root, 'src/core/projectSchema.mjs'), join(out, 'core/projectSchema.mjs'));
@@ -89,6 +89,24 @@ try {
   assert.equal(stepTimelineFrame(5, 2, 10), 7, 'keyboard navigation advances by requested delta');
 
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
+  const { smoothFreehandPath } = await import(`file://${join(out, 'animation/pathSmoothing.js')}`);
+  assert.deepEqual(smoothFreehandPath([]), [], 'empty freehand input remains empty');
+  assert.deepEqual(smoothFreehandPath([{ x: 3, y: 4 }]), [{ x: 3, y: 4 }], 'single-point input is preserved');
+  assert.deepEqual(smoothFreehandPath([{ x: 0, y: 0 }, { x: 10, y: 0 }]), [{ x: 0, y: 0 }, { x: 10, y: 0 }], 'two-point strokes remain straight');
+  const rawStroke = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }];
+  const smoothStroke = smoothFreehandPath(rawStroke);
+  assert.deepEqual(smoothStroke[0], rawStroke[0], 'smoothing preserves the gesture start exactly');
+  assert.deepEqual(smoothStroke.at(-1), rawStroke.at(-1), 'smoothing preserves the gesture end exactly');
+  assert.ok(smoothStroke.length > rawStroke.length, 'corners are converted into sampled quadratic curves');
+  assert.ok(smoothStroke.every(point => Number.isFinite(point.x) && Number.isFinite(point.y)), 'smoothing emits only finite coordinates');
+  assert.deepEqual(smoothFreehandPath(rawStroke), smoothStroke, 'smoothing is deterministic');
+  assert.deepEqual(smoothFreehandPath([{ x: 0, y: 0 }, { x: 0.1, y: 0.1 }, { x: 5, y: 0 }]), [{ x: 0, y: 0 }, { x: 5, y: 0 }], 'sub-pixel pointer jitter is filtered');
+  const noisyStroke = smoothFreehandPath([{ x: 0, y: 0 }, { x: Number.NaN, y: 1 }, { x: 10, y: 0 }], { minDistance: 0 });
+  assert.deepEqual(noisyStroke, [{ x: 0, y: 0 }, { x: 10, y: 0 }], 'non-finite pointer samples are ignored');
+  const oversizedStroke = smoothFreehandPath(Array.from({ length: 5000 }, (_, index) => ({ x: index, y: Math.sin(index / 10) })), { minDistance: 0 });
+  assert.ok(oversizedStroke.length <= 16_378, 'smoothing bounds source samples before curve expansion');
+  assert.deepEqual(oversizedStroke[0], { x: 0, y: 0 }, 'bounded sampling retains first endpoint');
+  assert.deepEqual(oversizedStroke.at(-1), { x: 4999, y: Math.sin(4999 / 10) }, 'bounded sampling retains final endpoint');
   const hitBase = { id: 'hit', x: 10, y: 20, width: 100, height: 80, stroke: '#000000', fill: '#ffffff', strokeWidth: 4, opacity: 1 };
   const ellipseHit = { ...hitBase, kind: 'ellipse' };
   assert.equal(hitTestDrawingObject(ellipseHit, 1, { x: 60, y: 60 }), true, 'filled ellipse accepts points inside its contour');
