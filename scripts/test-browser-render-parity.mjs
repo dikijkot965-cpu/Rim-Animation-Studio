@@ -261,12 +261,12 @@ try {
   const vectorReports = reports.filter(item => item.fixture === vectorFixturePath);
   const characterReports = reports.filter(item => item.fixture === 'fixtures/first-test-cartoon.rimanim' || item.fixture === highResolutionFixturePath);
   const highResolutionReports = reports.filter(item => item.fixture === highResolutionFixturePath);
-  const meshReports = reports.filter(item => item.fixture === 'fixtures/pixel-diff-character-mesh.rimanim');
+  const meshReports = reports.filter(item => item.fixture === 'fixtures/pixel-diff-character-mesh.rimanim' || item.fixture === highResolutionFixturePath);
   assert.equal(vectorReports.length, 15, 'All 15 vector/alpha regression frames are present');
   assert.equal(characterReports.length, 7, 'All four standard and three high-resolution character/camera regression frames are present');
   assert.equal(highResolutionReports.length, 3, 'All three 1920×1080 character/camera frames are present');
   assert.ok(highResolutionReports.every(item => item.width === 1920 && item.height === 1080), 'every high-resolution comparison uses native 1920×1080 PNGs');
-  assert.equal(meshReports.length, 11, 'All eleven weighted-mesh animation and camera frames are present');
+  assert.equal(meshReports.length, 14, 'All eleven standard and three native 1920×1080 weighted-mesh/camera frames are present');
   const worst = items => ({
     differentPixelPercent: Math.max(...items.map(item => item.differentPixelPercent)),
     meanAbsoluteChannelError: Math.max(...items.map(item => item.meanAbsoluteChannelError)),
@@ -286,6 +286,7 @@ try {
       vector: { maxDiffPixelPercent, maxMeanChannelError, maxChannelError: Number(process.env.RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 80) },
       character: { maxDiffPixelPercent: maxCharacterDiffPixelPercent, maxMeanChannelError: maxCharacterMeanChannelError, maxChannelError: maxCharacterChannelError },
       highResolutionCharacter: { maxDiffPixelPercent: maxCharacterDiffPixelPercent, maxMeanChannelError: maxCharacterMeanChannelError, maxChannelError: maxCharacterChannelError, width: 1920, height: 1080 },
+      highResolutionMesh: { maxDiffPixelPercent: maxMeshDiffPixelPercent, maxMeanChannelError: maxMeshMeanChannelError, maxChannelError: maxMeshChannelError, width: 1920, height: 1080 },
       mesh: { maxDiffPixelPercent: maxMeshDiffPixelPercent, maxMeanChannelError: maxMeshMeanChannelError, maxChannelError: maxMeshChannelError },
       pixelChannelDeltaIgnoredForTolerantCount: 2,
       colorComparison: 'premultiplied-alpha RGB plus straight alpha',
@@ -296,6 +297,7 @@ try {
       vectorRegressionGate: worst(vectorReports),
       characterRegressionGate: worst(characterReports),
       highResolutionCharacterRegressionGate: worst(highResolutionReports),
+      highResolutionMeshRegressionGate: worst(highResolutionReports),
       meshRegressionGate: worst(meshReports),
       overall: worst(reports),
     },
@@ -330,6 +332,13 @@ try {
     '1920×1080 character mean channel error ' + highResolutionGate.meanAbsoluteChannelError + ' exceeds ' + maxCharacterMeanChannelError + '; see ' + reportPath);
   assert.ok(highResolutionGate.maxChannelError <= maxCharacterChannelError,
     '1920×1080 character maximum channel error ' + highResolutionGate.maxChannelError + ' exceeds ' + maxCharacterChannelError + '; see ' + reportPath);
+  const highResolutionMeshGate = report.summary.highResolutionMeshRegressionGate;
+  assert.ok(highResolutionMeshGate.differentPixelPercent <= maxMeshDiffPixelPercent,
+    '1920×1080 weighted-mesh pixel-diff percentage ' + highResolutionMeshGate.differentPixelPercent + '% exceeds ' + maxMeshDiffPixelPercent + '%; see ' + reportPath);
+  assert.ok(highResolutionMeshGate.meanAbsoluteChannelError <= maxMeshMeanChannelError,
+    '1920×1080 weighted-mesh mean channel error ' + highResolutionMeshGate.meanAbsoluteChannelError + ' exceeds ' + maxMeshMeanChannelError + '; see ' + reportPath);
+  assert.ok(highResolutionMeshGate.maxChannelError <= maxMeshChannelError,
+    '1920×1080 weighted-mesh maximum channel error ' + highResolutionMeshGate.maxChannelError + ' exceeds ' + maxMeshChannelError + '; see ' + reportPath);
   const meshGate = report.summary.meshRegressionGate;
   assert.ok(meshGate.differentPixelPercent <= maxMeshDiffPixelPercent,
     'Mesh pixel-diff percentage ' + meshGate.differentPixelPercent + '% exceeds ' + maxMeshDiffPixelPercent + '%; see ' + reportPath);
