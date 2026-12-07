@@ -331,6 +331,43 @@ function encodePng(width, height, rgba) {
   return Buffer.concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(scanlines, { level: 6 })), pngChunk('IEND', Buffer.alloc(0))]);
 }
 
+function applySceneCamera(rgba, width, height, camera, background) {
+  const settings = camera ?? { x: width / 2, y: height / 2, zoom: 1, rotation: 0 };
+  const cameraX = finite(settings.x, 'Camera x', -100000, 100000);
+  const cameraY = finite(settings.y, 'Camera y', -100000, 100000);
+  const zoom = finite(settings.zoom, 'Camera zoom', 0.1, 8);
+  const rotation = finite(settings.rotation, 'Camera rotation', -360, 360);
+  if (cameraX === width / 2 && cameraY === height / 2 && zoom === 1 && rotation === 0) return rgba;
+  const output = new Uint8Array(width * height * 4);
+  for (let offset = 0; offset < output.length; offset += 4) {
+    output[offset] = background[0];
+    output[offset + 1] = background[1];
+    output[offset + 2] = background[2];
+    output[offset + 3] = background[3];
+  }
+  const angle = rotation * Math.PI / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const dx = (x + 0.5 - width / 2) / zoom;
+      const dy = (y + 0.5 - height / 2) / zoom;
+      const worldX = cameraX + dx * cos - dy * sin;
+      const worldY = cameraY + dx * sin + dy * cos;
+      const sourceX = Math.floor(worldX);
+      const sourceY = Math.floor(worldY);
+      if (sourceX < 0 || sourceY < 0 || sourceX >= width || sourceY >= height) continue;
+      const source = (sourceY * width + sourceX) * 4;
+      const target = (y * width + x) * 4;
+      output[target] = rgba[source];
+      output[target + 1] = rgba[source + 1];
+      output[target + 2] = rgba[source + 2];
+      output[target + 3] = rgba[source + 3];
+    }
+  }
+  return output;
+}
+
 export function renderSceneFramePng(project, scene, requestedFrame) {
   if (!project || !scene) throw new Error('A project and scene are required');
   const width = project.settings?.width;
@@ -411,6 +448,7 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
       rasterOperations += rendered.operations;
     }
   }
-  const png = encodePng(width, height, rgba);
+  const cameraRgba = applySceneCamera(rgba, width, height, scene.camera, background);
+  const png = encodePng(width, height, cameraRgba);
   return { frame, width, height, objectCount, rasterOperations, bytes: png.length, png };
 }
