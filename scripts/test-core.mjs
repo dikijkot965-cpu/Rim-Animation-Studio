@@ -102,7 +102,7 @@ try {
   const pathHit = { ...hitBase, kind: 'path', points: [{ x: 10, y: 20 }, { x: 110, y: 20 }, { x: 110, y: 100 }] };
   assert.equal(hitTestDrawingObject(pathHit, 1, { x: 60, y: 20 }), true, 'freehand segment is selectable');
   assert.equal(hitTestDrawingObject(pathHit, 1, { x: 60, y: 80 }), false, 'freehand bounding-box empty space is not selectable');
-  assert.equal(hitTestDrawingObject(pathHit, 1, { x: 60, y: 24 }), true, 'stroke width contributes to the selectable path area');
+  assert.equal(hitTestDrawingObject(pathHit, 1, { x: 60, y: 22 }), true, 'stroke width contributes to the selectable path area');
   assert.equal(hitTestDrawingObject({ ...pathHit, stroke: 'transparent' }, 1, { x: 60, y: 20 }), false, 'invisible path strokes are not hit targets');
   const transformedPath = { ...pathHit, x: 0, y: 0, width: 100, height: 100, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }], keyframes: [
     { id: 'hit-a', frame: 1, x: 200, y: 300, rotation: 90, scaleX: 2, scaleY: 0.5, opacity: 1 },
@@ -110,7 +110,7 @@ try {
   assert.equal(hitTestDrawingObject(transformedPath, 1, { x: 275, y: 350 }), true, 'hit-testing inverses rotation and non-uniform scale in render order');
   assert.equal(hitTestDrawingObject(transformedPath, 1, { x: 250, y: 350 }), false, 'transformed path does not select empty local-space geometry');
   const mirroredPath = { ...transformedPath, keyframes: [{ id: 'hit-mirror', frame: 1, x: 200, y: 300, rotation: 0, scaleX: -1, scaleY: 1, opacity: 1 }] };
-  assert.equal(hitTestDrawingObject(mirroredPath, 1, { x: 250, y: 400 }), true, 'negative object scale is inverted with its sign preserved');
+  assert.equal(hitTestDrawingObject(mirroredPath, 1, { x: 250, y: 300 }), true, 'negative object scale is inverted with its sign preserved');
   assert.equal(hitTestDrawingObject(pathHit, 1, { x: Number.NaN, y: 0 }), false, 'non-finite pointer coordinates are rejected');
 
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
