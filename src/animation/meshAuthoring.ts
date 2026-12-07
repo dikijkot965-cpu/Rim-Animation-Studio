@@ -329,8 +329,11 @@ export function commitCharacterMeshEdit(character: CharacterDNA, candidate: Char
     return null;
   }
   const rig = character.skeleton;
-  if (!Array.isArray(rig.bones) || rig.bones.length > CHARACTER_MESH_LIMITS.skeletonBones ||
-      rig.bones.some(bone => !bone || typeof bone !== 'object')) return null;
+  if (typeof rig.rootBoneId !== 'string' || !Array.isArray(rig.bones) ||
+      rig.bones.length > CHARACTER_MESH_LIMITS.skeletonBones ||
+      rig.bones.some(bone => !bone || typeof bone !== 'object' ||
+        typeof bone.id !== 'string' || typeof bone.name !== 'string' ||
+        (bone.parentId !== null && typeof bone.parentId !== 'string'))) return null;
   if (validateSkeleton(rig).length > 0) return null;
   if (candidate.vertices.length > CHARACTER_MESH_LIMITS.vertices ||
       candidate.polygons.length > CHARACTER_MESH_LIMITS.polygons) return null;
