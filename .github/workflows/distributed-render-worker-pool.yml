@@ -38,7 +38,7 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY }}
       RIM_DISTRIBUTED_WORKER_ID: rim-gha-${{ github.run_id }}-${{ matrix.replica }}
       RIM_DISTRIBUTED_CONCURRENCY: '1'
-      RIM_DISTRIBUTED_MAX_RUNTIME_MS: ${{ fromJSON(inputs.run_minutes) * 60000 }}
+      RIM_DISTRIBUTED_RUN_MINUTES: ${{ inputs.run_minutes }}
       RIM_DISTRIBUTED_TMP: ${{ runner.temp }}/rim-distributed-render
       FFMPEG_PATH: ffmpeg
     steps:
@@ -69,4 +69,7 @@ jobs:
         run: npm ci --omit=dev --no-audit --no-fund
 
       - name: Start ephemeral distributed render replica
-        run: node services/render-worker/distributedRenderer.mjs
+        shell: bash
+        run: |
+          export RIM_DISTRIBUTED_MAX_RUNTIME_MS="$((RIM_DISTRIBUTED_RUN_MINUTES * 60000))"
+          node services/render-worker/distributedRenderer.mjs
