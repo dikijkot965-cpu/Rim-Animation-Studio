@@ -23,6 +23,8 @@ function exceedsOwnKeyLimit(value: Record<string, unknown>, limit: number): bool
 
 function hasValidMeshRecords(mesh: CharacterMesh): boolean {
   return Array.isArray(mesh?.vertices) && Array.isArray(mesh?.polygons) &&
+    mesh.vertices.length <= CHARACTER_MESH_LIMITS.vertices &&
+    mesh.polygons.length <= CHARACTER_MESH_LIMITS.polygons &&
     mesh.vertices.every(vertex => vertex && typeof vertex.id === 'string') &&
     mesh.polygons.every(polygon => polygon && typeof polygon.id === 'string' && Array.isArray(polygon.vertexIds));
 }
