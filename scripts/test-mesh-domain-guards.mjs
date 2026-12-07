@@ -21,7 +21,7 @@ try {
   if (compile.status !== 0) process.exit(compile.status ?? 1);
 
   const { createHumanoidSkeleton } = await import(`file://${join(out, 'animation/skeleton.js')}`);
-  const { createHumanoidMesh, commitCharacterMeshEdit, CHARACTER_MESH_LIMITS } =
+  const { createHumanoidMesh, commitCharacterMeshEdit, inspectCharacterMesh, CHARACTER_MESH_LIMITS } =
     await import(`file://${join(out, 'animation/meshAuthoring.js')}`);
   const skeleton = createHumanoidSkeleton();
   const character = {
