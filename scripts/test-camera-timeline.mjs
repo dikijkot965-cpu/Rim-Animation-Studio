@@ -25,7 +25,7 @@ try {
     await import(`file://${join(out, 'animation/camera.js')}`);
   const { frameFromTimelinePosition, stepTimelineFrame } =
     await import(`file://${join(out, 'animation/timeline.js')}`);
-  const { evaluateSceneFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}');
+  const { evaluateSceneFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const width = 1920, height = 1080;
   assert.deepEqual(defaultCamera(width, height), { x: 960, y: 540, zoom: 1, rotation: 0 });
   assert.deepEqual(resolveCamera({ x: Infinity, y: NaN, zoom: 99, rotation: -999 }, width, height),
@@ -52,6 +52,17 @@ try {
   const recovered = screenToWorldPoint(screen, camera, width, height, 51);
   assert.ok(Math.abs(recovered.x - world.x) < 1e-9);
   assert.ok(Math.abs(recovered.y - world.y) < 1e-9, 'screen-to-world is the inverse camera mapping');
+  const rotatedCamera = { x: 200, y: 300, zoom: 1.75, rotation: 37 };
+  const dx = (world.x - rotatedCamera.x) * rotatedCamera.zoom;
+  const dy = (world.y - rotatedCamera.y) * rotatedCamera.zoom;
+  const angle = -rotatedCamera.rotation * Math.PI / 180;
+  const rotatedScreen = {
+    x: 960 + dx * Math.cos(angle) - dy * Math.sin(angle),
+    y: 540 + dx * Math.sin(angle) + dy * Math.cos(angle),
+  };
+  const rotatedRecovered = screenToWorldPoint(rotatedScreen, rotatedCamera, width, height);
+  assert.ok(Math.abs(rotatedRecovered.x - world.x) < 1e-9);
+  assert.ok(Math.abs(rotatedRecovered.y - world.y) < 1e-9, 'camera inverse remains correct under non-zero rotation and non-unit zoom');
   const calls = [];
   const context = {
     translate: (...args) => calls.push(['translate', ...args]),
