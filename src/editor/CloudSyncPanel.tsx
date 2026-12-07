@@ -30,10 +30,13 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
   const [supabaseUrl, setSupabaseUrl] = useState('');
   const [anonKey, setAnonKey] = useState('');
   const [accessToken, setAccessToken] = useState('');
-  const [busy, setBusy] = useState(false);\n  const [remoteRevision, setRemoteRevision] = useState<string | null>(null);\n  const [revisionKnown, setRevisionKnown] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [remoteRevision, setRemoteRevision] = useState<string | null>(null);
+  const [revisionKnown, setRevisionKnown] = useState(false);
   const [status, setStatus] = useState('Облачная синхронизация выключена. Введите публичный URL, anon key и пользовательский JWT.');
   const filename = `${project.id}.rimanim`;
-  const configured = !!supabaseUrl.trim() && !!anonKey.trim() && !!accessToken.trim();\n  useEffect(() => { setRemoteRevision(null); setRevisionKnown(false); }, [supabaseUrl, anonKey, accessToken]);
+  const configured = !!supabaseUrl.trim() && !!anonKey.trim() && !!accessToken.trim();
+  useEffect(() => { setRemoteRevision(null); setRevisionKnown(false); }, [supabaseUrl, anonKey, accessToken]);
   const connection = useMemo(() => {
     if (!configured) return null;
     try {
@@ -50,6 +53,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     setBusy(true);
     try {
       const revision = await connection.transport.getRevision(filename);
+      setRemoteRevision(revision?.revision ?? null); setRevisionKnown(true);
       setStatus(revision ? `Соединение подтверждено. Облачная ревизия: ${revision.revision}` : 'Соединение подтверждено. Облачной копии этого проекта пока нет.');
     } catch (error) { setStatus(`Проверка не пройдена: ${error instanceof Error ? error.message : String(error)}`); }
     finally { setBusy(false); }
@@ -60,10 +64,15 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     if (!connection || 'error' in connection) { setStatus(connection && 'error' in connection ? String(connection.error ?? 'Ошибка конфигурации Supabase') : 'Заполните поля подключения.'); return; }
     setBusy(true);
     try {
-      const current = await connection.transport.getRevision(filename);
+      if (!revisionKnown) {
+        const current = await connection.transport.getRevision(filename);
+        setRemoteRevision(current?.revision ?? null); setRevisionKnown(true);
+        if (current) throw new Error('Найдена существующая облачная версия. Проверьте соединение и повторите отправку, чтобы подтвердить ожидаемую ревизию.');
+      }
       const bytes = new TextEncoder().encode(JSON.stringify(project));
-      const result = await connection.sync.push(filename, bytes, current?.revision ?? null);
-      if (result.status !== 'synced') throw new Error('Облачная ревизия изменилась параллельно. Обновите состояние и повторите синхронизацию.');
+      const result = await connection.sync.push(filename, bytes, remoteRevision);
+      if (result.status !== 'synced') throw new Error('Облачная ревизия изменилась после последней проверки. Повторно проверьте соединение перед отправкой.');
+      setRemoteRevision(result.revision); setRevisionKnown(true);
       setStatus(`Загружено в Supabase. Ревизия ${result.revision}; SHA-256 ${result.sha256.slice(0, 16)}…`);
     } catch (error) { setStatus(`Загрузка не выполнена: ${error instanceof Error ? error.message : String(error)}`); }
     finally { setBusy(false); }
@@ -71,7 +80,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
 
   const pull = async () => {
     if (busy) return;
-    if (!connection || 'error' in connection) { setStatus(connection && 'error' in connection ? connection.error : 'Заполните поля подключения.'); return; }
+    if (!connection || 'error' in connection) { setStatus(connection && 'error' in connection ? String(connection.error ?? 'Ошибка конфигурации Supabase') : 'Заполните поля подключения.'); return; }
     if (!window.confirm('Заменить открытый проект версией из Supabase? Текущую локальную версию предварительно сохраните, если она нужна.')) return;
     setBusy(true);
     try {
@@ -81,6 +90,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
       if (!parsed.success) throw new Error('Облачный файл не прошёл проверку схемы проекта.');
       if (parsed.data.id !== project.id) throw new Error('ID облачного проекта не совпадает с открытым проектом.');
       onLoadProject(parsed.data);
+      setRemoteRevision(result.revision); setRevisionKnown(true);
       setStatus(`Проект загружен из Supabase. Ревизия ${result.revision}; SHA-256 проверен.`);
     } catch (error) { setStatus(`Загрузка из облака не выполнена: ${error instanceof Error ? error.message : String(error)}`); }
     finally { setBusy(false); }
