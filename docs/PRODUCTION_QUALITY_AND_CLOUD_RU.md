@@ -24,7 +24,7 @@ The queue schema and adapter are deployable building blocks, not proof that mult
 
 ## Multi-stage AI task execution
 
-`services/mcp-server/taskOrchestrator.mjs` persists task stages atomically and enforces ordered transitions, optimistic revisions, retryable failed stages, bounded metadata/results and cancellation. MCP exposes task creation, status, stage start/completion/failure so a connected agent can resume a production workflow after a process restart. Task execution remains orchestrated by the MCP client; it does not autonomously generate creative assets without an attached model/tool runtime.
+`services/mcp-server/taskOrchestrator.mjs` persists task stages atomically and enforces ordered transitions, optimistic revisions, retryable failed stages, bounded metadata/results and cancellation. MCP exposes task creation, status, stage start/completion/failure/cancellation so a connected agent can resume a production workflow after a process restart. Task execution remains orchestrated by the MCP client; it does not autonomously generate creative assets without an attached model/tool runtime.
 
 ## Verification
 

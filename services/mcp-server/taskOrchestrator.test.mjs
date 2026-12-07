@@ -40,3 +40,14 @@ test('rejects invalid project paths, unknown stages and oversized results', asyn
   await assert.rejects(store.create({projectName:'../bad.rimanim',stages:['render']}),/Invalid project/);
   await assert.rejects(store.create({projectName:'ok.rimanim',stages:['shell']}),/supported stages/);
 });
+
+test('cancellation is revision-bound and terminal tasks reject further transitions', async t => {
+  const rootDir = await mkdtemp(join(tmpdir(),'rim-tasks-'));
+  t.after(()=>rm(rootDir,{recursive:true,force:true}));
+  const store = new DurableTaskStore({rootDir});
+  let task = await store.create({projectName:'cancel.rimanim',stages:['analysis','render']});
+  task = await store.cancel(task.id,task.revision);
+  assert.equal(task.status,'cancelled');
+  await assert.rejects(store.startStage(task.id,'analysis',task.revision),/terminal/);
+  await assert.rejects(store.cancel(task.id,task.revision),/terminal/);
+});

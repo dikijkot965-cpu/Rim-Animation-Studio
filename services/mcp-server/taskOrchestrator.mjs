@@ -70,6 +70,7 @@ export class DurableTaskStore {
     return lock(id, async () => {
       const task = await this.read(id);
       if (task.revision !== expectedRevision) throw new Error('Task revision conflict; read the latest task state');
+      if (task.status === 'cancelled' || task.status === 'completed') throw new Error('Task is terminal');
       const stage = task.stages.find(item=>item.name===stageName);
       if (!stage || stage.status !== 'running') throw new Error('Only the running stage can be completed');
       stage.status = 'succeeded'; stage.completedAt = new Date().toISOString(); stage.result = result;
@@ -82,6 +83,7 @@ export class DurableTaskStore {
     return lock(id, async () => {
       const task = await this.read(id);
       if (task.revision !== expectedRevision) throw new Error('Task revision conflict; read the latest task state');
+      if (task.status === 'cancelled' || task.status === 'completed') throw new Error('Task is terminal');
       const stage = task.stages.find(item=>item.name===stageName);
       if (!stage || stage.status !== 'running') throw new Error('Only the running stage can fail');
       stage.status = 'failed'; stage.error = String(errorMessage).slice(0,2000); stage.failedAt = new Date().toISOString();
@@ -93,7 +95,7 @@ export class DurableTaskStore {
     return lock(id, async () => {
       const task = await this.read(id);
       if (task.revision !== expectedRevision) throw new Error('Task revision conflict; read the latest task state');
-      if (task.status === 'completed') throw new Error('Completed tasks cannot be cancelled');
+      if (task.status === 'completed' || task.status === 'cancelled') throw new Error('Task is terminal');
       task.status = 'cancelled'; task.revision += 1; task.updatedAt = new Date().toISOString();
       await this.save(task); return clone(task);
     });

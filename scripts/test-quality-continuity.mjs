@@ -39,4 +39,7 @@ test('rejects malformed and over-budget frame inputs', () => {
   assert.throws(() => analyzeFrameSequence([frame(1)]), /2\.\.300/);
   assert.throws(() => analyzeFrameSequence([frame(1), { width: 8, height: 8, data: new Uint8Array(3) }]), /tightly packed/);
   assert.throws(() => analyzeFrameSequence([frame(1, 32, 32), frame(2, 32, 32)], { maxPixels: 100 }), /maxPixels/);
+  assert.throws(() => analyzeFrameSequence([frame(1), frame(2)], { sampleStride: 0 }), /sampleStride/);
+  assert.throws(() => analyzeFrameSequence([frame(1), frame(2)], { maxFrames: 9999 }), /hard safety limit/);
+  assert.throws(() => analyzeFrameSequence([frame(1), frame(2)], { characterTracks: [null] }), /character track/);
 });

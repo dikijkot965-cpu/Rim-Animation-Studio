@@ -26,7 +26,9 @@ export class SupabaseRenderQueue {
     return job ?? null;
   }
   async heartbeat(job, progress) {
-    return this.rpc('rim_heartbeat_render_job', { p_job_id: job.id, p_lease_token: job.lease_token, p_progress: progress ?? null, p_lease_seconds: this.leaseSeconds });
+    const accepted = await this.rpc('rim_heartbeat_render_job', { p_job_id: job.id, p_lease_token: job.lease_token, p_progress: progress ?? null, p_lease_seconds: this.leaseSeconds });
+    if (accepted !== true) throw new Error('Render worker lease was lost; stop processing this job');
+    return true;
   }
   async finish(job, result) {
     return this.rpc('rim_finish_render_job', { p_job_id: job.id, p_lease_token: job.lease_token, p_result: result });

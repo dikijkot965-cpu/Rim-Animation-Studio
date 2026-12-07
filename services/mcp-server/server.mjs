@@ -427,6 +427,7 @@ const tools = [
   { name: 'studio_task_start_stage', description: 'Start the next ordered stage.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','stage','expectedRevision'], additionalProperties: false } },
   { name: 'studio_task_complete_stage', description: 'Complete the running stage.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, resultJson: { type: 'string', maxLength: 16000 } }, required: ['taskId','stage','expectedRevision','resultJson'], additionalProperties: false } },
   { name: 'studio_task_fail_stage', description: 'Pause a task after a stage failure.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, error: { type: 'string', minLength: 1, maxLength: 2000 } }, required: ['taskId','stage','expectedRevision','error'], additionalProperties: false } },
+  { name: 'studio_task_cancel', description: 'Cancel a non-terminal durable AI production task using optimistic revision control.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','expectedRevision'], additionalProperties: false } },
 ];
 
 const READ_ONLY_TOOLS = new Set([
@@ -644,6 +645,8 @@ async function callToolUnlocked(name, args = {}) {
     }
     case 'studio_task_fail_stage':
       return await taskStore.failStage(args.taskId, args.stage, args.expectedRevision, args.error);
+    case 'studio_task_cancel':
+      return await taskStore.cancel(args.taskId, args.expectedRevision);
     default:
       throw new Error('Unknown tool: ' + name);
   }

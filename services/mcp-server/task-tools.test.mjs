@@ -9,7 +9,7 @@ test('MCP exposes durable task controls with read-only status and ordered stage 
   process.env.RIM_TASK_DIR = root;
   const { callTool, tools, isReadOnlyTool } = await import('./server.mjs?task-test=' + Date.now());
   t.after(async()=>{ delete process.env.RIM_TASK_DIR; await rm(root,{recursive:true,force:true}); });
-  for (const name of ['studio_task_create','studio_task_status','studio_task_start_stage','studio_task_complete_stage','studio_task_fail_stage']) assert.ok(tools.some(tool=>tool.name===name));
+  for (const name of ['studio_task_create','studio_task_status','studio_task_start_stage','studio_task_complete_stage','studio_task_fail_stage','studio_task_cancel']) assert.ok(tools.some(tool=>tool.name===name));
   assert.equal(isReadOnlyTool('studio_task_status'),true);
   assert.equal(isReadOnlyTool('studio_task_create'),false);
   let task = await callTool('studio_task_create',{projectName:'episode.rimanim',stages:['analysis','quality_control']});

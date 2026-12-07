@@ -1,15 +1,24 @@
-const DEFAULTS = Object.freeze({ maxFrames: 300, maxPixels: 8_294_400, sampleStride: 4, flickerThreshold: 0.18, motionJumpThreshold: 48, accelerationThreshold: 28 });
+const HARD_LIMITS = Object.freeze({ maxFrames: 300, maxPixels: 8_294_400, maxTracks: 100, maxTrackSamples: 300 });
+const DEFAULTS = Object.freeze({ ...HARD_LIMITS, sampleStride: 4, flickerThreshold: 0.18, motionJumpThreshold: 48, accelerationThreshold: 28 });
 
 function finite(value) { return typeof value === 'number' && Number.isFinite(value); }
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 function luminance(data, offset) { return (data[offset] * 0.2126 + data[offset + 1] * 0.7152 + data[offset + 2] * 0.0722) / 255; }
+function validateLimits(limits) {
+  for (const key of ['maxFrames','maxPixels','maxTracks','maxTrackSamples']) {
+    if (!Number.isInteger(limits[key]) || limits[key] < 1 || limits[key] > HARD_LIMITS[key]) throw new TypeError(key + ' exceeds the hard safety limit');
+  }
+  if (!Number.isInteger(limits.sampleStride) || limits.sampleStride < 1 || limits.sampleStride > 64) throw new TypeError('sampleStride must be an integer from 1 to 64');
+  if (!finite(limits.flickerThreshold) || limits.flickerThreshold < 0 || limits.flickerThreshold > 1) throw new TypeError('flickerThreshold must be from 0 to 1');
+  if (!finite(limits.motionJumpThreshold) || limits.motionJumpThreshold <= 0 || !finite(limits.accelerationThreshold) || limits.accelerationThreshold <= 0) throw new TypeError('Motion thresholds must be positive finite numbers');
+}
 function validateFrames(frames, limits) {
   if (!Array.isArray(frames) || frames.length < 2 || frames.length > limits.maxFrames) throw new TypeError('frames must contain 2..' + limits.maxFrames + ' entries');
   const first = frames[0];
   if (!first || !Number.isInteger(first.width) || !Number.isInteger(first.height) || first.width < 1 || first.height < 1 || first.width * first.height > limits.maxPixels) throw new TypeError('frame dimensions are invalid or exceed maxPixels');
   const expected = first.width * first.height * 4;
   for (const [index, frame] of frames.entries()) {
-    if (frame.width !== first.width || frame.height !== first.height) throw new TypeError('all frames must have identical dimensions');
+    if (!frame || frame.width !== first.width || frame.height !== first.height) throw new TypeError('all frames must have identical dimensions');
     if (!(frame.data instanceof Uint8Array) || frame.data.byteLength !== expected) throw new TypeError('frame ' + index + ' must contain tightly packed RGBA Uint8Array data');
   }
   return { width: first.width, height: first.height, pixels: first.width * first.height };
@@ -18,21 +27,17 @@ function compareFrames(a, b, stride) {
   let sampled = 0, changed = 0, delta = 0, squared = 0;
   const step = Math.max(1, stride) * 4;
   for (let offset = 0; offset < a.length; offset += step) {
-    const d = Math.abs(luminance(a, offset) - luminance(b, offset));
-    sampled += 1;
-    delta += d;
-    squared += d * d;
+    const d = (Math.abs(a[offset]-b[offset]) + Math.abs(a[offset+1]-b[offset+1]) + Math.abs(a[offset+2]-b[offset+2])) / 765;
+    sampled += 1; delta += d; squared += d * d;
     if (d >= 0.12) changed += 1;
   }
   return { mean: sampled ? delta / sampled : 0, rms: sampled ? Math.sqrt(squared / sampled) : 0, changedRatio: sampled ? changed / sampled : 0 };
 }
 function inspectVisualQuality(frame, stride) {
   let samples = 0, clipped = 0, sum = 0, sumSq = 0, edges = 0, previous = null;
-  const pixelStep = Math.max(1, stride);
-  for (let y = 0; y < frame.height; y += pixelStep) {
-    for (let x = 0; x < frame.width; x += pixelStep) {
-      const offset = (y * frame.width + x) * 4;
-      const l = luminance(frame.data, offset);
+  for (let y = 0; y < frame.height; y += stride) {
+    for (let x = 0; x < frame.width; x += stride) {
+      const offset = (y * frame.width + x) * 4, l = luminance(frame.data, offset);
       samples++; sum += l; sumSq += l * l;
       if (l < 0.015 || l > 0.985) clipped++;
       if (previous !== null && Math.abs(l - previous) > 0.18) edges++;
@@ -40,28 +45,29 @@ function inspectVisualQuality(frame, stride) {
     }
   }
   const mean = sum / Math.max(1, samples);
-  const variance = Math.max(0, sumSq / Math.max(1, samples) - mean * mean);
-  return { meanLuminance: mean, variance, clippedRatio: clipped / Math.max(1, samples), edgeDensity: edges / Math.max(1, samples - 1) };
+  return { meanLuminance: mean, variance: Math.max(0, sumSq / Math.max(1, samples) - mean * mean), clippedRatio: clipped / Math.max(1, samples), edgeDensity: edges / Math.max(1, samples - 1) };
 }
 function analyzeTracks(tracks, limits) {
+  if (tracks === undefined) return [];
+  if (!Array.isArray(tracks) || tracks.length > limits.maxTracks) throw new TypeError('characterTracks must be an array within maxTracks');
   const findings = [];
-  for (const track of Array.isArray(tracks) ? tracks : []) {
-    if (!track || typeof track.id !== 'string' || !Array.isArray(track.samples)) continue;
-    const samples = [...track.samples].filter(s => Number.isInteger(s.frame) && s.frame > 0).sort((a,b)=>a.frame-b.frame);
+  for (const track of tracks) {
+    if (!track || typeof track.id !== 'string' || !Array.isArray(track.samples) || track.samples.length > limits.maxTrackSamples) throw new TypeError('Each character track requires an ID and a bounded samples array');
+    const samples = [...track.samples].filter(s => s && Number.isInteger(s.frame) && s.frame > 0).sort((a,b)=>a.frame-b.frame);
     for (let i = 1; i < samples.length; i++) {
       const before = samples[i - 1], current = samples[i];
       if (before.appearanceHash && current.appearanceHash && before.appearanceHash !== current.appearanceHash) findings.push({ type: 'appearance_drift', severity: 'high', characterId: track.id, frame: current.frame, message: 'Character appearance signature changed between adjacent samples.' });
       if (before.clothingHash && current.clothingHash && before.clothingHash !== current.clothingHash) findings.push({ type: 'clothing_drift', severity: 'high', characterId: track.id, frame: current.frame, message: 'Clothing signature changed between adjacent samples.' });
-      if (finite(before.x) && finite(before.y) && finite(current.x) && finite(current.y)) {
+      if ([before.x,before.y,current.x,current.y].every(finite)) {
         const gap = Math.max(1, current.frame - before.frame);
-        const velocity = Math.hypot(current.x - before.x, current.y - before.y) / gap;
+        const velocity = Math.hypot(current.x-before.x,current.y-before.y)/gap;
         if (velocity > limits.motionJumpThreshold) findings.push({ type: 'motion_jump', severity: 'medium', characterId: track.id, frame: current.frame, metric: velocity, message: 'Landmark displacement exceeds the continuity threshold.' });
         if (i > 1) {
           const prior = samples[i - 2];
-          if ([prior.x, prior.y, before.x, before.y].every(finite)) {
-            const priorGap = Math.max(1, before.frame - prior.frame);
-            const priorVelocity = Math.hypot(before.x - prior.x, before.y - prior.y) / priorGap;
-            const acceleration = Math.abs(velocity - priorVelocity);
+          if ([prior.x,prior.y,before.x,before.y].every(finite)) {
+            const priorGap = Math.max(1,before.frame-prior.frame);
+            const priorVelocity = Math.hypot(before.x-prior.x,before.y-prior.y)/priorGap;
+            const acceleration = Math.abs(velocity-priorVelocity);
             if (acceleration > limits.accelerationThreshold) findings.push({ type: 'motion_acceleration', severity: 'low', characterId: track.id, frame: current.frame, metric: acceleration, message: 'Motion acceleration changes sharply; review easing and keyframe spacing.' });
           }
         }
@@ -71,49 +77,43 @@ function analyzeTracks(tracks, limits) {
   return findings;
 }
 
-/**
- * Analyze decoded RGBA frames and optional per-character identity/wardrobe tracks.
- * This is deterministic QC, not a semantic vision model; identity hashes must be
- * generated by a trusted upstream feature extractor or supplied by the caller.
- */
+/** Deterministic technical QC over decoded RGBA frames and caller-provided character signatures. */
 export function analyzeFrameSequence(frames, options = {}) {
   const limits = { ...DEFAULTS, ...options };
+  validateLimits(limits);
   const { width, height, pixels } = validateFrames(frames, limits);
-  const findings = [];
-  const visual = frames.map(frame => inspectVisualQuality(frame, limits.sampleStride));
-  const transitions = [];
+  const findings = [], visual = frames.map(frame => inspectVisualQuality(frame, limits.sampleStride)), transitions = [];
   for (let i = 1; i < frames.length; i++) {
-    const diff = compareFrames(frames[i - 1].data, frames[i].data, limits.sampleStride);
-    transitions.push({ fromFrame: i, toFrame: i + 1, ...diff });
-    if (diff.mean > limits.flickerThreshold && diff.changedRatio > 0.55) findings.push({ type: 'possible_flicker', severity: 'medium', frame: i + 1, metric: diff.mean, message: 'Large frame-to-frame luminance change; distinguish intentional cuts from unintended flicker.' });
+    const diff = compareFrames(frames[i-1].data, frames[i].data, limits.sampleStride);
+    transitions.push({ fromFrame:i, toFrame:i+1, ...diff });
+    if (diff.mean > limits.flickerThreshold && diff.changedRatio > 0.55) findings.push({ type:'possible_flicker', severity:'medium', frame:i+1, metric:diff.mean, message:'Large frame-to-frame color change; distinguish intentional cuts from unintended flicker.' });
   }
-  for (let i = 0; i < visual.length; i++) {
-    if (visual[i].clippedRatio > 0.35) findings.push({ type: 'exposure_clipping', severity: 'low', frame: i + 1, metric: visual[i].clippedRatio, message: 'A large sampled region is near black or white; review intentional lighting and exposure.' });
-    if (visual[i].variance < 0.0015 && pixels > 256) findings.push({ type: 'low_visual_variance', severity: 'info', frame: i + 1, metric: visual[i].variance, message: 'Frame has very low luminance variation; this may be an intentional blank or title frame.' });
+  for (let i=0;i<visual.length;i++) {
+    if (visual[i].clippedRatio > 0.35) findings.push({ type:'exposure_clipping', severity:'low', frame:i+1, metric:visual[i].clippedRatio, message:'A large sampled region is near black or white; review intentional lighting and exposure.' });
+    if (visual[i].variance < 0.0015 && pixels > 256) findings.push({ type:'low_visual_variance', severity:'info', frame:i+1, metric:visual[i].variance, message:'Frame has very low luminance variation; this may be an intentional blank or title frame.' });
   }
-  findings.push(...analyzeTracks(options.characterTracks, limits));
-  const weights = { high: 18, medium: 9, low: 3, info: 0 };
-  const penalty = findings.reduce((sum, item) => sum + (weights[item.severity] ?? 0), 0);
-  const score = clamp(100 - penalty, 0, 100);
-  const identityChecks = (options.characterTracks ?? []).reduce((sum, track) => sum + Math.max(0, (track.samples?.length ?? 0) - 1), 0);
+  const tracks = options.characterTracks ?? [];
+  findings.push(...analyzeTracks(tracks, limits));
+  const weights = { high:18, medium:9, low:3, info:0 };
+  const score = clamp(100-findings.reduce((sum,item)=>sum+(weights[item.severity]??0),0),0,100);
+  const identityChecks = tracks.reduce((sum,track)=>sum+Math.max(0,track.samples.length-1),0);
   return {
-    schemaVersion: 1, dimensions: { width, height }, frameCount: frames.length,
-    score, grade: score >= 90 ? 'excellent' : score >= 75 ? 'review' : score >= 55 ? 'poor' : 'critical',
-    confidence: { visual: 'heuristic', identity: identityChecks ? 'signature-comparison' : 'not-assessed', artistic: 'technical-proxy-only' },
-    summary: { findings: findings.length, high: findings.filter(x=>x.severity==='high').length, medium: findings.filter(x=>x.severity==='medium').length, transitions: transitions.length },
-    findings, transitions, frameMetrics: visual,
-    limitations: ['Appearance and clothing checks compare caller-provided signatures; they do not infer identity from pixels.', 'Artistic quality is a technical proxy, not a subjective aesthetic judgment.', 'Large frame differences may be intentional cuts, camera moves, flashes, or action.'],
+    schemaVersion:1, dimensions:{width,height}, frameCount:frames.length, score,
+    grade:score>=90?'excellent':score>=75?'review':score>=55?'poor':'critical',
+    confidence:{visual:'heuristic',identity:identityChecks?'signature-comparison':'not-assessed',artistic:'technical-proxy-only'},
+    summary:{findings:findings.length,high:findings.filter(x=>x.severity==='high').length,medium:findings.filter(x=>x.severity==='medium').length,transitions:transitions.length},
+    findings, transitions, frameMetrics:visual,
+    limitations:['Appearance and clothing checks compare caller-provided signatures; they do not infer identity from pixels.','Artistic quality is a technical proxy, not a subjective aesthetic judgment.','Large frame differences may be intentional cuts, camera moves, flashes, or action.'],
   };
 }
-
 export function planMinimalRepairs(report, sceneRevision) {
   if (!report || report.schemaVersion !== 1 || typeof sceneRevision !== 'string' || !sceneRevision) throw new TypeError('A valid QC report and sceneRevision are required');
-  const proposals = [];
+  const proposals=[];
   for (const finding of report.findings ?? []) {
-    if (finding.type === 'motion_jump' || finding.type === 'motion_acceleration') proposals.push({ finding: finding.type, frame: finding.frame, action: 'review_adjacent_keyframes', scope: 'affected_character_only', preserve: ['character_identity', 'wardrobe', 'unrelated_layers'], requiresApproval: true });
-    else if (finding.type === 'possible_flicker') proposals.push({ finding: finding.type, frame: finding.frame, action: 'inspect_temporal_exposure_and_layer_visibility', scope: 'affected_transition_only', preserve: ['scene_geometry', 'character_design', 'camera_path'], requiresApproval: true });
-    else if (finding.type === 'appearance_drift' || finding.type === 'clothing_drift') proposals.push({ finding: finding.type, frame: finding.frame, characterId: finding.characterId, action: 'restore_reference_signature_for_affected_character', scope: 'single_character_single_frame', preserve: ['all_other_characters', 'background', 'camera', 'unrelated_keyframes'], requiresApproval: true });
-    else if (finding.type === 'exposure_clipping') proposals.push({ finding: finding.type, frame: finding.frame, action: 'propose_local_exposure_adjustment', scope: 'affected_frame_or_light_only', preserve: ['composition', 'palette_intent', 'character_assets'], requiresApproval: true });
+    if (finding.type==='motion_jump'||finding.type==='motion_acceleration') proposals.push({finding:finding.type,frame:finding.frame,action:'review_adjacent_keyframes',scope:'affected_character_only',preserve:['character_identity','wardrobe','unrelated_layers'],requiresApproval:true});
+    else if (finding.type==='possible_flicker') proposals.push({finding:finding.type,frame:finding.frame,action:'inspect_temporal_exposure_and_layer_visibility',scope:'affected_transition_only',preserve:['scene_geometry','character_design','camera_path'],requiresApproval:true});
+    else if (finding.type==='appearance_drift'||finding.type==='clothing_drift') proposals.push({finding:finding.type,frame:finding.frame,characterId:finding.characterId,action:'restore_reference_signature_for_affected_character',scope:'single_character_single_frame',preserve:['all_other_characters','background','camera','unrelated_keyframes'],requiresApproval:true});
+    else if (finding.type==='exposure_clipping') proposals.push({finding:finding.type,frame:finding.frame,action:'propose_local_exposure_adjustment',scope:'affected_frame_or_light_only',preserve:['composition','palette_intent','character_assets'],requiresApproval:true});
   }
-  return { schemaVersion: 1, sceneRevision, mode: 'proposal-only', automaticMutation: false, proposals };
+  return {schemaVersion:1,sceneRevision,mode:'proposal-only',automaticMutation:false,proposals};
 }
