@@ -21,7 +21,7 @@ try {
   if (compile.status !== 0) process.exit(compile.status ?? 1);
 
   const { createHumanoidSkeleton } = await import(`file://${join(out, 'animation/skeleton.js')}`);
-  const { createHumanoidMesh, commitCharacterMeshEdit, CHARACTER_MESH_LIMITS } =
+  const { createHumanoidMesh, commitCharacterMeshEdit, inspectCharacterMesh, CHARACTER_MESH_LIMITS } =
     await import(`file://${join(out, 'animation/meshAuthoring.js')}`);
   const skeleton = createHumanoidSkeleton();
   const character = {
@@ -62,6 +62,44 @@ try {
     vertices: [validVertex],
     polygons: [{ id: 'bad-layer', vertexIds: ['v', 'v2', 'v3'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 10_001 }],
   }), null, 'excessive polygon layers are rejected');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [validVertex],
+    polygons: [{ id: 'complex', vertexIds: Array(CHARACTER_MESH_LIMITS.polygonVertices + 1).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }],
+  }), null, 'per-polygon vertex ceilings reject quadratic-time topology workloads');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [{ ...validVertex, weights: Object.fromEntries(Array.from({ length: CHARACTER_MESH_LIMITS.influencesPerVertex + 1 }, (_, i) => ['bone-' + i, 1])) }],
+    polygons: [],
+  }), null, 'per-vertex influence ceilings reject unbounded skinning work');
+  assert.equal(commitCharacterMeshEdit({ ...character, skeleton: { ...skeleton, bones: [null] } }, emptyPolygonMesh), null,
+    'malformed null bone records are rejected without throwing');
+  assert.equal(commitCharacterMeshEdit({ ...character, skeleton: { ...skeleton, bones: [{ ...skeleton.bones[0], id: 17 }] } }, emptyPolygonMesh), null,
+    'non-string bone identifiers are rejected before rig validation');
+  assert.equal(commitCharacterMeshEdit({ ...character, skeleton: { ...skeleton, rootBoneId: 17 } }, emptyPolygonMesh), null,
+    'non-string root identifiers are rejected before rig validation');
+  assert.equal(commitCharacterMeshEdit({ ...character, skeleton: { ...skeleton, bones: Array(CHARACTER_MESH_LIMITS.skeletonBones + 1).fill(skeleton.bones[0]) } }, emptyPolygonMesh), null,
+    'skeleton bone ceilings reject pathological hierarchy depth');
+
+  const topologyVertices = Array.from({ length: CHARACTER_MESH_LIMITS.polygonVertices }, (_, index) => {
+    const angle = index * Math.PI * 2 / CHARACTER_MESH_LIMITS.polygonVertices;
+    return { id: `topology-${index}`, x: Math.cos(angle) * 100, y: Math.sin(angle) * 100, weights: { [rootBone]: 1 } };
+  });
+  const topologyIds = topologyVertices.map(vertex => vertex.id);
+  const topologyBudgetIssues = inspectCharacterMesh({ ...character, mesh: {
+    vertices: topologyVertices,
+    polygons: [0, 1].map(index => ({
+      id: `topology-poly-${index}`, vertexIds: topologyIds,
+      fill: '#fff', stroke: '#000', strokeWidth: 1, layer: index,
+    })),
+  } });
+  assert.ok(topologyBudgetIssues.some(issue => issue.code === 'polygon-topology-budget'),
+    'mesh QC enforces one aggregate ceiling across quadratic polygon-intersection scans');
+  const rigBudgetIssues = inspectCharacterMesh({
+    ...character,
+    skeleton: { ...skeleton, bones: Array(CHARACTER_MESH_LIMITS.skeletonBones + 1).fill(skeleton.bones[0]) },
+    mesh: emptyPolygonMesh,
+  });
+  assert.ok(rigBudgetIssues.some(issue => issue.code === 'mesh-rig-resource-limit'),
+    'mesh QC short-circuits oversized imported rigs before traversing their bone records');
   assert.equal(commitCharacterMeshEdit(character, {
     vertices: [validVertex, { ...validVertex }], polygons: [],
   }), null, 'duplicate vertex identities are rejected');

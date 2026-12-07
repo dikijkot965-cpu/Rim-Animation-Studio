@@ -11,12 +11,14 @@ try {
     join(root, 'src/core/types.ts'),
     join(root, 'src/animation/skeleton.ts'),
     join(root, 'src/animation/meshDeformation.ts'),
+    join(root, 'src/animation/characterSkinning.ts'),
     join(root, 'src/animation/meshAuthoring.ts'),
     '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck',
   ], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createHumanoidSkeleton } = await import(`file://${join(out, 'animation/skeleton.js')}`);
-  const { deformCharacterMesh } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
+  const { deformCharacterMesh, SkinningError } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
+  const { drawCharacter } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
   const {
     createHumanoidMesh, addMeshVertex, moveMeshVertex, deleteMeshVertex,
     setMeshVertexWeight, addMeshPolygon, updateMeshPolygon, deleteMeshPolygon,
@@ -37,6 +39,54 @@ try {
   const baselineDeformation = deformCharacterMesh({ ...character, mesh }, { x: 0, y: 0 });
   const scaledDeformation = deformCharacterMesh({ ...scaledCharacter, mesh: scaledMesh }, { x: 0, y: 0 });
   assert.notDeepEqual(scaledDeformation.vertices, baselineDeformation.vertices, 'DNA proportions are applied during mesh deformation');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [null], polygons: [] } }, { x: 0, y: 0 }),
+    SkinningError, 'malformed imported vertex records fail with a domain error, not a raw TypeError');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [{ id: 'v', x: 0, y: 0, weights: null }], polygons: [] } }, { x: 0, y: 0 }),
+    SkinningError, 'missing influence maps are rejected before Object.entries');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'p', vertexIds: ['a', 'b', 'missing'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }, { x: 0, y: 0 }),
+    SkinningError, 'dangling polygon references cannot escape into renderers');
+  assert.throws(() => deformCharacterMesh({ ...character, skeleton: { ...character.skeleton, bones: [null] }, mesh }, { x: 0, y: 0 }),
+    SkinningError, 'malformed imported rigs fail with a domain error before recursive skeleton evaluation');
+  assert.throws(() => deformCharacterMesh({ ...character, skeleton: { ...character.skeleton, bones: [{ ...character.skeleton.bones[0], id: 17 }] }, mesh }, { x: 0, y: 0 }),
+    SkinningError, 'non-string imported bone identifiers are rejected before rig evaluation');
+  assert.throws(() => deformCharacterMesh({ ...character, proportions: null, mesh }, { x: 0, y: 0 }),
+    SkinningError, 'malformed imported proportions fail with a skinning domain error');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh }, null),
+    SkinningError, 'invalid render root positions fail with a skinning domain error');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh }, { x: 0, y: 0 }, null),
+    SkinningError, 'malformed imported poses fail with a skinning domain error');
+
+  // Preview/export must not retry a rejected mesh against the same corrupt rig.
+  // The strict context proves these malformed projects return before drawing.
+  const strictContext = new Proxy({}, {
+    get(_target, property) {
+      if (property === 'canvas') return {};
+      return () => { throw new Error(`Unexpected canvas operation: ${String(property)}`); };
+    },
+    set() { return true; },
+  });
+  assert.doesNotThrow(() => drawCharacter(strictContext, {
+    ...character, skeleton: { ...character.skeleton, bones: [null] }, mesh,
+  }, { x: 0, y: 0 }), 'malformed skeletons must not crash the preview fallback');
+  assert.doesNotThrow(() => drawCharacter(strictContext, { ...character, proportions: null, mesh }, { x: 0, y: 0 }),
+    'malformed Character DNA proportions must not crash the preview fallback');
+  assert.doesNotThrow(() => drawCharacter(strictContext, { ...character, mesh }, null),
+    'invalid root positions must not crash the preview fallback');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'huge', vertexIds: Array(513).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }, { x: 0, y: 0 }),
+    SkinningError, 'oversized polygon topology is rejected before render-time work');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh }, { x: 0, y: 0 },
+    Object.fromEntries(Array.from({ length: 257 }, (_, index) => [`pose-${index}`, 0]))),
+    SkinningError, 'oversized pose maps are rejected before skeleton evaluation');
+  assert.throws(() => deformCharacterMesh({ ...character, skeleton: { ...character.skeleton, bones: [{ ...character.skeleton.bones[0], id: 'b'.repeat(129) }] }, mesh }, { x: 0, y: 0 }),
+    SkinningError, 'oversized bone identifiers are rejected before rig evaluation');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [{ id: 'v', x: 0, y: 0, weights: { ['b'.repeat(129)]: 1 } }], polygons: [] } }, { x: 0, y: 0 }),
+    SkinningError, 'oversized bone influence identifiers are rejected before map lookup');
+  const duplicatePolygonIds = { vertices: [], polygons: [
+    { id: 'same', vertexIds: ['a', 'b', 'c'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 },
+    { id: 'same', vertexIds: ['d', 'e', 'f'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 1 },
+  ] };
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: duplicatePolygonIds }, { x: 0, y: 0 }),
+    SkinningError, 'duplicate polygon identities are rejected before rendering');
 
   // Linear-blend skinning contract: a blended vertex must equal the weighted
   // sum of the same bind-space point transformed independently by each bone.
@@ -164,6 +214,18 @@ try {
   const duplicatePolygon = { ...mesh, polygons: [...mesh.polygons, { ...mesh.polygons[0] }] };
   assert.ok(inspectCharacterMesh({ ...character, mesh: duplicatePolygon }).some(issue => issue.code === 'polygon-id-duplicate'));
   assert.ok(inspectCharacterMesh({ ...character, mesh: { ...mesh, vertices: [{ ...first, weights: { ghost: 1 } }] } }).some(issue => issue.code === 'bone-missing'));
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [null], polygons: [] } }).some(issue => issue.code === 'vertex-record'),
+    'mesh QC reports malformed imported vertex records without throwing');
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [{ ...first, id: 42 }], polygons: [] } }).some(issue => issue.code === 'vertex-id-empty'),
+    'mesh QC treats non-string vertex IDs as invalid instead of throwing');
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [], polygons: [null] } }).some(issue => issue.code === 'polygon-record'),
+    'mesh QC reports malformed imported polygon records without throwing');
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 7, vertexIds: [], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }).some(issue => issue.code === 'polygon-id-empty'),
+    'mesh QC treats non-string polygon IDs as invalid instead of throwing');
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'oversized', vertexIds: Array(513).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }).some(issue => issue.code === 'polygon-complexity'),
+    'mesh QC refuses quadratic topology scans for oversized polygons');
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: Array(20_001).fill(first), polygons: [] } }).some(issue => issue.code === 'mesh-resource-limit'),
+    'mesh QC short-circuits above the total resource budget');
 
   const crossing = {
     vertices: [

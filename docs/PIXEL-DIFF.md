@@ -24,9 +24,9 @@ CI installs Chromium and runs this test as part of `npm run test:all`.
 - Isolated open-path rendering.
 - Transparent background with partially transparent fills, strokes, objects and layers.
 
-`fixtures/first-test-cartoon.rimanim` adds four regression frames (1, 24, 60 and 120) from a 640×360 scene with two procedural animated characters, pose keyframes, layer/character z-order and animated camera zoom. `fixtures/pixel-diff-character-mesh.rimanim` adds eleven weighted-mesh regression frames from the same scene composition, including per-bone skinning, multi-bone blended vertex weights, polygon layering, camera pan/zoom and animated camera rotation (0° → −12° → 18°). This makes the browser/Node comparison exercise transformed polygon edges under a moving camera instead of only an unrotated mesh. The browser path now uses `evaluateSceneFrame`, `applyCameraTransform` and the production `drawSceneContent` compositor. The Node path uses `renderSceneFramePng`, including its software character rasterizer and camera pass. Both PNGs are retained for visual inspection.
+`fixtures/first-test-cartoon.rimanim` adds four regression frames (1, 24, 60 and 120) from a 640×360 scene with two procedural animated characters, pose keyframes, layer/character z-order and animated camera zoom. `fixtures/pixel-diff-1920x1080.rimanim` adds three native-resolution weighted-mesh/camera frames (1, 60 and 120) at 1920×1080. `fixtures/pixel-diff-character-mesh.rimanim` adds eleven weighted-mesh regression frames from the same scene composition, including per-bone skinning, multi-bone blended vertex weights, polygon layering, camera pan/zoom and animated camera rotation (0° → −12° → 18°). This makes the browser/Node comparison exercise transformed polygon edges under a moving camera instead of only an unrotated mesh. The browser path now uses `evaluateSceneFrame`, `applyCameraTransform` and the production `drawSceneContent` compositor. The Node path uses `renderSceneFramePng`, including its software character rasterizer and camera pass. Both PNGs are retained for visual inspection.
 
-The original vector fixture uses a small 160×120 canvas for fast deterministic CI. Neither fixture substitutes for 1920×1080 performance or mobile acceptance tests.
+The original vector fixture uses a small 160×120 canvas for fast deterministic CI. The separate 1920×1080 fixture exercises native-resolution Canvas/Node parity, but three frames do not substitute for full-duration 1080p performance, mobile acceptance or production-scale memory tests.
 
 ## Metrics
 
@@ -108,3 +108,18 @@ Expanded 11-frame animation sample (run #307) produced 30 total browser/Node com
 | 96 | 3.9197% | 0.4693 | 110 |
 | 108 | 3.5161% | 0.4149 | 106 |
 | 120 | 3.8173% | 0.4682 | 111 |
+
+
+### Native 1920×1080 weighted-mesh/camera pass (CI run #359)
+
+The dedicated 1920×1080 fixture is rendered by both the production browser Canvas path and the Node headless PNG renderer at frames 1, 60 and 120. The CI run produced the following measured results:
+
+| Frame | Tolerant differing pixels | Exact differing pixels | Mean channel error | Maximum channel error | Alpha difference |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0.4869% | 0.9880% | 0.0822 | 137 | 0 |
+| 60 | 1.1904% | 1.9187% | 0.1800 | 134 | 0 |
+| 120 | 1.3201% | 1.9472% | 0.1913 | 134 | 0 |
+
+The fixture uses 1920×1080 output dimensions and weighted character mesh geometry. The maximum channel error is still measurable even though the differing-pixel percentage and mean error are low. This is evidence of bounded cross-renderer divergence for these three frames, not proof of exact rendering identity or full-episode 1080p performance.
+
+With the native-resolution fixture included, the browser/Node suite covers 33 frame comparisons: 15 vector/alpha, 4 procedural-character, 3 native 1920×1080, and 11 animated weighted-mesh/camera frames. CI retains the per-frame browser and Node PNG evidence and the JSON metrics report.

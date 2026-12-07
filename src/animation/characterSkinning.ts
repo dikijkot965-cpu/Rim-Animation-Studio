@@ -1,6 +1,6 @@
 import type { CharacterDNA, Point, SkeletonPose, SkeletonRig } from '../core/types';
-import { evaluateSkeleton } from './skeleton';
-import { deformCharacterMesh } from './meshDeformation';
+import { evaluateSkeleton, SkeletonValidationError } from './skeleton';
+import { deformCharacterMesh, SkinningError } from './meshDeformation';
 
 type BoneTransform = ReturnType<typeof evaluateSkeleton>[number];
 
@@ -79,6 +79,23 @@ export function evaluateCharacterSkeleton(
  * Body parts are attached to evaluated bone transforms, so the editor and export
  * use the same geometry and animation pose.
  */
+function canUseProceduralFallback(character: CharacterDNA, rootPosition: Point, pose: SkeletonPose): boolean {
+  const rig = character.skeleton;
+  if (!rig || typeof rig.rootBoneId !== 'string' || !Array.isArray(rig.bones) ||
+      rig.bones.length === 0 || rig.bones.length > 256 ||
+      rig.bones.some(bone => !bone || typeof bone !== 'object' ||
+        typeof bone.id !== 'string' || bone.id.length === 0 || bone.id.length > 128 ||
+        typeof bone.name !== 'string' || bone.name.length > 128 ||
+        (bone.parentId !== null && (typeof bone.parentId !== 'string' || bone.parentId.length > 128)))) return false;
+  if (!character.proportions || typeof character.proportions !== 'object' ||
+      Array.isArray(character.proportions) ||
+      !Number.isFinite(rootPosition?.x) || !Number.isFinite(rootPosition?.y) ||
+      !pose || typeof pose !== 'object' || Array.isArray(pose)) return false;
+  const poseEntries = Object.entries(pose);
+  return poseEntries.length <= 256 && poseEntries.every(([id, rotation]) =>
+    id.length > 0 && id.length <= 128 && Number.isFinite(rotation));
+}
+
 export function drawCharacter(
   ctx: CanvasRenderingContext2D,
   character: CharacterDNA,
@@ -87,26 +104,47 @@ export function drawCharacter(
 ): void {
   if (!character.skeleton) return;
   if (character.mesh) {
-    const mesh = deformCharacterMesh(character, rootPosition, pose);
-    const vertices = new Map(mesh.vertices.map(vertex => [vertex.id, vertex]));
-    ctx.save();
-    ctx.lineJoin = 'round';
-    const orderedPolygons = mesh.polygons.map((polygon, index) => ({ polygon, index }))
-      .sort((a, b) => a.polygon.layer - b.polygon.layer || a.index - b.index);
-    for (const { polygon } of orderedPolygons) {
-      const points = polygon.vertexIds.map(id => vertices.get(id));
-      if (points.some(point => !point)) continue;
-      ctx.beginPath();
-      ctx.moveTo(points[0]!.x, points[0]!.y);
-      for (const point of points.slice(1)) ctx.lineTo(point!.x, point!.y);
-      ctx.closePath();
-      if (polygon.fill !== 'transparent') { ctx.fillStyle = polygon.fill; ctx.fill(); }
-      if (polygon.strokeWidth > 0 && polygon.stroke !== 'transparent') { ctx.strokeStyle = polygon.stroke; ctx.lineWidth = polygon.strokeWidth; ctx.stroke(); }
+    try {
+      const mesh = deformCharacterMesh(character, rootPosition, pose);
+      const vertices = new Map(mesh.vertices.map(vertex => [vertex.id, vertex]));
+      ctx.save();
+      try {
+        ctx.lineJoin = 'round';
+        const orderedPolygons = mesh.polygons.map((polygon, index) => ({ polygon, index }))
+          .sort((a, b) => a.polygon.layer - b.polygon.layer || a.index - b.index);
+        for (const { polygon } of orderedPolygons) {
+          const points = polygon.vertexIds.map(id => vertices.get(id));
+          if (points.some(point => !point)) continue;
+          ctx.beginPath();
+          ctx.moveTo(points[0]!.x, points[0]!.y);
+          for (const point of points.slice(1)) ctx.lineTo(point!.x, point!.y);
+          ctx.closePath();
+          if (polygon.fill !== 'transparent') { ctx.fillStyle = polygon.fill; ctx.fill(); }
+          if (polygon.strokeWidth > 0 && polygon.stroke !== 'transparent') { ctx.strokeStyle = polygon.stroke; ctx.lineWidth = polygon.strokeWidth; ctx.stroke(); }
+        }
+      } finally {
+        // Never leak Canvas state, including when a renderer throws mid-mesh.
+        ctx.restore();
+      }
+      return;
+    } catch (error) {
+      // A malformed imported skin must not take down the entire preview/export.
+      // Fall through to the deterministic procedural skeleton renderer.
+      if (!(error instanceof SkinningError)) throw error;
+      // A procedural fallback is only safe when the rig and animation inputs are
+      // independently bounded and structurally usable. Never feed the same corrupt
+      // imported skeleton into the fallback evaluator after rejecting its mesh.
+      if (!canUseProceduralFallback(character, rootPosition, pose)) return;
     }
-    ctx.restore();
-    return;
   }
-  const transforms = evaluateCharacterSkeleton(character, rootPosition, pose);
+  let transforms: BoneTransform[];
+  try {
+    transforms = evaluateCharacterSkeleton(character, rootPosition, pose);
+  } catch (error) {
+    // Invalid project data is a recoverable rendering condition, not a preview/export crash.
+    if (error instanceof SkeletonValidationError || error instanceof TypeError || error instanceof RangeError) return;
+    throw error;
+  }
   const byId = new Map(transforms.map((bone) => [bone.boneId, bone]));
   const bone = (id: string) => byId.get(id);
   const palette = character.palette ?? [];

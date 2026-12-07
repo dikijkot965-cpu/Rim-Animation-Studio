@@ -38,7 +38,7 @@ const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
 
 function isFinitePoint(point: Point): boolean {
-  return Number.isFinite(point.x) && Number.isFinite(point.y);
+  return !!point && typeof point === 'object' && Number.isFinite(point.x) && Number.isFinite(point.y);
 }
 
 function normalizeDegrees(angle: number): number {
@@ -65,43 +65,82 @@ function distance(a: Point, b: Point): number {
  * Validates rig topology and numeric invariants. It does not mutate or reorder the rig.
  * Bone IDs must be unique, exactly one root must exist, and the hierarchy must be acyclic.
  */
+export const SKELETON_LIMITS = {
+  bones: 256,
+  identifierLength: 128,
+  poseEntries: 256,
+} as const;
+
+/**
+ * Validates untrusted rig records without dereferencing malformed entries.
+ * Resource ceilings keep recursive hierarchy validation bounded for imported projects.
+ */
 export function validateSkeleton(rig: SkeletonRig): string[] {
-  const issues: string[] = [];
-  if (!rig || !Array.isArray(rig.bones) || rig.bones.length === 0) {
+  if (!rig || typeof rig !== 'object' || Array.isArray(rig)) return ['rig must be an object'];
+  if (!Array.isArray(rig.bones) || rig.bones.length === 0) {
     return ['bones must contain at least one bone'];
+  }
+  if (rig.bones.length > SKELETON_LIMITS.bones) {
+    return [`bones must not exceed ${SKELETON_LIMITS.bones} records`];
+  }
+
+  const issues: string[] = [];
+  if (typeof rig.rootBoneId !== 'string' || !rig.rootBoneId.trim() ||
+      rig.rootBoneId.length > SKELETON_LIMITS.identifierLength) {
+    issues.push('rootBoneId must be a non-empty bounded string');
   }
 
   const byId = new Map<string, SkeletonBone>();
-  for (const bone of rig.bones) {
-    if (!bone.id?.trim()) issues.push('bone id must be a non-empty string');
-    else if (byId.has(bone.id)) issues.push(`duplicate bone id "${bone.id}"`);
-    else byId.set(bone.id, bone);
-
-    if (!bone.name?.trim()) issues.push(`bone "${bone.id}" must have a name`);
-    if (!Number.isFinite(bone.length) || bone.length <= 0) issues.push(`bone "${bone.id}" length must be finite and positive`);
-    if (!Number.isFinite(bone.restAngle)) issues.push(`bone "${bone.id}" restAngle must be finite`);
-    if (!Number.isFinite(bone.rotation)) issues.push(`bone "${bone.id}" rotation must be finite`);
-    if (!Number.isFinite(bone.minRotation) || !Number.isFinite(bone.maxRotation) || bone.minRotation < -180 || bone.maxRotation > 180 || bone.minRotation > bone.maxRotation) {
-      issues.push(`bone "${bone.id}" has invalid rotation limits`);
+  for (const [index, bone] of rig.bones.entries()) {
+    if (!bone || typeof bone !== 'object' || Array.isArray(bone)) {
+      issues.push(`bone at index ${index} must be an object`);
+      continue;
     }
-    if (bone.attachment !== undefined && (!Number.isFinite(bone.attachment) || bone.attachment < 0 || bone.attachment > 1)) {
-      issues.push(`bone "${bone.id}" attachment must be between 0 and 1`);
+
+    if (typeof bone.id !== 'string' || !bone.id.trim() ||
+        bone.id.length > SKELETON_LIMITS.identifierLength) {
+      issues.push(`bone at index ${index} must have a non-empty bounded string id`);
+    } else if (byId.has(bone.id)) {
+      issues.push(`duplicate bone id "${bone.id}"`);
+    } else {
+      byId.set(bone.id, bone);
+    }
+
+    if (typeof bone.name !== 'string' || !bone.name.trim() ||
+        bone.name.length > SKELETON_LIMITS.identifierLength) {
+      issues.push(`bone "${typeof bone.id === 'string' ? bone.id : index}" must have a non-empty bounded name`);
+    }
+    if (bone.parentId !== null &&
+        (typeof bone.parentId !== 'string' || bone.parentId.length > SKELETON_LIMITS.identifierLength)) {
+      issues.push(`bone "${typeof bone.id === 'string' ? bone.id : index}" has an invalid parent identifier`);
+    }
+    if (!Number.isFinite(bone.length) || bone.length <= 0) issues.push(`bone "${typeof bone.id === 'string' ? bone.id : index}" length must be finite and positive`);
+    if (!Number.isFinite(bone.restAngle)) issues.push(`bone "${typeof bone.id === 'string' ? bone.id : index}" restAngle must be finite`);
+    if (!Number.isFinite(bone.rotation)) issues.push(`bone "${typeof bone.id === 'string' ? bone.id : index}" rotation must be finite`);
+    if (!Number.isFinite(bone.minRotation) || !Number.isFinite(bone.maxRotation) ||
+        bone.minRotation < -180 || bone.maxRotation > 180 || bone.minRotation > bone.maxRotation) {
+      issues.push(`bone "${typeof bone.id === 'string' ? bone.id : index}" has invalid rotation limits`);
+    }
+    if (bone.attachment !== undefined &&
+        (!Number.isFinite(bone.attachment) || bone.attachment < 0 || bone.attachment > 1)) {
+      issues.push(`bone "${typeof bone.id === 'string' ? bone.id : index}" attachment must be between 0 and 1`);
     }
   }
 
-  const root = byId.get(rig.rootBoneId);
-  if (!root) issues.push(`root bone "${rig.rootBoneId}" does not exist`);
-  const roots = rig.bones.filter((bone) => bone.parentId === null);
+  const root = typeof rig.rootBoneId === 'string' ? byId.get(rig.rootBoneId) : undefined;
+  if (!root) issues.push(`root bone "${String(rig.rootBoneId)}" does not exist`);
+  const roots = rig.bones.filter((bone) => bone && typeof bone === 'object' && bone.parentId === null);
   if (roots.length !== 1) issues.push('rig must contain exactly one root bone');
   if (root && root.parentId !== null) issues.push('rootBoneId must reference a bone without a parent');
 
   for (const bone of rig.bones) {
-    if (bone.parentId === null) continue;
+    if (!bone || typeof bone !== 'object' || bone.parentId === null || typeof bone.parentId !== 'string') continue;
     if (bone.parentId === bone.id) issues.push(`bone "${bone.id}" cannot parent itself`);
     else if (!byId.has(bone.parentId)) issues.push(`bone "${bone.id}" references missing parent "${bone.parentId}"`);
   }
 
   // Three-colour DFS catches cycles, including disconnected cyclic components.
+  // The bone ceiling above bounds recursion depth and total graph traversal.
   const state = new Map<string, 0 | 1 | 2>();
   const visit = (id: string): void => {
     const current = state.get(id) ?? 0;
@@ -115,7 +154,7 @@ export function validateSkeleton(rig: SkeletonRig): string[] {
     if (bone?.parentId && byId.has(bone.parentId)) visit(bone.parentId);
     state.set(id, 2);
   };
-  for (const bone of rig.bones) visit(bone.id);
+  for (const id of byId.keys()) visit(id);
 
   return [...new Set(issues)];
 }
@@ -148,10 +187,25 @@ export function evaluateSkeleton(
   const issues = validateSkeleton(rig);
   if (issues.length) throw new SkeletonValidationError(issues);
 
+  if (!pose || typeof pose !== 'object' || Array.isArray(pose)) {
+    throw new TypeError('pose must be an object keyed by bone identifiers');
+  }
+  const poseBoneIds: string[] = [];
+  for (const boneId in pose) {
+    if (!Object.prototype.hasOwnProperty.call(pose, boneId)) continue;
+    if (poseBoneIds.length >= SKELETON_LIMITS.poseEntries) {
+      throw new RangeError(`pose must not exceed ${SKELETON_LIMITS.poseEntries} bone rotations`);
+    }
+    if (!boneId || boneId.length > SKELETON_LIMITS.identifierLength) {
+      throw new RangeError('pose contains an invalid bone identifier');
+    }
+    poseBoneIds.push(boneId);
+  }
+
   const knownIds = new Set(rig.bones.map((bone) => bone.id));
-  for (const [boneId, rotation] of Object.entries(pose)) {
+  for (const boneId of poseBoneIds) {
     if (!knownIds.has(boneId)) throw new RangeError(`Pose references unknown bone "${boneId}"`);
-    if (!Number.isFinite(rotation)) throw new TypeError(`Pose rotation for "${boneId}" must be finite`);
+    if (!Number.isFinite(pose[boneId])) throw new TypeError(`Pose rotation for "${boneId}" must be finite`);
   }
 
   const transforms = new Map<string, BoneWorldTransform>();

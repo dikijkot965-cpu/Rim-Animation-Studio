@@ -13,6 +13,22 @@ const clone = <T,>(value: T): T => structuredClone(value);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const EPSILON = 1e-8;
 
+function exceedsOwnKeyLimit(value: Record<string, unknown>, limit: number): boolean {
+  let count = 0;
+  for (const key in value) {
+    if (Object.prototype.hasOwnProperty.call(value, key) && ++count > limit) return true;
+  }
+  return false;
+}
+
+function hasValidMeshRecords(mesh: CharacterMesh): boolean {
+  return Array.isArray(mesh?.vertices) && Array.isArray(mesh?.polygons) &&
+    mesh.vertices.length <= CHARACTER_MESH_LIMITS.vertices &&
+    mesh.polygons.length <= CHARACTER_MESH_LIMITS.polygons &&
+    mesh.vertices.every(vertex => vertex && typeof vertex.id === 'string') &&
+    mesh.polygons.every(polygon => polygon && typeof polygon.id === 'string' && Array.isArray(polygon.vertexIds));
+}
+
 function cross(a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }): number {
   return (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
 }
@@ -100,7 +116,7 @@ export function createHumanoidMesh(character: CharacterDNA): CharacterMesh {
 }
 
 export function moveMeshVertex(mesh: CharacterMesh, vertexId: string, x: number, y: number): CharacterMesh {
-  if (!Number.isFinite(x) || !Number.isFinite(y) || !mesh.vertices.some(v => v.id === vertexId)) return mesh;
+  if (!hasValidMeshRecords(mesh) || !Number.isFinite(x) || !Number.isFinite(y) || !mesh.vertices.some(v => v.id === vertexId)) return mesh;
   return {
     ...mesh,
     vertices: mesh.vertices.map(v => v.id === vertexId
@@ -110,9 +126,11 @@ export function moveMeshVertex(mesh: CharacterMesh, vertexId: string, x: number,
 }
 
 export function addMeshVertex(mesh: CharacterMesh, vertex: SkinVertex): CharacterMesh {
-  if (!vertex.id?.trim() || mesh.vertices.some(v => v.id === vertex.id) ||
+  if (!hasValidMeshRecords(mesh) || typeof vertex?.id !== 'string' || !vertex.id.trim() || mesh.vertices.some(v => v.id === vertex.id) ||
       !Number.isFinite(vertex.x) || !Number.isFinite(vertex.y)) return mesh;
-  const entries = Object.entries(vertex.weights ?? {});
+  if (!vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights) ||
+      exceedsOwnKeyLimit(vertex.weights, CHARACTER_MESH_LIMITS.influencesPerVertex)) return mesh;
+  const entries = Object.entries(vertex.weights);
   if (entries.some(([, weight]) => !Number.isFinite(weight) || weight < 0)) return mesh;
   const weights = Object.fromEntries(entries.filter(([, weight]) => weight > 0));
   const total = Object.values(weights).reduce((a, b) => a + b, 0);
@@ -129,7 +147,7 @@ export function addMeshVertex(mesh: CharacterMesh, vertex: SkinVertex): Characte
 }
 
 export function deleteMeshVertex(mesh: CharacterMesh, vertexId: string): CharacterMesh {
-  if (!mesh.vertices.some(v => v.id === vertexId)) return mesh;
+  if (!hasValidMeshRecords(mesh) || !mesh.vertices.some(v => v.id === vertexId)) return mesh;
   return {
     ...mesh,
     vertices: mesh.vertices.filter(v => v.id !== vertexId),
@@ -138,10 +156,13 @@ export function deleteMeshVertex(mesh: CharacterMesh, vertexId: string): Charact
 }
 
 export function setMeshVertexWeight(mesh: CharacterMesh, vertexId: string, boneId: string, weight: number): CharacterMesh {
-  if (!Number.isFinite(weight) || weight < 0 || weight > 1 || !boneId.trim() ||
+  if (!hasValidMeshRecords(mesh) || !Number.isFinite(weight) || weight < 0 || weight > 1 ||
+      typeof boneId !== 'string' || !boneId.trim() ||
       !mesh.vertices.some(v => v.id === vertexId)) return mesh;
   const target = mesh.vertices.find(vertex => vertex.id === vertexId);
-  const existingWeights = Object.values(target?.weights ?? {});
+  if (!target?.weights || typeof target.weights !== 'object' || Array.isArray(target.weights) ||
+      exceedsOwnKeyLimit(target.weights, CHARACTER_MESH_LIMITS.influencesPerVertex)) return mesh;
+  const existingWeights = Object.values(target.weights);
   if (existingWeights.some(value => !Number.isFinite(value) || value < 0) ||
       !existingWeights.some(value => value > 0)) return mesh;
   return {
@@ -164,8 +185,8 @@ export function setMeshVertexWeight(mesh: CharacterMesh, vertexId: string, boneI
 }
 
 export function addMeshPolygon(mesh: CharacterMesh, polygon: SkinPolygon): CharacterMesh {
-  if (!polygon.id?.trim() || mesh.polygons.some(p => p.id === polygon.id) ||
-      polygon.vertexIds.length < 3 || new Set(polygon.vertexIds).size !== polygon.vertexIds.length ||
+  if (!hasValidMeshRecords(mesh) || typeof polygon?.id !== 'string' || !polygon.id.trim() || mesh.polygons.some(p => p.id === polygon.id) ||
+      !Array.isArray(polygon.vertexIds) || polygon.vertexIds.length < 3 || new Set(polygon.vertexIds).size !== polygon.vertexIds.length ||
       polygon.vertexIds.some(id => !mesh.vertices.some(v => v.id === id)) || !validPolygonStyle(polygon)) return mesh;
   return { ...mesh, polygons: [...mesh.polygons, clone(polygon)] };
 }
@@ -175,6 +196,7 @@ export function updateMeshPolygon(
   polygonId: string,
   patch: Partial<Pick<SkinPolygon, 'fill' | 'stroke' | 'strokeWidth' | 'layer'>>,
 ): CharacterMesh {
+  if (!hasValidMeshRecords(mesh)) return mesh;
   const current = mesh.polygons.find(polygon => polygon.id === polygonId);
   if (!current) return mesh;
   const updated = { ...current, ...patch };
@@ -183,7 +205,7 @@ export function updateMeshPolygon(
 }
 
 export function deleteMeshPolygon(mesh: CharacterMesh, polygonId: string): CharacterMesh {
-  if (!mesh.polygons.some(polygon => polygon.id === polygonId)) return mesh;
+  if (!hasValidMeshRecords(mesh) || !mesh.polygons.some(polygon => polygon.id === polygonId)) return mesh;
   return { ...mesh, polygons: mesh.polygons.filter(polygon => polygon.id !== polygonId) };
 }
 
@@ -193,6 +215,13 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
   if (!mesh) return [{ severity: 'warning', code: 'mesh-missing', message: 'У персонажа пока нет деформируемого меша' }];
 
   const issues: MeshIssue[] = [];
+  if (!Array.isArray(mesh.vertices) || !Array.isArray(mesh.polygons)) {
+    return [{ severity: 'error', code: 'mesh-structure', message: 'Вершины и полигоны должны быть массивами' }];
+  }
+  if (mesh.vertices.length > CHARACTER_MESH_LIMITS.vertices ||
+      mesh.polygons.length > CHARACTER_MESH_LIMITS.polygons) {
+    return [{ severity: 'error', code: 'mesh-resource-limit', message: 'Сетка превышает допустимый бюджет вершин или полигонов' }];
+  }
   if (mesh.vertices.length === 0 && mesh.polygons.length === 0) {
     issues.push({ severity: 'warning', code: 'mesh-empty', message: 'Сетка пуста — добавьте вершины и контуры, чтобы создать модель' });
     return issues;
@@ -200,19 +229,38 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
   if (mesh.polygons.length === 0) {
     issues.push({ severity: 'warning', code: 'mesh-no-polygons', message: 'У сетки пока нет полигонов: вершины сохранены, но модель не будет видна при рендеринге' });
   }
+  const skeletonBones = character.skeleton?.bones;
+  if (Array.isArray(skeletonBones) && skeletonBones.length > CHARACTER_MESH_LIMITS.skeletonBones) {
+    issues.push({ severity: 'error', code: 'mesh-rig-resource-limit', message: 'Риг превышает допустимое число костей для проверки меша' });
+    return issues;
+  }
   const vertexById = new Map<string, SkinVertex>();
   const polygonIds = new Set<string>();
-  const boneIds = new Set(character.skeleton?.bones.map(bone => bone.id) ?? []);
+  const boneIds = new Set(Array.isArray(skeletonBones)
+    ? skeletonBones.filter(bone => bone && typeof bone.id === 'string').map(bone => bone.id)
+    : []);
 
   for (const vertex of mesh.vertices) {
-    if (!vertex.id?.trim()) issues.push({ severity: 'error', code: 'vertex-id-empty', message: 'У вершины отсутствует идентификатор', vertexId: vertex.id });
+    if (!vertex || typeof vertex !== 'object') {
+      issues.push({ severity: 'error', code: 'vertex-record', message: 'Запись вершины повреждена' });
+      continue;
+    }
+    if (typeof vertex.id !== 'string' || !vertex.id.trim()) issues.push({ severity: 'error', code: 'vertex-id-empty', message: 'У вершины отсутствует идентификатор', vertexId: typeof vertex.id === 'string' ? vertex.id : undefined });
     if (vertexById.has(vertex.id)) issues.push({ severity: 'error', code: 'vertex-id-duplicate', message: `Повторяется идентификатор вершины «${vertex.id}»`, vertexId: vertex.id });
     else vertexById.set(vertex.id, vertex);
     if (!Number.isFinite(vertex.x) || !Number.isFinite(vertex.y)) {
       issues.push({ severity: 'error', code: 'vertex-coordinate', message: 'Координаты вершины должны быть конечными числами', vertexId: vertex.id });
     }
 
-    const weights = Object.entries(vertex.weights ?? {});
+    if (!vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights)) {
+      issues.push({ severity: 'error', code: 'weight-map', message: 'Карта весов вершины повреждена', vertexId: vertex.id });
+      continue;
+    }
+    if (exceedsOwnKeyLimit(vertex.weights, CHARACTER_MESH_LIMITS.influencesPerVertex)) {
+      issues.push({ severity: 'error', code: 'weight-influence-limit', message: 'У вершины слишком много влияний костей', vertexId: vertex.id });
+      continue;
+    }
+    const weights = Object.entries(vertex.weights);
     const total = weights.reduce((sum, [, value]) => sum + value, 0);
     if (!weights.length || !Number.isFinite(total) || total <= 0) {
       issues.push({ severity: 'error', code: 'weight-empty', message: 'У вершины нет положительных весов костей', vertexId: vertex.id });
@@ -228,10 +276,29 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
     }
   }
 
+  let polygonReferences = 0;
+  let topologyComparisons = 0;
   for (const polygon of mesh.polygons) {
-    if (!polygon.id?.trim()) issues.push({ severity: 'error', code: 'polygon-id-empty', message: 'У полигона отсутствует идентификатор', polygonId: polygon.id });
+    if (!polygon || typeof polygon !== 'object') {
+      issues.push({ severity: 'error', code: 'polygon-record', message: 'Запись полигона повреждена' });
+      continue;
+    }
+    if (typeof polygon.id !== 'string' || !polygon.id.trim()) issues.push({ severity: 'error', code: 'polygon-id-empty', message: 'У полигона отсутствует идентификатор', polygonId: typeof polygon.id === 'string' ? polygon.id : undefined });
     if (polygonIds.has(polygon.id)) issues.push({ severity: 'error', code: 'polygon-id-duplicate', message: `Повторяется идентификатор полигона «${polygon.id}»`, polygonId: polygon.id });
     polygonIds.add(polygon.id);
+    if (!Array.isArray(polygon.vertexIds)) {
+      issues.push({ severity: 'error', code: 'polygon-references', message: 'Список вершин полигона повреждён', polygonId: polygon.id });
+      continue;
+    }
+    if (polygon.vertexIds.length > CHARACTER_MESH_LIMITS.polygonVertices) {
+      issues.push({ severity: 'error', code: 'polygon-complexity', message: 'Полигон превышает допустимое число вершин для проверки топологии', polygonId: polygon.id });
+      continue;
+    }
+    polygonReferences += polygon.vertexIds.length;
+    if (polygonReferences > CHARACTER_MESH_LIMITS.polygonReferences) {
+      issues.push({ severity: 'error', code: 'mesh-reference-budget', message: 'Сетка превышает общий бюджет ссылок на вершины' });
+      return issues;
+    }
     if (!validPolygonStyle(polygon)) {
       issues.push({ severity: 'error', code: 'polygon-style', message: 'У полигона некорректный цвет, толщина контура или номер слоя', polygonId: polygon.id });
     }
@@ -257,6 +324,12 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
     if (area < 0.01) {
       issues.push({ severity: 'warning', code: 'polygon-degenerate', message: 'Площадь контура близка к нулю', polygonId: polygon.id });
     }
+    const requiredComparisons = vertices.length * (vertices.length - 3) / 2;
+    if (topologyComparisons + requiredComparisons > CHARACTER_MESH_LIMITS.topologyComparisons) {
+      issues.push({ severity: 'error', code: 'polygon-topology-budget', message: 'Проверка самопересечений остановлена: исчерпан общий бюджет геометрических сравнений', polygonId: polygon.id });
+      continue;
+    }
+    topologyComparisons += requiredComparisons;
     let crossed = false;
     for (let i = 0; i < vertices.length && !crossed; i++) {
       for (let j = i + 2; j < vertices.length; j++) {
@@ -279,6 +352,11 @@ export const CHARACTER_MESH_LIMITS = {
   polygonReferences: 100_000,
   coordinateMagnitude: 100_000,
   strokeWidth: 64,
+  skeletonBones: 256,
+  influencesPerVertex: 8,
+  polygonVertices: 512,
+  topologyComparisons: 250_000,
+  identifierLength: 128,
 } as const;
 
 /**
@@ -291,13 +369,22 @@ export function commitCharacterMeshEdit(character: CharacterDNA, candidate: Char
   if (character.locked || !character.skeleton || !Array.isArray(candidate?.vertices) || !Array.isArray(candidate?.polygons)) {
     return null;
   }
-  if (validateSkeleton(character.skeleton).length > 0) return null;
+  const rig = character.skeleton;
+  if (typeof rig.rootBoneId !== 'string' || !Array.isArray(rig.bones) ||
+      rig.bones.length > CHARACTER_MESH_LIMITS.skeletonBones ||
+      rig.bones.some(bone => !bone || typeof bone !== 'object' ||
+        typeof bone.id !== 'string' || typeof bone.name !== 'string' ||
+        (bone.parentId !== null && typeof bone.parentId !== 'string'))) return null;
+  if (validateSkeleton(rig).length > 0) return null;
   if (candidate.vertices.length > CHARACTER_MESH_LIMITS.vertices ||
       candidate.polygons.length > CHARACTER_MESH_LIMITS.polygons) return null;
 
   let polygonReferences = 0;
   for (const polygon of candidate.polygons) {
-    if (!polygon || typeof polygon.id !== 'string' || !Array.isArray(polygon.vertexIds) ||
+    if (!polygon || typeof polygon.id !== 'string' || !polygon.id.trim() ||
+        polygon.id.length > CHARACTER_MESH_LIMITS.identifierLength ||
+        !Array.isArray(polygon.vertexIds) || polygon.vertexIds.length < 3 ||
+        polygon.vertexIds.length > CHARACTER_MESH_LIMITS.polygonVertices ||
         !Number.isInteger(polygon.layer) || polygon.layer < 0 || polygon.layer > 10_000 ||
         !Number.isFinite(polygon.strokeWidth) || polygon.strokeWidth < 0 ||
         polygon.strokeWidth > CHARACTER_MESH_LIMITS.strokeWidth) return null;
@@ -306,10 +393,12 @@ export function commitCharacterMeshEdit(character: CharacterDNA, candidate: Char
   }
   for (const vertex of candidate.vertices) {
     if (!vertex || typeof vertex.id !== 'string' || !vertex.id.trim() ||
+        vertex.id.length > CHARACTER_MESH_LIMITS.identifierLength ||
         !Number.isFinite(vertex.x) || !Number.isFinite(vertex.y) ||
         Math.abs(vertex.x) > CHARACTER_MESH_LIMITS.coordinateMagnitude ||
         Math.abs(vertex.y) > CHARACTER_MESH_LIMITS.coordinateMagnitude ||
-        !vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights)) return null;
+        !vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights) ||
+        exceedsOwnKeyLimit(vertex.weights, CHARACTER_MESH_LIMITS.influencesPerVertex)) return null;
   }
 
   const errors = inspectCharacterMesh({ ...character, mesh: candidate })
