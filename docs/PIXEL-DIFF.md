@@ -91,3 +91,20 @@ Measured on the rotated weighted-mesh fixture (640×360):
 | 120 | 3.8173% | 0.4682 | 111 |
 
 The worst mesh frame is now below all existing gates (4.0% different pixels, 0.70 mean channel error, 180 maximum channel error). These values are regression ceilings, not pixel identity; browser and software rasterization still have measurable differences.
+
+
+Expanded 11-frame animation sample (run #307) produced 30 total browser/Node comparisons across all fixtures. The weighted-mesh gate summary was 3.9197% different pixels, 0.4693 mean channel error and 146 maximum channel error. The per-frame sample is:
+
+| Frame | Different pixels | Mean channel error | Maximum channel error |
+|---:|---:|---:|---:|
+| 1 | 1.4653% | 0.2375 | 107 |
+| 12 | 2.9609% | 0.3978 | 105 |
+| 24 | 3.3407% | 0.4354 | 108 |
+| 36 | 3.1667% | 0.4108 | 101 |
+| 48 | 3.5048% | 0.4309 | 146 |
+| 60 | 3.1762% | 0.4014 | 113 |
+| 72 | 3.7921% | 0.4682 | 116 |
+| 84 | 3.2283% | 0.3968 | 110 |
+| 96 | 3.9197% | 0.4693 | 110 |
+| 108 | 3.5161% | 0.4149 | 106 |
+| 120 | 3.8173% | 0.4682 | 111 |
