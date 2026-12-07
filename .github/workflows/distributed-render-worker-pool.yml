@@ -1,0 +1,72 @@
+name: RIM distributed render worker pool
+
+on:
+  workflow_dispatch:
+    inputs:
+      replicas:
+        description: Number of parallel ephemeral render workers
+        type: choice
+        required: true
+        default: '2'
+        options: ['1', '2', '3', '4', '5']
+      run_minutes:
+        description: Maximum lifetime for each worker
+        type: choice
+        required: true
+        default: '20'
+        options: ['5', '10', '15', '20', '25', '30']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rim-distributed-render-pool
+  cancel-in-progress: false
+
+jobs:
+  render-worker:
+    if: ${{ matrix.replica <= fromJSON(inputs.replicas) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        replica: [1, 2, 3, 4, 5]
+    env:
+      SUPABASE_URL: ${{ secrets.RIM_STUDIO_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY }}
+      RIM_DISTRIBUTED_WORKER_ID: rim-gha-${{ github.run_id }}-${{ matrix.replica }}
+      RIM_DISTRIBUTED_CONCURRENCY: '1'
+      RIM_DISTRIBUTED_MAX_RUNTIME_MS: ${{ fromJSON(inputs.run_minutes) * 60000 }}
+      RIM_DISTRIBUTED_TMP: ${{ runner.temp }}/rim-distributed-render
+      FFMPEG_PATH: ffmpeg
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Validate server-side Supabase secrets
+        shell: bash
+        run: |
+          if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_SERVICE_ROLE_KEY" ]]; then
+            echo "::error::Add RIM_STUDIO_SUPABASE_URL and RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY in repository Actions secrets after provisioning the dedicated Studio Supabase project."
+            exit 1
+          fi
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 1
+
+      - name: Install production dependencies
+        run: npm ci --omit=dev --no-audit --no-fund
+
+      - name: Start ephemeral distributed render replica
+        run: node services/render-worker/distributedRenderer.mjs
