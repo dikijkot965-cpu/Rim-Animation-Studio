@@ -1,6 +1,6 @@
 import type { CharacterDNA, Point, SkeletonPose, SkeletonRig } from '../core/types';
 import { evaluateSkeleton } from './skeleton';
-import { deformCharacterMesh } from './meshDeformation';
+import { deformCharacterMesh, SkinningError } from './meshDeformation';
 
 type BoneTransform = ReturnType<typeof evaluateSkeleton>[number];
 
@@ -87,24 +87,30 @@ export function drawCharacter(
 ): void {
   if (!character.skeleton) return;
   if (character.mesh) {
-    const mesh = deformCharacterMesh(character, rootPosition, pose);
-    const vertices = new Map(mesh.vertices.map(vertex => [vertex.id, vertex]));
-    ctx.save();
-    ctx.lineJoin = 'round';
-    const orderedPolygons = mesh.polygons.map((polygon, index) => ({ polygon, index }))
-      .sort((a, b) => a.polygon.layer - b.polygon.layer || a.index - b.index);
-    for (const { polygon } of orderedPolygons) {
-      const points = polygon.vertexIds.map(id => vertices.get(id));
-      if (points.some(point => !point)) continue;
-      ctx.beginPath();
-      ctx.moveTo(points[0]!.x, points[0]!.y);
-      for (const point of points.slice(1)) ctx.lineTo(point!.x, point!.y);
-      ctx.closePath();
-      if (polygon.fill !== 'transparent') { ctx.fillStyle = polygon.fill; ctx.fill(); }
-      if (polygon.strokeWidth > 0 && polygon.stroke !== 'transparent') { ctx.strokeStyle = polygon.stroke; ctx.lineWidth = polygon.strokeWidth; ctx.stroke(); }
+    try {
+      const mesh = deformCharacterMesh(character, rootPosition, pose);
+      const vertices = new Map(mesh.vertices.map(vertex => [vertex.id, vertex]));
+      ctx.save();
+      ctx.lineJoin = 'round';
+      const orderedPolygons = mesh.polygons.map((polygon, index) => ({ polygon, index }))
+        .sort((a, b) => a.polygon.layer - b.polygon.layer || a.index - b.index);
+      for (const { polygon } of orderedPolygons) {
+        const points = polygon.vertexIds.map(id => vertices.get(id));
+        if (points.some(point => !point)) continue;
+        ctx.beginPath();
+        ctx.moveTo(points[0]!.x, points[0]!.y);
+        for (const point of points.slice(1)) ctx.lineTo(point!.x, point!.y);
+        ctx.closePath();
+        if (polygon.fill !== 'transparent') { ctx.fillStyle = polygon.fill; ctx.fill(); }
+        if (polygon.strokeWidth > 0 && polygon.stroke !== 'transparent') { ctx.strokeStyle = polygon.stroke; ctx.lineWidth = polygon.strokeWidth; ctx.stroke(); }
+      }
+      ctx.restore();
+      return;
+    } catch (error) {
+      // A malformed imported skin must not take down the entire preview/export.
+      // Fall through to the deterministic procedural skeleton renderer.
+      if (!(error instanceof SkinningError)) throw error;
     }
-    ctx.restore();
-    return;
   }
   const transforms = evaluateCharacterSkeleton(character, rootPosition, pose);
   const byId = new Map(transforms.map((bone) => [bone.boneId, bone]));
