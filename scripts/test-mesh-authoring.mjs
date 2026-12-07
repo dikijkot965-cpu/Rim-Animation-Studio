@@ -172,6 +172,14 @@ try {
   const duplicatePolygon = { ...mesh, polygons: [...mesh.polygons, { ...mesh.polygons[0] }] };
   assert.ok(inspectCharacterMesh({ ...character, mesh: duplicatePolygon }).some(issue => issue.code === 'polygon-id-duplicate'));
   assert.ok(inspectCharacterMesh({ ...character, mesh: { ...mesh, vertices: [{ ...first, weights: { ghost: 1 } }] } }).some(issue => issue.code === 'bone-missing'));
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [null], polygons: [] } }).some(issue => issue.code === 'vertex-record'),
+    'mesh QC reports malformed imported vertex records without throwing');
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [], polygons: [null] } }).some(issue => issue.code === 'polygon-record'),
+    'mesh QC reports malformed imported polygon records without throwing');
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'oversized', vertexIds: Array(513).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }).some(issue => issue.code === 'polygon-complexity'),
+    'mesh QC refuses quadratic topology scans for oversized polygons');
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: Array(20_001).fill(first), polygons: [] } }).some(issue => issue.code === 'mesh-resource-limit'),
+    'mesh QC short-circuits above the total resource budget');
 
   const crossing = {
     vertices: [
