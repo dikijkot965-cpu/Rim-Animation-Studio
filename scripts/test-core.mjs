@@ -101,6 +101,8 @@ try {
   assert.ok(smoothStroke.every(point => Number.isFinite(point.x) && Number.isFinite(point.y)), 'smoothing emits only finite coordinates');
   assert.deepEqual(smoothFreehandPath(rawStroke), smoothStroke, 'smoothing is deterministic');
   assert.deepEqual(smoothFreehandPath([{ x: 0, y: 0 }, { x: 0.1, y: 0.1 }, { x: 5, y: 0 }]), [{ x: 0, y: 0 }, { x: 5, y: 0 }], 'sub-pixel pointer jitter is filtered');
+  const shortTail = smoothFreehandPath([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10.1, y: 0 }]);
+  assert.deepEqual(shortTail.at(-1), { x: 10.1, y: 0 }, 'jitter filtering never moves the final gesture endpoint');
   const noisyStroke = smoothFreehandPath([{ x: 0, y: 0 }, { x: Number.NaN, y: 1 }, { x: 10, y: 0 }], { minDistance: 0 });
   assert.deepEqual(noisyStroke, [{ x: 0, y: 0 }, { x: 10, y: 0 }], 'non-finite pointer samples are ignored');
   const oversizedStroke = smoothFreehandPath(Array.from({ length: 5000 }, (_, index) => ({ x: index, y: Math.sin(index / 10) })), { minDistance: 0 });
