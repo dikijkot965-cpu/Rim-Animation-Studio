@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { RimProject } from '../core/types';
 import { projectSchema } from '../core/projectSchema';
@@ -30,10 +30,10 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
   const [supabaseUrl, setSupabaseUrl] = useState('');
   const [anonKey, setAnonKey] = useState('');
   const [accessToken, setAccessToken] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false);\n  const [remoteRevision, setRemoteRevision] = useState<string | null>(null);\n  const [revisionKnown, setRevisionKnown] = useState(false);
   const [status, setStatus] = useState('Облачная синхронизация выключена. Введите публичный URL, anon key и пользовательский JWT.');
   const filename = `${project.id}.rimanim`;
-  const configured = !!supabaseUrl.trim() && !!anonKey.trim() && !!accessToken.trim();
+  const configured = !!supabaseUrl.trim() && !!anonKey.trim() && !!accessToken.trim();\n  useEffect(() => { setRemoteRevision(null); setRevisionKnown(false); }, [supabaseUrl, anonKey, accessToken]);
   const connection = useMemo(() => {
     if (!configured) return null;
     try {
@@ -46,7 +46,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
   const check = async () => {
     if (busy) return;
     if (!connection) { setStatus('Заполните все поля подключения.'); return; }
-    if ('error' in connection) { setStatus(connection.error); return; }
+    if ('error' in connection) { setStatus(String(connection.error ?? 'Ошибка конфигурации Supabase')); return; }
     setBusy(true);
     try {
       const revision = await connection.transport.getRevision(filename);
@@ -57,7 +57,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
 
   const push = async () => {
     if (busy) return;
-    if (!connection || 'error' in connection) { setStatus(connection && 'error' in connection ? connection.error : 'Заполните поля подключения.'); return; }
+    if (!connection || 'error' in connection) { setStatus(connection && 'error' in connection ? String(connection.error ?? 'Ошибка конфигурации Supabase') : 'Заполните поля подключения.'); return; }
     setBusy(true);
     try {
       const current = await connection.transport.getRevision(filename);
