@@ -12,7 +12,7 @@ const VIEW_BOX = '-190 -260 380 540';
 export function MeshAuthoringPanel({ character, onChange, disabled = false }: Props) {
   const [selectedVertexId, setSelectedVertexId] = useState('');
   const [selectedPolygonId, setSelectedPolygonId] = useState('');
-  const [boneId, setBoneId] = useState(character.skeleton?.rootBoneId ?? '');
+  const [boneId, setBoneId] = useState(typeof character.skeleton?.rootBoneId === 'string' ? character.skeleton.rootBoneId : '');
   const [draggingVertexId, setDraggingVertexId] = useState('');
   const [dragPreviewMesh, setDragPreviewMesh] = useState<CharacterMesh | null>(null);
   const [drawingContour, setDrawingContour] = useState(false);
@@ -128,9 +128,9 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
   };
 
   const addVertex = () => {
-    if (!mesh || !boneId) return;
+    if (!mesh || !activeBoneId) return;
     const id = `vertex-${crypto.randomUUID()}`;
-    const next = addMeshVertex(mesh, { id, x: 0, y: 0, weights: { [boneId]: 1 } });
+    const next = addMeshVertex(mesh, { id, x: 0, y: 0, weights: { [activeBoneId]: 1 } });
     if (next !== mesh) setSelectedVertexId(id);
     patch(next);
   };
