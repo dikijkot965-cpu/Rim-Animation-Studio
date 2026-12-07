@@ -44,6 +44,26 @@ MCP выполняет базовую структурную проверку JS
 
 MCP server — отдельный процесс. Для локального stdio режима его нужно зарегистрировать в MCP host с командой `node` и аргументом `services/mcp-server/server.mjs`. Для удалённого облачного клиента нужен HTTP режим, HTTPS reverse proxy, секретный токен и регистрация удалённого MCP endpoint в настройках клиента. Наличие исходника не означает, что endpoint уже развёрнут или подключён к конкретному аккаунту ChatGPT; это отдельный deployment/onboarding шаг.
 
+### Контейнерное развёртывание MCP + Render Worker
+
+Для удалённого подключения подготовлен отдельный production Dockerfile и Compose stack. MCP и Worker работают в одной внутренней сети Docker; у обоих сервисов отдельные постоянные volumes. HTTP порт MCP опубликован только на loopback хоста, поэтому наружу его следует выводить через reverse proxy с HTTPS и собственными ограничениями доступа.
+
+1. Скопируйте `.env.mcp.example` в `.env`.
+2. Сгенерируйте два независимых секрета командой `openssl rand -hex 32` и замените оба placeholder. Не используйте один токен для MCP и Worker.
+3. Укажите точные browser origins в `RIM_MCP_ALLOWED_ORIGINS`; wildcard запрещён.
+4. Запустите стек:
+
+```bash
+docker compose -f compose.mcp.yml --env-file .env up -d --build
+```
+
+5. Проверьте локальное здоровье: `curl http://127.0.0.1:8789/healthz`.
+6. Настройте HTTPS reverse proxy на `http://127.0.0.1:8789`, сохранив путь `/mcp`. Удалённый MCP URL будет иметь вид `https://<ваш-домен>/mcp`; передавайте MCP bearer token только через защищённую настройку клиента.
+
+Данные проектов хранятся в volume `rim-mcp-projects`, задания и MP4 — в `rim-render-data`. Резервное копирование обоих volumes обязательно. Контейнер не публикует Render Worker напрямую в интернет. Для обновления используйте `docker compose -f compose.mcp.yml --env-file .env up -d --build`; для просмотра журналов — `docker compose -f compose.mcp.yml logs -f mcp-server render-worker`.
+
+Это воспроизводимый deployment package, а не уже работающий публичный сервер: фактический запуск требует вашего хостинга, DNS/HTTPS и секретов. Я не создаю фиктивный адрес и не утверждаю, что ChatGPT уже подключён к нему.
+
 ## AI Director и headless renderer
 
 MCP предоставляет инструменты AI Director и headless rendering:
@@ -55,7 +75,6 @@ MCP предоставляет инструменты AI Director и headless re
 
 Headless PNG/MP4 rasterizer реализован отдельными Node.js модулями `headlessRenderer.mjs` и `headlessCharacterRenderer.mjs`: RGBA software rasterizer + PNG encoder на встроенном `node:zlib`, процедурный skeleton renderer, pose interpolation и linear-blend weighted mesh skinning. Поддерживаются proportion-adjusted rigs, transform keyframes, polygon layer order и interleaved z-order персонажей/слоёв. Он обрабатывает один кадр за раз, ограничивает разрешение 3840×2160, 5 000 primitives и 50 млн raster operations на кадр; MP4 output ограничен 2 GiB и записывается атомарно из временного файла. Worker job сохраняется при ошибке/таймауте, чтобы его можно было проверить, повторить или скачать отдельным MCP инструментом.
 
-undefined
 
 ## Durable Render Worker
 
