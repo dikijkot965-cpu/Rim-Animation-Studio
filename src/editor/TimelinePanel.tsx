@@ -179,5 +179,6 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
     />)}
     <div aria-hidden="true" style={{ height: window.bottomSpacer }} />
     {!tracks.length && <p className="timeline-empty">Добавьте рисунок или персонажа, чтобы создавать отдельные дорожки анимации</p>}
+    </div>
   </div>;
 }
