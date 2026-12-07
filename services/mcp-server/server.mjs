@@ -397,7 +397,47 @@ const tools = [
   { name: 'render_worker_health', description: 'Check connectivity and health of the configured FFmpeg render worker.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
 ];
 
+function validateToolInput(value, schema, path = 'arguments') {
+  const fail = message => { throw new Error('Invalid ' + path + ': ' + message); };
+  if (schema.type === 'object') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) fail('must be an object');
+    for (const key of schema.required ?? []) {
+      if (!Object.hasOwn(value, key)) fail('missing required property "' + key + '"');
+    }
+    for (const key of Object.keys(value)) {
+      if (!schema.properties?.[key] && schema.additionalProperties === false) fail('unexpected property "' + key + '"');
+    }
+    for (const [key, childSchema] of Object.entries(schema.properties ?? {})) {
+      if (Object.hasOwn(value, key)) validateToolInput(value[key], childSchema, path + '.' + key);
+    }
+  } else if (schema.type === 'array') {
+    if (!Array.isArray(value)) fail('must be an array');
+    if (schema.minItems !== undefined && value.length < schema.minItems) fail('must contain at least ' + schema.minItems + ' items');
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) fail('must contain at most ' + schema.maxItems + ' items');
+    if (schema.items) value.forEach((item, index) => validateToolInput(item, schema.items, path + '[' + index + ']'));
+  } else if (schema.type === 'string') {
+    if (typeof value !== 'string') fail('must be a string');
+    if (schema.minLength !== undefined && value.length < schema.minLength) fail('is shorter than ' + schema.minLength + ' characters');
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) fail('is longer than ' + schema.maxLength + ' characters');
+    if (schema.pattern && !(new RegExp(schema.pattern)).test(value)) fail('does not match the required format');
+  } else if (schema.type === 'integer') {
+    if (!Number.isInteger(value)) fail('must be an integer');
+  } else if (schema.type === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) fail('must be a finite number');
+  } else if (schema.type === 'boolean' && typeof value !== 'boolean') {
+    fail('must be a boolean');
+  }
+  if (schema.enum && !schema.enum.includes(value)) fail('must be one of: ' + schema.enum.join(', '));
+  if (typeof value === 'number') {
+    if (schema.minimum !== undefined && value < schema.minimum) fail('must be at least ' + schema.minimum);
+    if (schema.maximum !== undefined && value > schema.maximum) fail('must be at most ' + schema.maximum);
+  }
+}
+
 async function callTool(name, args = {}) {
+  const definition = tools.find(tool => tool.name === name);
+  if (!definition) throw new Error('Unknown tool: ' + name);
+  validateToolInput(args, definition.inputSchema);
   switch (name) {
     case 'studio_list_projects':
       return await projectFiles();
@@ -620,20 +660,26 @@ export function createMcpHttpServer(options = {}) {
         res.writeHead(204, { 'cache-control': 'no-store' });
         return res.end();
       }
+      if (url.pathname === '/mcp' && req.method !== 'POST') {
+        res.setHeader('allow', 'POST, OPTIONS');
+        return httpJson(res, 405, { error: 'This stateless MCP endpoint accepts POST requests only; SSE streaming and session deletion are not enabled' });
+      }
       if (req.method !== 'POST' || url.pathname !== '/mcp') return httpJson(res, 404, { error: 'Route not found' });
       if (!bearerAuthorized(req, token)) return httpJson(res, 401, { error: 'Unauthorized' });
       if (!String(req.headers['content-type'] ?? '').toLowerCase().includes('application/json')) {
         return httpJson(res, 415, { error: 'MCP requests must use application/json' });
       }
       const accept = String(req.headers.accept ?? '');
-      if (!accept.includes('application/json') && !accept.includes('text/event-stream') && accept !== '*/*') {
-        return httpJson(res, 406, { error: 'Accept must include application/json or text/event-stream' });
+      if ((!accept.includes('application/json') && accept !== '*/*') ||
+          (accept.includes('text/event-stream') && !accept.includes('application/json'))) {
+        return httpJson(res, 406, { error: 'This stateless transport returns application/json; Accept must include application/json' });
       }
       const requestedVersion = req.headers['mcp-protocol-version'];
       if (requestedVersion && requestedVersion !== PROTOCOL_VERSION) {
         return httpJson(res, 400, { error: 'Unsupported MCP-Protocol-Version' });
       }
       const message = await readHttpJson(req);
+      res.setHeader('MCP-Protocol-Version', PROTOCOL_VERSION);
       const response = await dispatch(message);
       if (!response) {
         res.writeHead(202, { 'cache-control': 'no-store' });

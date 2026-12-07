@@ -1,0 +1,45 @@
+services:
+  render-worker:
+    build:
+      context: .
+      dockerfile: services/render-worker/Dockerfile
+    environment:
+      PORT: "8788"
+      RIM_RENDER_TOKEN: ${RIM_RENDER_TOKEN:?Set RIM_RENDER_TOKEN in .env}
+      RIM_RENDER_DIR: /var/lib/rim-render/jobs
+    volumes:
+      - rim-render-data:/var/lib/rim-render
+    expose:
+      - "8788"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "--input-type=module", "-e", "const r=await fetch('http://127.0.0.1:8788/healthz');if(!r.ok)process.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  mcp-server:
+    build:
+      context: .
+      dockerfile: services/mcp-server/Dockerfile
+    environment:
+      PORT: "8789"
+      HOST: "0.0.0.0"
+      RIM_MCP_TRANSPORT: http
+      RIM_MCP_TOKEN: ${RIM_MCP_TOKEN:?Set RIM_MCP_TOKEN in .env}
+      RIM_MCP_ALLOWED_ORIGINS: ${RIM_MCP_ALLOWED_ORIGINS:?Set exact allowed origins in .env}
+      RIM_PROJECT_DIR: /var/lib/rim-mcp/projects
+      RIM_RENDER_WORKER_URL: http://render-worker:8788
+      RIM_RENDER_TOKEN: ${RIM_RENDER_TOKEN:?Set RIM_RENDER_TOKEN in .env}
+    volumes:
+      - rim-mcp-projects:/var/lib/rim-mcp
+    ports:
+      - "127.0.0.1:8789:8789"
+    depends_on:
+      render-worker:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  rim-render-data:
+  rim-mcp-projects:

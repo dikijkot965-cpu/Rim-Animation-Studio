@@ -178,6 +178,63 @@ test('authenticated Streamable HTTP transport negotiates MCP and enforces exact 
   const response = await initialized.json();
   assert.equal(response.result.serverInfo.name, 'rim-animation-studio');
   assert.equal(response.result.protocolVersion, '2025-03-26');
+  assert.equal(initialized.headers.get('mcp-protocol-version'), '2025-03-26');
+
+  const listResponse = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { origin: 'https://studio.example', authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 8, method: 'tools/list', params: {} }),
+  });
+  assert.equal(listResponse.status, 200);
+  const advertised = await listResponse.json();
+  assert.ok(advertised.result.tools.some(tool => tool.name === 'studio_create_scene_from_plan'));
+  assert.ok(advertised.result.tools.some(tool => tool.name === 'studio_render_scene_to_mp4'));
+
+  const ping = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'ping', params: {} }),
+  });
+  assert.equal(ping.status, 200);
+  assert.deepEqual((await ping.json()).result, {});
+
+  const toolCall = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'render_worker_health', arguments: {} } }),
+  });
+  assert.equal(toolCall.status, 200);
+  const toolResult = await toolCall.json();
+  assert.equal(toolResult.result.isError, true);
+  assert.match(toolResult.result.content[0].text, /RIM_RENDER_WORKER_URL is not configured/);
+
+  const invalidToolCall = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'render_worker_health', arguments: { unexpected: true } } }),
+  });
+  assert.equal(invalidToolCall.status, 200);
+  const invalidToolResult = await invalidToolCall.json();
+  assert.equal(invalidToolResult.result.isError, true);
+  assert.match(invalidToolResult.result.content[0].text, /unexpected property/);
+
+  const notification = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} }),
+  });
+  assert.equal(notification.status, 202);
+
+  const eventStreamOnly = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 10, method: 'ping', params: {} }),
+  });
+  assert.equal(eventStreamOnly.status, 406);
+
+  const unsupportedGet = await fetch(base + '/mcp');
+  assert.equal(unsupportedGet.status, 405);
+  assert.equal(unsupportedGet.headers.get('allow'), 'POST, OPTIONS');
 });
 
 test('MCP project updates create immutable snapshots and restore with optimistic concurrency', async t => {
@@ -549,6 +606,8 @@ test('headless path strokes use geometric width rather than the bounds padding',
   const pixelAt = (x, y) => [...raw.subarray(y * (24 * 4 + 1) + 1 + x * 4, y * (24 * 4 + 1) + 1 + x * 4 + 4)];
   assert.deepEqual(pixelAt(10, 8), [0, 0, 0, 255]);
   assert.deepEqual(pixelAt(10, 6), [255, 255, 255, 255], 'the path must not be widened by the bounding-box safety padding');
+  assert.deepEqual(pixelAt(2, 8), [255, 255, 255, 255], 'open paths use Canvas-compatible flat butt caps instead of round endpoint extensions');
+  assert.deepEqual(pixelAt(21, 8), [255, 255, 255, 255], 'the final path endpoint also uses a flat butt cap');
 });
 
 

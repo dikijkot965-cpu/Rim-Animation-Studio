@@ -3,6 +3,7 @@
 ## MCP server
 
 Отдельный Node.js MCP-сервер расположен в `services/mcp-server/server.mjs`. Он поддерживает два транспорта JSON-RPC 2.0 / MCP protocol version `2025-03-26`: локальный stdio и stateless Streamable HTTP. Реализация не требует отдельной SDK runtime dependency.
+HTTP режим stateless и JSON-only: принимает POST `/mcp`, отвечает JSON, не создаёт MCP sessions и не реализует GET/SSE streaming; GET/DELETE `/mcp` явно возвращают 405. На каждый tools/call аргументы рекурсивно проверяются по опубликованной JSON Schema (типы, required, enum, диапазоны, строки, массивы и запрет дополнительных полей), до вызова бизнес-логики. HTTP-ответы MCP содержат `MCP-Protocol-Version`; запросы защищены Bearer token и точным Origin allowlist.
 
 Запуск из корня репозитория:
 
@@ -44,6 +45,26 @@ MCP выполняет базовую структурную проверку JS
 
 MCP server — отдельный процесс. Для локального stdio режима его нужно зарегистрировать в MCP host с командой `node` и аргументом `services/mcp-server/server.mjs`. Для удалённого облачного клиента нужен HTTP режим, HTTPS reverse proxy, секретный токен и регистрация удалённого MCP endpoint в настройках клиента. Наличие исходника не означает, что endpoint уже развёрнут или подключён к конкретному аккаунту ChatGPT; это отдельный deployment/onboarding шаг.
 
+### Контейнерное развёртывание MCP + Render Worker
+
+Для удалённого подключения подготовлен отдельный production Dockerfile и Compose stack. MCP и Worker работают в одной внутренней сети Docker; у обоих сервисов отдельные постоянные volumes. HTTP порт MCP опубликован только на loopback хоста, поэтому наружу его следует выводить через reverse proxy с HTTPS и собственными ограничениями доступа.
+
+1. Скопируйте `.env.mcp.example` в `.env`.
+2. Сгенерируйте два независимых секрета командой `openssl rand -hex 32` и замените оба placeholder. Не используйте один токен для MCP и Worker.
+3. Укажите точные browser origins в `RIM_MCP_ALLOWED_ORIGINS`; wildcard запрещён.
+4. Запустите стек:
+
+```bash
+docker compose -f compose.mcp.yml --env-file .env up -d --build
+```
+
+5. Проверьте локальное здоровье: `curl http://127.0.0.1:8789/healthz`.
+6. Настройте HTTPS reverse proxy на `http://127.0.0.1:8789`, сохранив путь `/mcp`. Удалённый MCP URL будет иметь вид `https://<ваш-домен>/mcp`; передавайте MCP bearer token только через защищённую настройку клиента.
+
+Данные проектов хранятся в volume `rim-mcp-projects`, задания и MP4 — в `rim-render-data`. Резервное копирование обоих volumes обязательно. Контейнер не публикует Render Worker напрямую в интернет. Для обновления используйте `docker compose -f compose.mcp.yml --env-file .env up -d --build`; для просмотра журналов — `docker compose -f compose.mcp.yml logs -f mcp-server render-worker`.
+
+Это воспроизводимый deployment package, а не уже работающий публичный сервер: фактический запуск требует вашего хостинга, DNS/HTTPS и секретов. Я не создаю фиктивный адрес и не утверждаю, что ChatGPT уже подключён к нему.
+
 ## AI Director и headless renderer
 
 MCP предоставляет инструменты AI Director и headless rendering:
@@ -55,7 +76,6 @@ MCP предоставляет инструменты AI Director и headless re
 
 Headless PNG/MP4 rasterizer реализован отдельными Node.js модулями `headlessRenderer.mjs` и `headlessCharacterRenderer.mjs`: RGBA software rasterizer + PNG encoder на встроенном `node:zlib`, процедурный skeleton renderer, pose interpolation и linear-blend weighted mesh skinning. Поддерживаются proportion-adjusted rigs, transform keyframes, polygon layer order и interleaved z-order персонажей/слоёв. Он обрабатывает один кадр за раз, ограничивает разрешение 3840×2160, 5 000 primitives и 50 млн raster operations на кадр; MP4 output ограничен 2 GiB и записывается атомарно из временного файла. Worker job сохраняется при ошибке/таймауте, чтобы его можно было проверить, повторить или скачать отдельным MCP инструментом.
 
-undefined
 
 ## Durable Render Worker
 
@@ -79,12 +99,21 @@ FFmpeg-процесс не переживает рестарт ОС/контей
 
 Ограничения текущей версии: очередь ограничивает число одновременно активных заданий через `maxActiveJobs`, но пока не является распределённым multi-worker scheduler с гарантией exactly-once между несколькими экземплярами сервера. Для production нескольких реплик потребуется общая транзакционная БД и lease/heartbeat-механизм; локальная файловая очередь рассчитана на один Worker с постоянным диском.
 
+## Pixel-diff браузерного и headless рендереров
+
+Эталонный проект хранится как настоящий файл `fixtures/pixel-diff-v1.rimanim`. Он содержит комбинированную сцену и изолированные rect/ellipse/path сцены с дробными координатами, трансформациями keyframes, прозрачностью, наложением и z-order. `pixel-diff-harness.html` вызывает тот же `drawSceneContent`, который использует production `CanvasStage`; браузерный эталон создаётся Chromium Canvas 2D, а второй PNG — через Node `renderSceneFramePng`.
+
+`npm run test:browser` запускает Vite, Chromium через CDP, рендерит кадры 1/6/12 каждой сцены, декодирует оба PNG и сравнивает RGBA каждого пикселя. В отчёте по каждой сцене/кадру сохраняются max channel error, mean absolute channel error, число и доля отличающихся пикселей и bounding box расхождений. CI прикладывает JSON отчёт отдельным artifact. Пороговые значения настраиваются переменными `RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT` (по умолчанию 10%) и `RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR` (по умолчанию 1.0); разница канала до 2 включительно считается шумом квантования.
+
+Текущий pixel-diff охватывает векторные слои и production compositor. Это не заявление о полной идентичности всех браузерных режимов: rig/mesh персонажи, onion-skin, draft и selection overlays должны получить собственные эталонные наборы.
+
 ## Проверки
 
 ```bash
 npm run test:worker
 npm run test:mcp
 npm run test:all
+npm run test:browser
 npm run build
 ```
 

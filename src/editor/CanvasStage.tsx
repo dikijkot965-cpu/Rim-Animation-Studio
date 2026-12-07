@@ -41,20 +41,25 @@ function drawObject(ctx:CanvasRenderingContext2D,obj:DrawingObject,frame:number,
  if(selected){ctx.setLineDash([10,8]);ctx.lineWidth=2;ctx.strokeStyle='#d19d4d';ctx.strokeRect(obj.x-8,obj.y-8,Math.max(16,obj.width+16),Math.max(16,obj.height+16))}
  ctx.restore();
 }
+/** Shared production compositor used by the editor and browser pixel-diff harness. */
+export function drawSceneContent(ctx:CanvasRenderingContext2D,layers:Layer[],frame:number,rigs:RigOverlay[]=[],selectedObjectId:string|null=null){
+ const compositeItems=sortCompositorItems([
+  ...layers.filter(layer=>layer.visible).map(layer=>({kind:'layer' as const,zIndex:layer.zIndex??layers.indexOf(layer),sourceOrder:layers.indexOf(layer),layer})),
+  ...rigs.map((rig,index)=>({kind:'character' as const,zIndex:rig.zIndex??layers.length+index,sourceOrder:layers.length+index,rig})),
+ ]);
+ for(const item of compositeItems){
+  if(item.kind==='layer'){ctx.save();ctx.globalAlpha*=item.layer.opacity;for(const obj of item.layer.objects)drawObject(ctx,obj,frame,obj.id===selectedObjectId);ctx.restore();}
+  else drawRig(ctx,item.rig);
+ }
+}
+
 export function CanvasStage({width,height,durationFrames,background,layers,activeLayerId,tool,color,fillColor,strokeWidth,frame,onionSkin,onionRadius,onionOpacity,selectedObjectId,rigs=[],onBoneSelect,onSelect,onMoveStart,onAdd,onMove}:Props){
  const canvasRef=useRef<HTMLCanvasElement>(null);const draftRef=useRef<Draft|null>(null);const dragRef=useRef<{id:string;layerId:string;last:Point}|null>(null);const [draft,setDraft]=useState<Draft|null>(null);
  const scaleFor=(canvas:HTMLCanvasElement)=>Math.min(canvas.clientWidth/width,canvas.clientHeight/height);
  const coords=(event:PointerEvent<HTMLCanvasElement>)=>{const rect=event.currentTarget.getBoundingClientRect();const s=scaleFor(event.currentTarget);const ox=(rect.width-width*s)/2,oy=(rect.height-height*s)/2;return{x:(event.clientX-rect.left-ox)/s,y:(event.clientY-rect.top-oy)/s};};
  useEffect(()=>{const canvas=canvasRef.current;const ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;ctx.clearRect(0,0,width,height);ctx.fillStyle=background;ctx.fillRect(0,0,width,height);
   if(onionSkin){for(const ghost of getOnionSkinFrames(frame,durationFrames,{beforeFrames:onionRadius,afterFrames:onionRadius,opacity:onionOpacity})){for(const layer of layers){if(!layer.visible)continue;ctx.save();ctx.globalAlpha=layer.opacity*ghost.opacity;for(const obj of layer.objects)drawObject(ctx,{...obj,stroke:ghost.tint,fill:obj.fill==='transparent'?'transparent':ghost.tint},ghost.frame,false);ctx.restore();}}}
-  const compositeItems = sortCompositorItems([
-   ...layers.filter(layer=>layer.visible).map(layer=>({kind:'layer' as const,zIndex:layer.zIndex??layers.indexOf(layer),sourceOrder:layers.indexOf(layer),layer})),
-   ...rigs.map((rig,index)=>({kind:'character' as const,zIndex:rig.zIndex??layers.length+index,sourceOrder:layers.length+index,rig})),
-  ]);
-  for(const item of compositeItems){
-   if(item.kind==='layer'){ctx.save();ctx.globalAlpha*=item.layer.opacity;for(const obj of item.layer.objects)drawObject(ctx,obj,frame,obj.id===selectedObjectId);ctx.restore();}
-   else drawRig(ctx,item.rig);
-  }
+  drawSceneContent(ctx,layers,frame,rigs,selectedObjectId);
   if(draft){ctx.save();ctx.strokeStyle=color;ctx.fillStyle=fillColor==='transparent'?'#000000':fillColor;ctx.lineWidth=strokeWidth;ctx.setLineDash([]);if(draft.kind==='brush'&&draft.points.length){ctx.beginPath();ctx.moveTo(draft.points[0].x,draft.points[0].y);for(const p of draft.points.slice(1))ctx.lineTo(p.x,p.y);ctx.stroke()}else if(draft.kind==='rect'){if(fillColor!=='transparent')ctx.fillRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y);ctx.strokeRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y)}else if(draft.kind==='ellipse'){ctx.beginPath();ctx.ellipse((draft.start.x+draft.end.x)/2,(draft.start.y+draft.end.y)/2,Math.abs(draft.end.x-draft.start.x)/2,Math.abs(draft.end.y-draft.start.y)/2,0,0,Math.PI*2);if(fillColor!=='transparent')ctx.fill();ctx.stroke()}ctx.restore();}
  },[width,height,durationFrames,background,layers,frame,onionSkin,onionRadius,onionOpacity,selectedObjectId,rigs,draft,color,fillColor,strokeWidth]);
  const hitRig=(rig:RigOverlay,p:Point)=>{

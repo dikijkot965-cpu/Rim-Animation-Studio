@@ -1,0 +1,22 @@
+FROM node:22-bookworm-slim
+
+ENV NODE_ENV=production \
+    PORT=8789 \
+    HOST=0.0.0.0 \
+    RIM_MCP_TRANSPORT=http \
+    RIM_PROJECT_DIR=/var/lib/rim-mcp/projects
+
+RUN mkdir -p /app/services/mcp-server /var/lib/rim-mcp/projects \
+    && chown -R node:node /app /var/lib/rim-mcp
+
+WORKDIR /app
+COPY --chown=node:node services/mcp-server/server.mjs ./services/mcp-server/server.mjs
+COPY --chown=node:node services/mcp-server/headlessRenderer.mjs ./services/mcp-server/headlessRenderer.mjs
+COPY --chown=node:node services/mcp-server/headlessCharacterRenderer.mjs ./services/mcp-server/headlessCharacterRenderer.mjs
+
+USER node
+EXPOSE 8789
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node --input-type=module -e "const r=await fetch('http://127.0.0.1:8789/healthz');if(!r.ok)process.exit(1)" || exit 1
+
+CMD ["node", "services/mcp-server/server.mjs"]
