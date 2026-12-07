@@ -16,7 +16,7 @@ try {
   ], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createHumanoidSkeleton } = await import(`file://${join(out, 'animation/skeleton.js')}`);
-  const { deformCharacterMesh } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
+  const { deformCharacterMesh, SkinningError } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
   const {
     createHumanoidMesh, addMeshVertex, moveMeshVertex, deleteMeshVertex,
     setMeshVertexWeight, addMeshPolygon, updateMeshPolygon, deleteMeshPolygon,
@@ -37,6 +37,14 @@ try {
   const baselineDeformation = deformCharacterMesh({ ...character, mesh }, { x: 0, y: 0 });
   const scaledDeformation = deformCharacterMesh({ ...scaledCharacter, mesh: scaledMesh }, { x: 0, y: 0 });
   assert.notDeepEqual(scaledDeformation.vertices, baselineDeformation.vertices, 'DNA proportions are applied during mesh deformation');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [null], polygons: [] } }, { x: 0, y: 0 }),
+    SkinningError, 'malformed imported vertex records fail with a domain error, not a raw TypeError');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [{ id: 'v', x: 0, y: 0, weights: null }], polygons: [] } }, { x: 0, y: 0 }),
+    SkinningError, 'missing influence maps are rejected before Object.entries');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'p', vertexIds: ['a', 'b', 'missing'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }, { x: 0, y: 0 }),
+    SkinningError, 'dangling polygon references cannot escape into renderers');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'huge', vertexIds: Array(513).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }, { x: 0, y: 0 }),
+    SkinningError, 'oversized polygon topology is rejected before render-time work');
 
   // Linear-blend skinning contract: a blended vertex must equal the weighted
   // sum of the same bind-space point transformed independently by each bone.
