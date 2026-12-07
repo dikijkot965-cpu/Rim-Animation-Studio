@@ -209,14 +209,16 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
   }
   const vertexById = new Map<string, SkinVertex>();
   const polygonIds = new Set<string>();
-  const boneIds = new Set(character.skeleton?.bones.map(bone => bone.id) ?? []);
+  const boneIds = new Set(Array.isArray(character.skeleton?.bones)
+    ? character.skeleton.bones.filter(bone => bone && typeof bone.id === 'string').map(bone => bone.id)
+    : []);
 
   for (const vertex of mesh.vertices) {
     if (!vertex || typeof vertex !== 'object') {
       issues.push({ severity: 'error', code: 'vertex-record', message: 'Запись вершины повреждена' });
       continue;
     }
-    if (!vertex.id?.trim()) issues.push({ severity: 'error', code: 'vertex-id-empty', message: 'У вершины отсутствует идентификатор', vertexId: vertex.id });
+    if (typeof vertex.id !== 'string' || !vertex.id.trim()) issues.push({ severity: 'error', code: 'vertex-id-empty', message: 'У вершины отсутствует идентификатор', vertexId: typeof vertex.id === 'string' ? vertex.id : undefined });
     if (vertexById.has(vertex.id)) issues.push({ severity: 'error', code: 'vertex-id-duplicate', message: `Повторяется идентификатор вершины «${vertex.id}»`, vertexId: vertex.id });
     else vertexById.set(vertex.id, vertex);
     if (!Number.isFinite(vertex.x) || !Number.isFinite(vertex.y)) {
@@ -252,7 +254,7 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
       issues.push({ severity: 'error', code: 'polygon-record', message: 'Запись полигона повреждена' });
       continue;
     }
-    if (!polygon.id?.trim()) issues.push({ severity: 'error', code: 'polygon-id-empty', message: 'У полигона отсутствует идентификатор', polygonId: polygon.id });
+    if (typeof polygon.id !== 'string' || !polygon.id.trim()) issues.push({ severity: 'error', code: 'polygon-id-empty', message: 'У полигона отсутствует идентификатор', polygonId: typeof polygon.id === 'string' ? polygon.id : undefined });
     if (polygonIds.has(polygon.id)) issues.push({ severity: 'error', code: 'polygon-id-duplicate', message: `Повторяется идентификатор полигона «${polygon.id}»`, polygonId: polygon.id });
     polygonIds.add(polygon.id);
     if (!Array.isArray(polygon.vertexIds)) {
