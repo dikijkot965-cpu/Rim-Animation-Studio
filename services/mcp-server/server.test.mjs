@@ -198,6 +198,16 @@ test('authenticated Streamable HTTP transport negotiates MCP and enforces exact 
   assert.equal(ping.status, 200);
   assert.deepEqual((await ping.json()).result, {});
 
+  const toolCall = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'render_worker_health', arguments: {} } }),
+  });
+  assert.equal(toolCall.status, 200);
+  const toolResult = await toolCall.json();
+  assert.equal(toolResult.result.isError, true);
+  assert.match(toolResult.result.content[0].text, /RIM_RENDER_WORKER_URL is not configured/);
+
   const notification = await fetch(base + '/mcp', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
