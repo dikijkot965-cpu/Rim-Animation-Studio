@@ -307,7 +307,7 @@ test('AI Director creates a versioned scene plan and headless SVG renderer evalu
   const current = invoke('studio_read_project', { name: 'director.rimanim' });
   const plan = {
     sceneId: 'scene-director-001', name: 'AI Director Scene', durationFrames: 11, background: '#f0f0f0',
-    camera: { x: 100, y: 50, zoom: 2, rotation: 10 },
+    camera: { x: 100, y: 50, zoom: 2, rotation: 10, keyframes: [{ frame: 1, x: 100, y: 50, zoom: 2, rotation: 10 }, { frame: 11, x: 200, y: 50, zoom: 1, rotation: 0 }] },
     layers: [{ name: 'Main Shapes', zIndex: 2, objects: [
       {
         kind: 'rect', x: 10, y: 20, width: 20, height: 20, stroke: '#111111', fill: '#ff0000',
@@ -332,7 +332,10 @@ test('AI Director creates a versioned scene plan and headless SVG renderer evalu
   assert.equal(created.scene.objects, 3);
   assert.equal(created.snapshotCreated, true);
   const projectAfterDirector = invoke('studio_read_project', { name: 'director.rimanim' });
-  assert.deepEqual(projectAfterDirector.project.scenes.find(scene => scene.id === plan.sceneId).camera, plan.camera, 'AI Director persists the planned camera');
+  const storedCamera = projectAfterDirector.project.scenes.find(scene => scene.id === plan.sceneId).camera;
+  assert.equal(storedCamera.keyframes.length, 2, 'AI Director persists camera animation tracks');
+  assert.equal(storedCamera.keyframes[0].frame, 1);
+  assert.ok(storedCamera.keyframes[0].id, 'camera keyframes receive stable IDs');
   assert.deepEqual(projectAfterDirector.project.scenes.find(scene => scene.id === plan.sceneId).characters, [], 'AI Director creates schema-complete scenes that can be reopened in the editor');
 
   const frame = invoke('studio_render_scene_svg', {
@@ -341,7 +344,7 @@ test('AI Director creates a versioned scene plan and headless SVG renderer evalu
   assert.equal(frame.frame, 6);
   assert.equal(frame.objectCount, 3);
   assert.match(frame.svg, /<svg /);
-  assert.match(frame.svg, /translate\(960 540\) rotate\(-10\) scale\(2\) translate\(-100 -50\)/, 'headless SVG renderer applies the AI Director camera');
+  assert.match(frame.svg, /translate\(960 540\) rotate\(-5\) scale\(1.5\) translate\(-150 -50\)/, 'headless SVG renderer evaluates the animated AI Director camera at the requested frame');
   assert.match(frame.svg, /fill="#ff0000"/);
   assert.match(frame.svg, /translate\(70 30\)/);
   assert.match(frame.svg, /<ellipse /);
@@ -388,8 +391,8 @@ test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene ge
   assert.deepEqual(pixel(7, 7), [255, 0, 0, 255]);
   assert.deepEqual(pixel(1, 1), [255, 255, 255, 255]);
 
-  const cameraScene = { ...scene, camera: { x: 20, y: 16, zoom: 1, rotation: 0 } };
-  const cameraFrame = renderSceneFramePng(project, cameraScene, 1);
+  const cameraScene = { ...scene, durationFrames: 10, camera: { x: 16, y: 16, zoom: 1, rotation: 0, keyframes: [{ id: 'cam-start', frame: 1, x: 16, y: 16, zoom: 1, rotation: 0 }, { id: 'cam-end', frame: 10, x: 20, y: 16, zoom: 1, rotation: 0 }] } };
+  const cameraFrame = renderSceneFramePng(project, cameraScene, 5);
   const cameraChunks = [];
   let cameraOffset = 8;
   while (cameraOffset < cameraFrame.png.length) {
@@ -403,8 +406,8 @@ test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene ge
     const index = y * (32 * 4 + 1) + 1 + x * 4;
     return [...cameraRaw.subarray(index, index + 4)];
   };
-  assert.deepEqual(cameraPixel(2, 7), [255, 0, 0, 255], 'headless camera pan shifts rendered artwork consistently');
-  assert.deepEqual(cameraPixel(12, 7), [255, 255, 255, 255], 'camera pan moves the far edge out of the output frame');
+  assert.deepEqual(cameraPixel(4, 7), [255, 0, 0, 255], 'headless camera animation interpolates the pan at the requested frame');
+  assert.deepEqual(cameraPixel(14, 7), [255, 255, 255, 255], 'animated camera pan moves the far edge out of the output frame');
   assert.throws(() => renderSceneFramePng(project, { ...scene, camera: { x: 16, y: 16, zoom: 0, rotation: 0 } }, 1), /Camera zoom/);
 });
 

@@ -331,12 +331,56 @@ function encodePng(width, height, rgba) {
   return Buffer.concat([PNG_SIGNATURE, pngChunk('IHDR', ihdr), pngChunk('IDAT', deflateSync(scanlines, { level: 6 })), pngChunk('IEND', Buffer.alloc(0))]);
 }
 
-function applySceneCamera(rgba, width, height, camera, background) {
-  const settings = camera ?? { x: width / 2, y: height / 2, zoom: 1, rotation: 0 };
-  const cameraX = finite(settings.x, 'Camera x', -100000, 100000);
-  const cameraY = finite(settings.y, 'Camera y', -100000, 100000);
-  const zoom = finite(settings.zoom, 'Camera zoom', 0.1, 8);
-  const rotation = finite(settings.rotation, 'Camera rotation', -360, 360);
+export function evaluateCameraSettings(camera, width, height, frame = 1) {
+  const base = camera ?? { x: width / 2, y: height / 2, zoom: 1, rotation: 0 };
+  const baseSettings = {
+    x: finite(base.x, 'Camera x', -100000, 100000),
+    y: finite(base.y, 'Camera y', -100000, 100000),
+    zoom: finite(base.zoom, 'Camera zoom', 0.1, 8),
+    rotation: finite(base.rotation, 'Camera rotation', -360, 360),
+  };
+  if (base.keyframes !== undefined && (!Array.isArray(base.keyframes) || base.keyframes.length > 1000)) throw new Error('Camera keyframes must be an array of at most 1,000 entries');
+  const keys = [...(base.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
+  const seenFrames = new Set();
+  for (const key of keys) { if (!Number.isInteger(key.frame) || key.frame < 1 || seenFrames.has(key.frame)) throw new Error('Camera keyframe frames must be unique positive integers'); seenFrames.add(key.frame); }
+  if (!keys.length) return baseSettings;
+  const readKey = key => ({
+    x: finite(key.x, 'Camera keyframe x', -100000, 100000),
+    y: finite(key.y, 'Camera keyframe y', -100000, 100000),
+    zoom: finite(key.zoom, 'Camera keyframe zoom', 0.1, 8),
+    rotation: finite(key.rotation, 'Camera keyframe rotation', -360, 360),
+  });
+  const first = keys[0];
+  if (frame <= first.frame) return readKey(first);
+  const last = keys[keys.length - 1];
+  if (frame >= last.frame) return readKey(last);
+  const rightIndex = keys.findIndex(key => key.frame >= frame);
+  const left = keys[rightIndex - 1];
+  const right = keys[rightIndex];
+  const raw = (frame - left.frame) / (right.frame - left.frame);
+  const progress = left.easing === 'ease-in' ? raw * raw
+    : left.easing === 'ease-out' ? 1 - (1 - raw) ** 2
+      : left.easing === 'ease-in-out' ? raw < 0.5 ? 2 * raw * raw : 1 - ((-2 * raw + 2) ** 2) / 2
+        : raw;
+  const a = readKey(left);
+  const b = readKey(right);
+  let delta = (b.rotation - a.rotation) % 360;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  return {
+    x: a.x + (b.x - a.x) * progress,
+    y: a.y + (b.y - a.y) * progress,
+    zoom: a.zoom + (b.zoom - a.zoom) * progress,
+    rotation: a.rotation + delta * progress,
+  };
+}
+
+function applySceneCamera(rgba, width, height, camera, background, frame) {
+  const settings = evaluateCameraSettings(camera, width, height, frame);
+  const cameraX = settings.x;
+  const cameraY = settings.y;
+  const zoom = settings.zoom;
+  const rotation = settings.rotation;
   if (cameraX === width / 2 && cameraY === height / 2 && zoom === 1 && rotation === 0) return rgba;
   const output = new Uint8Array(width * height * 4);
   for (let offset = 0; offset < output.length; offset += 4) {
@@ -448,7 +492,7 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
       rasterOperations += rendered.operations;
     }
   }
-  const cameraRgba = applySceneCamera(rgba, width, height, scene.camera, background);
+  const cameraRgba = applySceneCamera(rgba, width, height, scene.camera, background, frame);
   const png = encodePng(width, height, cameraRgba);
   return { frame, width, height, objectCount, rasterOperations, bytes: png.length, png };
 }

@@ -43,7 +43,8 @@ export type CharacterDNA = {
 export type Layer = { id: string; name: string; visible: boolean; locked: boolean; opacity: number; objects: DrawingObject[]; /** Optional compositor depth; lower values render behind higher values. */ zIndex?: number };
 export type Keyframe = { id: string; frame: number; x: number; y: number; rotation: number; scaleX: number; scaleY: number };
 export type SceneCharacter = { id: string; characterId: string; name: string; keyframes: Keyframe[]; poseKeyframes?: SkeletonPoseKeyframe[]; /** Optional compositor depth; lower values render behind higher values. */ zIndex?: number };
-export type CameraSettings = { x: number; y: number; zoom: number; rotation: number };
+export type CameraKeyframe = { id: string; frame: number; x: number; y: number; zoom: number; rotation: number; easing?: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' };
+export type CameraSettings = { x: number; y: number; zoom: number; rotation: number; keyframes?: CameraKeyframe[] };
 export type Scene = { id: string; name: string; durationFrames: number; background: string; layers: Layer[]; characters: SceneCharacter[]; /** Optional camera metadata keeps schema-v1 legacy projects compatible. */ camera?: CameraSettings };
 export type RimProject = { format: 'rimanim'; schemaVersion: 1; id: string; name: string; createdAt: string; updatedAt: string; settings: { width: number; height: number; fps: number }; characters: CharacterDNA[]; scenes: Scene[] };
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? `id-${Date.now()}-${Math.random().toString(16).slice(2)}`;

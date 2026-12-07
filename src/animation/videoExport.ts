@@ -66,7 +66,7 @@ export function renderSceneFrame(
   context.fillStyle = scene.background;
   context.fillRect(0, 0, width, height);
   context.save();
-  applyCameraTransform(context, scene.camera, width, height);
+  applyCameraTransform(context, scene.camera, width, height, frame);
   const evaluated = evaluateSceneFrame(scene, characters, frame, width, height);
   for (const item of evaluated.items) {
     if (item.kind === 'layer') {
