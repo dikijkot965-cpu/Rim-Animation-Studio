@@ -1,48 +1,44 @@
 # RIM Animation Studio
 
-**Version 0.9.0 — interactive Character Mesh Studio**
+**Version 0.9.1 development snapshot — offline rendering, MCP and visual parity**
 
-A modular 2D animation editor foundation built with React, TypeScript and Vite.
+A modular 2D animation production environment built with React, TypeScript, Canvas 2D, SVG geometry and independent Node.js rendering services.
 
 ## Live application
 
-Target URL: https://dikijkot965-cpu.github.io/Rim-Animation-Studio/
+https://dikijkot965-cpu.github.io/Rim-Animation-Studio/
 
-GitHub Pages must be enabled in repository Settings → Pages → Build and deployment → GitHub Actions.
+GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` variable and the GitHub Actions workflow.
 
-## Implemented
+## Implemented editor and animation foundations
 
 - Canvas drawing: brush, rectangle and ellipse
 - Object selection, movement, duplication and deletion
-- Layer visibility, locking and opacity
-- Timeline scrubbing and playback
-- Multi-track lanes for object transforms, character transforms and skeletal poses
-- Click-to-scrub and keyboard navigation on every lane, with one-based frame mapping and boundary clamping
-- Drag-and-drop keyframe retiming on object, character-transform and skeletal-pose tracks (mouse, pen and touch)
-- Configurable onion skin stack with 0–4 previous/next frames, distance-based fading and opacity control
-- Keyboard keyframe nudging with Arrow keys and Home/End frame snapping; occupied frames and scene boundaries are protected
-- Character transform keyframe editing for position, rotation and independent X/Y scale, including explicit key deletion
-- Transform keyframes with linear and eased interpolation
-- Frame-aware project mutations and bounded undo/redo
-- Linear, ease-in, ease-out and ease-in-out animation curves
-- Optional adjacent-frame onion skin preview
-- Configurable brush width, shape fill and outline
-- Object inspector and editable keyframe strip
-- Character DNA records with a lock state
-- Interactive SVG mesh viewport with pointer/touch vertex dragging
-- Freeform weighted polygon creation, polygon selection, styling and deletion
-- Per-vertex bone influence editing with normalized weights
-- Mesh quality checks for duplicate IDs, invalid references/weights/styles, degenerate contours and self-intersections
-- Project validation, local persistence, import/export and PNG frame export
-- Full-scene browser WebM export at project resolution/FPS
-- Separate authenticated Node.js + FFmpeg render-worker MVP for encoding uploaded PNG frame sequences into MP4/H.264
-- IndexedDB asset library for reference images, source files and video clips
-- Storage quota estimates, browser-persistence request and asset download/delete
-- Character reference links to locally stored asset IDs
+- Layer visibility, locking, opacity and explicit z-order
+- Timeline scrubbing, playback and multi-track object/character/skeleton lanes
+- Pointer-based keyframe retiming and keyboard navigation
+- Configurable onion-skin stack with up to four previous and next frames
+- Object and character transform keyframes with linear/eased interpolation
+- Skeleton FK, two-bone IK, joint limits and pose interpolation
+- Character DNA records, explicit lock/unlock and reference asset IDs
+- SVG character mesh authoring, weighted polygons, per-vertex bone influences and mesh QC
+- Versioned `.rimanim` JSON projects, Zod validation, IndexedDB persistence, import/export and PNG frame export
+- Browser WebM export (subject to browser/device limits)
 
-**Актуальное техническое состояние:** [docs/STATUS_0.9.0_RU.md](docs/STATUS_0.9.0_RU.md). Этот документ приоритетнее исторических handoff-файлов.
+## Implemented production services
 
-## Development
+- Shared scene-evaluation and compositing primitives for frame evaluation
+- Node.js headless PNG rendering, including procedural character rigs and weighted mesh deformation
+- Project-to-video pipeline: render one frame at a time, upload PNGs to the separate worker, encode MP4/H.264 with FFmpeg, then retrieve the result
+- Durable single-worker render jobs with on-disk manifests, restart reconciliation, retry, cancellation, quotas and retention
+- MCP server with local stdio and stateless Streamable HTTP transports
+- MCP project read/write with SHA-256 optimistic concurrency, immutable project revisions and restore
+- AI Director scene-plan creation and MCP tools for SVG/MP4 rendering and render-job lifecycle
+- Browser Canvas vs Node PNG pixel-diff regression using real Chromium and canonical `.rimanim` fixtures
+
+The MCP and render services are separately deployable. Their source code and container smoke tests do **not** mean a public endpoint is already deployed or connected to a ChatGPT account.
+
+## Development and verification
 
 ```bash
 npm ci
@@ -51,6 +47,14 @@ npm run typecheck
 npm run build
 ```
 
-**Storage limitation:** projects and imported assets currently live in the browser's IndexedDB on this device and browser profile. They are not cloud-synced and may be cleared by browser/site-data cleanup. Export `.rimanim` projects and download important source assets as separate backups. Cloud object storage, account-based sync and direct project-to-worker integration remain future milestones.
+The browser parity test requires Chromium. CI provisions it and uploads the JSON metrics plus the browser and Node PNG evidence for each fixture frame.
 
-Project-aware MP4/H.264 rendering, integrated render queue, cloud storage, the full Character Studio (multi-view model sheets, facial rigging and advanced part editing), advanced rig editing, scene/camera tools, MCP and AI Director remain roadmap items. The current mesh authoring viewport is a functional foundation, not a complete professional character-design suite. The standalone worker currently encodes uploaded PNG frame sequences. Browser WebM export is implemented, with device/browser-dependent limits. Onion skin preview is implemented.
+## Storage and deployment boundaries
+
+Projects and imported assets in the editor remain in the current browser profile's IndexedDB. They are not cloud-synced; clearing site data can remove them. Export `.rimanim` projects and download important assets as separate backups.
+
+The Render Worker requires a separately deployed Node.js + FFmpeg environment with persistent disk, HTTPS, and a strong bearer token. The current queue is designed for one worker with persistent storage, not a distributed multi-replica scheduler. MCP HTTP requires a separate HTTPS deployment, a strong `RIM_MCP_TOKEN`, and an exact-origin allowlist. Never put service tokens into project files or client bundles.
+
+## Remaining product milestones
+
+The current implementation is not yet RIM Animation Studio 1.0. Remaining work includes a full professional Character Studio (multi-view model sheets, face/part editing and facial rigging), advanced drawing tools (Bezier editing, masks and raster brushes), a complete Scene/Camera Studio, browser E2E on mobile input, character/mesh visual-regression fixtures, tighter cross-renderer pixel parity, cloud project sync and multi-worker orchestration. Audio and lip sync remain outside the current milestone.
