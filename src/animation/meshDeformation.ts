@@ -52,6 +52,12 @@ export function deformCharacterMesh(
   const mesh = character.mesh;
   if (!mesh) return { vertices: [], polygons: [] };
   if (!character.skeleton) throw new SkinningError('A weighted mesh requires a character skeleton');
+  if (!character.proportions || typeof character.proportions !== 'object' ||
+      Array.isArray(character.proportions) ||
+      !Number.isFinite(rootPosition?.x) || !Number.isFinite(rootPosition?.y) ||
+      !pose || typeof pose !== 'object' || Array.isArray(pose)) {
+    throw new SkinningError('Character proportions, root position or pose are malformed');
+  }
   if (typeof character.skeleton.rootBoneId !== 'string' ||
       !Array.isArray(character.skeleton.bones) ||
       character.skeleton.bones.length > 256 ||
@@ -118,8 +124,16 @@ export function deformCharacterMesh(
   // Evaluate bind transforms before applying proportions, then map each local bone-space
   // point into the proportion-adjusted animated rig. Longitudinal scaling stretches the
   // bone axis while preserving the perpendicular thickness of the authored mesh.
-  const bind = evaluateSkeleton(character.skeleton, { x: 0, y: 0 }, {});
-  const current = evaluateSkeleton(scaledRig, rootPosition, pose);
+  let bind: ReturnType<typeof evaluateSkeleton>;
+  let current: ReturnType<typeof evaluateSkeleton>;
+  try {
+    bind = evaluateSkeleton(character.skeleton, { x: 0, y: 0 }, {});
+    current = evaluateSkeleton(scaledRig, rootPosition, pose);
+  } catch (error) {
+    throw new SkinningError(error instanceof Error
+      ? `Character rig evaluation failed: ${error.message}`
+      : 'Character rig evaluation failed');
+  }
   const bindById = new Map(bind.map(bone => [bone.boneId, bone]));
   const currentById = new Map(current.map(bone => [bone.boneId, bone]));
   const originalLengths = new Map(character.skeleton.bones.map(bone => [bone.id, bone.length]));
