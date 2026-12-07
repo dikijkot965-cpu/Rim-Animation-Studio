@@ -249,6 +249,8 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
     }
   }
 
+  let polygonReferences = 0;
+  let topologyComparisons = 0;
   for (const polygon of mesh.polygons) {
     if (!polygon || typeof polygon !== 'object') {
       issues.push({ severity: 'error', code: 'polygon-record', message: 'Запись полигона повреждена' });
@@ -264,6 +266,11 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
     if (polygon.vertexIds.length > CHARACTER_MESH_LIMITS.polygonVertices) {
       issues.push({ severity: 'error', code: 'polygon-complexity', message: 'Полигон превышает допустимое число вершин для проверки топологии', polygonId: polygon.id });
       continue;
+    }
+    polygonReferences += polygon.vertexIds.length;
+    if (polygonReferences > CHARACTER_MESH_LIMITS.polygonReferences) {
+      issues.push({ severity: 'error', code: 'mesh-reference-budget', message: 'Сетка превышает общий бюджет ссылок на вершины' });
+      return issues;
     }
     if (!validPolygonStyle(polygon)) {
       issues.push({ severity: 'error', code: 'polygon-style', message: 'У полигона некорректный цвет, толщина контура или номер слоя', polygonId: polygon.id });
@@ -290,6 +297,12 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
     if (area < 0.01) {
       issues.push({ severity: 'warning', code: 'polygon-degenerate', message: 'Площадь контура близка к нулю', polygonId: polygon.id });
     }
+    const requiredComparisons = vertices.length * (vertices.length - 3) / 2;
+    if (topologyComparisons + requiredComparisons > CHARACTER_MESH_LIMITS.topologyComparisons) {
+      issues.push({ severity: 'error', code: 'polygon-topology-budget', message: 'Проверка самопересечений остановлена: исчерпан общий бюджет геометрических сравнений', polygonId: polygon.id });
+      continue;
+    }
+    topologyComparisons += requiredComparisons;
     let crossed = false;
     for (let i = 0; i < vertices.length && !crossed; i++) {
       for (let j = i + 2; j < vertices.length; j++) {
@@ -315,6 +328,7 @@ export const CHARACTER_MESH_LIMITS = {
   skeletonBones: 256,
   influencesPerVertex: 8,
   polygonVertices: 512,
+  topologyComparisons: 250_000,
   identifierLength: 128,
 } as const;
 
