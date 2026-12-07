@@ -97,7 +97,11 @@ Any change to coordinate conventions, project schema, skeleton limits, interpola
 3. Compatibility analysis for existing `.rimanim` files.
 4. Updated metrics and documentation when Pixel-Diff baselines change.
 5. Explicitly reported limitations; no broad tolerances to hide visual regressions.
-## 9. Canvas geometry hit-testing
+## 9. Freehand path authoring
+
+`src/animation/pathSmoothing.ts` converts pointer samples into deterministic, endpoint-preserving quadratic corner curves. It removes sub-pixel jitter, caps source samples at 4,096 before curve expansion, and returns an ordinary polyline so browser Canvas and headless renderers consume the same persisted geometry. Canvas pointer handling consumes coalesced pointer events where supported and applies the same smoothing to the live preview and committed path. This is vector freehand smoothing, not a pressure-sensitive raster brush engine; pressure/tilt capture, brush-tip dynamics, masks and raster layers remain incomplete.
+
+## 10. Canvas geometry hit-testing
 
 `src/animation/geometry.ts` mirrors the Canvas 2D object transform in reverse and then tests the rendered primitive rather than its axis-aligned bounds:
 - Paths are tested against each visible polyline segment.
