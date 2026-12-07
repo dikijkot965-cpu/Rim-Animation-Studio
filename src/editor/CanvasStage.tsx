@@ -6,6 +6,7 @@ import { evaluateDrawingObject, sortCompositorItems } from '../animation/sceneEv
 import { getOnionSkinFrames } from '../animation/onionSkin';
 import { hitTestDrawingObject } from '../animation/geometry';
 import { smoothFreehandPath } from '../animation/pathSmoothing';
+import { rigLocalHitTolerance, screenPointToRigLocal } from '../animation/rigGeometry';
 import { evaluateCharacterSkeleton, drawCharacter } from '../animation/characterSkinning';
 type Tool = 'select'|'brush'|'line'|'rect'|'ellipse';
 export type RigOverlay = { characterId:string; character:CharacterDNA; rig:SkeletonRig; pose:SkeletonPose; rootPosition:Point; rotation:number; scaleX:number; scaleY:number; selectedBoneId?:string|null; zIndex?:number };
@@ -67,11 +68,11 @@ export function CanvasStage({width,height,durationFrames,background,camera,layer
  },[width,height,durationFrames,background,camera,layers,frame,onionSkin,onionRadius,onionOpacity,selectedObjectId,rigs,draft,color,fillColor,strokeWidth]);
  const hitRig=(rig:RigOverlay,p:Point)=>{
   try{
-   if(!Number.isFinite(rig.scaleX)||!Number.isFinite(rig.scaleY)||Math.abs(rig.scaleX)<0.0001||Math.abs(rig.scaleY)<0.0001)return null;const sx=rig.scaleX,sy=rig.scaleY;
-   const dx=p.x-rig.rootPosition.x,dy=p.y-rig.rootPosition.y,angle=-rig.rotation*Math.PI/180;
-   const local={x:rig.rootPosition.x+(dx*Math.cos(angle)-dy*Math.sin(angle))/sx,y:rig.rootPosition.y+(dx*Math.sin(angle)+dy*Math.cos(angle))/sy};
+   const local=screenPointToRigLocal(p,rig.rootPosition,rig.rotation,rig.scaleX,rig.scaleY);
+   const tolerance=rigLocalHitTolerance(12,rig.scaleX,rig.scaleY,camera?.zoom??1);
+   if(!local||tolerance===null)return null;
    const bones=evaluateCharacterSkeleton(rig.character,rig.rootPosition,rig.pose);
-   for(const bone of [...bones].reverse()){if(distanceToSegment(local,bone.start,bone.end)<=12/(Math.min(Math.abs(sx),Math.abs(sy))*Math.max(0.1,camera?.zoom??1)))return{characterId:rig.characterId,boneId:bone.boneId}}
+   for(const bone of [...bones].reverse()){if(distanceToSegment(local,bone.start,bone.end)<=tolerance)return{characterId:rig.characterId,boneId:bone.boneId}}
   }catch{/* Invalid rig geometry must not block selection of lower compositor items. */}
   return null;
  };
