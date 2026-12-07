@@ -4,7 +4,7 @@
   "id": "rim-pixel-diff-character-mesh",
   "name": "RIM Character Mesh Pixel-Diff Fixture",
   "createdAt": "2026-12-07T10:12:13.576Z",
-  "updatedAt": "2026-12-07T10:12:13.576Z",
+  "updatedAt": "2026-12-07T13:13:33.058Z",
   "settings": {
     "width": 640,
     "height": 360,
@@ -1068,12 +1068,21 @@
             "easing": "ease-in-out"
           },
           {
-            "id": "camera-push-in",
+            "id": "camera-orbit",
+            "frame": 60,
+            "x": 314,
+            "y": 184,
+            "zoom": 1.04,
+            "rotation": -12,
+            "easing": "ease-in-out"
+          },
+          {
+            "id": "camera-close",
             "frame": 120,
             "x": 320,
             "y": 180,
             "zoom": 1.08,
-            "rotation": 0,
+            "rotation": 18,
             "easing": "ease-in-out"
           }
         ]

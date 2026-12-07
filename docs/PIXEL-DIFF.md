@@ -24,7 +24,7 @@ CI installs Chromium and runs this test as part of `npm run test:all`.
 - Isolated open-path rendering.
 - Transparent background with partially transparent fills, strokes, objects and layers.
 
-`fixtures/first-test-cartoon.rimanim` adds four regression frames (1, 24, 60 and 120) from a 640×360 scene with two procedural animated characters, pose keyframes, layer/character z-order and animated camera zoom. `fixtures/pixel-diff-character-mesh.rimanim` adds four weighted-mesh characterization frames from the same scene composition, including per-bone skinning, multi-bone blended vertex weights and polygon layering. The browser path now uses `evaluateSceneFrame`, `applyCameraTransform` and the production `drawSceneContent` compositor. The Node path uses `renderSceneFramePng`, including its software character rasterizer and camera pass. Both PNGs are retained for visual inspection.
+`fixtures/first-test-cartoon.rimanim` adds four regression frames (1, 24, 60 and 120) from a 640×360 scene with two procedural animated characters, pose keyframes, layer/character z-order and animated camera zoom. `fixtures/pixel-diff-character-mesh.rimanim` adds eleven weighted-mesh regression frames from the same scene composition, including per-bone skinning, multi-bone blended vertex weights, polygon layering, camera pan/zoom and animated camera rotation (0° → −12° → 18°). This makes the browser/Node comparison exercise transformed polygon edges under a moving camera instead of only an unrotated mesh. The browser path now uses `evaluateSceneFrame`, `applyCameraTransform` and the production `drawSceneContent` compositor. The Node path uses `renderSceneFramePng`, including its software character rasterizer and camera pass. Both PNGs are retained for visual inspection.
 
 The original vector fixture uses a small 160×120 canvas for fast deterministic CI. Neither fixture substitutes for 1920×1080 performance or mobile acceptance tests.
 
@@ -75,3 +75,36 @@ The first measured opaque baseline was 12 frames, with worst tolerant differing-
 ## Acceptance rule
 
 A rendering change is accepted only when the complete suite passes, the report is inspected, and any material change in per-frame metrics is explained. Keep the PNG evidence and update this document when fixtures or thresholds change.
+
+
+### Rotated-camera mesh pass (CI run 304)
+
+The Node camera pass now uses bilinear sampling in premultiplied-alpha space when the camera has a non-zero rotation. This removes the visible nearest-neighbour stair-stepping introduced by rotating an already-rasterized frame. The existing unrotated scale-only path retains its established sampling baseline so the procedural-character gate does not regress.
+
+Measured on the rotated weighted-mesh fixture (640×360):
+
+| Frame | Different pixels | Mean channel error | Maximum channel error |
+|---:|---:|---:|---:|
+| 1 | 1.4653% | 0.2375 | 107 |
+| 24 | 3.3407% | 0.4354 | 108 |
+| 60 | 3.1762% | 0.4014 | 113 |
+| 120 | 3.8173% | 0.4682 | 111 |
+
+The worst mesh frame is now below all existing gates (4.0% different pixels, 0.70 mean channel error, 180 maximum channel error). These values are regression ceilings, not pixel identity; browser and software rasterization still have measurable differences.
+
+
+Expanded 11-frame animation sample (run #307) produced 30 total browser/Node comparisons across all fixtures. The weighted-mesh gate summary was 3.9197% different pixels, 0.4693 mean channel error and 146 maximum channel error. The per-frame sample is:
+
+| Frame | Different pixels | Mean channel error | Maximum channel error |
+|---:|---:|---:|---:|
+| 1 | 1.4653% | 0.2375 | 107 |
+| 12 | 2.9609% | 0.3978 | 105 |
+| 24 | 3.3407% | 0.4354 | 108 |
+| 36 | 3.1667% | 0.4108 | 101 |
+| 48 | 3.5048% | 0.4309 | 146 |
+| 60 | 3.1762% | 0.4014 | 113 |
+| 72 | 3.7921% | 0.4682 | 116 |
+| 84 | 3.2283% | 0.3968 | 110 |
+| 96 | 3.9197% | 0.4693 | 110 |
+| 108 | 3.5161% | 0.4149 | 106 |
+| 120 | 3.8173% | 0.4682 | 111 |

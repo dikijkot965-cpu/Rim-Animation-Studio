@@ -192,6 +192,27 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
       <label>Кость влияния<select value={boneId} onChange={event => setBoneId(event.target.value)}>{character.skeleton?.bones.map(bone => <option key={bone.id} value={bone.id}>{bone.name}</option>)}</select></label>
       <label>Вес выбранной кости<input type="range" min="0" max="1" step="0.01" value={selectedVertex?.weights[boneId] ?? 0} disabled={!selectedVertex || disabled} onChange={event => patch(setMeshVertexWeight(mesh, selectedVertexId, boneId, Number(event.target.value)))}/></label>
       <div className="property-row"><span>Влияние кости</span><strong>{((selectedVertex?.weights[boneId] ?? 0) * 100).toFixed(0)}%</strong></div>
+      {selectedVertex && <div className="mesh-weight-list" aria-label="Все веса выбранной вершины">
+        <strong>Распределение веса по костям</strong>
+        {character.skeleton?.bones.map(bone => {
+          const weight = selectedVertex.weights[bone.id] ?? 0;
+          return <label key={bone.id} className="mesh-weight-row">
+            <span>{bone.name}</span>
+            <input
+              aria-label={`Вес кости ${bone.name}`}
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value={weight}
+              disabled={disabled}
+              onChange={event => patch(setMeshVertexWeight(mesh, selectedVertexId, bone.id, Number(event.target.value)))}
+            />
+            <strong>{(weight * 100).toFixed(0)}%</strong>
+          </label>;
+        })}
+        <small className="hint">Каждое изменение автоматически нормализует остальные влияния; сумма весов должна оставаться равной 100%.</small>
+      </div>}
       <div className="mesh-actions">
         <button className="lock-toggle" onClick={addVertex} disabled={disabled}>＋ Вершина</button>
         <button className="lock-toggle" onClick={() => { if (selectedVertex) { patch(deleteMeshVertex(mesh, selectedVertexId)); setSelectedVertexId(''); } }} disabled={!selectedVertex || disabled}>Удалить вершину</button>

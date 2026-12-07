@@ -18,3 +18,34 @@ export function stepTimelineFrame(frame: number, delta: number, durationFrames: 
   const step = Number.isFinite(delta) ? Math.trunc(delta) : 0;
   return Math.max(1, Math.min(duration, current + step));
 }
+
+
+export type TimelineVirtualWindow = {
+  start: number;
+  end: number;
+  topSpacer: number;
+  bottomSpacer: number;
+};
+
+/** Computes a bounded fixed-row window so large multi-track timelines do not mount every row. */
+export function getTimelineVirtualWindow(
+  totalRows: number,
+  scrollTop: number,
+  viewportHeight: number,
+  rowHeight = 25,
+  overscan = 8,
+): TimelineVirtualWindow {
+  const total = Number.isFinite(totalRows) ? Math.max(0, Math.floor(totalRows)) : 0;
+  const height = Number.isFinite(rowHeight) && rowHeight > 0 ? rowHeight : 25;
+  const viewport = Number.isFinite(viewportHeight) ? Math.max(0, viewportHeight) : 0;
+  const offset = Number.isFinite(scrollTop) ? Math.max(0, scrollTop) : 0;
+  const buffer = Number.isFinite(overscan) ? Math.max(0, Math.floor(overscan)) : 8;
+  const start = Math.min(total, Math.max(0, Math.floor(offset / height) - buffer));
+  const end = Math.min(total, Math.max(start, Math.ceil((offset + viewport) / height) + buffer));
+  return {
+    start,
+    end,
+    topSpacer: start * height,
+    bottomSpacer: (total - end) * height,
+  };
+}

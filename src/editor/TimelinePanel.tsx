@@ -1,6 +1,6 @@
-import { useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Scene } from '../core/types';
-import { frameFromTimelinePosition, stepTimelineFrame } from '../animation/timeline';
+import { frameFromTimelinePosition, getTimelineVirtualWindow, stepTimelineFrame } from '../animation/timeline';
 
 type Props = {
   scene: Scene;
@@ -13,9 +13,15 @@ type Props = {
   onMoveObjectKeyframe: (objectId: string, fromFrame: number, toFrame: number) => void;
   onMoveCharacterTransformKeyframe: (sceneCharacterId: string, fromFrame: number, toFrame: number) => void;
   onMoveCharacterPoseKeyframe: (sceneCharacterId: string, fromFrame: number, toFrame: number) => void;
+  onMoveCameraKeyframe: (fromFrame: number, toFrame: number) => void;
 };
 
 type Marker = { id: string; frame: number; label: string };
+type TrackDescriptor = {
+  key: string; label: string; markers: Marker[];
+  kind: 'object' | 'character-transform' | 'character-pose' | 'camera';
+  objectId?: string; instanceId?: string; characterId?: string;
+};
 
 function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, onMove }: {
   label: string;
@@ -81,24 +87,78 @@ function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, 
   </div>;
 }
 
-export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe }: Props) {
-  const objectTracks = scene.layers.flatMap(layer => layer.objects.map(object => ({
-    key: `object:${object.id}`,
-    label: `${layer.name} / ${object.kind === 'path' ? 'Рисунок' : object.kind === 'rect' ? 'Прямоугольник' : 'Эллипс'}`,
-    objectId: object.id,
-    markers: (object.keyframes ?? []).map(key => ({ id: key.id, frame: key.frame, label: 'Объект' })),
-  })));
-  const characterTracks = scene.characters.flatMap(instance => {
-    const transform = instance.keyframes.map(key => ({ id: key.id, frame: key.frame, label: 'Трансформация' }));
-    const pose = (instance.poseKeyframes ?? []).map(key => ({ id: key.id, frame: key.frame, label: 'Поза' }));
-    return [
-      { key: `character-transform:${instance.id}`, label: `${instance.name} / Положение`, characterId: instance.characterId, instanceId: instance.id, kind: 'transform' as const, markers: transform },
-      { key: `character-pose:${instance.id}`, label: `${instance.name} / Скелетная поза`, characterId: instance.characterId, instanceId: instance.id, kind: 'pose' as const, markers: pose },
-    ];
-  });
-  return <div className="timeline-lanes" aria-label="Дорожки ключевых кадров">
-    {objectTracks.map(track => <TrackRow key={track.key} label={track.label} markers={track.markers} frame={frame} duration={scene.durationFrames} active={selectedObjectId === track.objectId} onSelect={marker => { onSelectObject(track.objectId); onFrameChange(marker.frame); }} onScrub={onFrameChange} onMove={(marker, toFrame) => onMoveObjectKeyframe(track.objectId, marker.frame, toFrame)} />)}
-    {characterTracks.map(track => <TrackRow key={track.key} label={track.label} markers={track.markers} frame={frame} duration={scene.durationFrames} active={selectedCharacterId === track.characterId} onSelect={marker => { onSelectCharacter(track.characterId); onFrameChange(marker.frame); }} onScrub={onFrameChange} onMove={(marker, toFrame) => track.kind === 'transform' ? onMoveCharacterTransformKeyframe(track.instanceId, marker.frame, toFrame) : onMoveCharacterPoseKeyframe(track.instanceId, marker.frame, toFrame)} />)}
-    {!objectTracks.length && !characterTracks.length && <p className="timeline-empty">Добавьте рисунок или персонажа, чтобы создавать отдельные дорожки анимации</p>}
+export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe }: Props) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const [scroll, setScroll] = useState({ top: 0, height: 600 });
+  useEffect(() => {
+    if (viewportRef.current) setScroll(current => ({ ...current, height: viewportRef.current!.clientHeight }));
+  }, []);
+
+  // Scene data is stable during frame playback; memoizing descriptors avoids
+  // rebuilding thousands of track objects on every playhead tick.
+  const tracks = useMemo<TrackDescriptor[]>(() => {
+    const objectTracks = scene.layers.flatMap(layer => layer.objects.map(object => ({
+      key: `object:${object.id}`,
+      label: `${layer.name} / ${object.kind === 'path' ? 'Рисунок' : object.kind === 'rect' ? 'Прямоугольник' : 'Эллипс'}`,
+      markers: (object.keyframes ?? []).map(key => ({ id: key.id, frame: key.frame, label: 'Объект' })),
+      kind: 'object' as const,
+      objectId: object.id,
+    })));
+    const characterTracks = scene.characters.flatMap(instance => [
+      {
+        key: `character-transform:${instance.id}`, label: `${instance.name} / Положение`,
+        markers: instance.keyframes.map(key => ({ id: key.id, frame: key.frame, label: 'Трансформация' })),
+        kind: 'character-transform' as const, instanceId: instance.id, characterId: instance.characterId,
+      },
+      {
+        key: `character-pose:${instance.id}`, label: `${instance.name} / Скелетная поза`,
+        markers: (instance.poseKeyframes ?? []).map(key => ({ id: key.id, frame: key.frame, label: 'Поза' })),
+        kind: 'character-pose' as const, instanceId: instance.id, characterId: instance.characterId,
+      },
+    ]);
+    const cameraTracks: TrackDescriptor[] = scene.camera?.keyframes?.length ? [{
+      key: 'camera:scene',
+      label: 'Камера / Положение',
+      markers: scene.camera.keyframes.map(key => ({ id: key.id, frame: key.frame, label: 'Камера' })),
+      kind: 'camera',
+    }] : [];
+    return [...objectTracks, ...characterTracks, ...cameraTracks];
+  }, [scene]);
+  const window = getTimelineVirtualWindow(tracks.length, scroll.top, scroll.height, 25, 8);
+  const visibleTracks = tracks.slice(window.start, window.end);
+
+  return <div
+    ref={viewportRef}
+    className="timeline-lanes"
+    aria-label="Дорожки ключевых кадров"
+    onScroll={event => setScroll({ top: event.currentTarget.scrollTop, height: event.currentTarget.clientHeight })}
+  >
+    <div aria-hidden="true" style={{ height: window.topSpacer }} />
+    {visibleTracks.map(track => <TrackRow
+      key={track.key}
+      label={track.label}
+      markers={track.markers}
+      frame={frame}
+      duration={scene.durationFrames}
+      active={
+        track.kind === 'object' ? selectedObjectId === track.objectId :
+        track.kind === 'camera' ? track.markers.some(marker => marker.frame === frame) :
+        selectedCharacterId === track.characterId
+      }
+      onSelect={marker => {
+        if (track.kind === 'object' && track.objectId) onSelectObject(track.objectId);
+        else if (track.kind !== 'camera' && track.characterId) onSelectCharacter(track.characterId);
+        onFrameChange(marker.frame);
+      }}
+      onScrub={onFrameChange}
+      onMove={(marker, toFrame) => {
+        if (track.kind === 'object' && track.objectId) onMoveObjectKeyframe(track.objectId, marker.frame, toFrame);
+        else if (track.kind === 'character-transform' && track.instanceId) onMoveCharacterTransformKeyframe(track.instanceId, marker.frame, toFrame);
+        else if (track.kind === 'character-pose' && track.instanceId) onMoveCharacterPoseKeyframe(track.instanceId, marker.frame, toFrame);
+        else if (track.kind === 'camera') onMoveCameraKeyframe(marker.frame, toFrame);
+      }}
+    />)}
+    <div aria-hidden="true" style={{ height: window.bottomSpacer }} />
+    {!tracks.length && <p className="timeline-empty">Добавьте рисунок или персонажа, чтобы создавать отдельные дорожки анимации</p>}
   </div>;
 }

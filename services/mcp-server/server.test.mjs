@@ -727,3 +727,33 @@ test('headless compositor interleaves character meshes and drawing layers by sha
   assert.deepEqual(pixel(16, 20), [0, 255, 0, 255], 'character renders above background layer');
   assert.deepEqual(pixel(10, 10), [0, 0, 255, 255], 'foreground layer renders above character');
 });
+
+
+test('MCP HTTP supports distinct read-only and write-capable credentials', async t => {
+  const readToken = 'mcp-read-only-token-with-at-least-32-characters';
+  const writeToken = 'mcp-write-token-with-at-least-32-characters';
+  assert.throws(() => createMcpHttpServer({ token: 'weak-token' }), /at least 32 characters/);
+  assert.throws(() => createMcpHttpServer({ token: readToken, readToken }), /must be distinct/);
+  const server = createMcpHttpServer({ readToken, writeToken });
+  const base = await listen(server);
+  t.after(async () => { await close(server); });
+  const call = (token, name, args = {}) => fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+  });
+
+  const readAllowed = await call(readToken, 'studio_list_projects');
+  assert.equal(readAllowed.status, 200, 'read-only credentials can invoke project listing');
+  const writeDenied = await call(readToken, 'studio_write_project', { name: 'blocked.rimanim', content: '{}' });
+  assert.equal(writeDenied.status, 403, 'read-only credentials cannot invoke project mutation tools');
+  assert.match((await writeDenied.json()).error, /read-only/);
+
+  const writeCredentialCanRead = await call(writeToken, 'studio_list_projects');
+  assert.equal(writeCredentialCanRead.status, 200, 'write credentials retain read access');
+  const writeCredentialCanInvokeMutation = await call(writeToken, 'studio_write_project', { name: 'new.rimanim', content: '{}' });
+  assert.equal(writeCredentialCanInvokeMutation.status, 200, 'write credentials reach the project validation layer');
+  const payload = await writeCredentialCanInvokeMutation.json();
+  assert.equal(payload.result.isError, true);
+  assert.match(payload.result.content[0].text, /schemaVersion/);
+});

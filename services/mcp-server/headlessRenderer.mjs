@@ -398,15 +398,54 @@ function applySceneCamera(rgba, width, height, camera, background, frame) {
       const dy = (y + 0.5 - height / 2) / zoom;
       const worldX = cameraX + dx * cos - dy * sin;
       const worldY = cameraY + dx * sin + dy * cos;
-      const sourceX = Math.floor(worldX);
-      const sourceY = Math.floor(worldY);
-      if (sourceX < 0 || sourceY < 0 || sourceX >= width || sourceY >= height) continue;
-      const source = (sourceY * width + sourceX) * 4;
       const target = (y * width + x) * 4;
-      output[target] = rgba[source];
-      output[target + 1] = rgba[source + 1];
-      output[target + 2] = rgba[source + 2];
-      output[target + 3] = rgba[source + 3];
+      // Preserve the established scale-only sampling baseline. Rotated camera
+      // transforms need subpixel interpolation to avoid nearest-neighbour stair steps.
+      if (Math.abs(rotation % 360) < 1e-9) {
+        const sourceX = Math.floor(worldX);
+        const sourceY = Math.floor(worldY);
+        if (sourceX >= 0 && sourceY >= 0 && sourceX < width && sourceY < height) {
+          const source = (sourceY * width + sourceX) * 4;
+          output[target] = rgba[source];
+          output[target + 1] = rgba[source + 1];
+          output[target + 2] = rgba[source + 2];
+          output[target + 3] = rgba[source + 3];
+        }
+        continue;
+      }
+      // Canvas 2D rasterizes rotated vector edges with subpixel coverage.
+      // Bilinear sampling in premultiplied-alpha space avoids stair-stepping.
+      const sampleX = worldX - 0.5;
+      const sampleY = worldY - 0.5;
+      const x0 = Math.floor(sampleX);
+      const y0 = Math.floor(sampleY);
+      const tx = sampleX - x0;
+      const ty = sampleY - y0;
+      let alpha = 0;
+      let red = 0, green = 0, blue = 0;
+      for (let oy = 0; oy <= 1; oy += 1) {
+        for (let ox = 0; ox <= 1; ox += 1) {
+          const sx = x0 + ox;
+          const sy = y0 + oy;
+          const weight = (ox ? tx : 1 - tx) * (oy ? ty : 1 - ty);
+          const source = sx < 0 || sy < 0 || sx >= width || sy >= height
+            ? null : (sy * width + sx) * 4;
+          const a = source === null ? background[3] / 255 : rgba[source + 3] / 255;
+          const r = source === null ? background[0] : rgba[source];
+          const g = source === null ? background[1] : rgba[source + 1];
+          const b = source === null ? background[2] : rgba[source + 2];
+          alpha += a * weight;
+          red += r * a * weight;
+          green += g * a * weight;
+          blue += b * a * weight;
+        }
+      }
+      if (alpha > 0) {
+        output[target] = Math.round(red / alpha);
+        output[target + 1] = Math.round(green / alpha);
+        output[target + 2] = Math.round(blue / alpha);
+        output[target + 3] = Math.round(alpha * 255);
+      }
     }
   }
   return output;

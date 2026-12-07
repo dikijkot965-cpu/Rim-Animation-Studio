@@ -107,3 +107,10 @@
 
 /* Animated camera track controls */
 .camera-keyframes{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0}.camera-keyframes button,.camera-keyframe-actions button{border:1px solid #41434d;border-radius:4px;padding:6px 8px;background:#252831;color:#c9cbd2;font-size:9px}.camera-keyframes button.chosen{border-color:#d3a45e;color:#f0c985;background:#322d25}.camera-keyframe-actions{display:flex;align-items:end;gap:7px;flex-wrap:wrap;margin:8px 0}.camera-keyframe-actions label{flex:1;min-width:120px}.camera-keyframe-actions select{display:block;width:100%;margin-top:5px;background:#242630;border:1px solid #41434d;border-radius:4px;color:#e0e1e6;padding:6px;font-size:10px}
+
+.mesh-weight-list{display:grid;gap:6px;margin:9px 0;padding:9px;border:1px solid #3a3c47;border-radius:5px;background:#20232a}
+.mesh-weight-list>strong{font-size:10px;color:#e7c48b}
+.mesh-weight-row{display:grid;grid-template-columns:minmax(76px,1fr) minmax(80px,1.5fr) 34px;align-items:center;gap:7px;font-size:10px;color:#c9cbd3}
+.mesh-weight-row input[type=range]{width:100%;min-width:0}
+.mesh-weight-row strong{text-align:right;font-variant-numeric:tabular-nums}
+.mesh-weight-list>.hint{font-size:9px;line-height:1.4}

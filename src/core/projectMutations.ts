@@ -1,4 +1,4 @@
-import type { CharacterDNA, DrawingObject, Keyframe, ObjectKeyframe, RimProject, Scene, SkeletonPose, SkeletonPoseKeyframe } from './types';
+import type { CameraKeyframe, CharacterDNA, DrawingObject, Keyframe, ObjectKeyframe, RimProject, Scene, SkeletonPose, SkeletonPoseKeyframe } from './types';
 import { uid } from './types';
 import { interpolateKeyframes, interpolateObjectKeyframes } from '../animation/interpolate';
 import { evaluatePoseKeyframes, validateSkeleton } from '../animation/skeleton';
@@ -395,6 +395,25 @@ export function moveObjectKeyframe(
       objects: currentLayer.objects.map((item) => item.id === objectId ? { ...item, keyframes } : item),
     })),
   }));
+  return { ...project, updatedAt: new Date().toISOString(), scenes };
+}
+
+/** Move a camera keyframe without overwriting another key or leaving the scene range. */
+export function moveCameraKeyframe(
+  project: RimProject, sceneId: string, fromFrame: number, toFrame: number,
+): RimProject {
+  if (!Number.isInteger(fromFrame) || !Number.isInteger(toFrame) || fromFrame < 1 || toFrame < 1) return project;
+  const scene = project.scenes.find(item => item.id === sceneId);
+  const keys = scene?.camera?.keyframes;
+  if (!scene || !keys?.some(key => key.frame === fromFrame) ||
+      toFrame > scene.durationFrames || fromFrame === toFrame ||
+      keys.some(key => key.frame === toFrame)) return project;
+  const keyframes: CameraKeyframe[] = keys
+    .map(key => key.frame === fromFrame ? { ...key, frame: toFrame } : key)
+    .sort((a, b) => a.frame - b.frame);
+  const scenes = project.scenes.map(current => current.id === sceneId
+    ? { ...current, camera: { ...(current.camera!), keyframes } }
+    : current);
   return { ...project, updatedAt: new Date().toISOString(), scenes };
 }
 
