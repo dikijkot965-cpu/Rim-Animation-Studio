@@ -28,7 +28,7 @@
     "test:distributed-queue": "node --test services/render-worker/distributedQueue.test.mjs services/render-worker/distributedRenderer.test.mjs services/render-worker/supabaseObjectStorage.test.mjs",
     "test:director": "node --test scripts/test-director-planner.mjs services/mcp-server/director-tools.test.mjs",
     "test:cloudflare-mcp": "node --test services/mcp-server/cloudflare-worker.test.mjs",
-    "test:syntax": "node --check services/mcp-server/server.mjs && node --check src/production/directorPlanner.mjs && node --check services/mcp-server/cloudflare-worker.mjs"
+    "test:syntax": "node --check services/mcp-server/server.mjs && node --check src/production/directorPlanner.mjs && node --check services/mcp-server/director-tools.test.mjs && node --check services/mcp-server/cloudflare-worker.mjs && node --check services/mcp-server/cloudflare-worker.test.mjs"
   },
   "dependencies": {
     "idb": "8.0.2",
