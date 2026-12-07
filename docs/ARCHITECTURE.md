@@ -77,3 +77,8 @@ The worker reconciles durable manifests and stored PNG files after restart. An i
 - Do not add fake controls or claim incomplete functionality.
 - Keep changes in feature branches, add tests with domain changes, inspect the PR diff and merge only after CI succeeds.
 - Do not claim preview/export parity until the relevant fixtures pass with documented metrics.
+
+
+## Timeline scaling
+
+The multi-track Timeline keeps the full logical track list derived from scene objects, character transforms, character poses and camera keys, but only mounts the visible fixed-height row window plus eight rows of overscan on each side. The virtual window is computed by `getTimelineVirtualWindow` in `src/animation/timeline.ts`; spacer elements preserve the full scroll height. Keyframe editing callbacks remain attached to the same logical track IDs, so virtualization does not alter project data or key identity. The regression suite covers large-scene evaluation and virtual-window boundaries independently.
