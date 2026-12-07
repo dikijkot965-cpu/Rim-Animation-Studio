@@ -13,6 +13,14 @@ export class SkinningError extends Error {
 
 const toRadians = (degrees: number): number => degrees * Math.PI / 180;
 
+function exceedsOwnKeyLimit(value: Record<string, unknown>, limit: number): boolean {
+  let count = 0;
+  for (const key in value) {
+    if (Object.prototype.hasOwnProperty.call(value, key) && ++count > limit) return true;
+  }
+  return false;
+}
+
 const SKINNING_LIMITS = {
   vertices: 20_000,
   polygons: 10_000,
@@ -84,8 +92,11 @@ export function deformCharacterMesh(
       throw new SkinningError('Mesh contains a malformed or duplicate vertex');
     }
     vertexIds.add(vertex.id);
-    const influenceIds = Object.keys(vertex.weights);
-    if (!influenceIds.length || influenceIds.length > SKINNING_LIMITS.influencesPerVertex) {
+    if (!exceedsOwnKeyLimit(vertex.weights, SKINNING_LIMITS.influencesPerVertex)) {
+      if (Object.keys(vertex.weights).length === 0) {
+        throw new SkinningError(`Vertex "${vertex.id}" has no bone influences`);
+      }
+    } else {
       throw new SkinningError(`Vertex "${vertex.id}" exceeds the skinning influence budget`);
     }
   }
