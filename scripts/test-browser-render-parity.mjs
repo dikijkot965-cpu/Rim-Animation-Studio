@@ -9,8 +9,8 @@ import { renderSceneFramePng } from '../services/mcp-server/headlessRenderer.mjs
 const root = resolve(import.meta.dirname, '..');
 const fixturePath = join(root, 'fixtures/pixel-diff-v1.rimanim');
 const reportPath = resolve(process.env.RIM_PIXEL_DIFF_REPORT ?? join(tmpdir(), 'rim-pixel-diff-report.json'));
-const maxDiffPixelPercent = Number(process.env.RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT ?? 40);
-const maxMeanChannelError = Number(process.env.RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR ?? 8);
+const maxDiffPixelPercent = Number(process.env.RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT ?? 10);
+const maxMeanChannelError = Number(process.env.RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR ?? 1);
 const project = JSON.parse(await readFile(fixturePath, 'utf8'));
 
 function findExecutable(candidates) {
@@ -37,6 +37,18 @@ async function waitFor(check, label, timeoutMs = 20000) {
   }
   throw new Error('Timed out waiting for ' + label + (lastError ? ': ' + lastError.message : ''));
 }
+async function stopChild(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise(resolveExit => child.once('exit', resolveExit));
+  child.kill('SIGTERM');
+  await Promise.race([exited, new Promise(resolveDelay => setTimeout(resolveDelay, 5000))]);
+  if (child.exitCode === null && child.signalCode === null) {
+    const killed = new Promise(resolveExit => child.once('exit', resolveExit));
+    child.kill('SIGKILL');
+    await killed;
+  }
+}
+
 function paeth(a, b, c) {
   const p = a + b - c;
   const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
@@ -195,6 +207,6 @@ try {
   console.log('PASS: browser Canvas and Node headless renderers compared pixel-by-pixel; report: ' + reportPath);
 } finally {
   if (socket?.readyState === WebSocket.OPEN) socket.close();
-  browser.kill('SIGTERM'); vite.kill('SIGTERM');
-  await rm(temp, { recursive: true, force: true });
+  await Promise.all([stopChild(browser), stopChild(vite)]);
+  await rm(temp, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
 }
