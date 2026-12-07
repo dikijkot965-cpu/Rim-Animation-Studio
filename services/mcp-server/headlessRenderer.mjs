@@ -271,38 +271,29 @@ export function rasterPolygon(data, width, height, points, fillValue, strokeValu
   const pad = stroke ? strokeRadius + 1 : 1;
   const box = boundsOf(points, pad, width, height);
   const pixelCount = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
-  const sampleOffsets = [0.0625, 0.1875, 0.3125, 0.4375, 0.5625, 0.6875, 0.8125, 0.9375];
-  const sampleCount = sampleOffsets.length * sampleOffsets.length;
   const edgePasses = (fill ? points.length : 0) + (stroke ? points.length : 0);
-  const operations = pixelCount * sampleCount * (1 + edgePasses);
+  const operations = pixelCount * (1 + edgePasses);
   if (!Number.isSafeInteger(operations) || operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
   for (let py = box.top; py <= box.bottom; py += 1) {
     for (let px = box.left; px <= box.right; px += 1) {
-      let fillSamples = 0;
-      let strokeSamples = 0;
-      for (const offsetY of sampleOffsets) {
-        for (const offsetX of sampleOffsets) {
-          const x = px + offsetX;
-          const y = py + offsetY;
-          let nearest = Infinity;
-          for (let i = 0; i < points.length; i += 1) {
-            const a = points[i];
-            const b = points[(i + 1) % points.length];
-            const vx = b.x - a.x;
-            const vy = b.y - a.y;
-            const lengthSquared = vx * vx + vy * vy;
-            const t = lengthSquared ? Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / lengthSquared)) : 0;
-            const dx = x - (a.x + t * vx);
-            const dy = y - (a.y + t * vy);
-            nearest = Math.min(nearest, dx * dx + dy * dy);
-          }
-          const distance = Math.sqrt(nearest);
-          if (fill && pointInPolygon(x, y, points)) fillSamples += 1;
-          if (stroke && distance <= strokeRadius) strokeSamples += 1;
-        }
+      const x = px + 0.5;
+      const y = py + 0.5;
+      let nearest = Infinity;
+      for (let i = 0; i < points.length; i += 1) {
+        const a = points[i];
+        const b = points[(i + 1) % points.length];
+        const vx = b.x - a.x;
+        const vy = b.y - a.y;
+        const lengthSquared = vx * vx + vy * vy;
+        const t = lengthSquared ? Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / lengthSquared)) : 0;
+        const dx = x - (a.x + t * vx);
+        const dy = y - (a.y + t * vy);
+        nearest = Math.min(nearest, dx * dx + dy * dy);
       }
-      if (fill) blendCovered(data, width, height, px, py, fill, opacity, fillSamples / sampleCount);
-      if (stroke) blendCovered(data, width, height, px, py, stroke, opacity, strokeSamples / sampleCount);
+      const distance = Math.sqrt(nearest);
+      const inside = fill ? pointInPolygon(x, y, points) : false;
+      if (fill) blendCovered(data, width, height, px, py, fill, opacity, edgeCoverage(distance * (inside ? -1 : 1)));
+      if (stroke) blendCovered(data, width, height, px, py, stroke, opacity, edgeCoverage(distance, strokeRadius));
     }
   }
   return operations;
@@ -407,15 +398,41 @@ function applySceneCamera(rgba, width, height, camera, background, frame) {
       const dy = (y + 0.5 - height / 2) / zoom;
       const worldX = cameraX + dx * cos - dy * sin;
       const worldY = cameraY + dx * sin + dy * cos;
-      const sourceX = Math.floor(worldX);
-      const sourceY = Math.floor(worldY);
-      if (sourceX < 0 || sourceY < 0 || sourceX >= width || sourceY >= height) continue;
-      const source = (sourceY * width + sourceX) * 4;
+      // Canvas 2D rasterizes transformed vector edges with subpixel coverage.
+      // Bilinear sampling in premultiplied-alpha space avoids the nearest-neighbour
+      // stair-stepping of the former post-raster camera pass.
+      const sampleX = worldX - 0.5;
+      const sampleY = worldY - 0.5;
+      const x0 = Math.floor(sampleX);
+      const y0 = Math.floor(sampleY);
+      const tx = sampleX - x0;
+      const ty = sampleY - y0;
       const target = (y * width + x) * 4;
-      output[target] = rgba[source];
-      output[target + 1] = rgba[source + 1];
-      output[target + 2] = rgba[source + 2];
-      output[target + 3] = rgba[source + 3];
+      let alpha = 0;
+      let red = 0, green = 0, blue = 0;
+      for (let oy = 0; oy <= 1; oy += 1) {
+        for (let ox = 0; ox <= 1; ox += 1) {
+          const sx = x0 + ox;
+          const sy = y0 + oy;
+          const weight = (ox ? tx : 1 - tx) * (oy ? ty : 1 - ty);
+          const source = sx < 0 || sy < 0 || sx >= width || sy >= height
+            ? null : (sy * width + sx) * 4;
+          const a = source === null ? background[3] / 255 : rgba[source + 3] / 255;
+          const r = source === null ? background[0] : rgba[source];
+          const g = source === null ? background[1] : rgba[source + 1];
+          const b = source === null ? background[2] : rgba[source + 2];
+          alpha += a * weight;
+          red += r * a * weight;
+          green += g * a * weight;
+          blue += b * a * weight;
+        }
+      }
+      if (alpha > 0) {
+        output[target] = Math.round(red / alpha);
+        output[target + 1] = Math.round(green / alpha);
+        output[target + 2] = Math.round(blue / alpha);
+        output[target + 3] = Math.round(alpha * 255);
+      }
     }
   }
   return output;
