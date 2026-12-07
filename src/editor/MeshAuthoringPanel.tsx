@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { CharacterDNA, CharacterMesh, Point, SkinPolygon } from '../core/types';
 import {
   addMeshPolygon, addMeshVertex, createHumanoidMesh, deleteMeshPolygon, deleteMeshVertex,
-  inspectCharacterMesh, moveMeshVertex, setMeshVertexWeight, updateMeshPolygon,
+  inspectCharacterMesh, moveMeshVertex, setMeshVertexWeight, updateMeshPolygon, commitCharacterMeshEdit,
 } from '../animation/meshAuthoring';
 
 type Props = { character: CharacterDNA; onChange: (mesh: CharacterMesh) => void; disabled?: boolean };
@@ -22,7 +22,7 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
   const selectedVertex = mesh?.vertices.find(vertex => vertex.id === selectedVertexId);
   const selectedPolygon = mesh?.polygons.find(polygon => polygon.id === selectedPolygonId);
   const issues = useMemo(() => inspectCharacterMesh(character), [character]);
-  const patch = (next: CharacterMesh) => onChange(next);
+  const patch = (next: CharacterMesh) => {\n    if (disabled) return;\n    const committed = commitCharacterMeshEdit(character, next);\n    if (committed) onChange(committed);\n  };
 
   const toMeshPointFromClient = (svg: SVGSVGElement, clientX: number, clientY: number) => {
     const matrix = svg.getScreenCTM();
