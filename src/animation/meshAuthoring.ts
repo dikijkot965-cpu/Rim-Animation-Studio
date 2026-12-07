@@ -297,13 +297,16 @@ export function commitCharacterMeshEdit(character: CharacterDNA, candidate: Char
 
   let polygonReferences = 0;
   for (const polygon of candidate.polygons) {
-    if (!Array.isArray(polygon?.vertexIds)) return null;
+    if (!polygon || typeof polygon.id !== 'string' || !Array.isArray(polygon.vertexIds) ||
+        !Number.isInteger(polygon.layer) || polygon.layer < 0 || polygon.layer > 10_000 ||
+        !Number.isFinite(polygon.strokeWidth) || polygon.strokeWidth < 0 ||
+        polygon.strokeWidth > CHARACTER_MESH_LIMITS.strokeWidth) return null;
     polygonReferences += polygon.vertexIds.length;
     if (polygonReferences > CHARACTER_MESH_LIMITS.polygonReferences) return null;
-    if (Number.isFinite(polygon.strokeWidth) && polygon.strokeWidth > CHARACTER_MESH_LIMITS.strokeWidth) return null;
   }
   for (const vertex of candidate.vertices) {
-    if (!Number.isFinite(vertex.x) || !Number.isFinite(vertex.y) ||
+    if (!vertex || typeof vertex.id !== 'string' || !vertex.id.trim() ||
+        !Number.isFinite(vertex.x) || !Number.isFinite(vertex.y) ||
         Math.abs(vertex.x) > CHARACTER_MESH_LIMITS.coordinateMagnitude ||
         Math.abs(vertex.y) > CHARACTER_MESH_LIMITS.coordinateMagnitude ||
         !vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights)) return null;
