@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCloudProjectSync } from '../src/storage/cloudProjectSync.mjs';
+import { createSupabaseProjectTransport } from '../src/storage/supabaseProjectTransport.mjs';
+
+test('Supabase transport stores immutable project bytes and restores the authenticated head', async () => {
+  const userId='11111111-1111-4111-8111-111111111111';
+  const revision='22222222-2222-4222-8222-222222222222';
+  const bytes=new TextEncoder().encode('supabase cloud project');
+  let head=null, metadata=null, objectBytes=null;
+  const calls=[];
+  const fetchImpl=async (url,init={}) => {
+    calls.push({url,init});
+    assert.equal(init.headers.authorization,'Bearer '+ 'u'.repeat(32));
+    if (url.includes('/rest/v1/rim_project_heads?')) return response(true,200,head?[{revision_id:head}]:[]);
+    if (url.includes('/storage/v1/object/rim-projects/')) { objectBytes=new Uint8Array(init.body); return response(true,200,{}); }
+    if (url.includes('/storage/v1/object/rim-render-artifacts/')) return response(true,200,{});
+    if (url.includes('/rest/v1/rpc/rim_commit_project_revision')) {
+      const body=JSON.parse(init.body); assert.equal(body.p_expected_revision,null);
+      head=revision; metadata={id:revision,sha256:body.p_sha256,bytes:body.p_bytes,storage_path:body.p_storage_path};
+      return response(true,200,revision);
+    }
+    if (url.includes('/rest/v1/rim_project_revisions?')) return response(true,200,[metadata]);
+    if (url.includes('/storage/v1/object/authenticated/')) return {ok:true,status:200,arrayBuffer:async()=>objectBytes.buffer.slice(objectBytes.byteOffset,objectBytes.byteOffset+objectBytes.byteLength),text:async()=>''};
+    throw new Error('Unexpected URL '+url);
+  };
+  const transport=createSupabaseProjectTransport({supabaseUrl:'https://project.supabase.co',anonKey:'a'.repeat(24),accessToken:'u'.repeat(32),userId,fetchImpl});
+  const sync=createCloudProjectSync({transport});
+  const pushed=await sync.push('episode.rimanim',bytes,null);
+  assert.equal(pushed.status,'synced');
+  const pulled=await sync.pull('episode.rimanim');
+  assert.equal(pulled.status,'downloaded');
+  assert.deepEqual([...pulled.bytes],[...bytes]);
+  assert.ok(calls.some(call=>call.url.includes('/rpc/rim_commit_project_revision')));
+  const frame=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(frame);frame.writeUInt32BE(13,8);frame.write('IHDR',12,'ascii');frame.writeUInt32BE(320,16);frame.writeUInt32BE(180,20);
+  const uploadedFrame=await transport.uploadRenderFrame({projectId:'project-1',sceneId:'scene-1',renderId:'render-1',frameNumber:1,bytes:frame,width:320,height:180});
+  assert.equal(uploadedFrame.path,userId+'/project-1/scene-1/render-1/frame-000001.png');
+});
+
+test('Supabase transport requires HTTPS and a user-scoped credential', () => {
+  assert.throws(()=>createSupabaseProjectTransport({supabaseUrl:'http://project.supabase.co',anonKey:'a'.repeat(24),accessToken:'u'.repeat(32),userId:'11111111-1111-4111-8111-111111111111'}),/HTTPS/);
+  assert.throws(()=>createSupabaseProjectTransport({supabaseUrl:'https://project.supabase.co',anonKey:'a'.repeat(24),accessToken:'u'.repeat(32),userId:'bad'}),/user ID/);
+});
+
+function response(ok,status,value) {
+  return {ok,status,json:async()=>value,text:async()=>JSON.stringify(value)};
+}
+
+test('cloud sync converts a compare-and-swap race into an explicit conflict', async () => {
+  let revisionReads = 0;
+  const transport = {
+    async getRevision() { revisionReads += 1; return revisionReads === 1 ? null : { revision: 'rev-won-by-another-device' }; },
+    async putProject() { const error = new Error('stale revision'); error.code = 'REVISION_CONFLICT'; throw error; },
+    async getProject() { return null; },
+  };
+  const sync = createCloudProjectSync({ transport });
+  const result = await sync.push('episode.rimanim', new TextEncoder().encode('new local version'), null);
+  assert.equal(result.status, 'conflict');
+  assert.equal(result.remoteRevision, 'rev-won-by-another-device');
+});

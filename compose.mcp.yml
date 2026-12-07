@@ -31,6 +31,10 @@ services:
       RIM_PROJECT_DIR: /var/lib/rim-mcp/projects
       RIM_RENDER_WORKER_URL: http://render-worker:8788
       RIM_RENDER_TOKEN: ${RIM_RENDER_TOKEN:?Set RIM_RENDER_TOKEN in .env}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      RIM_MCP_QUEUE_WORKER_ID: rim-mcp-enqueuer
+      RIM_MCP_CLOUD_OWNER_ID: ${RIM_MCP_CLOUD_OWNER_ID:-}
     volumes:
       - rim-mcp-projects:/var/lib/rim-mcp
     ports:

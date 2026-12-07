@@ -32,3 +32,16 @@ test('cloud sync is revision-aware and rejects silent last-write-wins', async ()
   assert.equal((await sync.pull('film.rimanim')).status, 'downloaded');
   await assert.rejects(sync.push('../film.rimanim', bytes), /Invalid/);
 });
+
+test('cloud sync converts a compare-and-swap race into an explicit conflict', async () => {
+  let revisionReads = 0;
+  const transport = {
+    async getRevision() { revisionReads += 1; return revisionReads === 1 ? null : { revision: 'rev-won-by-another-device' }; },
+    async putProject() { const error = new Error('stale revision'); error.code = 'REVISION_CONFLICT'; throw error; },
+    async getProject() { return null; },
+  };
+  const sync = createCloudProjectSync({ transport });
+  const result = await sync.push('episode.rimanim', new TextEncoder().encode('new local version'), null);
+  assert.equal(result.status, 'conflict');
+  assert.equal(result.remoteRevision, 'rev-won-by-another-device');
+});

@@ -24,6 +24,29 @@ test('detects appearance and wardrobe signature drift independently', () => {
   assert.ok(report.findings.some(item => item.type === 'clothing_drift'));
 });
 
+test('detects appearance drift directly from tracked pixel regions without precomputed identity hashes', () => {
+  const before=frame(90), after=frame(90);
+  for(let y=0;y<8;y++) for(let x=0;x<8;x++) {
+    const offset=(y*8+x)*4;
+    const color=y<4?[0,0,0]:[0,255,0];
+    before.data[offset]=color[0];before.data[offset+1]=color[1];before.data[offset+2]=color[2];
+    after.data[offset]=color[0];after.data[offset+1]=color[1];after.data[offset+2]=color[2];
+    before.data[offset+3]=after.data[offset+3]=255;
+  }
+  for(let y=0;y<4;y++) for(let x=0;x<8;x++) {
+    const offset=(y*8+x)*4;
+    before.data[offset]=255;before.data[offset+1]=0;before.data[offset+2]=0;
+    after.data[offset]=0;after.data[offset+1]=0;after.data[offset+2]=255;
+  }
+  const report=analyzeFrameSequence([before,after],{characterTracks:[{id:'kot',samples:[
+    {frame:1,appearanceRegion:{x:0,y:0,width:8,height:4},clothingRegion:{x:0,y:4,width:8,height:4}},
+    {frame:2,appearanceRegion:{x:0,y:0,width:8,height:4},clothingRegion:{x:0,y:4,width:8,height:4}},
+  ]}]});
+  assert.ok(report.findings.some(item=>item.type==='appearance_drift'));
+  assert.ok(!report.findings.some(item=>item.type==='clothing_drift'));
+  assert.equal(report.confidence.identity,'pixel-region-signature');
+});
+
 test('flags abrupt landmark motion and creates revision-bound, approval-only proposals', () => {
   const report = analyzeFrameSequence([frame(90), frame(90), frame(90)], { characterTracks: [{ id: 'imp', samples: [
     { frame: 1, x: 0, y: 0 }, { frame: 2, x: 100, y: 0 }, { frame: 3, x: 101, y: 0 },
@@ -39,6 +62,9 @@ test('rejects malformed and over-budget frame inputs', () => {
   assert.throws(() => analyzeFrameSequence([frame(1)]), /2\.\.300/);
   assert.throws(() => analyzeFrameSequence([frame(1), { width: 8, height: 8, data: new Uint8Array(3) }]), /tightly packed/);
   assert.throws(() => analyzeFrameSequence([frame(1, 32, 32), frame(2, 32, 32)], { maxPixels: 100 }), /maxPixels/);
+  assert.throws(() => analyzeFrameSequence([frame(1), frame(2)], { sampleStride: 0 }), /sampleStride/);
+  assert.throws(() => analyzeFrameSequence([frame(1), frame(2)], { maxFrames: 9999 }), /hard safety limit/);
+  assert.throws(() => analyzeFrameSequence([frame(1), frame(2)], { characterTracks: [null] }), /character track/);
   assert.throws(() => analyzeFrameSequence([frame(1), frame(2)], { sampleStride: 0 }), /sampleStride/);
   assert.throws(() => analyzeFrameSequence([frame(1), frame(2)], { maxFrames: 9999 }), /hard safety limit/);
   assert.throws(() => analyzeFrameSequence([frame(1), frame(2)], { characterTracks: [null] }), /character track/);

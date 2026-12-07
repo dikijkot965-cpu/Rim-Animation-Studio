@@ -71,7 +71,9 @@ jobs:
       - name: Validate MCP and Render Worker production images
         run: |
           docker build -f services/render-worker/Dockerfile -t rim-render-worker:ci .
+          docker build -f services/render-worker/Dockerfile.distributed -t rim-render-worker-distributed:ci .
           docker build -f services/mcp-server/Dockerfile -t rim-mcp-server:ci .
+          SUPABASE_URL=https://ci.supabase.co SUPABASE_SERVICE_ROLE_KEY="$(openssl rand -hex 32)" docker compose -f deploy/distributed-render-worker.compose.yml config --quiet
 
       - name: Exercise the containerized MCP endpoint and real FFmpeg render
         run: |
@@ -122,6 +124,9 @@ jobs:
           if (initialized.serverInfo?.name !== 'rim-animation-studio') throw new Error('Unexpected MCP server identity');
           const listed = await call(2, 'tools/list');
           if (!listed.tools.some(tool => tool.name === 'studio_render_scene_to_mp4')) throw new Error('Headless MP4 tool was not advertised');
+          for (const name of ['studio_task_create','studio_task_status','distributed_render_enqueue','distributed_render_status','distributed_render_cancel']) {
+            if (!listed.tools.some(tool => tool.name === name)) throw new Error('Expected production orchestration MCP tool was not advertised: ' + name);
+          }
           import { readFile } from 'node:fs/promises';
           const project = JSON.parse(await readFile('fixtures/first-test-cartoon.rimanim', 'utf8'));
           const written = await invoke(3, 'studio_write_project', { name: 'first-test-cartoon.rimanim', content: JSON.stringify(project) });

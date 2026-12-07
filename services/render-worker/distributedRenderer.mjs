@@ -1,0 +1,110 @@
+import { createHash } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { createReadStream } from 'node:fs';
+import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { buildFfmpegArgs, validateRenderJob } from './server.mjs';
+
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const DEFAULT_LIMITS={maxWidth:3840,maxHeight:2160,maxFps:60,maxFrames:10800,maxFrameBytes:12*1024*1024,maxJobBytes:2*1024*1024*1024,maxOutputBytes:2*1024*1024*1024,renderTimeoutMs:30*60*1000};
+function safePrefix(value,ownerId,label) {
+  if(typeof value!=='string'||value.length>700||!value.startsWith(ownerId+'/')||value.includes('\\')||value.split('/').some(part=>!part||part==='.'||part==='..')) throw new TypeError(label+' must be a normalized path inside the owner's storage namespace');
+  return value;
+}
+function pngDimensions(bytes) {
+  const data=Buffer.from(bytes);
+  if(data.length<24||!data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||data.readUInt32BE(8)!==13||data.toString('ascii',12,16)!=='IHDR') return null;
+  return {width:data.readUInt32BE(16),height:data.readUInt32BE(20)};
+}
+async function hashFile(path) {
+  const hash=createHash('sha256');
+  for await (const chunk of createReadStream(path)) hash.update(chunk);
+  return hash.digest('hex');
+}
+async function encode(ffmpegPath,job,inputPattern,outputPath,signal,timeoutMs) {
+  if(signal?.aborted) throw signal.reason??new Error('Distributed render was cancelled');
+  const child=spawn(ffmpegPath,buildFfmpegArgs(job,inputPattern,outputPath),{stdio:['ignore','ignore','pipe']});
+  let stderr='';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data',chunk=>{stderr=(stderr+chunk).slice(-6000);});
+  const abort=()=>child.kill('SIGTERM');
+  signal?.addEventListener('abort',abort,{once:true});
+  const timeout=setTimeout(()=>child.kill('SIGKILL'),timeoutMs);
+  try {
+    const result=await new Promise((resolvePromise,reject)=> {
+      child.once('error',reject);
+      child.once('close',(code,signalName)=>resolvePromise({code,signalName}));
+    });
+    if(signal?.aborted) throw signal.reason??new Error('Distributed render was cancelled');
+    if(result.code!==0) throw new Error(stderr.trim()||'FFmpeg exited with code '+result.code+(result.signalName?' ('+result.signalName+')':''));
+  } finally {
+    clearTimeout(timeout);
+    signal?.removeEventListener('abort',abort);
+  }
+}
+
+/** Download immutable source frames, validate them, encode one MP4 and upload its checksum-addressed result. */
+export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage,ffmpegPath='ffmpeg',tempRoot=join(tmpdir(),'rim-distributed-render'),limits={}}) {
+  const config={...DEFAULT_LIMITS,...limits};
+  if(!payload||typeof payload!=='object'||!UUID.test(payload.ownerId??'')) throw new TypeError('Distributed render payload requires a valid ownerId');
+  if(typeof payload.projectId!=='string'||!payload.projectId||payload.projectId.length>120||typeof payload.sceneId!=='string'||!payload.sceneId||payload.sceneId.length>120) throw new TypeError('Invalid project or scene identifier');
+  const inputPrefix=safePrefix(payload.inputPrefix,payload.ownerId,'inputPrefix');
+  const outputPrefix=safePrefix(payload.outputPrefix,payload.ownerId,'outputPrefix');
+  const expectedPrefix=payload.ownerId+'/'+payload.projectId+'/'+payload.sceneId+'/';
+  if(!inputPrefix.startsWith(expectedPrefix)||!outputPrefix.startsWith(expectedPrefix)) throw new TypeError('Render input and output prefixes must belong to the declared project and scene');
+  const safeSegment=value=>typeof value==='string'&&/^[A-Za-z0-9._-]{1,120}$/.test(value)&&!value.includes('..');
+  if(!safeSegment(payload.projectId)||!safeSegment(payload.sceneId)||!job||!UUID.test(job.id??'')) throw new TypeError('Invalid project, scene or render job identity');
+  const render=validateRenderJob(payload,config);
+  const maxOutputBytes=Number.isInteger(payload.maxOutputBytes)?Math.min(payload.maxOutputBytes,config.maxOutputBytes):config.maxOutputBytes;
+  if(maxOutputBytes<1) throw new TypeError('Invalid output byte limit');
+  const directory=join(resolve(tempRoot),job.id);
+  await mkdir(directory,{recursive:true,mode:0o700});
+  const inputPattern=join(directory,'frame-%06d.png'), outputTemp=join(directory,'output.tmp.mp4'), outputPath=join(directory,'output.mp4');
+  let totalBytes=0;
+  try {
+    for(let frame=1;frame<=render.frameCount;frame++) {
+      if(signal?.aborted) throw signal.reason??new Error('Distributed render was cancelled');
+      const name='frame-'+String(frame).padStart(6,'0')+'.png';
+      const bytes=await storage.downloadObject(inputPrefix+'/'+name,{signal,maxBytes:config.maxFrameBytes});
+      if(!(bytes instanceof Uint8Array)||bytes.byteLength<24||bytes.byteLength>config.maxFrameBytes) throw new Error('Source frame '+frame+' is missing or exceeds its byte limit');
+      const dimensions=pngDimensions(bytes);
+      if(!dimensions||dimensions.width!==render.width||dimensions.height!==render.height) throw new Error('Source frame '+frame+' has an invalid PNG header or dimensions');
+      totalBytes+=bytes.byteLength;
+      if(totalBytes>config.maxJobBytes) throw new Error('Distributed render source frames exceed the job byte limit');
+      await writeFile(join(directory,name),bytes,{flag:'wx',mode:0o600});
+      if(frame%4===0||frame===render.frameCount) await heartbeat(Math.min(55,Math.round(frame/render.frameCount*55)));
+    }
+    const jobConfig={...render,maxOutputBytes};
+    await encode(ffmpegPath,jobConfig,inputPattern,outputTemp,signal,config.renderTimeoutMs);
+    await rename(outputTemp,outputPath);
+    const outputInfo=await stat(outputPath);
+    if(outputInfo.size<1||outputInfo.size>maxOutputBytes) throw new Error('Encoded MP4 exceeds the configured output size limit');
+    const sha256=await hashFile(outputPath);
+    const objectPath=outputPrefix+'/'+job.id+'.mp4';
+    await storage.uploadFile(objectPath,outputPath,{contentType:'video/mp4',signal,maxBytes:maxOutputBytes});
+    await heartbeat(99);
+    return {bucket:storage.bucket,path:objectPath,bytes:outputInfo.size,sha256,width:render.width,height:render.height,fps:render.fps,frameCount:render.frameCount};
+  } finally {
+    await rm(directory,{recursive:true,force:true});
+  }
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
+  const supabaseUrl=process.env.SUPABASE_URL, serviceRoleKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if(!supabaseUrl||!serviceRoleKey||serviceRoleKey.length<32) {
+    process.stderr.write('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for distributed rendering\n');
+    process.exit(1);
+  }
+  const {SupabaseRenderQueue,runDistributedRenderPool}=await import('./distributedQueue.mjs');
+  const {createSupabaseObjectStorage}=await import('./supabaseObjectStorage.mjs');
+  const queue=new SupabaseRenderQueue({url:supabaseUrl,serviceRoleKey,workerId:process.env.RIM_DISTRIBUTED_WORKER_ID,leaseSeconds:Number(process.env.RIM_RENDER_LEASE_SECONDS??90)});
+  const storage=createSupabaseObjectStorage({supabaseUrl,serviceRoleKey,bucket:process.env.RIM_RENDER_ARTIFACT_BUCKET??'rim-render-artifacts'});
+  const controller=new AbortController();
+  process.once('SIGINT',()=>controller.abort(new Error('SIGINT')));
+  process.once('SIGTERM',()=>controller.abort(new Error('SIGTERM')));
+  const concurrency=Number(process.env.RIM_DISTRIBUTED_CONCURRENCY??2);
+  process.stdout.write('RIM distributed render worker '+queue.workerId+' starting with concurrency '+concurrency+'\n');
+  await runDistributedRenderPool({queue,concurrency,signal:controller.signal,handler:(payload,context)=>renderStoredFrames(payload,context,{storage,ffmpegPath:process.env.FFMPEG_PATH??'ffmpeg',tempRoot:process.env.RIM_DISTRIBUTED_TMP??join(tmpdir(),'rim-distributed-render') }),onError:error=>process.stderr.write('distributed worker: '+(error instanceof Error?error.message:String(error))+'\n')});
+}

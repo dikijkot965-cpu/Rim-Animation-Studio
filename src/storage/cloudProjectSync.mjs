@@ -18,7 +18,12 @@ export function createCloudProjectSync({ transport, now = () => new Date().toISO
       const current = await transport.getRevision(name);
       if ((current?.revision ?? null) !== expectedRemoteRevision) return { status: 'conflict', localSha256: await digest(projectBytes), remoteRevision: current?.revision ?? null };
       const sha256 = await digest(projectBytes);
-      const result = await transport.putProject({ name, bytes: projectBytes, sha256, expectedRevision: expectedRemoteRevision, updatedAt: now() });
+      let result;
+      try { result = await transport.putProject({ name, bytes: projectBytes, sha256, expectedRevision: expectedRemoteRevision, updatedAt: now() }); }
+      catch (error) {
+        if (error?.code === 'REVISION_CONFLICT') return { status: 'conflict', localSha256: sha256, remoteRevision: (await transport.getRevision(name))?.revision ?? null };
+        throw error;
+      }
       if (result?.sha256 !== sha256 || typeof result.revision !== 'string') throw new Error('Cloud transport did not confirm the uploaded checksum and revision');
       return { status: 'synced', revision: result.revision, sha256 };
     },
