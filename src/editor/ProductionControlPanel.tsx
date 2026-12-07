@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';\nimport type { CSSProperties } from 'react';
 import type { RimProject } from '../core/types';
 import { interpolateKeyframes } from '../animation/interpolate';
 import { renderSceneFrame } from '../animation/videoExport';
@@ -9,8 +9,8 @@ import { buildDirectorPlan } from '../production/directorPlanner.mjs';
 type Props = { project: RimProject; sceneId: string };
 type FrameSample = { width: number; height: number; data: Uint8Array };
 
-const panelStyle: React.CSSProperties = { margin: '12px 18px', padding: 14, border: '1px solid #46534a', borderRadius: 10, background: '#1b211d', color: '#e5ece6' };
-const buttonStyle: React.CSSProperties = { padding: '8px 12px', borderRadius: 6, border: '1px solid #627064', background: '#29352d', color: '#f1f5f1', cursor: 'pointer' };
+const panelStyle: CSSProperties = { margin: '12px 18px', padding: 14, border: '1px solid #46534a', borderRadius: 10, background: '#1b211d', color: '#e5ece6' };
+const buttonStyle: CSSProperties = { padding: '8px 12px', borderRadius: 6, border: '1px solid #627064', background: '#29352d', color: '#f1f5f1', cursor: 'pointer' };
 
 export function ProductionControlPanel({ project, sceneId }: Props) {
   const [report, setReport] = useState<QualityReport | null>(null);
@@ -19,12 +19,14 @@ export function ProductionControlPanel({ project, sceneId }: Props) {
   const [message, setMessage] = useState('AI Director связан с Character DNA, Scene/Camera и QC проекта.');
   const scene = project.scenes.find(item => item.id === sceneId) ?? project.scenes[0];
   const plan = useMemo(() => {
+    if (!scene) return null;
     try { return buildDirectorPlan(project, scene.id); }
     catch { return null; }
-  }, [project, scene.id]);
+  }, [project, scene?.id]);
 
   const runQc = async () => {
     if (busy) return;
+    if (!scene) { setMessage('В проекте нет сцены для анализа.'); return; }
     setBusy(true); setMessage('Рендер выборки кадров и анализ QC…'); setReport(null); setRepairs(null);
     try {
       const source = document.createElement('canvas');
