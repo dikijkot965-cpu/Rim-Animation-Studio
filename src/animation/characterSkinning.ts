@@ -84,8 +84,9 @@ function canUseProceduralFallback(character: CharacterDNA, rootPosition: Point, 
   if (!rig || typeof rig.rootBoneId !== 'string' || !Array.isArray(rig.bones) ||
       rig.bones.length === 0 || rig.bones.length > 256 ||
       rig.bones.some(bone => !bone || typeof bone !== 'object' ||
-        typeof bone.id !== 'string' || typeof bone.name !== 'string' ||
-        (bone.parentId !== null && typeof bone.parentId !== 'string'))) return false;
+        typeof bone.id !== 'string' || bone.id.length === 0 || bone.id.length > 128 ||
+        typeof bone.name !== 'string' || bone.name.length > 128 ||
+        (bone.parentId !== null && (typeof bone.parentId !== 'string' || bone.parentId.length > 128))) return false;
   if (!character.proportions || typeof character.proportions !== 'object' ||
       Array.isArray(character.proportions) ||
       !Number.isFinite(rootPosition?.x) || !Number.isFinite(rootPosition?.y) ||
