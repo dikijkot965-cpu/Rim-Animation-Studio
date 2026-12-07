@@ -207,10 +207,15 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
   if (mesh.polygons.length === 0) {
     issues.push({ severity: 'warning', code: 'mesh-no-polygons', message: 'У сетки пока нет полигонов: вершины сохранены, но модель не будет видна при рендеринге' });
   }
+  const skeletonBones = character.skeleton?.bones;
+  if (Array.isArray(skeletonBones) && skeletonBones.length > CHARACTER_MESH_LIMITS.skeletonBones) {
+    issues.push({ severity: 'error', code: 'mesh-rig-resource-limit', message: 'Риг превышает допустимое число костей для проверки меша' });
+    return issues;
+  }
   const vertexById = new Map<string, SkinVertex>();
   const polygonIds = new Set<string>();
-  const boneIds = new Set(Array.isArray(character.skeleton?.bones)
-    ? character.skeleton.bones.filter(bone => bone && typeof bone.id === 'string').map(bone => bone.id)
+  const boneIds = new Set(Array.isArray(skeletonBones)
+    ? skeletonBones.filter(bone => bone && typeof bone.id === 'string').map(bone => bone.id)
     : []);
 
   for (const vertex of mesh.vertices) {
