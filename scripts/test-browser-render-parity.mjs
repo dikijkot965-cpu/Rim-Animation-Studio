@@ -125,7 +125,7 @@ function comparePngs(reference, actual) {
   };
 }
 
-const chrome = process.env.CHROMIUM_PATH ?? findExecutable(['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable']);
+const chrome = process.env.CHROMIUM_PATH ?? findExecutable(['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable', 'chrome']);
 assert.ok(chrome, 'Chromium is required. Install chromium or set CHROMIUM_PATH.');
 const vitePort = await freePort(), debugPort = await freePort();
 const viteUrl = 'http://127.0.0.1:' + vitePort;
