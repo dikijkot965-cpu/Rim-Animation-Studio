@@ -25,14 +25,14 @@ concurrency:
 
 jobs:
   render-worker:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && ((inputs.replicas == '1' && matrix.replica == 1) || (inputs.replicas == '2' && matrix.replica <= 2) || (inputs.replicas == '3' && matrix.replica <= 3) || (inputs.replicas == '4' && matrix.replica <= 4) || inputs.replicas == '5') }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
       fail-fast: false
       max-parallel: 5
       matrix:
-        replica: ${{ fromJSON(inputs.replicas == '1' && '[1]' || inputs.replicas == '2' && '[1,2]' || inputs.replicas == '3' && '[1,2,3]' || inputs.replicas == '4' && '[1,2,3,4]' || '[1,2,3,4,5]') }}
+        replica: [1, 2, 3, 4, 5]
     env:
       SUPABASE_URL: ${{ secrets.RIM_STUDIO_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY }}
