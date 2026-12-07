@@ -10,6 +10,7 @@ import { evaluateSceneFrame } from '/src/animation/sceneEvaluator.ts';
 const fixtureDefinitions = [
   { path: '/fixtures/pixel-diff-v1.rimanim', frames: [1, 6, 12] },
   { path: '/fixtures/first-test-cartoon.rimanim', frames: [1, 24, 60, 120] },
+  { path: '/fixtures/pixel-diff-1920x1080.rimanim', frames: [1, 60, 120] },
   { path: '/fixtures/pixel-diff-character-mesh.rimanim', frames: [1, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120] }
 ];
 const fixtures = await Promise.all(fixtureDefinitions.map(async definition => {

@@ -46,6 +46,12 @@ try {
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.mjs')}`);
   const firstCartoonFixture = JSON.parse(readFileSync(join(root, 'fixtures/first-test-cartoon.rimanim'), 'utf8'));
   assert.equal(projectSchema.safeParse(firstCartoonFixture).success, true, 'first test cartoon fixture passes the current schema-v1 project validator');
+  const highResolutionFixture = JSON.parse(readFileSync(join(root, 'fixtures/pixel-diff-1920x1080.rimanim'), 'utf8'));
+  assert.deepEqual(highResolutionFixture.settings, { width: 1920, height: 1080, fps: 24 }, 'high-resolution parity fixture retains native 1080p project settings');
+  assert.equal(projectSchema.safeParse(highResolutionFixture).success, true, '1920×1080 parity fixture passes the shared schema-v1 project validator');
+  assert.equal(highResolutionFixture.characters[0].mesh.vertices.length, 76, 'native 1080p fixture exercises 76 weighted mesh vertices');
+  assert.equal(highResolutionFixture.characters[0].mesh.polygons.length, 16, 'native 1080p fixture exercises weighted mesh polygons');
+  assert.equal(highResolutionFixture.scenes[0].camera.keyframes.length, 3, 'native 1080p fixture exercises animated camera tracks');
   const zProject = createProject('Z-order');
   const zScene = zProject.scenes[0];
   const zCharacter = { id: 'z-instance', characterId: 'not-resolved-here', name: 'Z', keyframes: [] };

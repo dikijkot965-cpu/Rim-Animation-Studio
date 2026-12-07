@@ -34,7 +34,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - MCP server with local stdio and stateless Streamable HTTP transports
 - MCP project read/write with the same full Zod schema as the editor, SHA-256 optimistic concurrency, per-project serialized mutations, immutable revisions and restore
 - AI Director scene-plan creation and MCP tools for SVG/MP4 rendering and render-job lifecycle
-- Browser Canvas vs Node PNG pixel-diff regression using real Chromium and canonical `.rimanim` fixtures
+- Browser Canvas vs Node PNG pixel-diff regression using real Chromium, canonical `.rimanim` fixtures, animated Character DNA/weighted mesh and native 1920×1080 weighted-mesh/camera frames
 
 The MCP and render services are separately deployable. Their source code and container smoke tests do **not** mean a public endpoint is already deployed or connected to a ChatGPT account.
 
