@@ -732,6 +732,8 @@ test('headless compositor interleaves character meshes and drawing layers by sha
 test('MCP HTTP supports distinct read-only and write-capable credentials', async t => {
   const readToken = 'mcp-read-only-token-with-at-least-32-characters';
   const writeToken = 'mcp-write-token-with-at-least-32-characters';
+  assert.throws(() => createMcpHttpServer({ token: 'weak-token' }), /at least 32 characters/);
+  assert.throws(() => createMcpHttpServer({ token: readToken, readToken }), /must be distinct/);
   const server = createMcpHttpServer({ readToken, writeToken });
   const base = await listen(server);
   t.after(async () => { await close(server); });
