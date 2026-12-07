@@ -37,6 +37,78 @@ try {
   const baselineDeformation = deformCharacterMesh({ ...character, mesh }, { x: 0, y: 0 });
   const scaledDeformation = deformCharacterMesh({ ...scaledCharacter, mesh: scaledMesh }, { x: 0, y: 0 });
   assert.notDeepEqual(scaledDeformation.vertices, baselineDeformation.vertices, 'DNA proportions are applied during mesh deformation');
+
+  // Linear-blend skinning contract: a blended vertex must equal the weighted
+  // sum of the same bind-space point transformed independently by each bone.
+  const armId = 'upper-arm-right';
+  const forearmId = 'forearm-right';
+  assert.ok(character.skeleton.bones.some(bone => bone.id === armId));
+  assert.ok(character.skeleton.bones.some(bone => bone.id === forearmId));
+  const bindPoint = { x: 18, y: -34 };
+  const makeInfluenceCharacter = weights => ({
+    ...character,
+    mesh: {
+      vertices: [{ id: 'probe', ...bindPoint, weights }],
+      polygons: [],
+    },
+  });
+  const animatedPose = { [armId]: 58, [forearmId]: -72, torso: 14, head: -9 };
+  const armOnly = deformCharacterMesh(makeInfluenceCharacter({ [armId]: 1 }), { x: 120, y: 80 }, animatedPose).vertices[0];
+  const forearmOnly = deformCharacterMesh(makeInfluenceCharacter({ [forearmId]: 1 }), { x: 120, y: 80 }, animatedPose).vertices[0];
+  const blended = deformCharacterMesh(makeInfluenceCharacter({ [armId]: 0.25, [forearmId]: 0.75 }), { x: 120, y: 80 }, animatedPose).vertices[0];
+  assert.ok(Math.abs(blended.x - (armOnly.x * 0.25 + forearmOnly.x * 0.75)) < 1e-8,
+    'multi-bone X deformation is the normalized weighted sum of each bone transform');
+  assert.ok(Math.abs(blended.y - (armOnly.y * 0.25 + forearmOnly.y * 0.75)) < 1e-8,
+    'multi-bone Y deformation is the normalized weighted sum of each bone transform');
+
+  // Complex animation regression: exercise every authored mesh vertex over a
+  // long deterministic pose/proportion/root-motion sequence, not just one pose.
+  let animatedFrames = 0;
+  let largestDisplacement = 0;
+  for (let frame = 1; frame <= 240; frame += 1) {
+    const phase = frame * Math.PI * 2 / 48;
+    const animatedCharacter = {
+      ...character,
+      proportions: {
+        headScale: 0.75 + 0.2 * Math.sin(phase * 0.5),
+        torsoScale: 0.85 + 0.12 * Math.cos(phase * 0.75),
+        limbScale: 0.9 + 0.18 * Math.sin(phase),
+      },
+    };
+    const pose = {
+      'upper-arm-right': 65 * Math.sin(phase),
+      'forearm-right': 105 * Math.cos(phase * 0.8),
+      'upper-arm-left': -58 * Math.cos(phase * 0.9),
+      'forearm-left': -92 * Math.sin(phase * 0.7),
+      'thigh-left': 32 * Math.sin(phase),
+      'shin-left': 48 * Math.cos(phase),
+      'thigh-right': -32 * Math.sin(phase),
+      'shin-right': -48 * Math.cos(phase),
+      torso: 12 * Math.sin(phase * 0.5),
+      head: 18 * Math.cos(phase * 0.4),
+    };
+    const root = { x: 320 + frame * 0.75, y: 180 + 14 * Math.sin(phase) };
+    const result = deformCharacterMesh({ ...animatedCharacter, mesh }, root, pose);
+    assert.equal(result.vertices.length, mesh.vertices.length, `frame ${frame} preserves vertex cardinality`);
+    assert.equal(result.polygons.length, mesh.polygons.length, `frame ${frame} preserves polygon cardinality`);
+    for (let index = 0; index < result.vertices.length; index += 1) {
+      const vertex = result.vertices[index];
+      assert.ok(Number.isFinite(vertex.x) && Number.isFinite(vertex.y), `frame ${frame} vertex ${vertex.id} remains finite`);
+      largestDisplacement = Math.max(largestDisplacement, Math.hypot(vertex.x - mesh.vertices[index].x, vertex.y - mesh.vertices[index].y));
+    }
+    for (const polygon of result.polygons) {
+      assert.ok(polygon.vertexIds.every(id => result.vertices.some(vertex => vertex.id === id)),
+        `frame ${frame} polygon ${polygon.id} retains valid vertex references`);
+    }
+    if (frame % 24 === 0) {
+      const repeated = deformCharacterMesh({ ...animatedCharacter, mesh }, root, pose);
+      assert.deepEqual(repeated, result, `frame ${frame} deformation is deterministic`);
+    }
+    animatedFrames += 1;
+  }
+  assert.equal(animatedFrames, 240, 'the stress suite covers ten seconds at 24 fps');
+  assert.ok(largestDisplacement > 10, 'the animation exercises meaningful joint and proportion deformation');
+
   assert.ok(mesh.vertices.length >= 40);
   assert.ok(mesh.polygons.length >= 12);
   assert.deepEqual(inspectCharacterMesh({ ...character, mesh }), []);
