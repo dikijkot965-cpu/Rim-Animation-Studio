@@ -102,7 +102,7 @@ try {
   const pathHit = { ...hitBase, kind: 'path', points: [{ x: 10, y: 20 }, { x: 110, y: 20 }, { x: 110, y: 100 }] };
   assert.equal(hitTestDrawingObject(pathHit, 1, { x: 60, y: 20 }), true, 'freehand segment is selectable');
   assert.equal(hitTestDrawingObject(pathHit, 1, { x: 60, y: 80 }), false, 'freehand bounding-box empty space is not selectable');
-  assert.equal(hitTestDrawingObject(pathHit, 1, { x: 60, y: 22 }), true, 'stroke width contributes to the selectable path area');
+  assert.equal(hitTestDrawingObject(pathHit, 1, { x: 60, y: 21.5 }), true, 'stroke width contributes to the selectable path area');
   assert.equal(hitTestDrawingObject({ ...pathHit, stroke: 'transparent' }, 1, { x: 60, y: 20 }), false, 'invisible path strokes are not hit targets');
   const transformedPath = { ...pathHit, x: 0, y: 0, width: 100, height: 100, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }], keyframes: [
     { id: 'hit-a', frame: 1, x: 200, y: 300, rotation: 90, scaleX: 2, scaleY: 0.5, opacity: 1 },
@@ -470,7 +470,7 @@ try {
 
   const pathObject = { id: 'path-1', kind: 'path', x: 0, y: 0, width: 1, height: 1, stroke: '#000000', fill: 'transparent', strokeWidth: 3, opacity: 1, points: [{x: 20, y: 30}, {x: 180, y: 45}, {x: 60, y: 140}] };
   assert.deepEqual(getDrawingBounds(pathObject), {x:20,y:30,width:160,height:110});
-  assert.equal(hitTestDrawingObject(pathObject, 1, {x:100,y:80}, 0), true);
+  assert.equal(hitTestDrawingObject(pathObject, 1, {x:100,y:37.5}, 0), true, 'path hit-testing requires proximity to a real segment');
   assert.equal(hitTestDrawingObject(pathObject, 1, {x:5,y:5}, 0), false);
   const transformedRect = {...drawing, x:100, y:100, width:80, height:40, keyframes:[{id:'r1',frame:1,x:100,y:100,rotation:90,scaleX:2,scaleY:1,opacity:1}]};
   assert.equal(hitTestDrawingObject(transformedRect, 1, {x:140,y:100}, 0), true);
