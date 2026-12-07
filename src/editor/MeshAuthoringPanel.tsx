@@ -19,6 +19,11 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
   const [contourPoints, setContourPoints] = useState<Point[]>([]);
   const [contourFill, setContourFill] = useState('#35594e');
   const mesh = dragPreviewMesh ?? character.mesh;
+  const meshBones = Array.isArray(character.skeleton?.bones)
+    ? character.skeleton.bones.filter(bone =>
+      bone && typeof bone.id === 'string' && typeof bone.name === 'string')
+    : [];
+  const activeBoneId = meshBones.some(bone => bone.id === boneId) ? boneId : (meshBones[0]?.id ?? '');
   // Imported projects are untrusted input: keep the inspector usable even when
   // malformed records are present, and cap the amount of SVG work per render.
   const meshVertices = Array.isArray(mesh?.vertices)
@@ -59,7 +64,7 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
     event.preventDefault();
     event.stopPropagation();
     if (drawingContour) {
-      const vertex = mesh.vertices.find(item => item.id === vertexId);
+      const vertex = vertexById.get(vertexId);
       if (vertex) setContourPoints(current => [...current, { x: vertex.x, y: vertex.y }]);
       return;
     }
@@ -79,12 +84,12 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
   };
 
   const finishContour = () => {
-    if (!mesh || contourPoints.length < 3 || !boneId) return;
+    if (!mesh || contourPoints.length < 3 || !activeBoneId) return;
     const polygonId = `custom-poly-${crypto.randomUUID()}`;
     let next = mesh;
     const vertexIds = contourPoints.map((point, index) => {
       const id = `${polygonId}-v${index}`;
-      next = addMeshVertex(next, { id, x: point.x, y: point.y, weights: { [boneId]: 1 } });
+      next = addMeshVertex(next, { id, x: point.x, y: point.y, weights: { [activeBoneId]: 1 } });
       return id;
     });
     const polygon: SkinPolygon = {
@@ -139,7 +144,7 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
     <div className="section-heading">МЕШ И ДЕФОРМАЦИЯ</div>
     {!mesh ? <>
       <p className="hint">Создайте базовую полигональную модель, привязанную к костям рига. Затем перемещайте вершины прямо на холсте.</p>
-      <button className="lock-toggle" onClick={create} disabled={disabled || !character.skeleton}>Создать базовый меш персонажа</button>
+      <button className="lock-toggle" onClick={create} disabled={disabled || !meshBones.length}>Создать базовый меш персонажа</button>
     </> : <>
       <div className="property-row"><span>Вершины / полигоны</span><strong>{meshVertices.length} / {meshPolygons.length}</strong></div>
       <svg
@@ -196,7 +201,7 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
       <small className="hint">Перетаскивайте маркеры для редактирования формы. Выберите полигон, чтобы изменить его оформление и порядок отрисовки. Можно также нарисовать новый контур касаниями или мышью.</small>
       <div className="mesh-actions">
         {!drawingContour ? <button className="lock-toggle" onClick={() => { setDrawingContour(true); setContourPoints([]); setSelectedPolygonId(''); setSelectedVertexId(''); }} disabled={disabled}>＋ Нарисовать полигон</button> : <>
-          <button className="lock-toggle" onClick={finishContour} disabled={disabled || contourPoints.length < 3 || !boneId}>Завершить контур ({contourPoints.length}/3+)</button>
+          <button className="lock-toggle" onClick={finishContour} disabled={disabled || contourPoints.length < 3 || !activeBoneId}>Завершить контур ({contourPoints.length}/3+)</button>
           <button className="lock-toggle" onClick={() => { setDrawingContour(false); setContourPoints([]); }} disabled={disabled}>Отмена</button>
         </>}
       </div>
@@ -206,12 +211,12 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
         <label>X<input type="number" value={selectedVertex?.x ?? 0} disabled={!selectedVertex || disabled} onChange={event => patch(moveMeshVertex(mesh, selectedVertexId, Number(event.target.value), selectedVertex?.y ?? 0))}/></label>
         <label>Y<input type="number" value={selectedVertex?.y ?? 0} disabled={!selectedVertex || disabled} onChange={event => patch(moveMeshVertex(mesh, selectedVertexId, selectedVertex?.x ?? 0, Number(event.target.value)))}/></label>
       </div>
-      <label>Кость влияния<select value={boneId} onChange={event => setBoneId(event.target.value)}>{character.skeleton?.bones.map(bone => <option key={bone.id} value={bone.id}>{bone.name}</option>)}</select></label>
-      <label>Вес выбранной кости<input type="range" min="0" max="1" step="0.01" value={selectedVertex?.weights[boneId] ?? 0} disabled={!selectedVertex || disabled} onChange={event => patch(setMeshVertexWeight(mesh, selectedVertexId, boneId, Number(event.target.value)))}/></label>
-      <div className="property-row"><span>Влияние кости</span><strong>{((selectedVertex?.weights[boneId] ?? 0) * 100).toFixed(0)}%</strong></div>
+      <label>Кость влияния<select value={activeBoneId} onChange={event => setBoneId(event.target.value)} disabled={!meshBones.length}>{meshBones.map(bone => <option key={bone.id} value={bone.id}>{bone.name}</option>)}</select></label>
+      <label>Вес выбранной кости<input type="range" min="0" max="1" step="0.01" value={selectedVertex?.weights[activeBoneId] ?? 0} disabled={!selectedVertex || disabled} onChange={event => patch(setMeshVertexWeight(mesh, selectedVertexId, activeBoneId, Number(event.target.value)))}/></label>
+      <div className="property-row"><span>Влияние кости</span><strong>{((selectedVertex?.weights[activeBoneId] ?? 0) * 100).toFixed(0)}%</strong></div>
       {selectedVertex && <div className="mesh-weight-list" aria-label="Все веса выбранной вершины">
         <strong>Распределение веса по костям</strong>
-        {character.skeleton?.bones.map(bone => {
+        {meshBones.map(bone => {
           const weight = selectedVertex.weights[bone.id] ?? 0;
           return <label key={bone.id} className="mesh-weight-row">
             <span>{bone.name}</span>
