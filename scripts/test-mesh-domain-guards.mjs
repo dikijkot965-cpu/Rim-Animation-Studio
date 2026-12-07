@@ -63,6 +63,18 @@ try {
     polygons: [{ id: 'bad-layer', vertexIds: ['v', 'v2', 'v3'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 10_001 }],
   }), null, 'excessive polygon layers are rejected');
   assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [validVertex],
+    polygons: [{ id: 'complex', vertexIds: Array(CHARACTER_MESH_LIMITS.polygonVertices + 1).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }],
+  }), null, 'per-polygon vertex ceilings reject quadratic-time topology workloads');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [{ ...validVertex, weights: Object.fromEntries(Array.from({ length: CHARACTER_MESH_LIMITS.influencesPerVertex + 1 }, (_, i) => ['bone-' + i, 1])) }],
+    polygons: [],
+  }), null, 'per-vertex influence ceilings reject unbounded skinning work');
+  assert.equal(commitCharacterMeshEdit({ ...character, skeleton: { ...skeleton, bones: [null] } }, emptyPolygonMesh), null,
+    'malformed null bone records are rejected without throwing');
+  assert.equal(commitCharacterMeshEdit({ ...character, skeleton: { ...skeleton, bones: Array(CHARACTER_MESH_LIMITS.skeletonBones + 1).fill(skeleton.bones[0]) } }, emptyPolygonMesh), null,
+    'skeleton bone ceilings reject pathological hierarchy depth');
+  assert.equal(commitCharacterMeshEdit(character, {
     vertices: [validVertex, { ...validVertex }], polygons: [],
   }), null, 'duplicate vertex identities are rejected');
   assert.equal(commitCharacterMeshEdit(character, {
