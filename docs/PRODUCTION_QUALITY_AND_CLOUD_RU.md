@@ -2,7 +2,7 @@
 
 ## Continuity and image quality analysis
 
-`src/quality/continuityAnalyzer.mjs` provides deterministic analysis over decoded RGBA frame buffers. It computes sampled RGB deltas, possible flicker transitions, exposure clipping, low-variance frames, identity/wardrobe drift and landmark velocity/acceleration anomalies. Identity and clothing checks compare caller-provided signatures or derive compact color-grid signatures from per-frame pixel-space character/clothing regions. The character tracker must supply those regions; the analyzer does not perform automatic character segmentation or tracking. Input bounds are explicit (300 frames, 8,294,400 pixels per frame, 100 tracks and 300 samples per track by default).
+`src/quality/continuityAnalyzer.mjs` provides deterministic analysis over decoded RGBA frame buffers. It computes sampled RGB deltas, possible flicker transitions, exposure clipping, low-variance frames, identity/wardrobe drift and landmark velocity/acceleration anomalies. Identity and clothing checks compare caller-provided signatures or derive compact color-grid signatures from per-frame pixel-space character/clothing regions. The character tracker must supply those regions; `sample.frame` is a 1-based index into the analyzed sequence and region coordinates are pixel-space rectangles. The analyzer does not perform automatic character segmentation or tracking. Input bounds are explicit (300 frames, 8,294,400 pixels per frame, 100 tracks and 300 samples per track by default).
 
 The report includes confidence labels and limitations. A large frame difference is only a possible flicker because cuts and camera motion can be intentional. Technical image statistics are not a substitute for human artistic judgment.
 
