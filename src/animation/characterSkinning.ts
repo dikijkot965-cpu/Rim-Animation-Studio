@@ -91,20 +91,24 @@ export function drawCharacter(
       const mesh = deformCharacterMesh(character, rootPosition, pose);
       const vertices = new Map(mesh.vertices.map(vertex => [vertex.id, vertex]));
       ctx.save();
-      ctx.lineJoin = 'round';
-      const orderedPolygons = mesh.polygons.map((polygon, index) => ({ polygon, index }))
-        .sort((a, b) => a.polygon.layer - b.polygon.layer || a.index - b.index);
-      for (const { polygon } of orderedPolygons) {
-        const points = polygon.vertexIds.map(id => vertices.get(id));
-        if (points.some(point => !point)) continue;
-        ctx.beginPath();
-        ctx.moveTo(points[0]!.x, points[0]!.y);
-        for (const point of points.slice(1)) ctx.lineTo(point!.x, point!.y);
-        ctx.closePath();
-        if (polygon.fill !== 'transparent') { ctx.fillStyle = polygon.fill; ctx.fill(); }
-        if (polygon.strokeWidth > 0 && polygon.stroke !== 'transparent') { ctx.strokeStyle = polygon.stroke; ctx.lineWidth = polygon.strokeWidth; ctx.stroke(); }
+      try {
+        ctx.lineJoin = 'round';
+        const orderedPolygons = mesh.polygons.map((polygon, index) => ({ polygon, index }))
+          .sort((a, b) => a.polygon.layer - b.polygon.layer || a.index - b.index);
+        for (const { polygon } of orderedPolygons) {
+          const points = polygon.vertexIds.map(id => vertices.get(id));
+          if (points.some(point => !point)) continue;
+          ctx.beginPath();
+          ctx.moveTo(points[0]!.x, points[0]!.y);
+          for (const point of points.slice(1)) ctx.lineTo(point!.x, point!.y);
+          ctx.closePath();
+          if (polygon.fill !== 'transparent') { ctx.fillStyle = polygon.fill; ctx.fill(); }
+          if (polygon.strokeWidth > 0 && polygon.stroke !== 'transparent') { ctx.strokeStyle = polygon.stroke; ctx.lineWidth = polygon.strokeWidth; ctx.stroke(); }
+        }
+      } finally {
+        // Never leak Canvas state, including when a renderer throws mid-mesh.
+        ctx.restore();
       }
-      ctx.restore();
       return;
     } catch (error) {
       // A malformed imported skin must not take down the entire preview/export.
