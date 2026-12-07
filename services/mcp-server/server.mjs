@@ -690,6 +690,8 @@ export function createMcpHttpServer(options = {}) {
     write: options.writeToken ?? process.env.RIM_MCP_WRITE_TOKEN ?? '',
   };
   const configured = Object.entries(tokens).filter(([, value]) => value);
+  const weakToken = configured.find(([, value]) => value.length < 32);
+  if (weakToken) throw new Error(weakToken[0] + ' must contain at least 32 characters');
   if (new Set(configured.map(([, value]) => value)).size !== configured.length) {
     throw new Error('MCP admin, read and write tokens must be distinct');
   }
