@@ -208,6 +208,16 @@ test('authenticated Streamable HTTP transport negotiates MCP and enforces exact 
   assert.equal(toolResult.result.isError, true);
   assert.match(toolResult.result.content[0].text, /RIM_RENDER_WORKER_URL is not configured/);
 
+  const invalidToolCall = await fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'render_worker_health', arguments: { unexpected: true } } }),
+  });
+  assert.equal(invalidToolCall.status, 200);
+  const invalidToolResult = await invalidToolCall.json();
+  assert.equal(invalidToolResult.result.isError, true);
+  assert.match(invalidToolResult.result.content[0].text, /unexpected property/);
+
   const notification = await fetch(base + '/mcp', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
