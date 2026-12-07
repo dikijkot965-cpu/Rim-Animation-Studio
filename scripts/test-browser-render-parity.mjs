@@ -235,7 +235,7 @@ try {
   const browserResult = await cdp('Runtime.evaluate', { expression: 'window.renderRimPixelDiffFrames()', awaitPromise: true, returnByValue: true });
   if (browserResult.exceptionDetails) throw new Error(browserResult.exceptionDetails.text ?? 'Browser Canvas rendering failed');
   const browserFrames = browserResult.result.value;
-  const expectedFrames = 15 + 4 + 4;
+  const expectedFrames = 15 + 4 + 11;
   assert.equal(browserFrames.length, expectedFrames, 'Browser rendered all vector and character reference frames');
   const reports = [];
   for (const browserFrame of browserFrames) {
@@ -259,7 +259,7 @@ try {
   const meshReports = reports.filter(item => item.fixture === 'fixtures/pixel-diff-character-mesh.rimanim');
   assert.equal(vectorReports.length, 15, 'All 15 vector/alpha regression frames are present');
   assert.equal(characterReports.length, 4, 'All four procedural character/camera regression frames are present');
-  assert.equal(meshReports.length, 4, 'All four weighted-mesh characterization frames are present');
+  assert.equal(meshReports.length, 11, 'All eleven weighted-mesh animation and camera frames are present');
   const worst = items => ({
     differentPixelPercent: Math.max(...items.map(item => item.differentPixelPercent)),
     meanAbsoluteChannelError: Math.max(...items.map(item => item.meanAbsoluteChannelError)),
