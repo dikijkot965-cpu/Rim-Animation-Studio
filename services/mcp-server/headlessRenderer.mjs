@@ -271,29 +271,38 @@ export function rasterPolygon(data, width, height, points, fillValue, strokeValu
   const pad = stroke ? strokeRadius + 1 : 1;
   const box = boundsOf(points, pad, width, height);
   const pixelCount = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
+  const sampleOffsets = [0.125, 0.375, 0.625, 0.875];
+  const sampleCount = sampleOffsets.length * sampleOffsets.length;
   const edgePasses = (fill ? points.length : 0) + (stroke ? points.length : 0);
-  const operations = pixelCount * (1 + edgePasses);
+  const operations = pixelCount * sampleCount * (1 + edgePasses);
   if (!Number.isSafeInteger(operations) || operations > operationBudget) throw new Error('Headless PNG frame exceeds the raster operation budget');
   for (let py = box.top; py <= box.bottom; py += 1) {
     for (let px = box.left; px <= box.right; px += 1) {
-      const x = px + 0.5;
-      const y = py + 0.5;
-      let nearest = Infinity;
-      for (let i = 0; i < points.length; i += 1) {
-        const a = points[i];
-        const b = points[(i + 1) % points.length];
-        const vx = b.x - a.x;
-        const vy = b.y - a.y;
-        const lengthSquared = vx * vx + vy * vy;
-        const t = lengthSquared ? Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / lengthSquared)) : 0;
-        const dx = x - (a.x + t * vx);
-        const dy = y - (a.y + t * vy);
-        nearest = Math.min(nearest, dx * dx + dy * dy);
+      let fillSamples = 0;
+      let strokeSamples = 0;
+      for (const offsetY of sampleOffsets) {
+        for (const offsetX of sampleOffsets) {
+          const x = px + offsetX;
+          const y = py + offsetY;
+          let nearest = Infinity;
+          for (let i = 0; i < points.length; i += 1) {
+            const a = points[i];
+            const b = points[(i + 1) % points.length];
+            const vx = b.x - a.x;
+            const vy = b.y - a.y;
+            const lengthSquared = vx * vx + vy * vy;
+            const t = lengthSquared ? Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / lengthSquared)) : 0;
+            const dx = x - (a.x + t * vx);
+            const dy = y - (a.y + t * vy);
+            nearest = Math.min(nearest, dx * dx + dy * dy);
+          }
+          const distance = Math.sqrt(nearest);
+          if (fill && pointInPolygon(x, y, points)) fillSamples += 1;
+          if (stroke && distance <= strokeRadius) strokeSamples += 1;
+        }
       }
-      const distance = Math.sqrt(nearest);
-      const inside = fill ? pointInPolygon(x, y, points) : false;
-      if (fill) blendCovered(data, width, height, px, py, fill, opacity, edgeCoverage(distance * (inside ? -1 : 1)));
-      if (stroke) blendCovered(data, width, height, px, py, stroke, opacity, edgeCoverage(distance, strokeRadius));
+      if (fill) blendCovered(data, width, height, px, py, fill, opacity, fillSamples / sampleCount);
+      if (stroke) blendCovered(data, width, height, px, py, stroke, opacity, strokeSamples / sampleCount);
     }
   }
   return operations;
