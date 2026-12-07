@@ -64,6 +64,11 @@ jobs:
       - name: Typecheck and build for GitHub Pages
         run: npm run build -- --base=/Rim-Animation-Studio/
 
+      - name: Validate MCP and Render Worker production images
+        run: |
+          docker build -f services/render-worker/Dockerfile -t rim-render-worker:ci .
+          docker build -f services/mcp-server/Dockerfile -t rim-mcp-server:ci .
+
       - name: Add Pages metadata
         run: touch dist/.nojekyll
 
