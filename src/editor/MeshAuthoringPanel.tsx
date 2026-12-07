@@ -20,7 +20,7 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
   const [contourFill, setContourFill] = useState('#35594e');
   const mesh = dragPreviewMesh ?? character.mesh;
   const meshBones = Array.isArray(character.skeleton?.bones)
-    ? character.skeleton.bones.filter(bone =>
+    ? character.skeleton.bones.slice(0, 256).filter(bone =>
       bone && typeof bone.id === 'string' && typeof bone.name === 'string')
     : [];
   const activeBoneId = meshBones.some(bone => bone.id === boneId) ? boneId : (meshBones[0]?.id ?? '');
@@ -34,7 +34,9 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
     : [];
   const meshPolygons = Array.isArray(mesh?.polygons)
     ? mesh.polygons.slice(0, 10_000).filter(polygon =>
-      polygon && typeof polygon.id === 'string' && Array.isArray(polygon.vertexIds))
+      polygon && typeof polygon.id === 'string' && Array.isArray(polygon.vertexIds) &&
+      polygon.vertexIds.length >= 3 && polygon.vertexIds.length <= 512 &&
+      Number.isFinite(polygon.layer))
     : [];
   const vertexById = new Map(meshVertices.map(vertex => [vertex.id, vertex]));
   const selectedVertex = meshVertices.find(vertex => vertex.id === selectedVertexId);
