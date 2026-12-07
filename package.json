@@ -21,7 +21,8 @@
     "test:mcp": "node --test services/mcp-server/server.test.mjs",
     "test:browser": "node scripts/test-browser-render-parity.mjs",
     "test:camera": "node scripts/test-camera-timeline.mjs",
-    "test:mesh-domain": "node scripts/test-mesh-domain-guards.mjs"
+    "test:mesh-domain": "node scripts/test-mesh-domain-guards.mjs",
+    "test:tasks": "node --test services/mcp-server/taskOrchestrator.test.mjs services/mcp-server/task-tools.test.mjs"
   },
   "dependencies": {
     "idb": "8.0.2",

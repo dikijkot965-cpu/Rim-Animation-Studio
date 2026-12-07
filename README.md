@@ -59,3 +59,7 @@ The Render Worker requires a separately deployed Node.js + FFmpeg environment wi
 ## Remaining product milestones
 
 The current implementation is not yet RIM Animation Studio 1.0. Remaining work includes a full professional Character Studio (multi-view model sheets, face/part editing and facial rigging), advanced drawing tools (Bezier editing, masks and raster brushes), a complete Scene/Camera Studio, browser E2E on mobile input, character/mesh visual-regression fixtures, tighter cross-renderer pixel parity, cloud project sync and multi-worker orchestration. Audio and lip sync remain outside the current milestone.
+
+## Production quality and orchestration
+
+The production-quality and cloud/distributed-execution milestone is documented in [`docs/PRODUCTION_QUALITY_AND_CLOUD_RU.md`](docs/PRODUCTION_QUALITY_AND_CLOUD_RU.md). It adds deterministic continuity metrics, revision-bound repair proposals, integrity-checked backup manifests, revision-aware cloud-sync transport contracts, Supabase lease-based distributed queue primitives, and durable multi-stage MCP task controls. External Supabase/storage deployment and credentials remain explicit operator prerequisites.

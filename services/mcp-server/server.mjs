@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
 import { renderSceneFramePng, evaluateCameraSettings } from './headlessRenderer.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
+import { DurableTaskStore, TASK_STAGES } from './taskOrchestrator.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
 const SERVER_VERSION = '0.2.0';
@@ -18,6 +19,7 @@ const projectRoot = resolve(process.env.RIM_PROJECT_DIR ?? './projects');
 const workerUrl = (process.env.RIM_RENDER_WORKER_URL ?? '').replace(/\/$/, '');
 const workerToken = process.env.RIM_RENDER_TOKEN ?? '';
 const MAX_PROJECT_BYTES = 64 * 1024 * 1024;
+const taskStore = new DurableTaskStore({ rootDir: process.env.RIM_TASK_DIR ?? join(projectRoot, '.rim-tasks') });
 
 function safeJobId(value) {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new Error('Invalid render job ID');
@@ -420,6 +422,11 @@ const tools = [
   { name: 'render_job_retry', description: 'Retry a failed or recovered render job when all source frames are present.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'render_job_cancel', description: 'Cancel and remove a render job. Completed jobs should be downloaded before cancellation.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'render_worker_health', description: 'Check connectivity and health of the configured FFmpeg render worker.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'studio_task_create', description: 'Create a durable, ordered multi-stage AI production task.', inputSchema: { type: 'object', properties: { projectName: { type: 'string' }, stages: { type: 'array', minItems: 1, maxItems: 9, items: { type: 'string', enum: TASK_STAGES } }, taskId: { type: 'string' } }, required: ['projectName','stages'], additionalProperties: false } },
+  { name: 'studio_task_status', description: 'Read durable AI production task state.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'], additionalProperties: false } },
+  { name: 'studio_task_start_stage', description: 'Start the next ordered stage.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','stage','expectedRevision'], additionalProperties: false } },
+  { name: 'studio_task_complete_stage', description: 'Complete the running stage.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, resultJson: { type: 'string', maxLength: 16000 } }, required: ['taskId','stage','expectedRevision','resultJson'], additionalProperties: false } },
+  { name: 'studio_task_fail_stage', description: 'Pause a task after a stage failure.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, error: { type: 'string', minLength: 1, maxLength: 2000 } }, required: ['taskId','stage','expectedRevision','error'], additionalProperties: false } },
 ];
 
 const READ_ONLY_TOOLS = new Set([
@@ -433,6 +440,7 @@ const READ_ONLY_TOOLS = new Set([
   'render_queue_list',
   'render_job_status',
   'render_worker_health',
+  'studio_task_status',
 ]);
 
 function isReadOnlyTool(name) {
@@ -623,6 +631,19 @@ async function callToolUnlocked(name, args = {}) {
       if (!response.ok) throw new Error('Render worker health check failed: HTTP ' + response.status);
       return await response.json();
     }
+    case 'studio_task_create':
+      return await taskStore.create({ projectName: args.projectName, stages: args.stages, taskId: args.taskId });
+    case 'studio_task_status':
+      return await taskStore.get(args.taskId);
+    case 'studio_task_start_stage':
+      return await taskStore.startStage(args.taskId, args.stage, args.expectedRevision);
+    case 'studio_task_complete_stage': {
+      let result;
+      try { result = JSON.parse(args.resultJson); } catch { throw new Error('resultJson must contain valid JSON'); }
+      return await taskStore.completeStage(args.taskId, args.stage, args.expectedRevision, result);
+    }
+    case 'studio_task_fail_stage':
+      return await taskStore.failStage(args.taskId, args.stage, args.expectedRevision, args.error);
     default:
       throw new Error('Unknown tool: ' + name);
   }
