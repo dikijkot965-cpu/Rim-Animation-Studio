@@ -24,7 +24,7 @@ try {
 
   const { defaultCamera, resolveCamera, evaluateCamera, screenToWorldPoint, applyCameraTransform } =
     await import(`file://${join(out, 'animation/camera.js')}`);
-  const { frameFromTimelinePosition, stepTimelineFrame } =
+  const { frameFromTimelinePosition, stepTimelineFrame, getTimelineVirtualWindow } =
     await import(`file://${join(out, 'animation/timeline.js')}`);
   const { evaluateSceneFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { moveCameraKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
@@ -86,6 +86,12 @@ try {
   assert.equal(stepTimelineFrame(240, 1, 240), 240);
   assert.equal(stepTimelineFrame(100, 10, 240), 110);
   assert.equal(stepTimelineFrame(Number.NaN, 1, Number.NaN), 1);
+  const virtualWindow = getTimelineVirtualWindow(1000, 2500, 250, 25, 4);
+  assert.deepEqual(virtualWindow, { start: 96, end: 114, topSpacer: 2400, bottomSpacer: 22150 });
+  assert.ok(virtualWindow.end - virtualWindow.start < 25, 'a 1,000-track timeline mounts only the visible window plus overscan');
+  assert.deepEqual(getTimelineVirtualWindow(0, 0, 250), { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 });
+  assert.deepEqual(getTimelineVirtualWindow(10, Number.NaN, Number.NaN), { start: 0, end: 8, topSpacer: 0, bottomSpacer: 50 });
+
   const cameraProject = createProject('Camera timeline mutation');
   const cameraSceneId = cameraProject.scenes[0].id;
   cameraProject.scenes[0].durationFrames = 120;
