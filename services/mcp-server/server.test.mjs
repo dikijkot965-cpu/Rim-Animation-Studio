@@ -333,6 +333,7 @@ test('AI Director creates a versioned scene plan and headless SVG renderer evalu
   assert.equal(created.snapshotCreated, true);
   const projectAfterDirector = invoke('studio_read_project', { name: 'director.rimanim' });
   assert.deepEqual(projectAfterDirector.project.scenes.find(scene => scene.id === plan.sceneId).camera, plan.camera, 'AI Director persists the planned camera');
+  assert.deepEqual(projectAfterDirector.project.scenes.find(scene => scene.id === plan.sceneId).characters, [], 'AI Director creates schema-complete scenes that can be reopened in the editor');
 
   const frame = invoke('studio_render_scene_svg', {
     name: 'director.rimanim', sceneId: plan.sceneId, frame: 6,
