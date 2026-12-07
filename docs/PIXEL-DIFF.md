@@ -24,7 +24,7 @@ CI installs Chromium and runs this test as part of `npm run test:all`.
 - Isolated open-path rendering.
 - Transparent background with partially transparent fills, strokes, objects and layers.
 
-`fixtures/first-test-cartoon.rimanim` adds four characterization frames (1, 24, 60 and 120) from a 640×360 scene with two animated characters, pose keyframes, layer/character z-order and animated camera zoom. The browser path now uses `evaluateSceneFrame`, `applyCameraTransform` and the production `drawSceneContent` compositor. The Node path uses `renderSceneFramePng`, including its software character rasterizer and camera pass. Both PNGs are retained for visual inspection.
+`fixtures/first-test-cartoon.rimanim` adds four regression frames (1, 24, 60 and 120) from a 640×360 scene with two procedural animated characters, pose keyframes, layer/character z-order and animated camera zoom. `fixtures/pixel-diff-character-mesh.rimanim` adds four weighted-mesh characterization frames from the same scene composition, including per-bone skinning, multi-bone blended vertex weights and polygon layering. The browser path now uses `evaluateSceneFrame`, `applyCameraTransform` and the production `drawSceneContent` compositor. The Node path uses `renderSceneFramePng`, including its software character rasterizer and camera pass. Both PNGs are retained for visual inspection.
 
 The original vector fixture uses a small 160×120 canvas for fast deterministic CI. Neither fixture substitutes for 1920×1080 performance or mobile acceptance tests.
 
@@ -63,7 +63,7 @@ The first measured opaque baseline was 12 frames, with worst tolerant differing-
 
 ## Known limitations
 
-- Vector and procedural-character/camera fixtures have separate regression ceilings. The character baseline was measured in CI run #283: worst tolerant differing-pixel percentage 5.3481%, mean channel error 0.9728 and maximum visible-channel error 179. Its initial ceilings are 5.5% / 1.0 / 180, narrowly above that measured baseline. These are provisional regression ceilings, not claims of renderer identity. The cartoon uses procedural skeleton characters; weighted-mesh visual parity still needs a dedicated mesh fixture.
+- Vector and procedural-character/camera fixtures have separate regression ceilings. The character baseline was measured in CI run #283: worst tolerant differing-pixel percentage 5.3481%, mean channel error 0.9728 and maximum visible-channel error 179. Its initial ceilings are 5.5% / 1.0 / 180, narrowly above that measured baseline. These are provisional regression ceilings, not claims of renderer identity. The procedural character fixture is threshold-gated. Weighted-mesh metrics are collected separately as characterization-only until their baseline is reviewed; the mesh fixture is now present, but its measured baseline must not be mistaken for an accepted parity ceiling.
 - Text, imported images, masks, filters, onion-skin overlays, selection/draft overlays and camera effects beyond the animated camera transform need explicit fixture coverage.
 - The current test uses Chromium Canvas 2D and the Node software rasterizer; antialiasing algorithms are not guaranteed to produce identical edge coverage.
 - SSIM is not currently used. It may supplement pixel metrics for visual similarity but must not replace exact channel-level measurements.
