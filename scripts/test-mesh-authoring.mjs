@@ -11,12 +11,14 @@ try {
     join(root, 'src/core/types.ts'),
     join(root, 'src/animation/skeleton.ts'),
     join(root, 'src/animation/meshDeformation.ts'),
+    join(root, 'src/animation/characterSkinning.ts'),
     join(root, 'src/animation/meshAuthoring.ts'),
     '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck',
   ], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createHumanoidSkeleton } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { deformCharacterMesh, SkinningError } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
+  const { drawCharacter } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
   const {
     createHumanoidMesh, addMeshVertex, moveMeshVertex, deleteMeshVertex,
     setMeshVertexWeight, addMeshPolygon, updateMeshPolygon, deleteMeshPolygon,
@@ -53,6 +55,23 @@ try {
     SkinningError, 'invalid render root positions fail with a skinning domain error');
   assert.throws(() => deformCharacterMesh({ ...character, mesh }, { x: 0, y: 0 }, null),
     SkinningError, 'malformed imported poses fail with a skinning domain error');
+
+  // Preview/export must not retry a rejected mesh against the same corrupt rig.
+  // The strict context proves these malformed projects return before drawing.
+  const strictContext = new Proxy({}, {
+    get(_target, property) {
+      if (property === 'canvas') return {};
+      return () => { throw new Error(`Unexpected canvas operation: ${String(property)}`); };
+    },
+    set() { return true; },
+  });
+  assert.doesNotThrow(() => drawCharacter(strictContext, {
+    ...character, skeleton: { ...character.skeleton, bones: [null] }, mesh,
+  }, { x: 0, y: 0 }), 'malformed skeletons must not crash the preview fallback');
+  assert.doesNotThrow(() => drawCharacter(strictContext, { ...character, proportions: null, mesh }, { x: 0, y: 0 }),
+    'malformed Character DNA proportions must not crash the preview fallback');
+  assert.doesNotThrow(() => drawCharacter(strictContext, { ...character, mesh }, null),
+    'invalid root positions must not crash the preview fallback');
   assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'huge', vertexIds: Array(513).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }, { x: 0, y: 0 }),
     SkinningError, 'oversized polygon topology is rejected before render-time work');
   const duplicatePolygonIds = { vertices: [], polygons: [
