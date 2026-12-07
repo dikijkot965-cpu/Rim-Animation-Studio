@@ -22,4 +22,8 @@ This milestone wires the already-implemented cloud transport and continuity anal
 
 The repository currently has no dedicated Supabase project for RIM Animation Studio. The connected Supabase projects discovered during this change belong to RIM Messenger, so their databases were deliberately not modified. The cloud panel is ready for a dedicated Studio Supabase project after its migrations and private buckets are provisioned.
 
-The Node.js MCP server and FFmpeg worker require a container-capable public host with persistent storage. A Cloudflare Worker cannot directly run the existing Node filesystem/child-process MCP and FFmpeg services without a container runtime or a dedicated Worker-native port. No production MCP endpoint is claimed until that service is deployed and its authenticated endpoint is tested.
+A public Cloudflare Worker MCP endpoint is deployed at `https://rim-animation-mcp.dikijkot965.workers.dev/mcp`. GitHub Actions verifies its `/healthz` response and `tools/list` on every main-branch build.
+
+The full Node.js MCP server and FFmpeg worker require a container-capable public host with persistent storage. The connected Cloudflare account's Containers API explicitly returns `401 Unauthorized` with the requirement to use the Workers Paid plan; no paid upgrade was made. Therefore the distributed FFmpeg worker replicas and the full Node.js MCP service are not deployed.
+
+The Supabase account currently has no dedicated RIM Animation Studio project. Existing projects belong to RIM Messenger, so the Studio migrations were not applied to them. Cloud sync is integrated in the editor, but live cloud storage remains inactive until a dedicated Studio project is provisioned and its migrations are applied.
