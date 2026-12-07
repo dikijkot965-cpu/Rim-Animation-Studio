@@ -49,3 +49,22 @@ export function getTimelineVirtualWindow(
     bottomSpacer: (total - end) * height,
   };
 }
+
+
+export type TimelineViewportState = {
+  top: number;
+  height: number;
+};
+
+/** Normalizes scroll metrics after viewport/content resize and clamps stale offsets. */
+export function getTimelineViewportState(
+  scrollTop: number,
+  clientHeight: number,
+  scrollHeight: number,
+): TimelineViewportState {
+  const height = Number.isFinite(clientHeight) ? Math.max(0, clientHeight) : 0;
+  const content = Number.isFinite(scrollHeight) ? Math.max(0, scrollHeight) : 0;
+  const maxTop = Math.max(0, content - height);
+  const top = Number.isFinite(scrollTop) ? Math.max(0, Math.min(maxTop, scrollTop)) : 0;
+  return { top, height };
+}

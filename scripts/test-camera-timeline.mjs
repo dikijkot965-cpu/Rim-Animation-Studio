@@ -24,7 +24,7 @@ try {
 
   const { defaultCamera, resolveCamera, evaluateCamera, screenToWorldPoint, applyCameraTransform } =
     await import(`file://${join(out, 'animation/camera.js')}`);
-  const { frameFromTimelinePosition, stepTimelineFrame, getTimelineVirtualWindow } =
+  const { frameFromTimelinePosition, stepTimelineFrame, getTimelineVirtualWindow, getTimelineViewportState } =
     await import(`file://${join(out, 'animation/timeline.js')}`);
   const { evaluateSceneFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { moveCameraKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
@@ -91,6 +91,19 @@ try {
   assert.ok(virtualWindow.end - virtualWindow.start < 25, 'a 1,000-track timeline mounts only the visible window plus overscan');
   assert.deepEqual(getTimelineVirtualWindow(0, 0, 250), { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 });
   assert.deepEqual(getTimelineVirtualWindow(10, Number.NaN, Number.NaN), { start: 0, end: 8, topSpacer: 0, bottomSpacer: 50 });
+  assert.deepEqual(getTimelineViewportState(2500, 250, 3000), { top: 2500, height: 250 });
+  assert.deepEqual(getTimelineViewportState(2500, 1000, 3000), { top: 2000, height: 1000 },
+    'a taller viewport clamps the stale scroll offset to the new maximum');
+  assert.deepEqual(getTimelineViewportState(2500, 1000, 500), { top: 0, height: 1000 },
+    'shrinking content cannot leave the virtual timeline beyond its final row');
+  assert.deepEqual(getTimelineViewportState(Number.NaN, Number.NaN, Number.NaN), { top: 0, height: 0 });
+  assert.deepEqual(getTimelineViewportState(-50, 300, 1000), { top: 0, height: 300 },
+    'negative browser scroll offsets are normalized');
+  assert.deepEqual(getTimelineViewportState(5000, 300, 1000), { top: 700, height: 300 },
+    'overscrolled offsets are clamped to the last available row');
+  const resizedWindow = getTimelineVirtualWindow(120, getTimelineViewportState(2500, 1000, 3000).top, 1000, 25, 4);
+  assert.equal(resizedWindow.start, 76, 'virtualized rows follow the resized viewport scroll position');
+
 
   const cameraProject = createProject('Camera timeline mutation');
   const cameraSceneId = cameraProject.scenes[0].id;
