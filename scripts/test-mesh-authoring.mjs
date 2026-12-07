@@ -174,8 +174,12 @@ try {
   assert.ok(inspectCharacterMesh({ ...character, mesh: { ...mesh, vertices: [{ ...first, weights: { ghost: 1 } }] } }).some(issue => issue.code === 'bone-missing'));
   assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [null], polygons: [] } }).some(issue => issue.code === 'vertex-record'),
     'mesh QC reports malformed imported vertex records without throwing');
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [{ ...first, id: 42 }], polygons: [] } }).some(issue => issue.code === 'vertex-id-empty'),
+    'mesh QC treats non-string vertex IDs as invalid instead of throwing');
   assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [], polygons: [null] } }).some(issue => issue.code === 'polygon-record'),
     'mesh QC reports malformed imported polygon records without throwing');
+  assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 7, vertexIds: [], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }).some(issue => issue.code === 'polygon-id-empty'),
+    'mesh QC treats non-string polygon IDs as invalid instead of throwing');
   assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'oversized', vertexIds: Array(513).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }).some(issue => issue.code === 'polygon-complexity'),
     'mesh QC refuses quadratic topology scans for oversized polygons');
   assert.ok(inspectCharacterMesh({ ...character, mesh: { vertices: Array(20_001).fill(first), polygons: [] } }).some(issue => issue.code === 'mesh-resource-limit'),
