@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
-import type { CharacterDNA, DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
+import type { CameraSettings, CharacterDNA, DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
+import { applyCameraTransform, defaultCamera, screenToWorldPoint } from '../animation/camera';
 import { evaluateDrawingObject, sortCompositorItems } from '../animation/sceneEvaluator';
 import { getOnionSkinFrames } from '../animation/onionSkin';
 import { hitTestDrawingObject } from '../animation/geometry';
 import { evaluateCharacterSkeleton, drawCharacter } from '../animation/characterSkinning';
 type Tool = 'select'|'brush'|'rect'|'ellipse';
 export type RigOverlay = { characterId:string; character:CharacterDNA; rig:SkeletonRig; pose:SkeletonPose; rootPosition:Point; rotation:number; scaleX:number; scaleY:number; selectedBoneId?:string|null; zIndex?:number };
-type Props = { width:number; height:number; durationFrames:number; background:string; layers:Layer[]; activeLayerId:string; tool:Tool; color:string; fillColor:string; strokeWidth:number; frame:number; onionSkin:boolean; onionRadius:number; onionOpacity:number; selectedObjectId:string|null; rigs?:RigOverlay[]; onBoneSelect?:(characterId:string,boneId:string)=>void; onSelect:(id:string|null)=>void; onMoveStart:()=>void; onAdd:(layerId:string, object:DrawingObject)=>void; onMove:(layerId:string,objectId:string,dx:number,dy:number)=>void };
+type Props = { width:number; height:number; durationFrames:number; background:string; camera?:CameraSettings; layers:Layer[]; activeLayerId:string; tool:Tool; color:string; fillColor:string; strokeWidth:number; frame:number; onionSkin:boolean; onionRadius:number; onionOpacity:number; selectedObjectId:string|null; rigs?:RigOverlay[]; onBoneSelect?:(characterId:string,boneId:string)=>void; onSelect:(id:string|null)=>void; onMoveStart:()=>void; onAdd:(layerId:string, object:DrawingObject)=>void; onMove:(layerId:string,objectId:string,dx:number,dy:number)=>void };
 type Draft = { kind:Tool; start:Point; end:Point; points:Point[] };
 const transform=(obj:DrawingObject,frame:number)=>evaluateDrawingObject(obj,frame).transform;
 function distanceToSegment(point:Point,start:Point,end:Point):number{
@@ -53,15 +54,15 @@ export function drawSceneContent(ctx:CanvasRenderingContext2D,layers:Layer[],fra
  }
 }
 
-export function CanvasStage({width,height,durationFrames,background,layers,activeLayerId,tool,color,fillColor,strokeWidth,frame,onionSkin,onionRadius,onionOpacity,selectedObjectId,rigs=[],onBoneSelect,onSelect,onMoveStart,onAdd,onMove}:Props){
+export function CanvasStage({width,height,durationFrames,background,camera,layers,activeLayerId,tool,color,fillColor,strokeWidth,frame,onionSkin,onionRadius,onionOpacity,selectedObjectId,rigs=[],onBoneSelect,onSelect,onMoveStart,onAdd,onMove}:Props){
  const canvasRef=useRef<HTMLCanvasElement>(null);const draftRef=useRef<Draft|null>(null);const dragRef=useRef<{id:string;layerId:string;last:Point}|null>(null);const [draft,setDraft]=useState<Draft|null>(null);
  const scaleFor=(canvas:HTMLCanvasElement)=>Math.min(canvas.clientWidth/width,canvas.clientHeight/height);
- const coords=(event:PointerEvent<HTMLCanvasElement>)=>{const rect=event.currentTarget.getBoundingClientRect();const s=scaleFor(event.currentTarget);const ox=(rect.width-width*s)/2,oy=(rect.height-height*s)/2;return{x:(event.clientX-rect.left-ox)/s,y:(event.clientY-rect.top-oy)/s};};
- useEffect(()=>{const canvas=canvasRef.current;const ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;ctx.clearRect(0,0,width,height);ctx.fillStyle=background;ctx.fillRect(0,0,width,height);
+ const coords=(event:PointerEvent<HTMLCanvasElement>)=>{const rect=event.currentTarget.getBoundingClientRect();const s=scaleFor(event.currentTarget);const ox=(rect.width-width*s)/2,oy=(rect.height-height*s)/2;return screenToWorldPoint({x:(event.clientX-rect.left-ox)/s,y:(event.clientY-rect.top-oy)/s},camera,width,height);};
+ useEffect(()=>{const canvas=canvasRef.current;const ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;ctx.clearRect(0,0,width,height);ctx.fillStyle=background;ctx.fillRect(0,0,width,height);ctx.save();applyCameraTransform(ctx,camera,width,height);
   if(onionSkin){for(const ghost of getOnionSkinFrames(frame,durationFrames,{beforeFrames:onionRadius,afterFrames:onionRadius,opacity:onionOpacity})){for(const layer of layers){if(!layer.visible)continue;ctx.save();ctx.globalAlpha=layer.opacity*ghost.opacity;for(const obj of layer.objects)drawObject(ctx,{...obj,stroke:ghost.tint,fill:obj.fill==='transparent'?'transparent':ghost.tint},ghost.frame,false);ctx.restore();}}}
   drawSceneContent(ctx,layers,frame,rigs,selectedObjectId);
-  if(draft){ctx.save();ctx.strokeStyle=color;ctx.fillStyle=fillColor==='transparent'?'#000000':fillColor;ctx.lineWidth=strokeWidth;ctx.setLineDash([]);if(draft.kind==='brush'&&draft.points.length){ctx.beginPath();ctx.moveTo(draft.points[0].x,draft.points[0].y);for(const p of draft.points.slice(1))ctx.lineTo(p.x,p.y);ctx.stroke()}else if(draft.kind==='rect'){if(fillColor!=='transparent')ctx.fillRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y);ctx.strokeRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y)}else if(draft.kind==='ellipse'){ctx.beginPath();ctx.ellipse((draft.start.x+draft.end.x)/2,(draft.start.y+draft.end.y)/2,Math.abs(draft.end.x-draft.start.x)/2,Math.abs(draft.end.y-draft.start.y)/2,0,0,Math.PI*2);if(fillColor!=='transparent')ctx.fill();ctx.stroke()}ctx.restore();}
- },[width,height,durationFrames,background,layers,frame,onionSkin,onionRadius,onionOpacity,selectedObjectId,rigs,draft,color,fillColor,strokeWidth]);
+  if(draft){ctx.save();ctx.strokeStyle=color;ctx.fillStyle=fillColor==='transparent'?'#000000':fillColor;ctx.lineWidth=strokeWidth;ctx.setLineDash([]);if(draft.kind==='brush'&&draft.points.length){ctx.beginPath();ctx.moveTo(draft.points[0].x,draft.points[0].y);for(const p of draft.points.slice(1))ctx.lineTo(p.x,p.y);ctx.stroke()}else if(draft.kind==='rect'){if(fillColor!=='transparent')ctx.fillRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y);ctx.strokeRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y)}else if(draft.kind==='ellipse'){ctx.beginPath();ctx.ellipse((draft.start.x+draft.end.x)/2,(draft.start.y+draft.end.y)/2,Math.abs(draft.end.x-draft.start.x)/2,Math.abs(draft.end.y-draft.start.y)/2,0,0,Math.PI*2);if(fillColor!=='transparent')ctx.fill();ctx.stroke()}ctx.restore();}ctx.restore();
+ },[width,height,durationFrames,background,camera,layers,frame,onionSkin,onionRadius,onionOpacity,selectedObjectId,rigs,draft,color,fillColor,strokeWidth]);
  const hitRig=(rig:RigOverlay,p:Point)=>{
   try{
    const sx=Math.max(0.01,Math.abs(rig.scaleX)),sy=Math.max(0.01,Math.abs(rig.scaleY));

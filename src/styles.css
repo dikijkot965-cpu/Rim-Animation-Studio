@@ -98,3 +98,6 @@
 .mesh-qc{display:grid;gap:4px;margin-top:9px;padding:8px;border:1px solid #3a3c47;border-radius:5px}
 .mesh-qc strong{font-size:10px;color:#e7c48b}
 .mesh-qc small{font-size:9px;line-height:1.4}
+
+/* Scene / Camera Studio controls */
+.camera-editor label{display:block;color:#aeb1bb;font-size:10px;margin:10px 0}.camera-editor input[type=number]{display:block;width:100%;margin-top:5px;background:#242630;border:1px solid #41434d;border-radius:4px;color:#e0e1e6;padding:6px;font:inherit;font-size:10px}.camera-editor input[type=range]{display:block;width:100%;margin-top:7px;accent-color:#d3a45e}.camera-editor .hint{font-size:9px;line-height:1.5;color:#858995}.camera-editor .section-heading button{border:1px solid #41434d;border-radius:4px;padding:5px 7px;font-size:9px;color:#e4bd7b}

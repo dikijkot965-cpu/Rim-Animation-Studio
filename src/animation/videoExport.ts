@@ -1,6 +1,7 @@
 import type { CharacterDNA, RimProject, Scene, DrawingObject } from '../core/types';
 import { drawCharacter } from './characterSkinning';
 import { evaluateDrawingObject, evaluateSceneFrame } from './sceneEvaluator';
+import { applyCameraTransform } from './camera';
 
 const MAX_BROWSER_RENDER_WIDTH = 3840;
 const MAX_BROWSER_RENDER_HEIGHT = 2160;
@@ -64,6 +65,8 @@ export function renderSceneFrame(
   context.clearRect(0, 0, width, height);
   context.fillStyle = scene.background;
   context.fillRect(0, 0, width, height);
+  context.save();
+  applyCameraTransform(context, scene.camera, width, height);
   const evaluated = evaluateSceneFrame(scene, characters, frame, width, height);
   for (const item of evaluated.items) {
     if (item.kind === 'layer') {
@@ -83,6 +86,7 @@ export function renderSceneFrame(
     drawCharacter(context, character, rootPosition, pose);
     context.restore();
   }
+  context.restore();
 }
 
 /**
