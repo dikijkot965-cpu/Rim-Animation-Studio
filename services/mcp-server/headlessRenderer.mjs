@@ -271,7 +271,7 @@ export function rasterPolygon(data, width, height, points, fillValue, strokeValu
   const pad = stroke ? strokeRadius + 1 : 1;
   const box = boundsOf(points, pad, width, height);
   const pixelCount = Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
-  const sampleOffsets = [0.125, 0.375, 0.625, 0.875];
+  const sampleOffsets = [0.0625, 0.1875, 0.3125, 0.4375, 0.5625, 0.6875, 0.8125, 0.9375];
   const sampleCount = sampleOffsets.length * sampleOffsets.length;
   const edgePasses = (fill ? points.length : 0) + (stroke ? points.length : 0);
   const operations = pixelCount * sampleCount * (1 + edgePasses);
