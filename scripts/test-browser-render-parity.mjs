@@ -9,6 +9,7 @@ import { renderSceneFramePng } from '../services/mcp-server/headlessRenderer.mjs
 const root = resolve(import.meta.dirname, '..');
 const fixturePath = join(root, 'fixtures/pixel-diff-v1.rimanim');
 const reportPath = resolve(process.env.RIM_PIXEL_DIFF_REPORT ?? join(tmpdir(), 'rim-pixel-diff-report.json'));
+const frameOutputDir = resolve(process.env.RIM_PIXEL_DIFF_FRAME_DIR ?? reportPath + '.frames');
 const maxDiffPixelPercent = Number(process.env.RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT ?? 10);
 const maxMeanChannelError = Number(process.env.RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR ?? 1);
 const project = JSON.parse(await readFile(fixturePath, 'utf8'));
@@ -198,12 +199,17 @@ try {
     assert.ok(scene, 'Browser frame maps to a .rimanim scene');
     const nodeFrame = renderSceneFramePng(project, scene, browserFrame.frame);
     const browserPng = Buffer.from(browserFrame.dataUrl.split(',')[1], 'base64');
+    await mkdir(frameOutputDir, { recursive: true });
+    const frameBase = scene.id + '-frame-' + browserFrame.frame;
+    await writeFile(join(frameOutputDir, frameBase + '.browser.png'), browserPng);
+    await writeFile(join(frameOutputDir, frameBase + '.node.png'), nodeFrame.png);
     const metrics = comparePngs(decodeRgbaPng(browserPng), decodeRgbaPng(nodeFrame.png));
     reports.push({ sceneId: scene.id, frame: browserFrame.frame, ...metrics });
   }
   const report = {
     generatedAt: new Date().toISOString(),
     fixture: 'fixtures/pixel-diff-v1.rimanim',
+    frameArtifactsDirectory: frameOutputDir,
     browser: version.Browser,
     renderers: { browser: 'CanvasStage.drawSceneContent / CanvasRenderingContext2D', node: 'renderSceneFramePng / software RGBA rasterizer' },
     thresholds: { maxDiffPixelPercent, maxMeanChannelError, maxChannelError: Number(process.env.RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 100), pixelChannelDeltaIgnoredForTolerantCount: 2 },
