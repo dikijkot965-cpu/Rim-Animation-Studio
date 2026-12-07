@@ -82,3 +82,8 @@ The worker reconciles durable manifests and stored PNG files after restart. An i
 ## Timeline scaling
 
 The multi-track Timeline keeps the full logical track list derived from scene objects, character transforms, character poses and camera keys, but only mounts the visible fixed-height row window plus eight rows of overscan on each side. The virtual window is computed by `getTimelineVirtualWindow` in `src/animation/timeline.ts`; spacer elements preserve the full scroll height. Track descriptors are memoized against the scene object, so normal playhead updates do not rebuild thousands of descriptors; only visible rows create interaction callbacks. Keyframe editing callbacks remain attached to the same logical track IDs, so virtualization does not alter project data or key identity. The regression suite covers large-scene evaluation and virtual-window boundaries independently.
+
+
+## Character mesh commit boundary
+
+All editor mesh mutations pass through `commitCharacterMeshEdit` before the new mesh is persisted. This boundary independently enforces Character Lock, validates the skeleton, bounds vertex/polygon/reference counts and coordinate magnitudes, and rejects structural mesh errors. Non-fatal topology warnings remain available during authoring so an artist can repair an unfinished contour. UI disabled states are not treated as the only integrity control.
