@@ -63,7 +63,9 @@ export function deformCharacterMesh(
   if (!character.proportions || typeof character.proportions !== 'object' ||
       Array.isArray(character.proportions) ||
       !Number.isFinite(rootPosition?.x) || !Number.isFinite(rootPosition?.y) ||
-      !pose || typeof pose !== 'object' || Array.isArray(pose)) {
+      !pose || typeof pose !== 'object' || Array.isArray(pose) ||
+      exceedsOwnKeyLimit(pose, 256) ||
+      Object.keys(pose).some(id => id.length === 0 || id.length > 128 || !Number.isFinite(pose[id]))) {
     throw new SkinningError('Character proportions, root position or pose are malformed');
   }
   if (typeof character.skeleton.rootBoneId !== 'string' ||
@@ -93,7 +95,8 @@ export function deformCharacterMesh(
       throw new SkinningError('Mesh contains a malformed or duplicate vertex');
     }
     vertexIds.add(vertex.id);
-    if (!exceedsOwnKeyLimit(vertex.weights, SKINNING_LIMITS.influencesPerVertex)) {
+    if (!exceedsOwnKeyLimit(vertex.weights, SKINNING_LIMITS.influencesPerVertex) &&
+        !Object.keys(vertex.weights).some(id => id.length === 0 || id.length > SKINNING_LIMITS.identifierLength)) {
       if (Object.keys(vertex.weights).length === 0) {
         throw new SkinningError(`Vertex "${vertex.id}" has no bone influences`);
       }
@@ -116,7 +119,8 @@ export function deformCharacterMesh(
     polygonReferences += polygon.vertexIds.length;
     if (polygonReferences > SKINNING_LIMITS.polygonReferences ||
         new Set(polygon.vertexIds).size !== polygon.vertexIds.length ||
-        polygon.vertexIds.some(id => !vertexIds.has(id))) {
+        polygon.vertexIds.some(id => typeof id !== 'string' || id.length === 0 ||
+          id.length > SKINNING_LIMITS.identifierLength || !vertexIds.has(id))) {
       throw new SkinningError(`Polygon "${polygon.id}" has invalid vertex references`);
     }
   }
