@@ -72,8 +72,11 @@ function decodeRgbaPng(png) {
     offset += length + 12;
   }
   assert.ok(width > 0 && height > 0, 'PNG dimensions are valid');
-  const raw = (awaitInflateSync(Buffer.concat(compressed)));
-  const stride = width * 4, rgba = Buffer.alloc(height * stride);
+  assert.ok(compressed.length > 0, 'PNG contains image data');
+  const raw = awaitInflateSync(Buffer.concat(compressed));
+  const stride = width * 4;
+  assert.equal(raw.length, height * (stride + 1), 'PNG scanline data matches the declared dimensions');
+  const rgba = Buffer.alloc(height * stride);
   for (let y = 0; y < height; y += 1) {
     const filter = raw[y * (stride + 1)];
     const source = y * (stride + 1) + 1;
@@ -98,16 +101,27 @@ import { inflateSync as awaitInflateSync } from 'node:zlib';
 function comparePngs(reference, actual) {
   assert.equal(reference.width, actual.width, 'Canvas and Node image widths match');
   assert.equal(reference.height, actual.height, 'Canvas and Node image heights match');
-  let absoluteError = 0, maxChannelError = 0, differentPixels = 0;
+  const channelNames = ['red', 'green', 'blue', 'alpha'];
+  const channelAbsoluteError = [0, 0, 0, 0];
+  const channelMaxError = [0, 0, 0, 0];
+  let absoluteError = 0, maxChannelError = 0;
+  let exactDifferentPixels = 0, differentPixels = 0;
+  let exactAlphaDifferentPixels = 0, alphaDifferentPixels = 0;
   let minX = reference.width, minY = reference.height, maxX = -1, maxY = -1;
   for (let pixel = 0; pixel < reference.width * reference.height; pixel += 1) {
-    let pixelDifferent = false;
+    let pixelExactlyDifferent = false, pixelDifferent = false;
     for (let channel = 0; channel < 4; channel += 1) {
       const delta = Math.abs(reference.rgba[pixel * 4 + channel] - actual.rgba[pixel * 4 + channel]);
       absoluteError += delta;
+      channelAbsoluteError[channel] += delta;
       maxChannelError = Math.max(maxChannelError, delta);
+      channelMaxError[channel] = Math.max(channelMaxError[channel], delta);
+      if (delta !== 0) pixelExactlyDifferent = true;
       if (delta > 2) pixelDifferent = true;
+      if (channel === 3 && delta !== 0) exactAlphaDifferentPixels += 1;
+      if (channel === 3 && delta > 2) alphaDifferentPixels += 1;
     }
+    if (pixelExactlyDifferent) exactDifferentPixels += 1;
     if (pixelDifferent) {
       differentPixels += 1;
       const x = pixel % reference.width, y = Math.floor(pixel / reference.width);
@@ -118,9 +132,17 @@ function comparePngs(reference, actual) {
   return {
     width: reference.width, height: reference.height,
     maxChannelError,
+    maxChannelErrorByChannel: Object.fromEntries(channelNames.map((name, index) => [name, channelMaxError[index]])),
     meanAbsoluteChannelError: Number((absoluteError / (pixelCount * 4)).toFixed(4)),
+    meanAbsoluteChannelErrorByChannel: Object.fromEntries(channelNames.map((name, index) => [name, Number((channelAbsoluteError[index] / pixelCount).toFixed(4))])),
+    exactDifferentPixels,
+    exactDifferentPixelPercent: Number((exactDifferentPixels / pixelCount * 100).toFixed(4)),
     differentPixels,
     differentPixelPercent: Number((differentPixels / pixelCount * 100).toFixed(4)),
+    exactAlphaDifferentPixels,
+    alphaDifferentPixels,
+    exactAlphaDifferentPixelPercent: Number((exactAlphaDifferentPixels / pixelCount * 100).toFixed(4)),
+    alphaDifferentPixelPercent: Number((alphaDifferentPixels / pixelCount * 100).toFixed(4)),
     differenceBounds: differentPixels ? { minX, minY, maxX, maxY } : null,
   };
 }
@@ -184,13 +206,15 @@ try {
     fixture: 'fixtures/pixel-diff-v1.rimanim',
     browser: version.Browser,
     renderers: { browser: 'CanvasStage.drawSceneContent / CanvasRenderingContext2D', node: 'renderSceneFramePng / software RGBA rasterizer' },
-    thresholds: { maxDiffPixelPercent, maxMeanChannelError, pixelChannelDeltaIgnored: 2 },
+    thresholds: { maxDiffPixelPercent, maxMeanChannelError, maxChannelError: Number(process.env.RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 100), pixelChannelDeltaIgnoredForTolerantCount: 2 },
     frames: reports,
     summary: {
       frames: reports.length,
       worstDifferentPixelPercent: Math.max(...reports.map(item => item.differentPixelPercent)),
       worstMeanAbsoluteChannelError: Math.max(...reports.map(item => item.meanAbsoluteChannelError)),
       worstMaxChannelError: Math.max(...reports.map(item => item.maxChannelError)),
+      worstAlphaDifferentPixelPercent: Math.max(...reports.map(item => item.alphaDifferentPixelPercent)),
+      worstExactDifferentPixelPercent: Math.max(...reports.map(item => item.exactDifferentPixelPercent)),
     },
   };
   await mkdir(join(reportPath, '..'), { recursive: true });
@@ -198,12 +222,15 @@ try {
   for (const item of reports) {
     console.log('PIXEL-DIFF', JSON.stringify({ sceneId: item.sceneId, frame: item.frame, differentPixelPercent: item.differentPixelPercent,
       meanAbsoluteChannelError: item.meanAbsoluteChannelError, maxChannelError: item.maxChannelError,
+      exactDifferentPixelPercent: item.exactDifferentPixelPercent, alphaDifferentPixelPercent: item.alphaDifferentPixelPercent,
       differenceBounds: item.differenceBounds }));
   }
   assert.ok(report.summary.worstDifferentPixelPercent <= maxDiffPixelPercent,
     'Pixel-diff percentage ' + report.summary.worstDifferentPixelPercent + '% exceeds ' + maxDiffPixelPercent + '%; see ' + reportPath);
   assert.ok(report.summary.worstMeanAbsoluteChannelError <= maxMeanChannelError,
     'Mean channel error ' + report.summary.worstMeanAbsoluteChannelError + ' exceeds ' + maxMeanChannelError + '; see ' + reportPath);
+  assert.ok(report.summary.worstMaxChannelError <= report.thresholds.maxChannelError,
+    'Maximum channel error ' + report.summary.worstMaxChannelError + ' exceeds ' + report.thresholds.maxChannelError + '; see ' + reportPath);
   console.log('PASS: browser Canvas and Node headless renderers compared pixel-by-pixel; report: ' + reportPath);
 } finally {
   if (socket?.readyState === WebSocket.OPEN) socket.close();
