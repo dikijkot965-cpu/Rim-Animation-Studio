@@ -47,6 +47,12 @@ try {
     SkinningError, 'malformed imported rigs fail with a domain error before recursive skeleton evaluation');
   assert.throws(() => deformCharacterMesh({ ...character, skeleton: { ...character.skeleton, bones: [{ ...character.skeleton.bones[0], id: 17 }] }, mesh }, { x: 0, y: 0 }),
     SkinningError, 'non-string imported bone identifiers are rejected before rig evaluation');
+  assert.throws(() => deformCharacterMesh({ ...character, proportions: null, mesh }, { x: 0, y: 0 }),
+    SkinningError, 'malformed imported proportions fail with a skinning domain error');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh }, null),
+    SkinningError, 'invalid render root positions fail with a skinning domain error');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh }, { x: 0, y: 0 }, null),
+    SkinningError, 'malformed imported poses fail with a skinning domain error');
   assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'huge', vertexIds: Array(513).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }, { x: 0, y: 0 }),
     SkinningError, 'oversized polygon topology is rejected before render-time work');
   const duplicatePolygonIds = { vertices: [], polygons: [
