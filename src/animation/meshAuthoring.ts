@@ -193,6 +193,13 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
   if (!mesh) return [{ severity: 'warning', code: 'mesh-missing', message: 'У персонажа пока нет деформируемого меша' }];
 
   const issues: MeshIssue[] = [];
+  if (!Array.isArray(mesh.vertices) || !Array.isArray(mesh.polygons)) {
+    return [{ severity: 'error', code: 'mesh-structure', message: 'Вершины и полигоны должны быть массивами' }];
+  }
+  if (mesh.vertices.length > CHARACTER_MESH_LIMITS.vertices ||
+      mesh.polygons.length > CHARACTER_MESH_LIMITS.polygons) {
+    return [{ severity: 'error', code: 'mesh-resource-limit', message: 'Сетка превышает допустимый бюджет вершин или полигонов' }];
+  }
   if (mesh.vertices.length === 0 && mesh.polygons.length === 0) {
     issues.push({ severity: 'warning', code: 'mesh-empty', message: 'Сетка пуста — добавьте вершины и контуры, чтобы создать модель' });
     return issues;
@@ -205,6 +212,10 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
   const boneIds = new Set(character.skeleton?.bones.map(bone => bone.id) ?? []);
 
   for (const vertex of mesh.vertices) {
+    if (!vertex || typeof vertex !== 'object') {
+      issues.push({ severity: 'error', code: 'vertex-record', message: 'Запись вершины повреждена' });
+      continue;
+    }
     if (!vertex.id?.trim()) issues.push({ severity: 'error', code: 'vertex-id-empty', message: 'У вершины отсутствует идентификатор', vertexId: vertex.id });
     if (vertexById.has(vertex.id)) issues.push({ severity: 'error', code: 'vertex-id-duplicate', message: `Повторяется идентификатор вершины «${vertex.id}»`, vertexId: vertex.id });
     else vertexById.set(vertex.id, vertex);
@@ -212,7 +223,15 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
       issues.push({ severity: 'error', code: 'vertex-coordinate', message: 'Координаты вершины должны быть конечными числами', vertexId: vertex.id });
     }
 
-    const weights = Object.entries(vertex.weights ?? {});
+    if (!vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights)) {
+      issues.push({ severity: 'error', code: 'weight-map', message: 'Карта весов вершины повреждена', vertexId: vertex.id });
+      continue;
+    }
+    const weights = Object.entries(vertex.weights);
+    if (weights.length > CHARACTER_MESH_LIMITS.influencesPerVertex) {
+      issues.push({ severity: 'error', code: 'weight-influence-limit', message: 'У вершины слишком много влияний костей', vertexId: vertex.id });
+      continue;
+    }
     const total = weights.reduce((sum, [, value]) => sum + value, 0);
     if (!weights.length || !Number.isFinite(total) || total <= 0) {
       issues.push({ severity: 'error', code: 'weight-empty', message: 'У вершины нет положительных весов костей', vertexId: vertex.id });
@@ -229,9 +248,21 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
   }
 
   for (const polygon of mesh.polygons) {
+    if (!polygon || typeof polygon !== 'object') {
+      issues.push({ severity: 'error', code: 'polygon-record', message: 'Запись полигона повреждена' });
+      continue;
+    }
     if (!polygon.id?.trim()) issues.push({ severity: 'error', code: 'polygon-id-empty', message: 'У полигона отсутствует идентификатор', polygonId: polygon.id });
     if (polygonIds.has(polygon.id)) issues.push({ severity: 'error', code: 'polygon-id-duplicate', message: `Повторяется идентификатор полигона «${polygon.id}»`, polygonId: polygon.id });
     polygonIds.add(polygon.id);
+    if (!Array.isArray(polygon.vertexIds)) {
+      issues.push({ severity: 'error', code: 'polygon-references', message: 'Список вершин полигона повреждён', polygonId: polygon.id });
+      continue;
+    }
+    if (polygon.vertexIds.length > CHARACTER_MESH_LIMITS.polygonVertices) {
+      issues.push({ severity: 'error', code: 'polygon-complexity', message: 'Полигон превышает допустимое число вершин для проверки топологии', polygonId: polygon.id });
+      continue;
+    }
     if (!validPolygonStyle(polygon)) {
       issues.push({ severity: 'error', code: 'polygon-style', message: 'У полигона некорректный цвет, толщина контура или номер слоя', polygonId: polygon.id });
     }
