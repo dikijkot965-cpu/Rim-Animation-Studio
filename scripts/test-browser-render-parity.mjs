@@ -19,6 +19,9 @@ const maxMeanChannelError = Number(process.env.RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_E
 const maxCharacterDiffPixelPercent = Number(process.env.RIM_CHARACTER_PIXEL_DIFF_MAX_PIXEL_PERCENT ?? 5.5);
 const maxCharacterMeanChannelError = Number(process.env.RIM_CHARACTER_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR ?? 1.0);
 const maxCharacterChannelError = Number(process.env.RIM_CHARACTER_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 180);
+const maxMeshDiffPixelPercent = Number(process.env.RIM_MESH_PIXEL_DIFF_MAX_PIXEL_PERCENT ?? 4.0);
+const maxMeshMeanChannelError = Number(process.env.RIM_MESH_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR ?? 0.70);
+const maxMeshChannelError = Number(process.env.RIM_MESH_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 180);
 const vectorFixturePath = 'fixtures/pixel-diff-v1.rimanim';
 
 function findExecutable(candidates) {
@@ -275,6 +278,7 @@ try {
     thresholds: {
       vector: { maxDiffPixelPercent, maxMeanChannelError, maxChannelError: Number(process.env.RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 80) },
       character: { maxDiffPixelPercent: maxCharacterDiffPixelPercent, maxMeanChannelError: maxCharacterMeanChannelError, maxChannelError: maxCharacterChannelError },
+      mesh: { maxDiffPixelPercent: maxMeshDiffPixelPercent, maxMeanChannelError: maxMeshMeanChannelError, maxChannelError: maxMeshChannelError },
       pixelChannelDeltaIgnoredForTolerantCount: 2,
       colorComparison: 'premultiplied-alpha RGB plus straight alpha',
     },
@@ -283,7 +287,7 @@ try {
       frames: reports.length,
       vectorRegressionGate: worst(vectorReports),
       characterRegressionGate: worst(characterReports),
-      meshCharacterization: worst(meshReports),
+      meshRegressionGate: worst(meshReports),
       overall: worst(reports),
     },
   };
@@ -310,6 +314,13 @@ try {
     'Character mean channel error ' + characterGate.meanAbsoluteChannelError + ' exceeds ' + maxCharacterMeanChannelError + '; see ' + reportPath);
   assert.ok(characterGate.maxChannelError <= maxCharacterChannelError,
     'Character maximum channel error ' + characterGate.maxChannelError + ' exceeds ' + maxCharacterChannelError + '; see ' + reportPath);
+  const meshGate = report.summary.meshRegressionGate;
+  assert.ok(meshGate.differentPixelPercent <= maxMeshDiffPixelPercent,
+    'Mesh pixel-diff percentage ' + meshGate.differentPixelPercent + '% exceeds ' + maxMeshDiffPixelPercent + '%; see ' + reportPath);
+  assert.ok(meshGate.meanAbsoluteChannelError <= maxMeshMeanChannelError,
+    'Mesh mean channel error ' + meshGate.meanAbsoluteChannelError + ' exceeds ' + maxMeshMeanChannelError + '; see ' + reportPath);
+  assert.ok(meshGate.maxChannelError <= maxMeshChannelError,
+    'Mesh maximum channel error ' + meshGate.maxChannelError + ' exceeds ' + maxMeshChannelError + '; see ' + reportPath);
   console.log('PASS: browser Canvas and Node headless renderers compared pixel-by-pixel; report: ' + reportPath);
 } finally {
   if (socket?.readyState === WebSocket.OPEN) socket.close();
