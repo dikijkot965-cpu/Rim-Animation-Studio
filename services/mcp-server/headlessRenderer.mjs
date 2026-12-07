@@ -421,7 +421,6 @@ function applySceneCamera(rgba, width, height, camera, background, frame) {
       const y0 = Math.floor(sampleY);
       const tx = sampleX - x0;
       const ty = sampleY - y0;
-      const target = (y * width + x) * 4;
       let alpha = 0;
       let red = 0, green = 0, blue = 0;
       for (let oy = 0; oy <= 1; oy += 1) {
