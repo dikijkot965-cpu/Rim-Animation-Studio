@@ -41,10 +41,12 @@ try {
   await new Promise(resolveListen => server.listen(0, '127.0.0.1', resolveListen));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
+  const cameraRotations = [];
+  const cameraScales = [];
   const context = {
     globalAlpha: 1, fillStyle: '', strokeStyle: '', lineWidth: 1,
     clearRect() {}, fillRect() {}, strokeRect() {}, save() {}, restore() {},
-    translate() {}, rotate() {}, scale() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    translate() {}, rotate(angle) { cameraRotations.push(angle); }, scale(x, y) { cameraScales.push([x, y]); }, beginPath() {}, moveTo() {}, lineTo() {},
     ellipse() {}, arc() {}, fill() {}, stroke() {}, closePath() {}, quadraticCurveTo() {},
   };
   const originalDocument = globalThis.document;
@@ -63,17 +65,29 @@ try {
     const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
     const { renderSceneToMp4 } = await import(`file://${join(out, 'animation/videoExport.js')}`);
     const project = createProject('Worker integration');
-    project.scenes[0].durationFrames = 2;
+    project.scenes[0].durationFrames = 4;
+    project.scenes[0].camera = {
+      x: project.settings.width / 2,
+      y: project.settings.height / 2,
+      zoom: 1,
+      rotation: 0,
+      keyframes: [
+        { id: 'camera-export-start', frame: 1, x: 960, y: 540, zoom: 1, rotation: 0, easing: 'ease-in-out' },
+        { id: 'camera-export-end', frame: 4, x: 960, y: 540, zoom: 1.25, rotation: 45, easing: 'ease-in-out' },
+      ],
+    };
     const progress = [];
     const mp4 = await renderSceneToMp4(project, project.scenes[0].id, {
       baseUrl, token, pollIntervalMs: 250, timeoutMs: 10_000,
     }, update => progress.push(update.phase));
     assert.equal(mp4.type, 'video/mp4');
     assert.equal(await mp4.text(), 'integration-mp4');
-    assert.deepEqual(progress, ['upload', 'upload', 'encode', 'download']);
+    assert.deepEqual(progress, ['upload', 'upload', 'upload', 'upload', 'encode', 'download']);
+    assert.ok(cameraRotations.some(angle => Math.abs(angle + Math.PI / 4) < 1e-6), 'the final MP4 frame applies the animated 45-degree camera rotation');
+    assert.ok(cameraScales.some(([x, y]) => Math.abs(x - 1.25) < 1e-6 && Math.abs(y - 1.25) < 1e-6), 'the final MP4 frame applies the animated camera zoom');
     assert.deepEqual(await readdir(workerDir), ['fake-ffmpeg.sh'],
       'completed worker jobs are deleted after the MP4 has been downloaded');
-    console.log('PASS: browser PNG frames stream to the authenticated FFmpeg worker and return MP4 with cleanup');
+    console.log('PASS: four animated camera frames stream to the authenticated FFmpeg worker and return MP4 with cleanup');
   } finally {
     if (originalDocument === undefined) delete globalThis.document;
     else globalThis.document = originalDocument;
