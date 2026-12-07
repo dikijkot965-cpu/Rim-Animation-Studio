@@ -20,7 +20,8 @@ export function resolveCamera(camera: CameraSettings | undefined, width: number,
   };
 }
 
-function ease(progress: number, easing: CameraSettings['keyframes'] extends (infer K)[] | undefined ? K extends { easing?: infer E } ? E : never : never): number {
+type CameraEasing = NonNullable<CameraSettings['keyframes']>[number]['easing'];
+function ease(progress: number, easing: CameraEasing): number {
   if (easing === 'ease-in') return progress * progress;
   if (easing === 'ease-out') return 1 - (1 - progress) * (1 - progress);
   if (easing === 'ease-in-out') return progress < 0.5 ? 2 * progress * progress : 1 - ((-2 * progress + 2) ** 2) / 2;
