@@ -78,6 +78,21 @@ try {
     'non-string root identifiers are rejected before rig validation');
   assert.equal(commitCharacterMeshEdit({ ...character, skeleton: { ...skeleton, bones: Array(CHARACTER_MESH_LIMITS.skeletonBones + 1).fill(skeleton.bones[0]) } }, emptyPolygonMesh), null,
     'skeleton bone ceilings reject pathological hierarchy depth');
+
+  const topologyVertices = Array.from({ length: CHARACTER_MESH_LIMITS.polygonVertices }, (_, index) => {
+    const angle = index * Math.PI * 2 / CHARACTER_MESH_LIMITS.polygonVertices;
+    return { id: `topology-${index}`, x: Math.cos(angle) * 100, y: Math.sin(angle) * 100, weights: { [rootBone]: 1 } };
+  });
+  const topologyIds = topologyVertices.map(vertex => vertex.id);
+  const topologyBudgetIssues = inspectCharacterMesh({ ...character, mesh: {
+    vertices: topologyVertices,
+    polygons: [0, 1].map(index => ({
+      id: `topology-poly-${index}`, vertexIds: topologyIds,
+      fill: '#fff', stroke: '#000', strokeWidth: 1, layer: index,
+    })),
+  } });
+  assert.ok(topologyBudgetIssues.some(issue => issue.code === 'polygon-topology-budget'),
+    'mesh QC enforces one aggregate ceiling across quadratic polygon-intersection scans');
   assert.equal(commitCharacterMeshEdit(character, {
     vertices: [validVertex, { ...validVertex }], polygons: [],
   }), null, 'duplicate vertex identities are rejected');
