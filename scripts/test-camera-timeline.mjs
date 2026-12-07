@@ -97,6 +97,10 @@ try {
   assert.deepEqual(getTimelineViewportState(2500, 1000, 500), { top: 0, height: 1000 },
     'shrinking content cannot leave the virtual timeline beyond its final row');
   assert.deepEqual(getTimelineViewportState(Number.NaN, Number.NaN, Number.NaN), { top: 0, height: 0 });
+  assert.deepEqual(getTimelineViewportState(-50, 300, 1000), { top: 0, height: 300 },
+    'negative browser scroll offsets are normalized');
+  assert.deepEqual(getTimelineViewportState(5000, 300, 1000), { top: 700, height: 300 },
+    'overscrolled offsets are clamped to the last available row');
   const resizedWindow = getTimelineVirtualWindow(120, getTimelineViewportState(2500, 1000, 3000).top, 1000, 25, 4);
   assert.equal(resizedWindow.start, 76, 'virtualized rows follow the resized viewport scroll position');
 
