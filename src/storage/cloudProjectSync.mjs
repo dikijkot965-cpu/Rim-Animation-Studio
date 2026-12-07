@@ -5,7 +5,7 @@ async function digest(bytes) {
   return [...new Uint8Array(value)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 function validateName(name) {
-  if (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}\\.rimanim$/.test(name) || name.includes('..')) throw new TypeError('Invalid project filename');
+  if (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}\.rimanim$/.test(name) || name.includes('..')) throw new TypeError('Invalid project filename');
   return name;
 }
 /** Transport is injected and must enforce authenticated ownership and atomic revision checks. */
