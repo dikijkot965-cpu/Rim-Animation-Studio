@@ -1,6 +1,6 @@
 # RIM Animation Studio
 
-**Version 0.9.1 development snapshot — offline rendering, MCP and visual parity**
+**Version 0.9.0 development snapshot — offline rendering, MCP and visual parity**
 
 A modular 2D animation production environment built with React, TypeScript, Canvas 2D, SVG geometry and independent Node.js rendering services.
 
