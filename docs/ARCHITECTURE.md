@@ -1,32 +1,37 @@
 # Architecture decisions — RIM Animation Studio
 
-Актуальный срез: 2026-12-06. Подробная матрица реализованных функций и незакрытых задач: [STATUS_0.9.0_RU.md](STATUS_0.9.0_RU.md).
+Актуальный срез: 2026-12-07. Этот документ описывает архитектуру, а не обещает готовность RIM Animation Studio 1.0.
 
 ## Product boundary
+
 RIM Animation Studio is a standalone repository and deployable product. It must not share runtime code or release pipelines with the RIM messenger.
 
 ## Current stack
-- React 18 + TypeScript 5.7 + Vite 5: editor UI and application shell.
-- Canvas 2D: drawing, rig overlays, deterministic frame drawing and browser preview.
-- SVG-like vector data: paths and weighted character mesh geometry.
-- MediaRecorder + canvas.captureStream: browser WebM export.
-- Node.js + FFmpeg render worker: authenticated PNG-sequence encoding to MP4/H.264; it does not yet load and render .rimanim projects.
-- IndexedDB via idb: browser-local project documents and binary assets.
-- Zod: runtime validation for imported and saved .rimanim project documents.
-- JSON .rimanim, schemaVersion 1: optional skeleton, mesh and animation fields preserve compatibility with older project documents.
 
-## Bounded contexts (current and target)
+- React 18 + TypeScript 5.7 + Vite 5: editor UI and application shell.
+- Canvas 2D: drawing, rig overlays, browser preview and production compositor.
+- SVG/vector data: paths and weighted character mesh geometry.
+- MediaRecorder + canvas.captureStream: browser WebM export.
+- Node.js MCP/headless renderer: project inspection, AI Director scene plans, SVG frame output and PNG frame rendering.
+- Node.js + FFmpeg Render Worker: authenticated durable PNG-sequence encoding to MP4/H.264.
+- IndexedDB via idb: browser-local project documents and binary assets.
+- Zod: runtime validation for imported and saved `.rimanim` project documents.
+- JSON `.rimanim`, schemaVersion 1: optional skeleton, mesh and animation fields preserve compatibility with older project documents.
+
+## Bounded contexts
+
 - `core`: project types, schema validation, pure project mutations and undo/redo history.
-- `animation`: transform interpolation, easing, timeline frame mapping, skeleton FK/IK, pose interpolation, weighted mesh deformation and frame export.
+- `animation`: transform interpolation, easing, timeline frame mapping, scene evaluation, skeleton FK/IK, pose interpolation, weighted mesh deformation and frame export.
 - `editor`: React application shell, CanvasStage, TimelinePanel and MeshAuthoringPanel.
 - `storage`: IndexedDB projects/assets, import/export, quota inspection and browser-persistence request.
-- `render-worker`: independent authenticated HTTP service for bounded PNG uploads and FFmpeg encoding.
-- `mcp` / `ai-director`: not yet implemented; planned as separate processes/packages.
-- `cloud-storage`: not yet implemented; future private object storage adapter with signed URLs, checksums and lifecycle management.
+- `services/mcp-server`: separate Node.js process with stdio and stateless Streamable HTTP transports; project/revision tools, AI Director scene-plan validation, SVG/PNG/MP4 render tools and queue controls.
+- `services/render-worker`: independent authenticated HTTP service for bounded PNG uploads, durable job metadata, recovery, retry and FFmpeg encoding.
+- `cloud-storage`: not implemented; future private object storage adapter with signed URLs, checksums and lifecycle management.
 
 ## Core invariants
+
 1. Character identity data is separate from scene instances.
-2. Scene objects belong to explicit layers.
+2. Scene objects belong to explicit layers and stable compositor order.
 3. Project format has a schema version and explicit migration path for incompatible changes.
 4. Editing one object/frame must not rewrite unrelated scene data.
 5. Locked layers cannot be modified by drawing or transform operations.
@@ -35,27 +40,40 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 8. Skeletons have unique bone IDs, exactly one root, valid parent references and no cycles.
 9. A weighted mesh requires a valid skeleton and references existing bones/vertices.
 10. Browser-local persistence must never be described as cloud backup.
+11. MCP writes use optimistic concurrency and preserve an immutable pre-write revision.
 
-## Deterministic animation
-The long-term target is one deterministic scene evaluator shared by editor preview, frame inspection and offline rendering. Current code has shared animation primitives and a Canvas frame renderer, but the full project-aware offline evaluator is not yet complete. Do not claim preview/export parity until it is tested with the same fixtures.
+## Deterministic animation and rendering
+
+The project has shared scene-evaluation/compositing primitives and a Node.js headless renderer. MCP can evaluate a project frame and render PNG output without requiring the browser editor. The headless renderer includes procedural Character DNA rigs and weighted mesh skinning.
+
+This does **not** establish complete visual parity. The Chromium Pixel-Diff suite currently compares the production browser Canvas compositor with the Node renderer on canonical vector fixtures (including transforms, overlap, z-order, opacity and transparent-alpha coverage). Character mesh parity, image/text rendering parity, onion-skin overlays, all editor overlays and full-resolution production scenes remain separate test milestones. See [PIXEL-DIFF.md](PIXEL-DIFF.md).
 
 ## Storage boundary
+
 Projects and binary assets currently live in the current browser profile's IndexedDB. They are not automatically synchronized to another device and may be lost if site data is cleared. Persistent-storage requests are browser-controlled and are not a backup. Important projects and assets must be exported separately.
 
 A future cloud adapter must use private buckets, short-lived signed URLs, per-user/project authorization, content hashes, resumable uploads, explicit retention/deletion and a restore path. Never expose service credentials in the browser.
 
 ## Render boundary
-The standalone worker validates bounded render profiles, authenticates requests with a bearer token, accepts ordered PNG frames, persists job metadata and invokes FFmpeg with a fixed argument vector (no shell interpolation). It includes upload/job quotas, retention, cancellation/timeout controls and per-job mutation serialization. It currently encodes frame sequences only; it does not parse project JSON, evaluate animation or render characters.
 
-## Known maintainability risks
+The MCP/headless process reads a validated `.rimanim` project and renders frames sequentially. It sends one PNG at a time to the separate Render Worker; the worker persists frames and job metadata, then invokes FFmpeg with a fixed argument vector (no shell interpolation). The worker includes bearer authentication, exact-origin CORS, upload/job quotas, retention, cancellation/timeout controls and per-job mutation serialization.
+
+The worker reconciles durable manifests and stored PNG files after restart. An interrupted FFmpeg process is not resumed from its internal encoder state: MP4 is regenerated from the retained PNG sequence. The current file-backed queue is intended for one worker with persistent disk, not a distributed multi-replica scheduler.
+
+## Known maintainability and deployment risks
+
 - `src/App.tsx` remains a large orchestration component. New domain logic belongs in focused modules.
-- The browser app has domain and worker tests but lacks comprehensive browser E2E and visual regression coverage.
+- Browser E2E coverage on real mobile browsers and pointer devices remains incomplete.
+- Character mesh and rig rendering do not yet have comprehensive cross-renderer visual fixtures.
+- Pixel-Diff has measured renderer differences; its current thresholds are regression guards, not proof of pixel identity. Preserve per-frame PNGs and metrics for diagnosis.
+- IndexedDB is local to the browser profile; there is no cloud project sync.
+- MCP and Render Worker containers have CI smoke coverage, but no externally deployed endpoint or ChatGPT-account connection is implied by those tests.
 - The v1 project schema has accumulated optional fields. Keep legacy compatibility and add explicit migrations before incompatible changes.
-- Timeline drag behavior needs browser verification on mouse, pen and touch devices.
 
 ## Engineering rules
+
 - Do not implement heavy video rendering in Cloudflare Workers.
 - Do not place API keys or worker secrets in client bundles or Git.
 - Do not add fake controls or claim incomplete functionality.
 - Keep changes in feature branches, add tests with domain changes, inspect the PR diff and merge only after CI succeeds.
-- Treat `docs/STATUS_0.8.4_RU.md` as the current implementation inventory; older handoff documents are historical snapshots.
+- Do not claim preview/export parity until the relevant fixtures pass with documented metrics.
