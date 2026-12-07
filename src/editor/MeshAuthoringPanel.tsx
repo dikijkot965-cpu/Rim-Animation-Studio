@@ -22,7 +22,11 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
   const selectedVertex = mesh?.vertices.find(vertex => vertex.id === selectedVertexId);
   const selectedPolygon = mesh?.polygons.find(polygon => polygon.id === selectedPolygonId);
   const issues = useMemo(() => inspectCharacterMesh(character), [character]);
-  const patch = (next: CharacterMesh) => {\n    if (disabled) return;\n    const committed = commitCharacterMeshEdit(character, next);\n    if (committed) onChange(committed);\n  };
+  const patch = (next: CharacterMesh) => {
+    if (disabled) return;
+    const committed = commitCharacterMeshEdit(character, next);
+    if (committed) onChange(committed);
+  };
 
   const toMeshPointFromClient = (svg: SVGSVGElement, clientX: number, clientY: number) => {
     const matrix = svg.getScreenCTM();
