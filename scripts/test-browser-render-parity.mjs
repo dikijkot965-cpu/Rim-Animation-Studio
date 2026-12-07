@@ -8,7 +8,7 @@ import { renderSceneFramePng } from '../services/mcp-server/headlessRenderer.mjs
 
 const root = resolve(import.meta.dirname, '..');
 const fixturePath = join(root, 'fixtures/pixel-diff-v1.rimanim');
-const reportPath = resolve(process.env.RIM_PIXEL_DIFF_REPORT ?? join(root, 'artifacts/pixel-diff-report.json'));
+const reportPath = resolve(process.env.RIM_PIXEL_DIFF_REPORT ?? join(tmpdir(), 'rim-pixel-diff-report.json'));
 const maxDiffPixelPercent = Number(process.env.RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT ?? 40);
 const maxMeanChannelError = Number(process.env.RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR ?? 8);
 const project = JSON.parse(await readFile(fixturePath, 'utf8'));
@@ -181,7 +181,7 @@ try {
       worstMaxChannelError: Math.max(...reports.map(item => item.maxChannelError)),
     },
   };
-  await mkdir(join(root, 'artifacts'), { recursive: true });
+  await mkdir(join(reportPath, '..'), { recursive: true });
   await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
   for (const item of reports) {
     console.log('PIXEL-DIFF', JSON.stringify({ frame: item.frame, differentPixelPercent: item.differentPixelPercent,
