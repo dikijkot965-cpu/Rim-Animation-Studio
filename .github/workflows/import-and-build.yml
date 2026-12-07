@@ -44,8 +44,22 @@ jobs:
           VERSION=$(node -p "JSON.parse(require('node:fs').readFileSync('package.json','utf8')).version")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Run core and render-worker tests
+      - name: Install Chrome for real browser Canvas rendering
+        uses: browser-actions/setup-chrome@v2
+
+      - name: Run core, worker, MCP and browser pixel-diff tests
+        env:
+          RIM_PIXEL_DIFF_REPORT: ${{ runner.temp }}/rim-pixel-diff-report.json
         run: npm run test:all
+
+      - name: Upload browser pixel-diff report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rim-browser-pixel-diff-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rim-pixel-diff-report.json
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Typecheck and build for GitHub Pages
         run: npm run build -- --base=/Rim-Animation-Studio/
