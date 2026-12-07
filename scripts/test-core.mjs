@@ -473,7 +473,8 @@ try {
   assert.equal(hitTestDrawingObject(pathObject, 1, {x:100,y:37.5}, 0), true, 'path hit-testing requires proximity to a real segment');
   assert.equal(hitTestDrawingObject(pathObject, 1, {x:5,y:5}, 0), false);
   const transformedRect = {...drawing, x:100, y:100, width:80, height:40, keyframes:[{id:'r1',frame:1,x:100,y:100,rotation:90,scaleX:2,scaleY:1,opacity:1}]};
-  assert.equal(hitTestDrawingObject(transformedRect, 1, {x:140,y:100}, 0), true);
+  assert.equal(hitTestDrawingObject(transformedRect, 1, {x:140,y:100}, 0), false, 'transparent transformed rectangle does not select its empty interior');
+  assert.equal(hitTestDrawingObject(transformedRect, 1, {x:140,y:40}, 0), true, 'rotated and non-uniformly scaled rectangle outline remains selectable');
   assert.equal(hitTestDrawingObject(transformedRect, 1, {x:230,y:100}, 0), false);
   assert.equal(hitTestDrawingObject(transformedRect, 1, {x:Number.NaN,y:0}, 0), false);
 
