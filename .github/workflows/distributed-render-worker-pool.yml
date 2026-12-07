@@ -1,6 +1,6 @@
 name: RIM distributed render worker pool
 
-"on":
+on:
   workflow_dispatch:
     inputs:
       replicas:
