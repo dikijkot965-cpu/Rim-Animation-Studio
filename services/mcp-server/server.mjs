@@ -417,6 +417,23 @@ const tools = [
   { name: 'render_worker_health', description: 'Check connectivity and health of the configured FFmpeg render worker.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
 ];
 
+const READ_ONLY_TOOLS = new Set([
+  'studio_list_projects',
+  'studio_project_summary',
+  'studio_read_scene',
+  'studio_read_character',
+  'studio_read_project',
+  'studio_list_project_revisions',
+  'studio_render_scene_svg',
+  'render_queue_list',
+  'render_job_status',
+  'render_worker_health',
+]);
+
+function isReadOnlyTool(name) {
+  return READ_ONLY_TOOLS.has(name);
+}
+
 function validateToolInput(value, schema, path = 'arguments') {
   const fail = message => { throw new Error('Invalid ' + path + ': ' + message); };
   if (schema.type === 'object') {
@@ -639,12 +656,19 @@ function httpJson(res, status, value) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   res.end(body);
 }
-function bearerAuthorized(req, token) {
+function bearerRole(req, tokens) {
   const supplied = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
-  if (!token || !supplied) return false;
-  const a = Buffer.from(token);
-  const b = Buffer.from(supplied);
-  return a.length === b.length && timingSafeEqual(a, b);
+  if (!supplied) return null;
+  const matches = (expected) => {
+    if (typeof expected !== 'string' || !expected) return false;
+    const a = Buffer.from(expected);
+    const b = Buffer.from(supplied);
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
+  if (matches(tokens.admin)) return 'admin';
+  if (matches(tokens.write)) return 'write';
+  if (matches(tokens.read)) return 'read';
+  return null;
 }
 async function readHttpJson(req, maxBytes = 70 * 1024 * 1024) {
   const chunks = [];
@@ -658,7 +682,17 @@ async function readHttpJson(req, maxBytes = 70 * 1024 * 1024) {
   catch { throw new Error('Malformed JSON-RPC request'); }
 }
 export function createMcpHttpServer(options = {}) {
-  const token = options.token ?? process.env.RIM_MCP_TOKEN ?? '';
+  // RIM_MCP_TOKEN remains a backwards-compatible full-access credential.
+  // Split credentials allow deployments to issue read-only and write-capable clients.
+  const tokens = {
+    admin: options.token ?? process.env.RIM_MCP_TOKEN ?? '',
+    read: options.readToken ?? process.env.RIM_MCP_READ_TOKEN ?? '',
+    write: options.writeToken ?? process.env.RIM_MCP_WRITE_TOKEN ?? '',
+  };
+  const configured = Object.entries(tokens).filter(([, value]) => value);
+  if (new Set(configured.map(([, value]) => value)).size !== configured.length) {
+    throw new Error('MCP admin, read and write tokens must be distinct');
+  }
   const originInput = options.allowedOrigins ?? process.env.RIM_MCP_ALLOWED_ORIGINS ?? '';
   const allowedOrigins = new Set((Array.isArray(originInput) ? originInput : String(originInput).split(','))
     .map(value => String(value).trim()).filter(Boolean));
@@ -685,7 +719,8 @@ export function createMcpHttpServer(options = {}) {
         return httpJson(res, 405, { error: 'This stateless MCP endpoint accepts POST requests only; SSE streaming and session deletion are not enabled' });
       }
       if (req.method !== 'POST' || url.pathname !== '/mcp') return httpJson(res, 404, { error: 'Route not found' });
-      if (!bearerAuthorized(req, token)) return httpJson(res, 401, { error: 'Unauthorized' });
+      const role = bearerRole(req, tokens);
+      if (!role) return httpJson(res, 401, { error: 'Unauthorized' });
       if (!String(req.headers['content-type'] ?? '').toLowerCase().includes('application/json')) {
         return httpJson(res, 415, { error: 'MCP requests must use application/json' });
       }
@@ -699,6 +734,10 @@ export function createMcpHttpServer(options = {}) {
         return httpJson(res, 400, { error: 'Unsupported MCP-Protocol-Version' });
       }
       const message = await readHttpJson(req);
+      if (role === 'read' && message?.method === 'tools/call' &&
+          !isReadOnlyTool(message?.params?.name)) {
+        return httpJson(res, 403, { error: 'This MCP credential is read-only; a write-capable token is required for this tool' });
+      }
       res.setHeader('MCP-Protocol-Version', PROTOCOL_VERSION);
       const response = await dispatch(message);
       if (!response) {
@@ -714,9 +753,15 @@ export function createMcpHttpServer(options = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   if (process.env.RIM_MCP_TRANSPORT === 'http') {
-    const token = process.env.RIM_MCP_TOKEN ?? '';
-    if (token.length < 32) {
-      process.stderr.write('RIM_MCP_TOKEN must contain at least 32 characters for HTTP transport\n');
+    const tokens = ['RIM_MCP_TOKEN', 'RIM_MCP_READ_TOKEN', 'RIM_MCP_WRITE_TOKEN']
+      .map(name => [name, process.env[name] ?? '']).filter(([, value]) => value);
+    const invalid = tokens.find(([, value]) => value.length < 32);
+    const duplicate = new Set(tokens.map(([, value]) => value)).size !== tokens.length;
+    if (!tokens.length || invalid || duplicate) {
+      process.stderr.write(invalid
+        ? invalid[0] + ' must contain at least 32 characters for HTTP transport\\n'
+        : duplicate ? 'MCP admin, read and write tokens must be distinct\\n'
+          : 'Configure at least one MCP token (RIM_MCP_TOKEN, RIM_MCP_READ_TOKEN or RIM_MCP_WRITE_TOKEN)\\n');
       process.exitCode = 1;
     } else {
       const server = createMcpHttpServer();
@@ -735,4 +780,4 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   }
 }
 
-export { callTool, handle, tools, safeProjectPath, validateProject };
+export { callTool, handle, tools, safeProjectPath, validateProject, isReadOnlyTool };
