@@ -391,8 +391,8 @@ test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene ge
   assert.deepEqual(pixel(7, 7), [255, 0, 0, 255]);
   assert.deepEqual(pixel(1, 1), [255, 255, 255, 255]);
 
-  const cameraScene = { ...scene, camera: { x: 20, y: 16, zoom: 1, rotation: 0 } };
-  const cameraFrame = renderSceneFramePng(project, cameraScene, 1);
+  const cameraScene = { ...scene, camera: { x: 16, y: 16, zoom: 1, rotation: 0, keyframes: [{ id: 'cam-start', frame: 1, x: 16, y: 16, zoom: 1, rotation: 0 }, { id: 'cam-end', frame: 10, x: 20, y: 16, zoom: 1, rotation: 0 }] } };
+  const cameraFrame = renderSceneFramePng(project, cameraScene, 5);
   const cameraChunks = [];
   let cameraOffset = 8;
   while (cameraOffset < cameraFrame.png.length) {
@@ -406,8 +406,8 @@ test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene ge
     const index = y * (32 * 4 + 1) + 1 + x * 4;
     return [...cameraRaw.subarray(index, index + 4)];
   };
-  assert.deepEqual(cameraPixel(2, 7), [255, 0, 0, 255], 'headless camera pan shifts rendered artwork consistently');
-  assert.deepEqual(cameraPixel(12, 7), [255, 255, 255, 255], 'camera pan moves the far edge out of the output frame');
+  assert.deepEqual(cameraPixel(4, 7), [255, 0, 0, 255], 'headless camera animation interpolates the pan at the requested frame');
+  assert.deepEqual(cameraPixel(14, 7), [255, 255, 255, 255], 'animated camera pan moves the far edge out of the output frame');
   assert.throws(() => renderSceneFramePng(project, { ...scene, camera: { x: 16, y: 16, zoom: 0, rotation: 0 } }, 1), /Camera zoom/);
 });
 
