@@ -606,6 +606,8 @@ test('headless path strokes use geometric width rather than the bounds padding',
   const pixelAt = (x, y) => [...raw.subarray(y * (24 * 4 + 1) + 1 + x * 4, y * (24 * 4 + 1) + 1 + x * 4 + 4)];
   assert.deepEqual(pixelAt(10, 8), [0, 0, 0, 255]);
   assert.deepEqual(pixelAt(10, 6), [255, 255, 255, 255], 'the path must not be widened by the bounding-box safety padding');
+  assert.deepEqual(pixelAt(2, 8), [255, 255, 255, 255], 'open paths use Canvas-compatible flat butt caps instead of round endpoint extensions');
+  assert.deepEqual(pixelAt(21, 8), [255, 255, 255, 255], 'the final path endpoint also uses a flat butt cap');
 });
 
 
