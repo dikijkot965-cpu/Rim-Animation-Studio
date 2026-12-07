@@ -804,7 +804,11 @@ test('MCP serializes concurrent writes and rejects stale optimistic-concurrency 
   child.stderr.on('data', chunk => { stderr += chunk; });
   const base = 'http://127.0.0.1:' + port;
   t.after(async () => {
-    if (child.exitCode === null) child.kill('SIGTERM');
+    if (child.exitCode === null) {
+      const exited = new Promise(resolve => child.once('exit', resolve));
+      child.kill('SIGTERM');
+      await Promise.race([exited, new Promise(resolve => setTimeout(resolve, 1500))]);
+    }
     await rm(root, { recursive: true, force: true });
   });
 
