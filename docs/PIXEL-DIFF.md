@@ -75,3 +75,19 @@ The first measured opaque baseline was 12 frames, with worst tolerant differing-
 ## Acceptance rule
 
 A rendering change is accepted only when the complete suite passes, the report is inspected, and any material change in per-frame metrics is explained. Keep the PNG evidence and update this document when fixtures or thresholds change.
+
+
+### Rotated-camera mesh pass (CI run 304)
+
+The Node camera pass now uses bilinear sampling in premultiplied-alpha space when the camera has a non-zero rotation. This removes the visible nearest-neighbour stair-stepping introduced by rotating an already-rasterized frame. The existing unrotated scale-only path retains its established sampling baseline so the procedural-character gate does not regress.
+
+Measured on the rotated weighted-mesh fixture (640×360):
+
+| Frame | Different pixels | Mean channel error | Maximum channel error |
+|---:|---:|---:|---:|
+| 1 | 1.4653% | 0.2375 | 107 |
+| 24 | 3.3407% | 0.4354 | 108 |
+| 60 | 3.1762% | 0.4014 | 113 |
+| 120 | 3.8173% | 0.4682 | 111 |
+
+The worst mesh frame is now below all existing gates (4.0% different pixels, 0.70 mean channel error, 180 maximum channel error). These values are regression ceilings, not pixel identity; browser and software rasterization still have measurable differences.
