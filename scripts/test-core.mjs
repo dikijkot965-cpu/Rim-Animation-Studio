@@ -64,6 +64,7 @@ try {
   assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], camera: { x: 960, y: 540, zoom: 2, rotation: 15 } }] }).success, true, 'camera metadata is valid and backwards-compatible in schema v1');
   assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], camera: { x: 960, y: 540, zoom: 0, rotation: 0 } }] }).success, false, 'camera zoom below the supported minimum is rejected');
   assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], camera: { x: 960, y: 540, zoom: 1, rotation: 0, keyframes: [{ id: 'cam-a', frame: 1, x: 960, y: 540, zoom: 1, rotation: 0 }, { id: 'cam-b', frame: 1, x: 900, y: 540, zoom: 2, rotation: 0 }] } }] }).success, false, 'duplicate camera keyframe frames are rejected');
+  assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], durationFrames: 10, camera: { x: 960, y: 540, zoom: 1, rotation: 0, keyframes: [{ id: 'cam-late', frame: 11, x: 960, y: 540, zoom: 1, rotation: 0 }] } }] }).success, false, 'camera keyframes beyond scene duration are rejected');
   assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], layers: schemaWithZ.scenes[0].layers.map((layer, index) => index === 0 ? { ...layer, zIndex: 100_001 } : layer) }] }).success, false, 'compositor depth is bounded by the project schema');
 
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
