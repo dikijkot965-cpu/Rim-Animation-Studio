@@ -52,12 +52,18 @@ export function deformCharacterMesh(
   const mesh = character.mesh;
   if (!mesh) return { vertices: [], polygons: [] };
   if (!character.skeleton) throw new SkinningError('A weighted mesh requires a character skeleton');
+  if (!Array.isArray(character.skeleton.bones) ||
+      character.skeleton.bones.length > 256 ||
+      character.skeleton.bones.some(bone => !bone || typeof bone !== 'object')) {
+    throw new SkinningError('Character skeleton is malformed or exceeds the rig resource budget');
+  }
   if (!Array.isArray(mesh.vertices) || !Array.isArray(mesh.polygons) ||
       mesh.vertices.length > SKINNING_LIMITS.vertices || mesh.polygons.length > SKINNING_LIMITS.polygons) {
     throw new SkinningError('Mesh structure is invalid or exceeds the skinning resource budget');
   }
 
   let polygonReferences = 0;
+  const polygonIds = new Set<string>();
   const vertexIds = new Set<string>();
   for (const vertex of mesh.vertices) {
     if (!vertex || typeof vertex.id !== 'string' || !vertex.id.trim() ||
@@ -76,7 +82,7 @@ export function deformCharacterMesh(
   }
   for (const polygon of mesh.polygons) {
     if (!polygon || typeof polygon.id !== 'string' || !polygon.id.trim() ||
-        polygon.id.length > SKINNING_LIMITS.identifierLength ||
+        polygon.id.length > SKINNING_LIMITS.identifierLength || polygonIds.has(polygon.id) ||
         !Array.isArray(polygon.vertexIds) || polygon.vertexIds.length < 3 ||
         polygon.vertexIds.length > SKINNING_LIMITS.polygonVertices ||
         !Number.isInteger(polygon.layer) || polygon.layer < 0 ||
@@ -85,6 +91,7 @@ export function deformCharacterMesh(
         typeof polygon.fill !== 'string' || typeof polygon.stroke !== 'string') {
       throw new SkinningError('Mesh contains a malformed polygon or exceeds the topology budget');
     }
+    polygonIds.add(polygon.id);
     polygonReferences += polygon.vertexIds.length;
     if (polygonReferences > SKINNING_LIMITS.polygonReferences ||
         new Set(polygon.vertexIds).size !== polygon.vertexIds.length ||
