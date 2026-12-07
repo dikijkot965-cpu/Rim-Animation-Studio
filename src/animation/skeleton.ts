@@ -190,16 +190,20 @@ export function evaluateSkeleton(
   if (!pose || typeof pose !== 'object' || Array.isArray(pose)) {
     throw new TypeError('pose must be an object keyed by bone identifiers');
   }
-  const knownIds = new Set(rig.bones.map((bone) => bone.id));
-  let poseEntries = 0;
+  const poseBoneIds: string[] = [];
   for (const boneId in pose) {
     if (!Object.prototype.hasOwnProperty.call(pose, boneId)) continue;
-    if (++poseEntries > SKELETON_LIMITS.poseEntries) {
+    if (poseBoneIds.length >= SKELETON_LIMITS.poseEntries) {
       throw new RangeError(`pose must not exceed ${SKELETON_LIMITS.poseEntries} bone rotations`);
     }
     if (!boneId || boneId.length > SKELETON_LIMITS.identifierLength) {
       throw new RangeError('pose contains an invalid bone identifier');
     }
+    poseBoneIds.push(boneId);
+  }
+
+  const knownIds = new Set(rig.bones.map((bone) => bone.id));
+  for (const boneId of poseBoneIds) {
     if (!knownIds.has(boneId)) throw new RangeError(`Pose references unknown bone "${boneId}"`);
     if (!Number.isFinite(pose[boneId])) throw new TypeError(`Pose rotation for "${boneId}" must be finite`);
   }
