@@ -577,7 +577,7 @@
               "id": "cat-start",
               "frame": 1,
               "x": 195,
-              "y": 225,
+              "y": 200,
               "rotation": 0,
               "scaleX": 1,
               "scaleY": 1
@@ -586,7 +586,7 @@
               "id": "cat-end",
               "frame": 120,
               "x": 210,
-              "y": 225,
+              "y": 200,
               "rotation": 0,
               "scaleX": 1,
               "scaleY": 1
@@ -659,7 +659,7 @@
               "id": "z-start",
               "frame": 1,
               "x": 465,
-              "y": 225,
+              "y": 200,
               "rotation": 0,
               "scaleX": 1,
               "scaleY": 1
@@ -668,7 +668,7 @@
               "id": "z-mid",
               "frame": 60,
               "x": 420,
-              "y": 225,
+              "y": 200,
               "rotation": 0,
               "scaleX": 1,
               "scaleY": 1
@@ -677,7 +677,7 @@
               "id": "z-end",
               "frame": 120,
               "x": 405,
-              "y": 225,
+              "y": 200,
               "rotation": 0,
               "scaleX": 1,
               "scaleY": 1
