@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import type { CameraSettings, CharacterDNA, DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
-import { applyCameraTransform, defaultCamera, screenToWorldPoint } from '../animation/camera';
+import { applyCameraTransform, screenToWorldPoint } from '../animation/camera';
 import { evaluateDrawingObject, sortCompositorItems } from '../animation/sceneEvaluator';
 import { getOnionSkinFrames } from '../animation/onionSkin';
 import { hitTestDrawingObject } from '../animation/geometry';
@@ -69,7 +69,7 @@ export function CanvasStage({width,height,durationFrames,background,camera,layer
    const dx=p.x-rig.rootPosition.x,dy=p.y-rig.rootPosition.y,angle=-rig.rotation*Math.PI/180;
    const local={x:rig.rootPosition.x+(dx*Math.cos(angle)-dy*Math.sin(angle))/sx,y:rig.rootPosition.y+(dx*Math.sin(angle)+dy*Math.cos(angle))/sy};
    const bones=evaluateCharacterSkeleton(rig.character,rig.rootPosition,rig.pose);
-   for(const bone of [...bones].reverse()){if(distanceToSegment(local,bone.start,bone.end)<=12/Math.min(sx,sy))return{characterId:rig.characterId,boneId:bone.boneId}}
+   for(const bone of [...bones].reverse()){if(distanceToSegment(local,bone.start,bone.end)<=12/(Math.min(sx,sy)*Math.max(0.1,camera?.zoom??1)))return{characterId:rig.characterId,boneId:bone.boneId}}
   }catch{/* Invalid rig geometry must not block selection of lower compositor items. */}
   return null;
  };
