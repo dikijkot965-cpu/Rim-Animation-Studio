@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SupabaseRenderQueue, runClaimedJob, runDistributedRenderPool } from './distributedQueue.mjs';
+
+test('claims jobs through authenticated Supabase RPC and fences completion by lease token', async () => {
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ url, options });
+    const name = url.split('/').at(-1);
+    const body = name === 'rim_claim_render_job'
+      ? [{ id: 'job-1', lease_token: 'lease-1', payload: { scene: 'scene-1' } }]
+      : true;
+    return { ok: true, json: async () => body };
+  };
+  const queue = new SupabaseRenderQueue({ url: 'https://example.supabase.co', serviceRoleKey: 's'.repeat(40), workerId: 'worker-01', fetchImpl });
+  const job = await queue.claim();
+  assert.equal(job.id, 'job-1');
+  await runClaimedJob(queue, job, async (payload, ctx) => { assert.equal(payload.scene, 'scene-1'); await ctx.heartbeat(50); return { output: 'r2://renders/one.mp4' }; });
+  assert.deepEqual(calls.map(x=>x.url.split('/').at(-1)), ['rim_claim_render_job','rim_heartbeat_render_job','rim_finish_render_job']);
+  assert.match(calls[0].options.headers.authorization, /^Bearer /);
+});
+test('rejects insecure endpoints and short credentials', () => {
+  assert.throws(() => new SupabaseRenderQueue({ url: 'http://localhost', serviceRoleKey: 's'.repeat(40) }), /HTTPS/);
+  assert.throws(() => new SupabaseRenderQueue({ url: 'https://example.supabase.co', serviceRoleKey: 'short' }), /service role/);
+});
+
+test('enqueue, status and owner-scoped cancellation use the privileged REST API', async () => {
+  const calls=[];
+  const jobId='33333333-3333-4333-8333-333333333333';
+  const row={id:jobId,status:'queued',project_id:'p1',scene_id:'s1',payload:{ownerId:'11111111-1111-4111-8111-111111111111'}};
+  const fetchImpl=async(url,options)=>{
+    calls.push({url,options});
+    if(options.method==='POST') return {ok:true,status:201,json:async()=>[row],text:async()=>''};
+    if(options.method==='PATCH') return {ok:true,status:200,json:async()=>[{...row,status:'cancelled'}],text:async()=>''};
+    return {ok:true,status:200,json:async()=>[row],text:async()=>''};
+  };
+  const queue=new SupabaseRenderQueue({url:'https://example.supabase.co',serviceRoleKey:'s'.repeat(40),fetchImpl});
+  assert.equal((await queue.enqueue({projectId:'p1',sceneId:'s1',idempotencyKey:'user-1:once',payload:row.payload})).id,jobId);
+  assert.equal((await queue.get(jobId)).status,'queued');
+  assert.equal((await queue.cancel(jobId,'11111111-1111-4111-8111-111111111111')).status,'cancelled');
+  assert.ok(calls[0].url.includes('/rest/v1/rim_render_jobs'));
+  assert.ok(calls.some(call=>call.url.includes('payload->>ownerId=eq.')));
+  assert.match(calls[0].options.headers.authorization,/^Bearer /);
+});
+test('worker pool requires an AbortSignal for controlled shutdown', async () => {
+  await assert.rejects(runDistributedRenderPool({queue:{claim:async()=>null},handler:async()=>{},concurrency:1}),/AbortSignal/);
+});
+
+test('idempotency key cannot be reused for a different project payload',async()=>{
+  const row={id:'33333333-3333-4333-8333-333333333333',status:'queued',project_id:'p1',scene_id:'s1',payload:{frameCount:12}};
+  const fetchImpl=async(url,options)=>{
+    if(options.method==='POST') return {ok:false,status:409,json:async()=>({}),text:async()=>'duplicate key violates unique constraint'};
+    return {ok:true,status:200,json:async()=>[row],text:async()=>''};
+  };
+  const queue=new SupabaseRenderQueue({url:'https://example.supabase.co',serviceRoleKey:'s'.repeat(40),fetchImpl});
+  await assert.rejects(queue.enqueue({projectId:'p1',sceneId:'s1',idempotencyKey:'same-key',payload:{frameCount:24}}),/different render payload/);
+});

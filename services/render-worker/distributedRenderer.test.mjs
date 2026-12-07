@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile, chmod } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { renderStoredFrames } from './distributedRenderer.mjs';
+
+function png(width,height) {
+  const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.writeUInt32BE(13,8);b.write('IHDR',12,'ascii');b.writeUInt32BE(width,16);b.writeUInt32BE(height,20);return b;
+}
+test('distributed renderer downloads bounded frames, encodes and uploads an immutable MP4 result',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'rim-distributed-render-test-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const ffmpeg=join(root,'fake-ffmpeg.sh');
+  await writeFile(ffmpeg,'#!/bin/sh\nfor arg do output="$arg"; done\nprintf "mp4-fixture" > "$output"\n');
+  await chmod(ffmpeg,0o700);
+  const uploaded=[];
+  const storage={bucket:'rim-render-artifacts',async downloadObject(path){assert.match(path,/frames\/frame-00000[12]\.png$/);return png(320,180);},async uploadFile(path,filePath){uploaded.push({path,bytes:await readFile(filePath)});}};
+  const progress=[];
+  const result=await renderStoredFrames({ownerId:'11111111-1111-4111-8111-111111111111',projectId:'project-1',sceneId:'scene-1',inputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/frames',outputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/renders',width:320,height:180,fps:24,frameCount:2},{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async p=>progress.push(p),signal:new AbortController().signal},{storage,ffmpegPath:ffmpeg,tempRoot:root});
+  assert.equal(result.frameCount,2);
+  assert.equal(result.bytes,11);
+  assert.equal(uploaded.length,1);
+  assert.match(uploaded[0].path,/33333333-3333-4333-8333-333333333333\.mp4$/);
+  assert.ok(progress.includes(99));
+});
+test('distributed renderer rejects storage paths outside the owner namespace',async()=>{
+  const storage={bucket:'x'};
+  await assert.rejects(renderStoredFrames({ownerId:'11111111-1111-4111-8111-111111111111',projectId:'p',sceneId:'s',inputPrefix:'other-user/frames',outputPrefix:'11111111-1111-4111-8111-111111111111/p/s/out',width:320,height:180,fps:24,frameCount:1},{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async()=>{},signal:new AbortController().signal},{storage}),/owner's storage namespace/);
+});

@@ -1,0 +1,21 @@
+services:
+  rim-distributed-render-worker:
+    build:
+      context: ..
+      dockerfile: services/render-worker/Dockerfile.distributed
+    image: rim-animation-distributed-render-worker:1.0.0
+    restart: unless-stopped
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?Set server-only service role key}
+      RIM_RENDER_ARTIFACT_BUCKET: rim-render-artifacts
+      RIM_DISTRIBUTED_CONCURRENCY: ${RIM_DISTRIBUTED_CONCURRENCY:-1}
+      RIM_RENDER_LEASE_SECONDS: ${RIM_RENDER_LEASE_SECONDS:-90}
+      RIM_DISTRIBUTED_TMP: /tmp/rim-distributed-render
+      FFMPEG_PATH: ffmpeg
+    tmpfs:
+      - /tmp/rim-distributed-render:size=5g,mode=0700
+    mem_limit: 7g
+    cpus: 2.5
+    pids_limit: 128
+    stop_grace_period: 45s

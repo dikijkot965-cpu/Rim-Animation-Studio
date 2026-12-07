@@ -14,14 +14,18 @@
     "typecheck": "tsc -b --pretty",
     "test:core": "node scripts/test-core.mjs",
     "test:worker": "node --test services/render-worker/server.test.mjs",
-    "test:all": "npm run test:core && npm run test:mesh && npm run test:mesh-domain && npm run test:camera && npm run test:worker && npm run test:mcp && npm run test:render && npm run test:browser",
+    "test:all": "npm run test:core && npm run test:mesh && npm run test:mesh-domain && npm run test:camera && npm run test:worker && npm run test:distributed-queue && npm run test:tasks && npm run test:quality && npm run test:cloud && npm run test:mcp && npm run test:render && npm run test:browser",
     "test:mesh": "node scripts/test-mesh-authoring.mjs",
     "test:render": "node scripts/test-render-pipeline.mjs",
     "mcp": "node services/mcp-server/server.mjs",
     "test:mcp": "node --test services/mcp-server/server.test.mjs",
     "test:browser": "node scripts/test-browser-render-parity.mjs",
     "test:camera": "node scripts/test-camera-timeline.mjs",
-    "test:mesh-domain": "node scripts/test-mesh-domain-guards.mjs"
+    "test:mesh-domain": "node scripts/test-mesh-domain-guards.mjs",
+    "test:quality": "node --test scripts/test-quality-continuity.mjs",
+    "test:cloud": "node --test scripts/test-cloud-storage.mjs scripts/test-supabase-project-transport.mjs",
+    "test:tasks": "node --test services/mcp-server/taskOrchestrator.test.mjs services/mcp-server/task-tools.test.mjs",
+    "test:distributed-queue": "node --test services/render-worker/distributedQueue.test.mjs services/render-worker/distributedRenderer.test.mjs services/render-worker/supabaseObjectStorage.test.mjs"
   },
   "dependencies": {
     "idb": "8.0.2",

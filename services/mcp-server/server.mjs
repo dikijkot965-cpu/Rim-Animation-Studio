@@ -10,6 +10,8 @@ import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
 import { renderSceneFramePng, evaluateCameraSettings } from './headlessRenderer.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
+import { DurableTaskStore, TASK_STAGES } from './taskOrchestrator.mjs';
+import { SupabaseRenderQueue } from '../render-worker/distributedQueue.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
 const SERVER_VERSION = '0.2.0';
@@ -18,6 +20,13 @@ const projectRoot = resolve(process.env.RIM_PROJECT_DIR ?? './projects');
 const workerUrl = (process.env.RIM_RENDER_WORKER_URL ?? '').replace(/\/$/, '');
 const workerToken = process.env.RIM_RENDER_TOKEN ?? '';
 const MAX_PROJECT_BYTES = 64 * 1024 * 1024;
+const taskStore = new DurableTaskStore({ rootDir: process.env.RIM_TASK_DIR ?? join(projectRoot, '.rim-tasks') });
+let distributedQueue;
+function getDistributedQueue() {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error('SUPABASE_URL and server-only SUPABASE_SERVICE_ROLE_KEY are required for distributed rendering');
+  distributedQueue ??= new SupabaseRenderQueue({ url: process.env.SUPABASE_URL, serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY, workerId: process.env.RIM_MCP_QUEUE_WORKER_ID ?? 'rim-mcp-enqueuer' });
+  return distributedQueue;
+}
 
 function safeJobId(value) {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) throw new Error('Invalid render job ID');
@@ -420,6 +429,15 @@ const tools = [
   { name: 'render_job_retry', description: 'Retry a failed or recovered render job when all source frames are present.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'render_job_cancel', description: 'Cancel and remove a render job. Completed jobs should be downloaded before cancellation.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'render_worker_health', description: 'Check connectivity and health of the configured FFmpeg render worker.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'studio_task_create', description: 'Create a durable, ordered multi-stage AI production task.', inputSchema: { type: 'object', properties: { projectName: { type: 'string' }, stages: { type: 'array', minItems: 1, maxItems: 9, items: { type: 'string', enum: TASK_STAGES } }, taskId: { type: 'string' } }, required: ['projectName','stages'], additionalProperties: false } },
+  { name: 'studio_task_status', description: 'Read durable AI production task state.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'], additionalProperties: false } },
+  { name: 'studio_task_start_stage', description: 'Start the next ordered stage.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','stage','expectedRevision'], additionalProperties: false } },
+  { name: 'studio_task_complete_stage', description: 'Complete the running stage.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, resultJson: { type: 'string', maxLength: 16000 } }, required: ['taskId','stage','expectedRevision','resultJson'], additionalProperties: false } },
+  { name: 'studio_task_fail_stage', description: 'Pause a task after a stage failure.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, error: { type: 'string', minLength: 1, maxLength: 2000 } }, required: ['taskId','stage','expectedRevision','error'], additionalProperties: false } },
+  { name: 'studio_task_cancel', description: 'Cancel a non-terminal durable AI production task using optimistic revision control.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','expectedRevision'], additionalProperties: false } },
+  { name: 'distributed_render_enqueue', description: 'Enqueue a render whose immutable PNG frames are already uploaded to the private Supabase render-artifact bucket. Multiple worker replicas can claim and encode it.', inputSchema: { type: 'object', properties: { projectId: { type: 'string', minLength: 1, maxLength: 120 }, sceneId: { type: 'string', minLength: 1, maxLength: 120 }, idempotencyKey: { type: 'string', minLength: 1, maxLength: 120 }, ownerId: { type: 'string', pattern: '^[0-9a-f-]{36}$' }, inputPrefix: { type: 'string', minLength: 1, maxLength: 700 }, outputPrefix: { type: 'string', minLength: 1, maxLength: 700 }, width: { type: 'integer', minimum: 16, maximum: 3840 }, height: { type: 'integer', minimum: 16, maximum: 2160 }, fps: { type: 'integer', minimum: 1, maximum: 60 }, frameCount: { type: 'integer', minimum: 1, maximum: 10800 }, maxOutputBytes: { type: 'integer', minimum: 1, maximum: 2147483648 }, priority: { type: 'integer', minimum: -1000, maximum: 1000 }, maxAttempts: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['projectId','sceneId','idempotencyKey','ownerId','inputPrefix','outputPrefix','width','height','fps','frameCount'], additionalProperties: false } },
+  { name: 'distributed_render_status', description: 'Read the durable status, attempts, progress and result of a distributed render job.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
+  { name: 'distributed_render_cancel', description: 'Cancel a queued or running distributed render; the worker lease is invalidated and the worker stops at its next cancellation check.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
 ];
 
 const READ_ONLY_TOOLS = new Set([
@@ -433,6 +451,8 @@ const READ_ONLY_TOOLS = new Set([
   'render_queue_list',
   'render_job_status',
   'render_worker_health',
+  'studio_task_status',
+  'distributed_render_status',
 ]);
 
 function isReadOnlyTool(name) {
@@ -622,6 +642,46 @@ async function callToolUnlocked(name, args = {}) {
       const response = await fetch(workerUrl + '/healthz', { signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error('Render worker health check failed: HTTP ' + response.status);
       return await response.json();
+    }
+    case 'studio_task_create':
+      return await taskStore.create({ projectName: args.projectName, stages: args.stages, taskId: args.taskId });
+    case 'studio_task_status':
+      return await taskStore.get(args.taskId);
+    case 'studio_task_start_stage':
+      return await taskStore.startStage(args.taskId, args.stage, args.expectedRevision);
+    case 'studio_task_complete_stage': {
+      let result;
+      try { result = JSON.parse(args.resultJson); } catch { throw new Error('resultJson must contain valid JSON'); }
+      return await taskStore.completeStage(args.taskId, args.stage, args.expectedRevision, result);
+    }
+    case 'studio_task_fail_stage':
+      return await taskStore.failStage(args.taskId, args.stage, args.expectedRevision, args.error);
+    case 'studio_task_cancel':
+      return await taskStore.cancel(args.taskId, args.expectedRevision);
+    case 'distributed_render_enqueue': {
+      const allowedOwnerId = process.env.RIM_MCP_CLOUD_OWNER_ID;
+      if (!allowedOwnerId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(allowedOwnerId) || args.ownerId !== allowedOwnerId) throw new Error('ownerId must match the valid RIM_MCP_CLOUD_OWNER_ID bound to this MCP instance');
+      const safeSegment = value => typeof value === 'string' && /^[A-Za-z0-9._-]{1,120}$/.test(value) && !value.includes('..');
+      const expectedPrefix = args.ownerId + '/' + args.projectId + '/' + args.sceneId + '/';
+      if (!safeSegment(args.projectId) || !safeSegment(args.sceneId) || !args.inputPrefix.startsWith(expectedPrefix) || !args.outputPrefix.startsWith(expectedPrefix)) throw new Error('Render prefixes must belong to the configured owner, project and scene');
+      const payload = { ownerId: args.ownerId, inputPrefix: args.inputPrefix, outputPrefix: args.outputPrefix, width: args.width, height: args.height, fps: args.fps, frameCount: args.frameCount };
+      if (args.maxOutputBytes !== undefined) payload.maxOutputBytes = args.maxOutputBytes;
+      return await getDistributedQueue().enqueue({ projectId: args.projectId, sceneId: args.sceneId, idempotencyKey: args.ownerId + ':' + args.idempotencyKey, payload, priority: args.priority ?? 0, maxAttempts: args.maxAttempts ?? 3 });
+    }
+    case 'distributed_render_status': {
+      const allowedOwnerId = process.env.RIM_MCP_CLOUD_OWNER_ID;
+      if (!allowedOwnerId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(allowedOwnerId)) throw new Error('A valid RIM_MCP_CLOUD_OWNER_ID is required to scope distributed render status');
+      const job = await getDistributedQueue().get(args.jobId);
+      if (job.payload?.ownerId !== allowedOwnerId) throw new Error('Distributed render job not found for this MCP owner');
+      return job;
+    }
+    case 'distributed_render_cancel': {
+      const allowedOwnerId = process.env.RIM_MCP_CLOUD_OWNER_ID;
+      if (!allowedOwnerId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(allowedOwnerId)) throw new Error('A valid RIM_MCP_CLOUD_OWNER_ID is required to scope distributed render cancellation');
+      const queue = getDistributedQueue();
+      const job = await queue.get(args.jobId);
+      if (job.payload?.ownerId !== allowedOwnerId) throw new Error('Distributed render job not found for this MCP owner');
+      return await queue.cancel(args.jobId, allowedOwnerId);
     }
     default:
       throw new Error('Unknown tool: ' + name);

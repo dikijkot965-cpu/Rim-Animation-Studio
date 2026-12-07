@@ -1,0 +1,12 @@
+FROM node:22-bookworm-slim
+ENV NODE_ENV=production FFMPEG_PATH=ffmpeg RIM_DISTRIBUTED_TMP=/tmp/rim-distributed-render
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/* \
+  && mkdir -p /app/services/render-worker /tmp/rim-distributed-render \
+  && chown -R node:node /app /tmp/rim-distributed-render
+WORKDIR /app
+COPY --chown=node:node services/render-worker/server.mjs ./services/render-worker/server.mjs
+COPY --chown=node:node services/render-worker/distributedQueue.mjs ./services/render-worker/distributedQueue.mjs
+COPY --chown=node:node services/render-worker/distributedRenderer.mjs ./services/render-worker/distributedRenderer.mjs
+COPY --chown=node:node services/render-worker/supabaseObjectStorage.mjs ./services/render-worker/supabaseObjectStorage.mjs
+USER node
+CMD ["node","services/render-worker/distributedRenderer.mjs"]
