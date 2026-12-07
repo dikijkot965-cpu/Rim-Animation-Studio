@@ -13,6 +13,17 @@ export class SkinningError extends Error {
 
 const toRadians = (degrees: number): number => degrees * Math.PI / 180;
 
+const SKINNING_LIMITS = {
+  vertices: 20_000,
+  polygons: 10_000,
+  polygonReferences: 100_000,
+  polygonVertices: 512,
+  influencesPerVertex: 8,
+  coordinateMagnitude: 100_000,
+  strokeWidth: 64,
+  identifierLength: 128,
+} as const;
+
 /** Convert a point from character bind-space into a bone's local coordinate frame. */
 function inverseBoneTransform(point: Point, start: Point, angle: number): Point {
   const radians = -toRadians(angle);
@@ -41,6 +52,46 @@ export function deformCharacterMesh(
   const mesh = character.mesh;
   if (!mesh) return { vertices: [], polygons: [] };
   if (!character.skeleton) throw new SkinningError('A weighted mesh requires a character skeleton');
+  if (!Array.isArray(mesh.vertices) || !Array.isArray(mesh.polygons) ||
+      mesh.vertices.length > SKINNING_LIMITS.vertices || mesh.polygons.length > SKINNING_LIMITS.polygons) {
+    throw new SkinningError('Mesh structure is invalid or exceeds the skinning resource budget');
+  }
+
+  let polygonReferences = 0;
+  const vertexIds = new Set<string>();
+  for (const vertex of mesh.vertices) {
+    if (!vertex || typeof vertex.id !== 'string' || !vertex.id.trim() ||
+        vertex.id.length > SKINNING_LIMITS.identifierLength || vertexIds.has(vertex.id) ||
+        !Number.isFinite(vertex.x) || !Number.isFinite(vertex.y) ||
+        Math.abs(vertex.x) > SKINNING_LIMITS.coordinateMagnitude ||
+        Math.abs(vertex.y) > SKINNING_LIMITS.coordinateMagnitude ||
+        !vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights)) {
+      throw new SkinningError('Mesh contains a malformed or duplicate vertex');
+    }
+    vertexIds.add(vertex.id);
+    const influenceIds = Object.keys(vertex.weights);
+    if (!influenceIds.length || influenceIds.length > SKINNING_LIMITS.influencesPerVertex) {
+      throw new SkinningError(`Vertex "${vertex.id}" exceeds the skinning influence budget`);
+    }
+  }
+  for (const polygon of mesh.polygons) {
+    if (!polygon || typeof polygon.id !== 'string' || !polygon.id.trim() ||
+        polygon.id.length > SKINNING_LIMITS.identifierLength ||
+        !Array.isArray(polygon.vertexIds) || polygon.vertexIds.length < 3 ||
+        polygon.vertexIds.length > SKINNING_LIMITS.polygonVertices ||
+        !Number.isInteger(polygon.layer) || polygon.layer < 0 ||
+        !Number.isFinite(polygon.strokeWidth) || polygon.strokeWidth < 0 ||
+        polygon.strokeWidth > SKINNING_LIMITS.strokeWidth ||
+        typeof polygon.fill !== 'string' || typeof polygon.stroke !== 'string') {
+      throw new SkinningError('Mesh contains a malformed polygon or exceeds the topology budget');
+    }
+    polygonReferences += polygon.vertexIds.length;
+    if (polygonReferences > SKINNING_LIMITS.polygonReferences ||
+        new Set(polygon.vertexIds).size !== polygon.vertexIds.length ||
+        polygon.vertexIds.some(id => !vertexIds.has(id))) {
+      throw new SkinningError(`Polygon "${polygon.id}" has invalid vertex references`);
+    }
+  }
 
   const safeScale = (value: number) => Math.max(0.25, Math.min(3, Number.isFinite(value) ? value : 1));
   const headScale = safeScale(character.proportions.headScale);
