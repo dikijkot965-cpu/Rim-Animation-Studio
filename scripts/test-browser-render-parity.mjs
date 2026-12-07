@@ -7,7 +7,7 @@ import { createServer } from 'node:net';
 import { renderSceneFramePng } from '../services/mcp-server/headlessRenderer.mjs';
 
 const root = resolve(import.meta.dirname, '..');
-const fixturePaths = ['fixtures/pixel-diff-v1.rimanim', 'fixtures/first-test-cartoon.rimanim'];
+const fixturePaths = ['fixtures/pixel-diff-v1.rimanim', 'fixtures/first-test-cartoon.rimanim', 'fixtures/pixel-diff-character-mesh.rimanim'];
 const fixtures = new Map(await Promise.all(fixturePaths.map(async fixturePath => [
   fixturePath,
   JSON.parse(await readFile(join(root, fixturePath), 'utf8')),
