@@ -72,6 +72,10 @@ try {
   }), null, 'per-vertex influence ceilings reject unbounded skinning work');
   assert.equal(commitCharacterMeshEdit({ ...character, skeleton: { ...skeleton, bones: [null] } }, emptyPolygonMesh), null,
     'malformed null bone records are rejected without throwing');
+  assert.equal(commitCharacterMeshEdit({ ...character, skeleton: { ...skeleton, bones: [{ ...skeleton.bones[0], id: 17 }] } }, emptyPolygonMesh), null,
+    'non-string bone identifiers are rejected before rig validation');
+  assert.equal(commitCharacterMeshEdit({ ...character, skeleton: { ...skeleton, rootBoneId: 17 } }, emptyPolygonMesh), null,
+    'non-string root identifiers are rejected before rig validation');
   assert.equal(commitCharacterMeshEdit({ ...character, skeleton: { ...skeleton, bones: Array(CHARACTER_MESH_LIMITS.skeletonBones + 1).fill(skeleton.bones[0]) } }, emptyPolygonMesh), null,
     'skeleton bone ceilings reject pathological hierarchy depth');
   assert.equal(commitCharacterMeshEdit(character, {
