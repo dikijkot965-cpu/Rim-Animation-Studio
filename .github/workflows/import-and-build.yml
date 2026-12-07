@@ -122,29 +122,29 @@ jobs:
           if (initialized.serverInfo?.name !== 'rim-animation-studio') throw new Error('Unexpected MCP server identity');
           const listed = await call(2, 'tools/list');
           if (!listed.tools.some(tool => tool.name === 'studio_render_scene_to_mp4')) throw new Error('Headless MP4 tool was not advertised');
-          const project = {
-            format: 'rimanim', schemaVersion: 1, id: 'container-smoke-project', name: 'Container MCP Smoke',
-            createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-            settings: { width: 160, height: 120, fps: 24 }, characters: [],
-            scenes: [{
-              id: 'container-smoke-scene', name: 'Container Smoke Scene', durationFrames: 2, background: '#ffffff',
-              characters: [], layers: [{
-                id: 'container-smoke-layer', name: 'Shapes', visible: true, locked: false, opacity: 1,
-                objects: [{ id: 'container-smoke-rect', kind: 'rect', x: 20, y: 20, width: 50, height: 40, stroke: '#111111', fill: '#e05a3f', strokeWidth: 2, opacity: 1 }],
-              }],
-            }],
-          };
-          const written = await invoke(3, 'studio_write_project', { name: 'container-smoke.rimanim', content: JSON.stringify(project) });
-          const read = await invoke(4, 'studio_read_project', { name: 'container-smoke.rimanim' });
+          import { readFile } from 'node:fs/promises';
+          const project = JSON.parse(await readFile('fixtures/first-test-cartoon.rimanim', 'utf8'));
+          const written = await invoke(3, 'studio_write_project', { name: 'first-test-cartoon.rimanim', content: JSON.stringify(project) });
+          const read = await invoke(4, 'studio_read_project', { name: 'first-test-cartoon.rimanim' });
           if (read.sha256 !== written.sha256) throw new Error('Project read/write hash mismatch');
           const worker = await invoke(5, 'render_worker_health');
           if (worker.status !== 'ok') throw new Error('Render Worker health check did not return ok');
           const rendered = await invoke(6, 'studio_render_scene_to_mp4', {
-            name: 'container-smoke.rimanim', sceneId: 'container-smoke-scene', timeoutMs: 60000,
+            name: 'first-test-cartoon.rimanim', sceneId: 'first-test-scene', timeoutMs: 300000,
           });
           if (!rendered.bytes || rendered.bytes <= 0) throw new Error('MCP render did not produce a non-empty MP4');
-          console.log('PASS: remote Streamable HTTP MCP initialized, listed tools, read/wrote a .rimanim project, reached the Worker, and rendered a real FFmpeg MP4 (' + rendered.bytes + ' bytes)');
+          console.log('PASS: remote MCP loaded the 5-second 640×360 / 24 FPS first cartoon fixture, reached the Worker and rendered a real FFmpeg MP4 (' + rendered.bytes + ' bytes)');
           NODE
+          mkdir -p release
+          docker compose -f compose.mcp.yml --env-file "$ENV_FILE" cp mcp-server:/var/lib/rim-mcp/projects/.rim-renders/first-test-cartoon.rimanim/first-test-scene.mp4 release/RIM-First-Test-Cartoon.mp4
+
+      - name: Upload first test cartoon MP4
+        uses: actions/upload-artifact@v4
+        with:
+          name: RIM-First-Test-Cartoon-MP4
+          path: release/RIM-First-Test-Cartoon.mp4
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Add Pages metadata
         run: touch dist/.nojekyll
