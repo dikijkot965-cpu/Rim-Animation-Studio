@@ -1,5 +1,5 @@
 import type { CharacterDNA, Point, SkeletonPose, SkeletonRig } from '../core/types';
-import { evaluateSkeleton } from './skeleton';
+import { evaluateSkeleton, SkeletonValidationError } from './skeleton';
 import { deformCharacterMesh, SkinningError } from './meshDeformation';
 
 type BoneTransform = ReturnType<typeof evaluateSkeleton>[number];
@@ -79,6 +79,22 @@ export function evaluateCharacterSkeleton(
  * Body parts are attached to evaluated bone transforms, so the editor and export
  * use the same geometry and animation pose.
  */
+function canUseProceduralFallback(character: CharacterDNA, rootPosition: Point, pose: SkeletonPose): boolean {
+  const rig = character.skeleton;
+  if (!rig || typeof rig.rootBoneId !== 'string' || !Array.isArray(rig.bones) ||
+      rig.bones.length === 0 || rig.bones.length > 256 ||
+      rig.bones.some(bone => !bone || typeof bone !== 'object' ||
+        typeof bone.id !== 'string' || typeof bone.name !== 'string' ||
+        (bone.parentId !== null && typeof bone.parentId !== 'string'))) return false;
+  if (!character.proportions || typeof character.proportions !== 'object' ||
+      Array.isArray(character.proportions) ||
+      !Number.isFinite(rootPosition?.x) || !Number.isFinite(rootPosition?.y) ||
+      !pose || typeof pose !== 'object' || Array.isArray(pose)) return false;
+  const poseEntries = Object.entries(pose);
+  return poseEntries.length <= 256 && poseEntries.every(([id, rotation]) =>
+    id.length > 0 && id.length <= 128 && Number.isFinite(rotation));
+}
+
 export function drawCharacter(
   ctx: CanvasRenderingContext2D,
   character: CharacterDNA,
@@ -114,9 +130,20 @@ export function drawCharacter(
       // A malformed imported skin must not take down the entire preview/export.
       // Fall through to the deterministic procedural skeleton renderer.
       if (!(error instanceof SkinningError)) throw error;
+      // A procedural fallback is only safe when the rig and animation inputs are
+      // independently bounded and structurally usable. Never feed the same corrupt
+      // imported skeleton into the fallback evaluator after rejecting its mesh.
+      if (!canUseProceduralFallback(character, rootPosition, pose)) return;
     }
   }
-  const transforms = evaluateCharacterSkeleton(character, rootPosition, pose);
+  let transforms: BoneTransform[];
+  try {
+    transforms = evaluateCharacterSkeleton(character, rootPosition, pose);
+  } catch (error) {
+    // Invalid project data is a recoverable rendering condition, not a preview/export crash.
+    if (error instanceof SkeletonValidationError || error instanceof TypeError || error instanceof RangeError) return;
+    throw error;
+  }
   const byId = new Map(transforms.map((bone) => [bone.boneId, bone]));
   const bone = (id: string) => byId.get(id);
   const palette = character.palette ?? [];
