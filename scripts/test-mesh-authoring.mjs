@@ -74,6 +74,13 @@ try {
     'invalid root positions must not crash the preview fallback');
   assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'huge', vertexIds: Array(513).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }, { x: 0, y: 0 }),
     SkinningError, 'oversized polygon topology is rejected before render-time work');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh }, { x: 0, y: 0 },
+    Object.fromEntries(Array.from({ length: 257 }, (_, index) => [`pose-${index}`, 0]))),
+    SkinningError, 'oversized pose maps are rejected before skeleton evaluation');
+  assert.throws(() => deformCharacterMesh({ ...character, skeleton: { ...character.skeleton, bones: [{ ...character.skeleton.bones[0], id: 'b'.repeat(129) }] }, mesh }, { x: 0, y: 0 }),
+    SkinningError, 'oversized bone identifiers are rejected before rig evaluation');
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [{ id: 'v', x: 0, y: 0, weights: { ['b'.repeat(129)]: 1 } }], polygons: [] } }, { x: 0, y: 0 }),
+    SkinningError, 'oversized bone influence identifiers are rejected before map lookup');
   const duplicatePolygonIds = { vertices: [], polygons: [
     { id: 'same', vertexIds: ['a', 'b', 'c'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 },
     { id: 'same', vertexIds: ['d', 'e', 'f'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 1 },
