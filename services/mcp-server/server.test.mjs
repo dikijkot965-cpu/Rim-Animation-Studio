@@ -386,6 +386,25 @@ test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene ge
   };
   assert.deepEqual(pixel(7, 7), [255, 0, 0, 255]);
   assert.deepEqual(pixel(1, 1), [255, 255, 255, 255]);
+
+  const cameraScene = { ...scene, camera: { x: 20, y: 16, zoom: 1, rotation: 0 } };
+  const cameraFrame = renderSceneFramePng(project, cameraScene, 1);
+  const cameraChunks = [];
+  let cameraOffset = 8;
+  while (cameraOffset < cameraFrame.png.length) {
+    const length = cameraFrame.png.readUInt32BE(cameraOffset);
+    const type = cameraFrame.png.toString('ascii', cameraOffset + 4, cameraOffset + 8);
+    if (type === 'IDAT') cameraChunks.push(cameraFrame.png.subarray(cameraOffset + 8, cameraOffset + 8 + length));
+    cameraOffset += length + 12;
+  }
+  const cameraRaw = inflateSync(Buffer.concat(cameraChunks));
+  const cameraPixel = (x, y) => {
+    const index = y * (32 * 4 + 1) + 1 + x * 4;
+    return [...cameraRaw.subarray(index, index + 4)];
+  };
+  assert.deepEqual(cameraPixel(2, 7), [255, 0, 0, 255], 'headless camera pan shifts rendered artwork consistently');
+  assert.deepEqual(cameraPixel(12, 7), [255, 255, 255, 255], 'camera pan moves the far edge out of the output frame');
+  assert.throws(() => renderSceneFramePng(project, { ...scene, camera: { x: 16, y: 16, zoom: 0, rotation: 0 } }, 1), /Camera zoom/);
 });
 
 test('MCP headless rigged character scene uploads bounded PNG frames and persists MP4 output', async t => {
