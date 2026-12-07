@@ -45,10 +45,12 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Install Chrome for real browser Canvas rendering
+        id: chrome
         uses: browser-actions/setup-chrome@v2
 
       - name: Run core, worker, MCP and browser pixel-diff tests
         env:
+          CHROMIUM_PATH: ${{ steps.chrome.outputs.chrome-path }}
           RIM_PIXEL_DIFF_REPORT: ${{ runner.temp }}/rim-pixel-diff-report.json
         run: npm run test:all
 
