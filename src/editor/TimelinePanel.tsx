@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Scene } from '../core/types';
-import { frameFromTimelinePosition, getTimelineVirtualWindow, stepTimelineFrame } from '../animation/timeline';
+import { frameFromTimelinePosition, getTimelineVirtualWindow, getTimelineViewportState, stepTimelineFrame } from '../animation/timeline';
 
 type Props = {
   scene: Scene;
@@ -140,8 +140,8 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
     }] : [];
     return [...objectTracks, ...characterTracks, ...cameraTracks];
   }, [scene]);
-  const window = getTimelineVirtualWindow(tracks.length, scroll.top, scroll.height, 25, 8);
-  const visibleTracks = tracks.slice(window.start, window.end);
+  const virtualWindow = getTimelineVirtualWindow(tracks.length, scroll.top, scroll.height, 25, 8);
+  const visibleTracks = tracks.slice(virtualWindow.start, virtualWindow.end);
 
   return <div
     ref={viewportRef}
@@ -152,7 +152,7 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
     ))}
   >
     <div ref={contentRef}>
-    <div aria-hidden="true" style={{ height: window.topSpacer }} />
+    <div aria-hidden="true" style={{ height: virtualWindow.topSpacer }} />
     {visibleTracks.map(track => <TrackRow
       key={track.key}
       label={track.label}
@@ -177,7 +177,7 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
         else if (track.kind === 'camera') onMoveCameraKeyframe(marker.frame, toFrame);
       }}
     />)}
-    <div aria-hidden="true" style={{ height: window.bottomSpacer }} />
+    <div aria-hidden="true" style={{ height: virtualWindow.bottomSpacer }} />
     {!tracks.length && <p className="timeline-empty">Добавьте рисунок или персонажа, чтобы создавать отдельные дорожки анимации</p>}
     </div>
   </div>;
