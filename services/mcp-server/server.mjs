@@ -8,7 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
-import { renderSceneFramePng } from './headlessRenderer.mjs';
+import { renderSceneFramePng, evaluateCameraSettings } from './headlessRenderer.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
 const SERVER_VERSION = '0.2.0';
@@ -164,12 +164,8 @@ function renderSceneFrameSvg(project, scene, requestedFrame) {
     '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="' + xml(scene.name) + ' frame ' + frame + '">',
     '<rect width="100%" height="100%" fill="' + xml(safeSvgColor(scene.background, 'Scene background')) + '"/>',
   ];
-  const camera = scene.camera ?? { x: width / 2, y: height / 2, zoom: 1, rotation: 0 };
-  const cameraX = finiteNumber(camera.x, 'Camera x', -100000, 100000);
-  const cameraY = finiteNumber(camera.y, 'Camera y', -100000, 100000);
-  const cameraZoom = finiteNumber(camera.zoom, 'Camera zoom', 0.1, 8);
-  const cameraRotation = finiteNumber(camera.rotation, 'Camera rotation', -360, 360);
-  parts.push('<g transform="translate(' + (width / 2) + ' ' + (height / 2) + ') rotate(' + (-cameraRotation) + ') scale(' + cameraZoom + ') translate(' + (-cameraX) + ' ' + (-cameraY) + ')">');
+  const camera = evaluateCameraSettings(scene.camera, width, height, frame);
+  parts.push('<g transform="translate(' + (width / 2) + ' ' + (height / 2) + ') rotate(' + (-camera.rotation) + ') scale(' + camera.zoom + ') translate(' + (-camera.x) + ' ' + (-camera.y) + ')">');
   let objectCount = 0;
   for (const { layer } of layers) {
     const layerOpacity = finiteNumber(layer.opacity, 'Layer opacity', 0, 1);
@@ -214,11 +210,21 @@ function validateDirectorScenePlan(plan, project) {
   if (!Number.isInteger(plan.durationFrames) || plan.durationFrames < 1 || plan.durationFrames > 10800) throw new Error('durationFrames must be an integer from 1 to 10,800');
   safeSvgColor(plan.background, 'Scene background');
   const cameraInput = plan.camera ?? { x: project.settings.width / 2, y: project.settings.height / 2, zoom: 1, rotation: 0 };
+  const seenCameraFrames = new Set();
+  const cameraKeyframes = (cameraInput.keyframes ?? []).map(key => {
+    if (!Number.isInteger(key.frame) || key.frame < 1 || key.frame > plan.durationFrames || seenCameraFrames.has(key.frame)) throw new Error('Camera keyframes must use unique integer frames inside the scene duration');
+    seenCameraFrames.add(key.frame);
+    const easing = key.easing ?? 'linear';
+    if (!['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(easing)) throw new Error('Unsupported camera keyframe easing');
+    return { id: randomUUID(), frame: key.frame, x: finiteNumber(key.x, 'Camera keyframe x', -100000, 100000), y: finiteNumber(key.y, 'Camera keyframe y', -100000, 100000), zoom: finiteNumber(key.zoom, 'Camera keyframe zoom', 0.1, 8), rotation: finiteNumber(key.rotation, 'Camera keyframe rotation', -360, 360), easing };
+  }).sort((a, b) => a.frame - b.frame);
+  if (!Array.isArray(cameraInput.keyframes ?? []) || cameraKeyframes.length > 1000) throw new Error('Camera keyframes must be an array of at most 1,000 entries');
   const camera = {
     x: finiteNumber(cameraInput.x, 'Camera x', -100000, 100000),
     y: finiteNumber(cameraInput.y, 'Camera y', -100000, 100000),
     zoom: finiteNumber(cameraInput.zoom, 'Camera zoom', 0.1, 8),
     rotation: finiteNumber(cameraInput.rotation, 'Camera rotation', -360, 360),
+    ...(cameraKeyframes.length ? { keyframes: cameraKeyframes } : {}),
   };
   if (!Array.isArray(plan.layers) || plan.layers.length < 1 || plan.layers.length > 100) throw new Error('Scene plan must contain 1 to 100 layers');
   let totalObjects = 0;
@@ -381,7 +387,7 @@ const tools = [
     plan: { type: 'object', properties: {
       sceneId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,80}$' }, name: { type: 'string', minLength: 1, maxLength: 120 },
       durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, background: { type: 'string', maxLength: 64 },
-      camera: { type: 'object', properties: { x: { type: 'number', minimum: -100000, maximum: 100000 }, y: { type: 'number', minimum: -100000, maximum: 100000 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 } }, required: ['x', 'y', 'zoom', 'rotation'], additionalProperties: false },
+      camera: { type: 'object', properties: { x: { type: 'number', minimum: -100000, maximum: 100000 }, y: { type: 'number', minimum: -100000, maximum: 100000 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, keyframes: { type: 'array', maxItems: 1000, items: { type: 'object', properties: { frame: { type: 'integer', minimum: 1 }, x: { type: 'number', minimum: -100000, maximum: 100000 }, y: { type: 'number', minimum: -100000, maximum: 100000 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear', 'ease-in', 'ease-out', 'ease-in-out'] } }, required: ['frame', 'x', 'y', 'zoom', 'rotation'], additionalProperties: false } } }, required: ['x', 'y', 'zoom', 'rotation'], additionalProperties: false },
       layers: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', properties: {
         name: { type: 'string', minLength: 1, maxLength: 120 }, visible: { type: 'boolean' }, locked: { type: 'boolean' },
         opacity: { type: 'number', minimum: 0, maximum: 1 }, zIndex: { type: 'number' },
