@@ -6,13 +6,15 @@ ENV NODE_ENV=production \
     RIM_MCP_TRANSPORT=http \
     RIM_PROJECT_DIR=/var/lib/rim-mcp/projects
 
-RUN mkdir -p /app/services/mcp-server /app/services/render-worker /app/src/core /var/lib/rim-mcp/projects \
+RUN mkdir -p /app/services/mcp-server /app/services/render-worker /app/src/core /app/src/production /app/src/quality /var/lib/rim-mcp/projects \
     && chown -R node:node /app /var/lib/rim-mcp
 
 WORKDIR /app
 COPY --chown=node:node package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY --chown=node:node src/core/projectSchema.mjs ./src/core/projectSchema.mjs
+COPY --chown=node:node src/production/directorPlanner.mjs ./src/production/directorPlanner.mjs
+COPY --chown=node:node src/quality/continuityAnalyzer.mjs ./src/quality/continuityAnalyzer.mjs
 COPY --chown=node:node services/mcp-server/server.mjs ./services/mcp-server/server.mjs
 COPY --chown=node:node services/mcp-server/headlessRenderer.mjs ./services/mcp-server/headlessRenderer.mjs
 COPY --chown=node:node services/mcp-server/headlessCharacterRenderer.mjs ./services/mcp-server/headlessCharacterRenderer.mjs
