@@ -4,29 +4,61 @@
 <body>
 <script type="module">
 import { drawSceneContent } from '/src/editor/CanvasStage.tsx';
+import { applyCameraTransform } from '/src/animation/camera.ts';
+import { evaluateSceneFrame } from '/src/animation/sceneEvaluator.ts';
 
-const response = await fetch('/fixtures/pixel-diff-v1.rimanim');
-if (!response.ok) throw new Error('Could not load .rimanim reference fixture: HTTP ' + response.status);
-const project = await response.json();
-
-window.renderRimPixelDiffFrames = () => project.scenes.flatMap(scene => [1, 6, 12].map(frame => {
-  const canvas = document.createElement('canvas');
-  canvas.width = project.settings.width;
-  canvas.height = project.settings.height;
-  const context = canvas.getContext('2d', { alpha: true, willReadFrequently: true });
-  if (!context) throw new Error('Canvas 2D context is unavailable');
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = scene.background;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  drawSceneContent(context, scene.layers, frame);
-  return {
-    sceneId: scene.id,
-    frame,
-    width: canvas.width,
-    height: canvas.height,
-    dataUrl: canvas.toDataURL('image/png')
-  };
+const fixtureDefinitions = [
+  { path: '/fixtures/pixel-diff-v1.rimanim', frames: [1, 6, 12] },
+  { path: '/fixtures/first-test-cartoon.rimanim', frames: [1, 24, 60, 120] }
+];
+const fixtures = await Promise.all(fixtureDefinitions.map(async definition => {
+  const response = await fetch(definition.path);
+  if (!response.ok) throw new Error('Could not load .rimanim fixture ' + definition.path + ': HTTP ' + response.status);
+  return { ...definition, project: await response.json() };
 }));
+
+window.renderRimPixelDiffFrames = () => fixtures.flatMap(fixture =>
+  fixture.project.scenes.flatMap(scene => fixture.frames.map(frame => {
+    const project = fixture.project;
+    const width = project.settings.width;
+    const height = project.settings.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d', { alpha: true, willReadFrequently: true });
+    if (!context) throw new Error('Canvas 2D context is unavailable');
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = scene.background;
+    context.fillRect(0, 0, width, height);
+
+    const evaluated = evaluateSceneFrame(scene, project.characters, frame, width, height);
+    const layers = evaluated.items.filter(item => item.kind === 'layer').map(item => item.layer);
+    const rigs = evaluated.items.filter(item => item.kind === 'character').map(item => ({
+      characterId: item.character.id,
+      character: item.character,
+      rig: item.character.skeleton,
+      pose: item.pose,
+      rootPosition: { x: item.transform.x, y: item.transform.y },
+      rotation: item.transform.rotation,
+      scaleX: item.transform.scaleX,
+      scaleY: item.transform.scaleY,
+      zIndex: item.zIndex
+    }));
+
+    context.save();
+    applyCameraTransform(context, scene.camera, width, height, frame);
+    drawSceneContent(context, layers, frame, rigs);
+    context.restore();
+    return {
+      fixture: fixture.path.replace(/^\\//, ''),
+      sceneId: scene.id,
+      frame,
+      width,
+      height,
+      dataUrl: canvas.toDataURL('image/png')
+    };
+  }))
+);
 window.rimPixelHarnessReady = true;
 </script>
 </body>
