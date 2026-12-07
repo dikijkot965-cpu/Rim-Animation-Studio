@@ -319,6 +319,89 @@
           ]
         }
       ]
+    },
+    {
+      "id": "pixel-diff-alpha",
+      "name": "Transparent background and alpha compositing",
+      "durationFrames": 12,
+      "background": "#00000000",
+      "characters": [],
+      "layers": [
+        {
+          "id": "alpha-back",
+          "name": "Alpha base",
+          "visible": true,
+          "locked": false,
+          "opacity": 1,
+          "zIndex": 0,
+          "objects": [
+            {
+              "id": "alpha-rect",
+              "kind": "rect",
+              "x": 12.25,
+              "y": 14.5,
+              "width": 72.5,
+              "height": 43.25,
+              "stroke": "#e63946cc",
+              "fill": "#457b9d80",
+              "strokeWidth": 2.5,
+              "opacity": 0.65
+            },
+            {
+              "id": "alpha-ellipse",
+              "kind": "ellipse",
+              "x": 49.5,
+              "y": 34.25,
+              "width": 62.5,
+              "height": 54.5,
+              "stroke": "#f1faeeaa",
+              "fill": "#a8dadc70",
+              "strokeWidth": 3.25,
+              "opacity": 0.72
+            }
+          ]
+        },
+        {
+          "id": "alpha-front",
+          "name": "Alpha foreground",
+          "visible": true,
+          "locked": false,
+          "opacity": 0.48,
+          "zIndex": 4,
+          "objects": [
+            {
+              "id": "alpha-path",
+              "kind": "path",
+              "x": 15.5,
+              "y": 68.25,
+              "width": 112.5,
+              "height": 28.5,
+              "points": [
+                {
+                  "x": 15.5,
+                  "y": 83.25
+                },
+                {
+                  "x": 47.25,
+                  "y": 68.25
+                },
+                {
+                  "x": 79.75,
+                  "y": 91.5
+                },
+                {
+                  "x": 128,
+                  "y": 72.25
+                }
+              ],
+              "stroke": "#ffb703e0",
+              "fill": "transparent",
+              "strokeWidth": 5.5,
+              "opacity": 0.83
+            }
+          ]
+        }
+      ]
     }
   ]
 }
