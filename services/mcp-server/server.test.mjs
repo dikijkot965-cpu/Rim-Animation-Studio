@@ -391,7 +391,7 @@ test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene ge
   assert.deepEqual(pixel(7, 7), [255, 0, 0, 255]);
   assert.deepEqual(pixel(1, 1), [255, 255, 255, 255]);
 
-  const cameraScene = { ...scene, camera: { x: 16, y: 16, zoom: 1, rotation: 0, keyframes: [{ id: 'cam-start', frame: 1, x: 16, y: 16, zoom: 1, rotation: 0 }, { id: 'cam-end', frame: 10, x: 20, y: 16, zoom: 1, rotation: 0 }] } };
+  const cameraScene = { ...scene, durationFrames: 10, camera: { x: 16, y: 16, zoom: 1, rotation: 0, keyframes: [{ id: 'cam-start', frame: 1, x: 16, y: 16, zoom: 1, rotation: 0 }, { id: 'cam-end', frame: 10, x: 20, y: 16, zoom: 1, rotation: 0 }] } };
   const cameraFrame = renderSceneFramePng(project, cameraScene, 5);
   const cameraChunks = [];
   let cameraOffset = 8;
