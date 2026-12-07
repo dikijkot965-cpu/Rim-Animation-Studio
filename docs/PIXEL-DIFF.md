@@ -10,13 +10,13 @@ Compare the production browser Canvas compositor with the independent Node.js he
 npm run test:browser
 ```
 
-The test starts Vite and headless Chromium, loads `pixel-diff-harness.html`, renders the selected frames through `CanvasStage.drawSceneContent`, renders the same frames through `renderSceneFramePng`, decodes both RGBA PNGs, and compares every channel of every pixel.
+The test starts Vite and headless Chromium, loads `pixel-diff-harness.html`, renders the selected frames through the production Canvas compositor and scene evaluator, renders the same frames through `renderSceneFramePng`, decodes both RGBA PNGs, and compares every channel of every pixel.
 
 CI installs Chromium and runs this test as part of `npm run test:all`.
 
 ## Current fixture coverage
 
-`fixtures/pixel-diff-v1.rimanim` contains five scenes. Frames 1, 6 and 12 are rendered from each scene, for 15 frame comparisons:
+`fixtures/pixel-diff-v1.rimanim` contains five scenes. Frames 1, 6 and 12 are rendered from each scene, for 15 vector/alpha regression comparisons:
 
 - Mixed vector composition with rectangle, ellipse, open path, overlap, z-order, opacity and animated transforms.
 - Isolated rectangle rendering.
@@ -24,7 +24,9 @@ CI installs Chromium and runs this test as part of `npm run test:all`.
 - Isolated open-path rendering.
 - Transparent background with partially transparent fills, strokes, objects and layers.
 
-The fixture uses a small 160×120 canvas for fast deterministic CI. It is not a substitute for 1920×1080 performance or visual acceptance tests.
+`fixtures/first-test-cartoon.rimanim` adds four characterization frames (1, 24, 60 and 120) from a 640×360 scene with two animated characters, pose keyframes, layer/character z-order and animated camera zoom. The browser path now uses `evaluateSceneFrame`, `applyCameraTransform` and the production `drawSceneContent` compositor. The Node path uses `renderSceneFramePng`, including its software character rasterizer and camera pass. Both PNGs are retained for visual inspection.
+
+The original vector fixture uses a small 160×120 canvas for fast deterministic CI. Neither fixture substitutes for 1920×1080 performance or mobile acceptance tests.
 
 ## Metrics
 
@@ -44,7 +46,7 @@ The JSON report includes:
 
 The two-unit tolerance is used only for the tolerant visible-pixel count. Exact visible mismatches and exact straight-RGBA mismatches are both reported. RGB is compared in premultiplied-alpha space because straight RGB values at nearly transparent antialiased edges can differ by up to 255 while contributing almost no visible color. Alpha itself is always compared directly; hidden RGB diagnostics are never discarded.
 
-For each tested frame, CI stores both the browser PNG and Node PNG alongside the JSON report. This allows visual inspection instead of relying on aggregate metrics alone.
+For each tested frame, CI stores both the browser PNG and Node PNG alongside the JSON report. Character/camera metrics are reported separately from the vector regression gate until their measured baseline has been reviewed. This allows visual inspection instead of relying on aggregate metrics alone.
 
 ## Thresholds
 
@@ -58,8 +60,8 @@ The first measured opaque baseline was 12 frames, with worst tolerant differing-
 
 ## Known limitations
 
-- Current fixtures cover vector primitives and alpha compositing, not the complete character rig/weighted-mesh path.
-- Text, imported images, masks, filters, onion-skin overlays, selection/draft overlays and camera effects need explicit fixture coverage when those rendering paths are supported.
+- The vector fixture remains the only threshold-gated suite. Character/camera frames are currently characterization-only: CI records all metrics and PNG evidence but does not invent an unmeasured character-raster tolerance. The cartoon uses procedural skeleton characters; weighted-mesh visual parity still needs a dedicated mesh fixture.
+- Text, imported images, masks, filters, onion-skin overlays, selection/draft overlays and camera effects beyond the animated camera transform need explicit fixture coverage.
 - The current test uses Chromium Canvas 2D and the Node software rasterizer; antialiasing algorithms are not guaranteed to produce identical edge coverage.
 - SSIM is not currently used. It may supplement pixel metrics for visual similarity but must not replace exact channel-level measurements.
 - A passing test does not prove mobile browser parity or production-resolution performance.
