@@ -54,6 +54,12 @@ jobs:
           RIM_PIXEL_DIFF_REPORT: ${{ runner.temp }}/rim-pixel-diff-report.json
         run: npm run test:all
 
+      - name: Smoke test deployed public MCP edge endpoint
+        run: |
+          BASE_URL="https://rim-animation-mcp.dikijkot965.workers.dev"
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 3 "$BASE_URL/healthz" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s);if(r.status!=='ok'||r.tools!==3)process.exit(1);console.log(r)})"
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 3 -X POST "$BASE_URL/mcp" -H "Content-Type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s);const n=(r.result?.tools??[]).map(t=>t.name);if(!n.includes('studio_ai_director_plan')||!n.includes('studio_quality_repair_plan'))process.exit(1);console.log(n)})"
+
       - name: Upload browser pixel-diff report
         if: always()
         uses: actions/upload-artifact@v4
