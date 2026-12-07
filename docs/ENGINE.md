@@ -97,3 +97,14 @@ Any change to coordinate conventions, project schema, skeleton limits, interpola
 3. Compatibility analysis for existing `.rimanim` files.
 4. Updated metrics and documentation when Pixel-Diff baselines change.
 5. Explicitly reported limitations; no broad tolerances to hide visual regressions.
+## 9. Canvas geometry hit-testing
+
+`src/animation/geometry.ts` mirrors the Canvas 2D object transform in reverse and then tests the rendered primitive rather than its axis-aligned bounds:
+- Paths are tested against each visible polyline segment.
+- Ellipses use their contour and fill region; corners of the enclosing rectangle are not selectable.
+- Rectangles distinguish filled interiors from transparent interiors and visible outlines.
+- Stroke width and editor pointer padding are included in the hit tolerance.
+- Signed scale values are preserved during inverse transforms, including mirrored objects.
+- Non-finite pointer, geometry and transform inputs fail closed.
+
+Core regression tests cover transparent and filled shapes, empty path bounds, stroke tolerance, rotation, non-uniform scaling, mirrored transforms and malformed pointer input. The hit-test geometry remains a pure domain helper so the same rules can be verified without a browser.
