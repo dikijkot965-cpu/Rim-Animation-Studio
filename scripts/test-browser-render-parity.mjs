@@ -196,7 +196,7 @@ try {
   await mkdir(join(reportPath, '..'), { recursive: true });
   await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
   for (const item of reports) {
-    console.log('PIXEL-DIFF', JSON.stringify({ frame: item.frame, differentPixelPercent: item.differentPixelPercent,
+    console.log('PIXEL-DIFF', JSON.stringify({ sceneId: item.sceneId, frame: item.frame, differentPixelPercent: item.differentPixelPercent,
       meanAbsoluteChannelError: item.meanAbsoluteChannelError, maxChannelError: item.maxChannelError,
       differenceBounds: item.differenceBounds }));
   }
