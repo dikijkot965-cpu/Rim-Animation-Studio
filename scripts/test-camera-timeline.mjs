@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '..');
+const out = mkdtempSync(join(root, '.rim-camera-test-'));
+writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
+try {
+  const sources = [
+    'src/core/types.ts',
+    'src/animation/interpolate.ts',
+    'src/animation/skeleton.ts',
+    'src/animation/camera.ts',
+    'src/animation/timeline.ts',
+    'src/animation/sceneEvaluator.ts',
+  ].map(path => join(root, path));
+  const compile = spawnSync('tsc', [
+    ...sources, '--target', 'ES2022', '--module', 'commonjs',
+    '--outDir', out, '--strict', '--skipLibCheck',
+  ], { stdio: 'inherit' });
+  if (compile.status !== 0) process.exit(compile.status ?? 1);
+
+  const { defaultCamera, resolveCamera, evaluateCamera, screenToWorldPoint, applyCameraTransform } =
+    await import(`file://${join(out, 'animation/camera.js')}`);
+  const { frameFromTimelinePosition, stepTimelineFrame } =
+    await import(`file://${join(out, 'animation/timeline.js')}`);
+  const { evaluateSceneFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}');
+  const width = 1920, height = 1080;
+  assert.deepEqual(defaultCamera(width, height), { x: 960, y: 540, zoom: 1, rotation: 0 });
+  assert.deepEqual(resolveCamera({ x: Infinity, y: NaN, zoom: 99, rotation: -999 }, width, height),
+    { x: 960, y: 540, zoom: 8, rotation: -360 });
+
+  const camera = {
+    x: 960, y: 540, zoom: 1, rotation: 0,
+    keyframes: [
+      { id: 'start', frame: 1, x: 100, y: 200, zoom: 1, rotation: 350, easing: 'ease-in-out' },
+      { id: 'end', frame: 101, x: 300, y: 400, zoom: 3, rotation: 10 },
+    ],
+  };
+  const middle = evaluateCamera(camera, width, height, 51);
+  assert.equal(middle.x, 200);
+  assert.equal(middle.y, 300);
+  assert.equal(middle.zoom, 2);
+  assert.ok(Math.abs(middle.rotation - 360) < 1e-10, 'camera rotation interpolates over the shortest angular path');
+  assert.deepEqual(evaluateCamera(camera, width, height, 1), { x: 100, y: 200, zoom: 1, rotation: 350, keyframes: camera.keyframes });
+  assert.equal(evaluateCamera(camera, width, height, 101).rotation, 10);
+  assert.equal(evaluateCamera(camera, width, height, 1000).zoom, 3);
+
+  const world = { x: 1234.5, y: 678.25 };
+  const screen = { x: 960 + (world.x - middle.x) * middle.zoom, y: 540 + (world.y - middle.y) * middle.zoom };
+  const recovered = screenToWorldPoint(screen, camera, width, height, 51);
+  assert.ok(Math.abs(recovered.x - world.x) < 1e-9);
+  assert.ok(Math.abs(recovered.y - world.y) < 1e-9, 'screen-to-world is the inverse camera mapping');
+  const calls = [];
+  const context = {
+    translate: (...args) => calls.push(['translate', ...args]),
+    rotate: (...args) => calls.push(['rotate', ...args]),
+    scale: (...args) => calls.push(['scale', ...args]),
+  };
+  applyCameraTransform(context, camera, width, height, 51);
+  assert.deepEqual(calls.map(call => call[0]), ['translate', 'rotate', 'scale', 'translate']);
+  assert.deepEqual(calls[0], ['translate', 960, 540]);
+  assert.deepEqual(calls[2], ['scale', 2, 2]);
+
+  assert.equal(frameFromTimelinePosition(100, 100, 800, 240), 1);
+  assert.equal(frameFromTimelinePosition(900, 100, 800, 240), 240);
+  assert.equal(frameFromTimelinePosition(500, 100, 800, 240), 120);
+  assert.equal(frameFromTimelinePosition(999, 100, 0, 240), 1);
+  assert.equal(frameFromTimelinePosition(Number.NaN, 100, 800, 240), 1);
+  assert.equal(stepTimelineFrame(1, -1, 240), 1);
+  assert.equal(stepTimelineFrame(240, 1, 240), 240);
+  assert.equal(stepTimelineFrame(100, 10, 240), 110);
+  assert.equal(stepTimelineFrame(Number.NaN, 1, Number.NaN), 1);
+
+  // Large-scene evaluator regression: many vector tracks and character tracks
+  // are evaluated deterministically over a representative 120-frame window.
+  const objects = Array.from({ length: 5000 }, (_, index) => ({
+    id: 'object-' + index, kind: 'rect', x: index % width, y: index % height,
+    width: 12, height: 12, stroke: '#000', fill: '#fff', strokeWidth: 1, opacity: 1,
+    keyframes: [
+      { id: 'o-' + index + '-a', frame: 1, x: index % width, y: index % height, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+      { id: 'o-' + index + '-b', frame: 120, x: (index + 90) % width, y: (index + 45) % height, rotation: 90, scaleX: 1.2, scaleY: 0.8, opacity: 0.7 },
+    ],
+  }));
+  const layer = { id: 'bulk', name: 'Bulk', visible: true, locked: false, opacity: 1, objects };
+  const character = {
+    id: 'actor-dna', name: 'Actor', description: '', palette: [], locked: false, referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
+    skeleton: { rootBoneId: 'root', bones: [{ id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180 }] },
+  };
+  const characters = Array.from({ length: 100 }, (_, index) => ({
+    id: 'instance-' + index, characterId: character.id, name: 'Actor ' + index,
+    zIndex: index + 1,
+    keyframes: [
+      { id: 'c-' + index + '-a', frame: 1, x: index * 2, y: 500, rotation: 0, scaleX: 1, scaleY: 1 },
+      { id: 'c-' + index + '-b', frame: 120, x: index * 2 + 40, y: 520, rotation: 30, scaleX: 1, scaleY: 1 },
+    ],
+  }));
+  const scene = {
+    id: 'large-scene', name: 'Large scene', durationFrames: 120, background: '#fff',
+    layers: [layer], characters,
+  };
+  const start = process.hrtime.bigint();
+  let evaluated = 0;
+  for (let frame = 1; frame <= 120; frame += 1) {
+    const result = evaluateSceneFrame(scene, [character], frame, width, height);
+    assert.equal(result.items.length, 101);
+    assert.equal(result.items[0].kind, 'layer');
+    assert.equal(result.items[0].objects.length, 5000);
+    assert.equal(result.items.at(-1).kind, 'character');
+    evaluated += result.items[0].objects.length;
+  }
+  const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
+  assert.equal(evaluated, 600000);
+  assert.ok(elapsedMs < 15000, `600,000 object evaluations should complete under the 15s CI budget (actual ${elapsedMs.toFixed(1)}ms)`);
+  console.log(`PASS: camera/keyframe inversion, timeline bounds and 600,000 large-scene object evaluations (${elapsedMs.toFixed(1)}ms)`);
+} finally {
+  rmSync(out, { recursive: true, force: true });
+}
