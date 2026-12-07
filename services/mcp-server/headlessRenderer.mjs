@@ -164,7 +164,11 @@ function drawShape(data, width, height, object, frame, layerOpacity, operationBu
         for (let px = box.left; px <= box.right; px += 1) {
           const wx = px + 0.5;
           const wy = py + 0.5;
-          const t = lengthSquared ? Math.max(0, Math.min(1, ((wx - a.x) * vx + (wy - a.y) * vy) / lengthSquared)) : 0;
+          const projection = lengthSquared ? ((wx - a.x) * vx + (wy - a.y) * vy) / lengthSquared : 0;
+          // CanvasRenderingContext2D defaults to butt caps. Keep the first and last
+          // path endpoints flat instead of extending their stroke into round caps.
+          if ((i === 1 && projection < 0) || (i === points.length - 1 && projection > 1)) continue;
+          const t = Math.max(0, Math.min(1, projection));
           const dx = wx - (a.x + t * vx);
           const dy = wy - (a.y + t * vy);
           const distance = Math.sqrt(dx * dx + dy * dy);
