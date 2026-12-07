@@ -10,7 +10,7 @@ import { buildFfmpegArgs, validateRenderJob } from './server.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DEFAULT_LIMITS={maxWidth:3840,maxHeight:2160,maxFps:60,maxFrames:10800,maxFrameBytes:12*1024*1024,maxJobBytes:2*1024*1024*1024,maxOutputBytes:2*1024*1024*1024,renderTimeoutMs:30*60*1000};
 function safePrefix(value,ownerId,label) {
-  if(typeof value!=='string'||value.length>700||!value.startsWith(ownerId+'/')||value.includes('\\')||value.split('/').some(part=>!part||part==='.'||part==='..')) throw new TypeError(label+' must be a normalized path inside the owner's storage namespace');
+  if(typeof value!=='string'||value.length>700||!value.startsWith(ownerId+'/')||value.includes('\\')||value.split('/').some(part=>!part||part==='.'||part==='..')) throw new TypeError(label+" must be a normalized path inside the owner's storage namespace");
   return value;
 }
 function pngDimensions(bytes) {
