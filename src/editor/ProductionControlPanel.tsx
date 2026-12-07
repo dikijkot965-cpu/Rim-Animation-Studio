@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';\nimport type { CSSProperties } from 'react';
+import { useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 import type { RimProject } from '../core/types';
 import { interpolateKeyframes } from '../animation/interpolate';
 import { renderSceneFrame } from '../animation/videoExport';
