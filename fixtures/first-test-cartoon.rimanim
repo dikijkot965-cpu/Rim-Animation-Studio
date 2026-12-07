@@ -412,7 +412,11 @@
         "x": 320,
         "y": 180,
         "zoom": 1,
-        "rotation": 0
+        "rotation": 0,
+        "keyframes": [
+          { "id": "camera-opening", "frame": 1, "x": 320, "y": 180, "zoom": 1, "rotation": 0, "easing": "ease-in-out" },
+          { "id": "camera-push-in", "frame": 120, "x": 320, "y": 180, "zoom": 1.08, "rotation": 0, "easing": "ease-in-out" }
+        ]
       },
       "layers": [
         {
