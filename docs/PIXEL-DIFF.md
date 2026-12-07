@@ -46,7 +46,7 @@ The JSON report includes:
 
 The two-unit tolerance is used only for the tolerant visible-pixel count. Exact visible mismatches and exact straight-RGBA mismatches are both reported. RGB is compared in premultiplied-alpha space because straight RGB values at nearly transparent antialiased edges can differ by up to 255 while contributing almost no visible color. Alpha itself is always compared directly; hidden RGB diagnostics are never discarded.
 
-For each tested frame, CI stores both the browser PNG and Node PNG alongside the JSON report. Character/camera metrics are reported separately from the vector regression gate until their measured baseline has been reviewed. This allows visual inspection instead of relying on aggregate metrics alone.
+For each tested frame, CI stores both the browser PNG and Node PNG alongside the JSON report. Vector and procedural-character/camera metrics are evaluated against their own measured regression ceilings; weighted-mesh metrics remain characterization-only pending review of their baseline. This allows visual inspection instead of relying on aggregate metrics alone.
 
 ## Thresholds
 
