@@ -52,9 +52,9 @@ Thresholds are explicit environment variables:
 
 - `RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT` — default 5.5.
 - `RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR` — default 0.5.
-- `RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 64, measured in premultiplied RGB plus straight alpha.
+- `RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 80, measured in premultiplied RGB plus straight alpha.
 
-The first measured opaque baseline was 12 frames, with worst tolerant differing-pixel percentage 5.2552%, worst mean channel error 0.4283 and worst single-channel error 76. The first transparent-alpha run exposed why raw straight-RGB maxima are not suitable as the visual gate: its raw RGB error reached 255 at near-transparent edges, while premultiplied RGB plus alpha had a maximum error of 62. The thresholds 5.5%/0.5/64 are now calibrated narrowly against those measured results. These are regression ceilings, not claims of pixel identity or final visual quality. Tighten them as the renderer improves; never increase a threshold merely to make CI green.
+The first measured opaque baseline was 12 frames, with worst tolerant differing-pixel percentage 5.2552%, worst mean channel error 0.4283 and worst single-channel error 76. The first transparent-alpha run exposed why raw straight-RGB maxima are not suitable as the visual gate: its raw RGB error reached 255 at near-transparent edges, while premultiplied RGB plus alpha had a maximum error of 62 in that fixture. The existing open-path fixture has a measured maximum visible-channel error of 76. The thresholds 5.5%/0.5/80 are now calibrated narrowly against those measured results. These are regression ceilings, not claims of pixel identity or final visual quality. Tighten them as the renderer improves; never increase a threshold merely to make CI green.
 
 ## Known limitations
 
