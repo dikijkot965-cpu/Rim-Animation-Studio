@@ -1,0 +1,740 @@
+{
+  "format": "rimanim",
+  "schemaVersion": 1,
+  "id": "rim-pixel-diff-1920x1080-v1",
+  "name": "RIM Pixel-Diff Reference — 1920×1080",
+  "createdAt": "2026-12-07T10:12:13.576Z",
+  "updatedAt": "2026-12-07T10:12:13.576Z",
+  "settings": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 24
+  },
+  "characters": [
+    {
+      "id": "char-cat",
+      "name": "Кот",
+      "description": "Персонаж тестового мультфильма. Тёмно-зелёная одежда, спокойная мимика, дружелюбный жест приветствия.",
+      "palette": [
+        "#263d35",
+        "#e6c3a4",
+        "#26302b"
+      ],
+      "locked": true,
+      "referenceAssetIds": [],
+      "proportions": {
+        "headScale": 1.05,
+        "torsoScale": 1,
+        "limbScale": 0.96
+      },
+      "appearance": {
+        "hair": "тёмные волосы",
+        "eyes": "тёмные",
+        "clothing": "тёмно-зелёная толстовка и чёрные брюки",
+        "accessories": [
+          "значок на груди"
+        ]
+      },
+      "skeleton": {
+        "rootBoneId": "pelvis",
+        "bones": [
+          {
+            "id": "pelvis",
+            "name": "Таз",
+            "parentId": null,
+            "length": 138,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -20,
+            "maxRotation": 20
+          },
+          {
+            "id": "torso",
+            "name": "Туловище",
+            "parentId": "pelvis",
+            "length": 312,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -18,
+            "maxRotation": 18,
+            "attachment": 0.5
+          },
+          {
+            "id": "neck",
+            "name": "Шея",
+            "parentId": "torso",
+            "length": 60,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -25,
+            "maxRotation": 25,
+            "attachment": 0.92
+          },
+          {
+            "id": "head",
+            "name": "Голова",
+            "parentId": "neck",
+            "length": 132,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -35,
+            "maxRotation": 35
+          },
+          {
+            "id": "upper-arm-left",
+            "name": "Плечо слева",
+            "parentId": "torso",
+            "length": 144,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -95,
+            "maxRotation": 95,
+            "attachment": 0.82
+          },
+          {
+            "id": "forearm-left",
+            "name": "Предплечье слева",
+            "parentId": "upper-arm-left",
+            "length": 126,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -135,
+            "maxRotation": 135
+          },
+          {
+            "id": "hand-left",
+            "name": "Кисть слева",
+            "parentId": "forearm-left",
+            "length": 54,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -80,
+            "maxRotation": 80
+          },
+          {
+            "id": "upper-arm-right",
+            "name": "Плечо справа",
+            "parentId": "torso",
+            "length": 144,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -95,
+            "maxRotation": 95,
+            "attachment": 0.82
+          },
+          {
+            "id": "forearm-right",
+            "name": "Предплечье справа",
+            "parentId": "upper-arm-right",
+            "length": 126,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -135,
+            "maxRotation": 135
+          },
+          {
+            "id": "hand-right",
+            "name": "Кисть справа",
+            "parentId": "forearm-right",
+            "length": 54,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -80,
+            "maxRotation": 80
+          },
+          {
+            "id": "thigh-left",
+            "name": "Бедро слева",
+            "parentId": "pelvis",
+            "length": 195,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -75,
+            "maxRotation": 75,
+            "attachment": 0.25
+          },
+          {
+            "id": "shin-left",
+            "name": "Голень слева",
+            "parentId": "thigh-left",
+            "length": 180,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -110,
+            "maxRotation": 110
+          },
+          {
+            "id": "foot-left",
+            "name": "Ступня слева",
+            "parentId": "shin-left",
+            "length": 72,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -45,
+            "maxRotation": 45
+          },
+          {
+            "id": "thigh-right",
+            "name": "Бедро справа",
+            "parentId": "pelvis",
+            "length": 195,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -75,
+            "maxRotation": 75,
+            "attachment": 0.75
+          },
+          {
+            "id": "shin-right",
+            "name": "Голень справа",
+            "parentId": "thigh-right",
+            "length": 180,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -110,
+            "maxRotation": 110
+          },
+          {
+            "id": "foot-right",
+            "name": "Ступня справа",
+            "parentId": "shin-right",
+            "length": 72,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -45,
+            "maxRotation": 45
+          }
+        ]
+      }
+    },
+    {
+      "id": "char-zlyden",
+      "name": "Злыдень",
+      "description": "Персонаж тестового мультфильма. Графитовая одежда, светлая рубашка, сдержанная мимика.",
+      "palette": [
+        "#46515d",
+        "#dfb99c",
+        "#3a302b"
+      ],
+      "locked": true,
+      "referenceAssetIds": [],
+      "proportions": {
+        "headScale": 1,
+        "torsoScale": 1.04,
+        "limbScale": 1
+      },
+      "appearance": {
+        "hair": "тёмно-каштановые волосы",
+        "eyes": "серые",
+        "clothing": "графитовая куртка и тёмные брюки",
+        "accessories": []
+      },
+      "skeleton": {
+        "rootBoneId": "pelvis",
+        "bones": [
+          {
+            "id": "pelvis",
+            "name": "Таз",
+            "parentId": null,
+            "length": 138,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -20,
+            "maxRotation": 20
+          },
+          {
+            "id": "torso",
+            "name": "Туловище",
+            "parentId": "pelvis",
+            "length": 312,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -18,
+            "maxRotation": 18,
+            "attachment": 0.5
+          },
+          {
+            "id": "neck",
+            "name": "Шея",
+            "parentId": "torso",
+            "length": 60,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -25,
+            "maxRotation": 25,
+            "attachment": 0.92
+          },
+          {
+            "id": "head",
+            "name": "Голова",
+            "parentId": "neck",
+            "length": 132,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -35,
+            "maxRotation": 35
+          },
+          {
+            "id": "upper-arm-left",
+            "name": "Плечо слева",
+            "parentId": "torso",
+            "length": 144,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -95,
+            "maxRotation": 95,
+            "attachment": 0.82
+          },
+          {
+            "id": "forearm-left",
+            "name": "Предплечье слева",
+            "parentId": "upper-arm-left",
+            "length": 126,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -135,
+            "maxRotation": 135
+          },
+          {
+            "id": "hand-left",
+            "name": "Кисть слева",
+            "parentId": "forearm-left",
+            "length": 54,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -80,
+            "maxRotation": 80
+          },
+          {
+            "id": "upper-arm-right",
+            "name": "Плечо справа",
+            "parentId": "torso",
+            "length": 144,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -95,
+            "maxRotation": 95,
+            "attachment": 0.82
+          },
+          {
+            "id": "forearm-right",
+            "name": "Предплечье справа",
+            "parentId": "upper-arm-right",
+            "length": 126,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -135,
+            "maxRotation": 135
+          },
+          {
+            "id": "hand-right",
+            "name": "Кисть справа",
+            "parentId": "forearm-right",
+            "length": 54,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -80,
+            "maxRotation": 80
+          },
+          {
+            "id": "thigh-left",
+            "name": "Бедро слева",
+            "parentId": "pelvis",
+            "length": 195,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -75,
+            "maxRotation": 75,
+            "attachment": 0.25
+          },
+          {
+            "id": "shin-left",
+            "name": "Голень слева",
+            "parentId": "thigh-left",
+            "length": 180,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -110,
+            "maxRotation": 110
+          },
+          {
+            "id": "foot-left",
+            "name": "Ступня слева",
+            "parentId": "shin-left",
+            "length": 72,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -45,
+            "maxRotation": 45
+          },
+          {
+            "id": "thigh-right",
+            "name": "Бедро справа",
+            "parentId": "pelvis",
+            "length": 195,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -75,
+            "maxRotation": 75,
+            "attachment": 0.75
+          },
+          {
+            "id": "shin-right",
+            "name": "Голень справа",
+            "parentId": "thigh-right",
+            "length": 180,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -110,
+            "maxRotation": 110
+          },
+          {
+            "id": "foot-right",
+            "name": "Ступня справа",
+            "parentId": "shin-right",
+            "length": 72,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -45,
+            "maxRotation": 45
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "first-test-scene",
+      "name": "Знакомство у фонаря",
+      "durationFrames": 120,
+      "background": "#dce8ed",
+      "camera": {
+        "x": 960,
+        "y": 540,
+        "zoom": 1,
+        "rotation": 0,
+        "keyframes": [
+          {
+            "id": "camera-opening",
+            "frame": 1,
+            "x": 960,
+            "y": 540,
+            "zoom": 1,
+            "rotation": 0,
+            "easing": "ease-in-out"
+          },
+          {
+            "id": "camera-push-in",
+            "frame": 120,
+            "x": 960,
+            "y": 540,
+            "zoom": 1.08,
+            "rotation": 0,
+            "easing": "ease-in-out"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "id": "background",
+          "name": "Городская улица",
+          "visible": true,
+          "locked": true,
+          "opacity": 1,
+          "zIndex": 0,
+          "objects": [
+            {
+              "id": "building-left",
+              "kind": "rect",
+              "x": 54,
+              "y": 336,
+              "width": 465,
+              "height": 564,
+              "stroke": "#5e6264",
+              "fill": "#b6b2a6",
+              "strokeWidth": 6,
+              "opacity": 1
+            },
+            {
+              "id": "building-right",
+              "kind": "rect",
+              "x": 1425,
+              "y": 270,
+              "width": 450,
+              "height": 630,
+              "stroke": "#5e6264",
+              "fill": "#c2b9a7",
+              "strokeWidth": 6,
+              "opacity": 1
+            },
+            {
+              "id": "window-a",
+              "kind": "rect",
+              "x": 120,
+              "y": 420,
+              "width": 102,
+              "height": 144,
+              "stroke": "#4a555c",
+              "fill": "#7f9aa3",
+              "strokeWidth": 6,
+              "opacity": 1
+            },
+            {
+              "id": "window-b",
+              "kind": "rect",
+              "x": 285,
+              "y": 420,
+              "width": 102,
+              "height": 144,
+              "stroke": "#4a555c",
+              "fill": "#7f9aa3",
+              "strokeWidth": 6,
+              "opacity": 1
+            },
+            {
+              "id": "window-c",
+              "kind": "rect",
+              "x": 1500,
+              "y": 375,
+              "width": 108,
+              "height": 156,
+              "stroke": "#4a555c",
+              "fill": "#7f9aa3",
+              "strokeWidth": 6,
+              "opacity": 1
+            },
+            {
+              "id": "window-d",
+              "kind": "rect",
+              "x": 1674,
+              "y": 375,
+              "width": 108,
+              "height": 156,
+              "stroke": "#4a555c",
+              "fill": "#7f9aa3",
+              "strokeWidth": 6,
+              "opacity": 1
+            },
+            {
+              "id": "street",
+              "kind": "rect",
+              "x": 0,
+              "y": 900,
+              "width": 1920,
+              "height": 180,
+              "stroke": "#696d67",
+              "fill": "#777c72",
+              "strokeWidth": 3,
+              "opacity": 1
+            },
+            {
+              "id": "curb",
+              "kind": "rect",
+              "x": 0,
+              "y": 894,
+              "width": 1920,
+              "height": 15,
+              "stroke": "#b4b0a4",
+              "fill": "#c7c1b4",
+              "strokeWidth": 0,
+              "opacity": 1
+            },
+            {
+              "id": "lamp-post",
+              "kind": "rect",
+              "x": 942,
+              "y": 354,
+              "width": 21,
+              "height": 540,
+              "stroke": "#333c3d",
+              "fill": "#333c3d",
+              "strokeWidth": 0,
+              "opacity": 1
+            },
+            {
+              "id": "lamp-top",
+              "kind": "ellipse",
+              "x": 897,
+              "y": 306,
+              "width": 111,
+              "height": 84,
+              "stroke": "#31393a",
+              "fill": "#e6c77d",
+              "strokeWidth": 6,
+              "opacity": 1
+            },
+            {
+              "id": "lamp-glow",
+              "kind": "ellipse",
+              "x": 855,
+              "y": 255,
+              "width": 195,
+              "height": 186,
+              "stroke": "#e6c77d",
+              "fill": "#e6c77d",
+              "strokeWidth": 0,
+              "opacity": 1
+            }
+          ]
+        },
+        {
+          "id": "characters-layer",
+          "name": "Персонажи",
+          "visible": true,
+          "locked": false,
+          "opacity": 1,
+          "zIndex": 10,
+          "objects": []
+        }
+      ],
+      "characters": [
+        {
+          "id": "instance-cat",
+          "characterId": "char-cat",
+          "name": "Кот",
+          "keyframes": [
+            {
+              "id": "cat-start",
+              "frame": 1,
+              "x": 585,
+              "y": 600,
+              "rotation": 0,
+              "scaleX": 1,
+              "scaleY": 1
+            },
+            {
+              "id": "cat-end",
+              "frame": 120,
+              "x": 630,
+              "y": 600,
+              "rotation": 0,
+              "scaleX": 1,
+              "scaleY": 1
+            }
+          ],
+          "poseKeyframes": [
+            {
+              "id": "cat-wave-start",
+              "frame": 1,
+              "pose": {
+                "upper-arm-right": -112,
+                "forearm-right": -24
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "cat-wave-high",
+              "frame": 24,
+              "pose": {
+                "upper-arm-right": -132,
+                "forearm-right": -48
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "cat-wave-low",
+              "frame": 48,
+              "pose": {
+                "upper-arm-right": -104,
+                "forearm-right": -18
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "cat-wave-high-2",
+              "frame": 72,
+              "pose": {
+                "upper-arm-right": -132,
+                "forearm-right": -48
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "cat-wave-low-2",
+              "frame": 96,
+              "pose": {
+                "upper-arm-right": -104,
+                "forearm-right": -18
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "cat-wave-end",
+              "frame": 120,
+              "pose": {
+                "upper-arm-right": -112,
+                "forearm-right": -24
+              },
+              "easing": "ease-in-out"
+            }
+          ],
+          "zIndex": 11
+        },
+        {
+          "id": "instance-zlyden",
+          "characterId": "char-zlyden",
+          "name": "Злыдень",
+          "keyframes": [
+            {
+              "id": "z-start",
+              "frame": 1,
+              "x": 1395,
+              "y": 600,
+              "rotation": 0,
+              "scaleX": 1,
+              "scaleY": 1
+            },
+            {
+              "id": "z-mid",
+              "frame": 60,
+              "x": 1260,
+              "y": 600,
+              "rotation": 0,
+              "scaleX": 1,
+              "scaleY": 1
+            },
+            {
+              "id": "z-end",
+              "frame": 120,
+              "x": 1215,
+              "y": 600,
+              "rotation": 0,
+              "scaleX": 1,
+              "scaleY": 1
+            }
+          ],
+          "poseKeyframes": [
+            {
+              "id": "z-pose-start",
+              "frame": 1,
+              "pose": {
+                "head": -4,
+                "upper-arm-left": 8
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "z-pose-mid",
+              "frame": 60,
+              "pose": {
+                "head": 4,
+                "upper-arm-left": -8
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "z-pose-end",
+              "frame": 120,
+              "pose": {
+                "head": 0,
+                "upper-arm-left": 0
+              },
+              "easing": "ease-in-out"
+            }
+          ],
+          "zIndex": 12
+        }
+      ]
+    }
+  ]
+}
