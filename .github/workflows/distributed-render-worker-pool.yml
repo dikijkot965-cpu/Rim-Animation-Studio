@@ -1,6 +1,6 @@
 name: RIM distributed render worker pool
 
-on:
+"on":
   workflow_dispatch:
     inputs:
       replicas:
@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   render-worker:
-    if: ${{ matrix.replica <= fromJSON(inputs.replicas) }}
+    if: ${{ github.event_name == 'workflow_dispatch' && matrix.replica <= fromJSON(inputs.replicas) }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
