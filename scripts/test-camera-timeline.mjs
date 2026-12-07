@@ -14,6 +14,7 @@ try {
     'src/animation/camera.ts',
     'src/animation/timeline.ts',
     'src/animation/sceneEvaluator.ts',
+    'src/core/projectMutations.ts',
   ].map(path => join(root, path));
   const compile = spawnSync('tsc', [
     ...sources, '--target', 'ES2022', '--module', 'commonjs',
@@ -26,6 +27,8 @@ try {
   const { frameFromTimelinePosition, stepTimelineFrame } =
     await import(`file://${join(out, 'animation/timeline.js')}`);
   const { evaluateSceneFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
+  const { moveCameraKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
+  const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const width = 1920, height = 1080;
   assert.deepEqual(defaultCamera(width, height), { x: 960, y: 540, zoom: 1, rotation: 0 });
   assert.deepEqual(resolveCamera({ x: Infinity, y: NaN, zoom: 99, rotation: -999 }, width, height),
@@ -83,6 +86,26 @@ try {
   assert.equal(stepTimelineFrame(240, 1, 240), 240);
   assert.equal(stepTimelineFrame(100, 10, 240), 110);
   assert.equal(stepTimelineFrame(Number.NaN, 1, Number.NaN), 1);
+  const cameraProject = createProject('Camera timeline mutation');
+  const cameraSceneId = cameraProject.scenes[0].id;
+  cameraProject.scenes[0].durationFrames = 120;
+  cameraProject.scenes[0].camera = {
+    x: 960, y: 540, zoom: 1, rotation: 0,
+    keyframes: [
+      { id: 'camera-a', frame: 1, x: 960, y: 540, zoom: 1, rotation: 0 },
+      { id: 'camera-b', frame: 60, x: 1000, y: 560, zoom: 1.5, rotation: 20 },
+      { id: 'camera-c', frame: 120, x: 1100, y: 600, zoom: 2, rotation: 40 },
+    ],
+  };
+  const movedCamera = moveCameraKeyframe(cameraProject, cameraSceneId, 60, 72);
+  assert.deepEqual(movedCamera.scenes[0].camera.keyframes.map(key => key.frame), [1, 72, 120]);
+  assert.equal(movedCamera.scenes[0].camera.keyframes[1].id, 'camera-b');
+  assert.equal(moveCameraKeyframe(movedCamera, cameraSceneId, 72, 120), movedCamera,
+    'camera keyframe cannot overwrite an occupied frame');
+  assert.equal(moveCameraKeyframe(movedCamera, cameraSceneId, 72, 121), movedCamera,
+    'camera keyframe cannot move beyond scene duration');
+  assert.equal(moveCameraKeyframe(movedCamera, cameraSceneId, 72, 72), movedCamera);
+
 
   // Large-scene evaluator regression: many vector tracks and character tracks
   // are evaluated deterministically over a representative 120-frame window.
