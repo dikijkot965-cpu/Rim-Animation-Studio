@@ -50,7 +50,7 @@ window.renderRimPixelDiffFrames = () => fixtures.flatMap(fixture =>
     drawSceneContent(context, layers, frame, rigs);
     context.restore();
     return {
-      fixture: fixture.path.replace(/^\\//, ''),
+      fixture: fixture.path.replace(/^\//, ''),
       sceneId: scene.id,
       frame,
       width,
