@@ -110,5 +110,6 @@ Any change to coordinate conventions, project schema, skeleton limits, interpola
 - Stroke width and editor pointer padding are included in the hit tolerance.
 - Signed scale values are preserved during inverse transforms, including mirrored objects.
 - Non-finite pointer, geometry and transform inputs fail closed.
+- Character rig hit-testing uses `src/animation/rigGeometry.ts` to invert root-centred rotation and signed non-uniform scale; mirrored X/Y transforms are covered by numerical round-trip tests.
 
 Core regression tests cover transparent and filled shapes, empty path bounds, stroke tolerance, rotation, non-uniform scaling, mirrored transforms and malformed pointer input. The hit-test geometry remains a pure domain helper so the same rules can be verified without a browser.
