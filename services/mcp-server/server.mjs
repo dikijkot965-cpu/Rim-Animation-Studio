@@ -620,20 +620,26 @@ export function createMcpHttpServer(options = {}) {
         res.writeHead(204, { 'cache-control': 'no-store' });
         return res.end();
       }
+      if (url.pathname === '/mcp' && req.method !== 'POST') {
+        res.setHeader('allow', 'POST, OPTIONS');
+        return httpJson(res, 405, { error: 'This stateless MCP endpoint accepts POST requests only; SSE streaming and session deletion are not enabled' });
+      }
       if (req.method !== 'POST' || url.pathname !== '/mcp') return httpJson(res, 404, { error: 'Route not found' });
       if (!bearerAuthorized(req, token)) return httpJson(res, 401, { error: 'Unauthorized' });
       if (!String(req.headers['content-type'] ?? '').toLowerCase().includes('application/json')) {
         return httpJson(res, 415, { error: 'MCP requests must use application/json' });
       }
       const accept = String(req.headers.accept ?? '');
-      if (!accept.includes('application/json') && !accept.includes('text/event-stream') && accept !== '*/*') {
-        return httpJson(res, 406, { error: 'Accept must include application/json or text/event-stream' });
+      if ((!accept.includes('application/json') && accept !== '*/*') ||
+          (accept.includes('text/event-stream') && !accept.includes('application/json'))) {
+        return httpJson(res, 406, { error: 'This stateless transport returns application/json; Accept must include application/json' });
       }
       const requestedVersion = req.headers['mcp-protocol-version'];
       if (requestedVersion && requestedVersion !== PROTOCOL_VERSION) {
         return httpJson(res, 400, { error: 'Unsupported MCP-Protocol-Version' });
       }
       const message = await readHttpJson(req);
+      res.setHeader('MCP-Protocol-Version', PROTOCOL_VERSION);
       const response = await dispatch(message);
       if (!response) {
         res.writeHead(202, { 'cache-control': 'no-store' });
