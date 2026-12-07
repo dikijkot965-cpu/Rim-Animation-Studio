@@ -79,7 +79,7 @@ jobs:
             "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > "$ENV_FILE"
           trap 'docker compose -f compose.mcp.yml --env-file "$ENV_FILE" down -v >/dev/null 2>&1 || true; rm -f "$ENV_FILE"' EXIT
           docker compose -f compose.mcp.yml --env-file "$ENV_FILE" config --quiet
-          docker compose -f compose.mcp.yml --env-file "$ENV_FILE" up -d --no-build
+          docker compose -f compose.mcp.yml --env-file "$ENV_FILE" up -d --build
           set -a
           . "$ENV_FILE"
           set +a
