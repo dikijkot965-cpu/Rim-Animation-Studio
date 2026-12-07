@@ -457,6 +457,17 @@ try {
   const humanoid = createHumanoidSkeleton();
   assert.equal(humanoid.bones.length, 16);
   assert.deepEqual(validateSkeleton(humanoid), []);
+  assert.ok(validateSkeleton({ rootBoneId: 'pelvis', bones: [null] }).some(issue => issue.includes('object')),
+    'malformed imported bone records are reported instead of throwing');
+  assert.ok(validateSkeleton({ rootBoneId: 'pelvis', bones: Array(257).fill(humanoid.bones[0]) }).some(issue => issue.includes('256')),
+    'rig validation enforces a bounded bone count before recursive traversal');
+  assert.ok(validateSkeleton({ rootBoneId: 'pelvis', bones: [{ ...humanoid.bones[0], id: 'b'.repeat(129) }] }).length > 0,
+    'rig validation rejects oversized bone identifiers');
+  assert.throws(() => evaluateSkeleton(humanoid, null), /rootPosition/,
+    'invalid root positions produce a domain error instead of a property-access exception');
+  assert.throws(() => evaluateSkeleton(humanoid, { x: 0, y: 0 },
+    Object.fromEntries(Array.from({ length: 257 }, (_, index) => [`bone-${index}`, 0]))), /pose must not exceed/,
+    'pose evaluation enforces a bounded number of bone rotations');
   const humanoidWorld = evaluateSkeleton(humanoid, { x: 500, y: 300 });
   assert.equal(humanoidWorld.length, 16);
   const pelvisWorld = humanoidWorld.find((bone) => bone.boneId === 'pelvis');
