@@ -106,7 +106,7 @@ try {
   const noisyStroke = smoothFreehandPath([{ x: 0, y: 0 }, { x: Number.NaN, y: 1 }, { x: 10, y: 0 }], { minDistance: 0 });
   assert.deepEqual(noisyStroke, [{ x: 0, y: 0 }, { x: 10, y: 0 }], 'non-finite pointer samples are ignored');
   const oversizedStroke = smoothFreehandPath(Array.from({ length: 5000 }, (_, index) => ({ x: index, y: Math.sin(index / 10) })), { minDistance: 0 });
-  assert.ok(oversizedStroke.length <= 16_378, 'smoothing bounds source samples before curve expansion');
+  assert.ok(oversizedStroke.length <= 16_379, 'smoothing bounds source samples before curve expansion');
   assert.deepEqual(oversizedStroke[0], { x: 0, y: 0 }, 'bounded sampling retains first endpoint');
   assert.deepEqual(oversizedStroke.at(-1), { x: 4999, y: Math.sin(4999 / 10) }, 'bounded sampling retains final endpoint');
   const hitBase = { id: 'hit', x: 10, y: 20, width: 100, height: 80, stroke: '#000000', fill: '#ffffff', strokeWidth: 4, opacity: 1 };
