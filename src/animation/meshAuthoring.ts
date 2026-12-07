@@ -184,7 +184,7 @@ export function setMeshVertexWeight(mesh: CharacterMesh, vertexId: string, boneI
 
 export function addMeshPolygon(mesh: CharacterMesh, polygon: SkinPolygon): CharacterMesh {
   if (!hasValidMeshRecords(mesh) || typeof polygon?.id !== 'string' || !polygon.id.trim() || mesh.polygons.some(p => p.id === polygon.id) ||
-      polygon.vertexIds.length < 3 || new Set(polygon.vertexIds).size !== polygon.vertexIds.length ||
+      !Array.isArray(polygon.vertexIds) || polygon.vertexIds.length < 3 || new Set(polygon.vertexIds).size !== polygon.vertexIds.length ||
       polygon.vertexIds.some(id => !mesh.vertices.some(v => v.id === id)) || !validPolygonStyle(polygon)) return mesh;
   return { ...mesh, polygons: [...mesh.polygons, clone(polygon)] };
 }
