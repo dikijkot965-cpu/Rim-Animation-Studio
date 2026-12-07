@@ -21,6 +21,12 @@ function exceedsOwnKeyLimit(value: Record<string, unknown>, limit: number): bool
   return false;
 }
 
+function hasValidMeshRecords(mesh: CharacterMesh): boolean {
+  return Array.isArray(mesh?.vertices) && Array.isArray(mesh?.polygons) &&
+    mesh.vertices.every(vertex => vertex && typeof vertex.id === 'string') &&
+    mesh.polygons.every(polygon => polygon && typeof polygon.id === 'string' && Array.isArray(polygon.vertexIds));
+}
+
 function cross(a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }): number {
   return (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
 }
@@ -108,7 +114,7 @@ export function createHumanoidMesh(character: CharacterDNA): CharacterMesh {
 }
 
 export function moveMeshVertex(mesh: CharacterMesh, vertexId: string, x: number, y: number): CharacterMesh {
-  if (!Number.isFinite(x) || !Number.isFinite(y) || !mesh.vertices.some(v => v.id === vertexId)) return mesh;
+  if (!hasValidMeshRecords(mesh) || !Number.isFinite(x) || !Number.isFinite(y) || !mesh.vertices.some(v => v.id === vertexId)) return mesh;
   return {
     ...mesh,
     vertices: mesh.vertices.map(v => v.id === vertexId
@@ -118,7 +124,7 @@ export function moveMeshVertex(mesh: CharacterMesh, vertexId: string, x: number,
 }
 
 export function addMeshVertex(mesh: CharacterMesh, vertex: SkinVertex): CharacterMesh {
-  if (!vertex.id?.trim() || mesh.vertices.some(v => v.id === vertex.id) ||
+  if (!hasValidMeshRecords(mesh) || typeof vertex?.id !== 'string' || !vertex.id.trim() || mesh.vertices.some(v => v.id === vertex.id) ||
       !Number.isFinite(vertex.x) || !Number.isFinite(vertex.y)) return mesh;
   if (!vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights) ||
       exceedsOwnKeyLimit(vertex.weights, CHARACTER_MESH_LIMITS.influencesPerVertex)) return mesh;
@@ -139,7 +145,7 @@ export function addMeshVertex(mesh: CharacterMesh, vertex: SkinVertex): Characte
 }
 
 export function deleteMeshVertex(mesh: CharacterMesh, vertexId: string): CharacterMesh {
-  if (!mesh.vertices.some(v => v.id === vertexId)) return mesh;
+  if (!hasValidMeshRecords(mesh) || !mesh.vertices.some(v => v.id === vertexId)) return mesh;
   return {
     ...mesh,
     vertices: mesh.vertices.filter(v => v.id !== vertexId),
@@ -148,7 +154,8 @@ export function deleteMeshVertex(mesh: CharacterMesh, vertexId: string): Charact
 }
 
 export function setMeshVertexWeight(mesh: CharacterMesh, vertexId: string, boneId: string, weight: number): CharacterMesh {
-  if (!Number.isFinite(weight) || weight < 0 || weight > 1 || !boneId.trim() ||
+  if (!hasValidMeshRecords(mesh) || !Number.isFinite(weight) || weight < 0 || weight > 1 ||
+      typeof boneId !== 'string' || !boneId.trim() ||
       !mesh.vertices.some(v => v.id === vertexId)) return mesh;
   const target = mesh.vertices.find(vertex => vertex.id === vertexId);
   if (!target?.weights || typeof target.weights !== 'object' || Array.isArray(target.weights) ||
@@ -176,7 +183,7 @@ export function setMeshVertexWeight(mesh: CharacterMesh, vertexId: string, boneI
 }
 
 export function addMeshPolygon(mesh: CharacterMesh, polygon: SkinPolygon): CharacterMesh {
-  if (!polygon.id?.trim() || mesh.polygons.some(p => p.id === polygon.id) ||
+  if (!hasValidMeshRecords(mesh) || typeof polygon?.id !== 'string' || !polygon.id.trim() || mesh.polygons.some(p => p.id === polygon.id) ||
       polygon.vertexIds.length < 3 || new Set(polygon.vertexIds).size !== polygon.vertexIds.length ||
       polygon.vertexIds.some(id => !mesh.vertices.some(v => v.id === id)) || !validPolygonStyle(polygon)) return mesh;
   return { ...mesh, polygons: [...mesh.polygons, clone(polygon)] };
@@ -187,6 +194,7 @@ export function updateMeshPolygon(
   polygonId: string,
   patch: Partial<Pick<SkinPolygon, 'fill' | 'stroke' | 'strokeWidth' | 'layer'>>,
 ): CharacterMesh {
+  if (!hasValidMeshRecords(mesh)) return mesh;
   const current = mesh.polygons.find(polygon => polygon.id === polygonId);
   if (!current) return mesh;
   const updated = { ...current, ...patch };
@@ -195,7 +203,7 @@ export function updateMeshPolygon(
 }
 
 export function deleteMeshPolygon(mesh: CharacterMesh, polygonId: string): CharacterMesh {
-  if (!mesh.polygons.some(polygon => polygon.id === polygonId)) return mesh;
+  if (!hasValidMeshRecords(mesh) || !mesh.polygons.some(polygon => polygon.id === polygonId)) return mesh;
   return { ...mesh, polygons: mesh.polygons.filter(polygon => polygon.id !== polygonId) };
 }
 
