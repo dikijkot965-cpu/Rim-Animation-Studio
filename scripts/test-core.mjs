@@ -12,7 +12,7 @@ try {
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { sortCompositorItems } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
-  const { defaultCamera, resolveCamera, screenToWorldPoint } = await import(`file://${join(out, 'animation/camera.js')}`);
+  const { defaultCamera, resolveCamera, screenToWorldPoint, evaluateCamera } = await import(`file://${join(out, 'animation/camera.js')}`);
   const cameraDefault = defaultCamera(1920, 1080);
   assert.deepEqual(cameraDefault, { x: 960, y: 540, zoom: 1, rotation: 0 });
   const cameraRoundTrip = screenToWorldPoint({ x: 1120, y: 620 }, { x: 900, y: 500, zoom: 1.75, rotation: 32 }, 1920, 1080);
@@ -23,6 +23,15 @@ try {
   assert.ok(Math.abs(960 + cameraDx * Math.cos(cameraAngle) - cameraDy * Math.sin(cameraAngle) - 1120) < 1e-8);
   assert.ok(Math.abs(540 + cameraDx * Math.sin(cameraAngle) + cameraDy * Math.cos(cameraAngle) - 620) < 1e-8);
   assert.equal(resolveCamera({ x: 0, y: 0, zoom: 99, rotation: 999 }, 1920, 1080).zoom, 8, 'camera zoom is clamped to the supported range');
+  const animatedCamera = { x: 960, y: 540, zoom: 1, rotation: 0, keyframes: [
+    { id: 'camera-a', frame: 1, x: 800, y: 500, zoom: 1, rotation: 350 },
+    { id: 'camera-b', frame: 9, x: 960, y: 540, zoom: 2, rotation: 10 },
+  ] };
+  const evaluatedCamera = evaluateCamera(animatedCamera, 1920, 1080, 5);
+  assert.equal(evaluatedCamera.x, 880);
+  assert.equal(evaluatedCamera.zoom, 1.5);
+  assert.equal(evaluatedCamera.rotation, 360, 'camera rotation interpolates along the shortest angular path');
+  assert.equal(evaluateCamera(animatedCamera, 1920, 1080, 20).x, 960, 'camera holds its last keyframe after the track ends');
   const painterItems = sortCompositorItems([
     { id: 'front-character', zIndex: 30, sourceOrder: 4 },
     { id: 'middle-layer', zIndex: 20, sourceOrder: 1 },
@@ -54,6 +63,7 @@ try {
   assert.equal(projectSchema.safeParse(schemaWithZ).success, true, 'optional compositor metadata remains valid in schema v1');
   assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], camera: { x: 960, y: 540, zoom: 2, rotation: 15 } }] }).success, true, 'camera metadata is valid and backwards-compatible in schema v1');
   assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], camera: { x: 960, y: 540, zoom: 0, rotation: 0 } }] }).success, false, 'camera zoom below the supported minimum is rejected');
+  assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], camera: { x: 960, y: 540, zoom: 1, rotation: 0, keyframes: [{ id: 'cam-a', frame: 1, x: 960, y: 540, zoom: 1, rotation: 0 }, { id: 'cam-b', frame: 1, x: 900, y: 540, zoom: 2, rotation: 0 }] } }] }).success, false, 'duplicate camera keyframe frames are rejected');
   assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], layers: schemaWithZ.scenes[0].layers.map((layer, index) => index === 0 ? { ...layer, zIndex: 100_001 } : layer) }] }).success, false, 'compositor depth is bounded by the project schema');
 
   const { interpolateKeyframes, interpolateObjectKeyframes } = await import(`file://${join(out, 'animation/interpolate.js')}`);
