@@ -9,6 +9,7 @@ import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createInterface } from 'node:readline';
 import { renderSceneFramePng, evaluateCameraSettings } from './headlessRenderer.mjs';
+import { projectSchema } from '../../src/core/projectSchema.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
 const SERVER_VERSION = '0.2.0';
@@ -48,10 +49,14 @@ async function projectFiles() {
 }
 function validateProject(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Project must be a JSON object');
-  if (!Number.isInteger(value.schemaVersion) || value.schemaVersion < 1) throw new Error('Project schemaVersion is missing or invalid');
-  if (typeof value.id !== 'string' || !value.id) throw new Error('Project id is required');
-  if (!Array.isArray(value.scenes) || !Array.isArray(value.characters)) throw new Error('Project must contain scenes and characters arrays');
-  return value;
+  const parsed = projectSchema.safeParse(value);
+  if (!parsed.success) {
+    const details = parsed.error.issues.slice(0, 8)
+      .map(issue => `${issue.path.join('.') || 'project'}: ${issue.message}`)
+      .join('; ');
+    throw new Error('Project schema validation failed: ' + details);
+  }
+  return parsed.data;
 }
 async function historyDirectory(name) {
   safeProjectPath(name);
@@ -471,7 +476,7 @@ function validateToolInput(value, schema, path = 'arguments') {
   }
 }
 
-async function callTool(name, args = {}) {
+async function callToolUnlocked(name, args = {}) {
   const definition = tools.find(tool => tool.name === name);
   if (!definition) throw new Error('Unknown tool: ' + name);
   validateToolInput(args, definition.inputSchema);
@@ -620,6 +625,31 @@ async function callTool(name, args = {}) {
     }
     default:
       throw new Error('Unknown tool: ' + name);
+  }
+}
+
+
+// Project mutations are serialized per filename for the lifetime of this MCP process.
+// The SHA-256 check must run inside this queue, not before it, to prevent lost updates.
+const PROJECT_MUTATION_TOOLS = new Set([
+  'studio_write_project',
+  'studio_create_scene_from_plan',
+  'studio_restore_project_revision',
+]);
+const projectMutationQueues = new Map();
+
+async function callTool(name, args = {}) {
+  if (!PROJECT_MUTATION_TOOLS.has(name) || typeof args?.name !== 'string') {
+    return callToolUnlocked(name, args);
+  }
+  const key = safeProjectPath(args.name);
+  const previous = projectMutationQueues.get(key) ?? Promise.resolve();
+  const current = previous.catch(() => {}).then(() => callToolUnlocked(name, args));
+  projectMutationQueues.set(key, current);
+  try {
+    return await current;
+  } finally {
+    if (projectMutationQueues.get(key) === current) projectMutationQueues.delete(key);
   }
 }
 
