@@ -69,7 +69,7 @@ const skeletonRigSchema = z.object({
   });
 
   const state = new Map();
-  const visit = (id: string): void => {
+  const visit = (id) => {
     const current = state.get(id) ?? 0;
     if (current === 1) {
       const index = indices.get(id) ?? 0;
