@@ -43,8 +43,16 @@ try {
     SkinningError, 'missing influence maps are rejected before Object.entries');
   assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'p', vertexIds: ['a', 'b', 'missing'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }, { x: 0, y: 0 }),
     SkinningError, 'dangling polygon references cannot escape into renderers');
+  assert.throws(() => deformCharacterMesh({ ...character, skeleton: { ...character.skeleton, bones: [null] }, mesh }, { x: 0, y: 0 }),
+    SkinningError, 'malformed imported rigs fail with a domain error before recursive skeleton evaluation');
   assert.throws(() => deformCharacterMesh({ ...character, mesh: { vertices: [], polygons: [{ id: 'huge', vertexIds: Array(513).fill('v'), fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 }] } }, { x: 0, y: 0 }),
     SkinningError, 'oversized polygon topology is rejected before render-time work');
+  const duplicatePolygonIds = { vertices: [], polygons: [
+    { id: 'same', vertexIds: ['a', 'b', 'c'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 0 },
+    { id: 'same', vertexIds: ['d', 'e', 'f'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 1 },
+  ] };
+  assert.throws(() => deformCharacterMesh({ ...character, mesh: duplicatePolygonIds }, { x: 0, y: 0 }),
+    SkinningError, 'duplicate polygon identities are rejected before rendering');
 
   // Linear-blend skinning contract: a blended vertex must equal the weighted
   // sum of the same bind-space point transformed independently by each bone.
