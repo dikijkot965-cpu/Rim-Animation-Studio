@@ -661,6 +661,9 @@ async function callToolUnlocked(name, args = {}) {
     case 'distributed_render_enqueue': {
       const allowedOwnerId = process.env.RIM_MCP_CLOUD_OWNER_ID;
       if (!allowedOwnerId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(allowedOwnerId) || args.ownerId !== allowedOwnerId) throw new Error('ownerId must match the valid RIM_MCP_CLOUD_OWNER_ID bound to this MCP instance');
+      const safeSegment = value => typeof value === 'string' && /^[A-Za-z0-9._-]{1,120}$/.test(value) && !value.includes('..');
+      const expectedPrefix = args.ownerId + '/' + args.projectId + '/' + args.sceneId + '/';
+      if (!safeSegment(args.projectId) || !safeSegment(args.sceneId) || !args.inputPrefix.startsWith(expectedPrefix) || !args.outputPrefix.startsWith(expectedPrefix)) throw new Error('Render prefixes must belong to the configured owner, project and scene');
       const payload = { ownerId: args.ownerId, inputPrefix: args.inputPrefix, outputPrefix: args.outputPrefix, width: args.width, height: args.height, fps: args.fps, frameCount: args.frameCount };
       if (args.maxOutputBytes !== undefined) payload.maxOutputBytes = args.maxOutputBytes;
       return await getDistributedQueue().enqueue({ projectId: args.projectId, sceneId: args.sceneId, idempotencyKey: args.ownerId + ':' + args.idempotencyKey, payload, priority: args.priority ?? 0, maxAttempts: args.maxAttempts ?? 3 });

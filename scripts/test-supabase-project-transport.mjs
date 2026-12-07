@@ -16,8 +16,8 @@ test('Supabase transport stores immutable project bytes and restores the authent
     if (url.includes('/storage/v1/object/rim-projects/')) { objectBytes=new Uint8Array(init.body); return response(true,200,{}); }
     if (url.includes('/storage/v1/object/rim-render-artifacts/')) return response(true,200,{});
     if (url.includes('/rest/v1/rpc/rim_commit_project_revision')) {
-      const body=JSON.parse(init.body); assert.equal(body.p_expected_revision,null);
-      head=revision; metadata={id:revision,sha256:body.p_sha256,bytes:body.p_bytes,storage_path:body.p_storage_path};
+      const body=JSON.parse(init.body); assert.equal(body.p_expected_revision,head);
+      head=revision; metadata={id:revision,sha256:body.p_sha256,bytes:body.p_bytes,storage_path:body.p_storage_path,created_at:'2026-12-07T00:00:00.000Z'};
       return response(true,200,revision);
     }
     if (url.includes('/rest/v1/rim_project_revisions?')) return response(true,200,[metadata]);
@@ -31,6 +31,8 @@ test('Supabase transport stores immutable project bytes and restores the authent
   const pulled=await sync.pull('episode.rimanim');
   assert.equal(pulled.status,'downloaded');
   assert.deepEqual([...pulled.bytes],[...bytes]);
+  assert.equal((await transport.listProjectRevisions('episode.rimanim')).length,1);
+  assert.equal((await sync.restore('episode.rimanim',revision,pushed.revision)).status,'synced');
   assert.ok(calls.some(call=>call.url.includes('/rpc/rim_commit_project_revision')));
   const frame=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(frame);frame.writeUInt32BE(13,8);frame.write('IHDR',12,'ascii');frame.writeUInt32BE(320,16);frame.writeUInt32BE(180,20);
   const uploadedFrame=await transport.uploadRenderFrame({projectId:'project-1',sceneId:'scene-1',renderId:'render-1',frameNumber:1,bytes:frame,width:320,height:180});

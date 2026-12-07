@@ -45,3 +45,17 @@ test('cloud sync converts a compare-and-swap race into an explicit conflict', as
   assert.equal(result.status, 'conflict');
   assert.equal(result.remoteRevision, 'rev-won-by-another-device');
 });
+
+test('historical restore requires a current revision and writes through the normal CAS path', async () => {
+  const oldBytes = new TextEncoder().encode('previous saved project');
+  let current = { revision: 'rev-current' };
+  const transport = {
+    async getRevision() { return current; },
+    async getProjectRevision() { return { bytes: oldBytes, revision: 'rev-old', sha256: await (async()=>{ const d=await crypto.subtle.digest('SHA-256',oldBytes); return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join(''); })() }; },
+    async putProject(input) { assert.equal(input.expectedRevision,'rev-current'); current={revision:'rev-restored'}; return {revision:'rev-restored',sha256:input.sha256}; },
+    async getProject() { return null; },
+  };
+  const sync=createCloudProjectSync({transport});
+  await assert.rejects(sync.restore('film.rimanim','rev-old'),/expected current remote revision/);
+  assert.equal((await sync.restore('film.rimanim','rev-old','rev-current')).revision,'rev-restored');
+});

@@ -45,3 +45,13 @@ test('enqueue, status and owner-scoped cancellation use the privileged REST API'
 test('worker pool requires an AbortSignal for controlled shutdown', async () => {
   await assert.rejects(runDistributedRenderPool({queue:{claim:async()=>null},handler:async()=>{},concurrency:1}),/AbortSignal/);
 });
+
+test('idempotency key cannot be reused for a different project payload',async()=>{
+  const row={id:'33333333-3333-4333-8333-333333333333',status:'queued',project_id:'p1',scene_id:'s1',payload:{frameCount:12}};
+  const fetchImpl=async(url,options)=>{
+    if(options.method==='POST') return {ok:false,status:409,json:async()=>({}),text:async()=>'duplicate key violates unique constraint'};
+    return {ok:true,status:200,json:async()=>[row],text:async()=>''};
+  };
+  const queue=new SupabaseRenderQueue({url:'https://example.supabase.co',serviceRoleKey:'s'.repeat(40),fetchImpl});
+  await assert.rejects(queue.enqueue({projectId:'p1',sceneId:'s1',idempotencyKey:'same-key',payload:{frameCount:24}}),/different render payload/);
+});

@@ -104,7 +104,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   const controller=new AbortController();
   process.once('SIGINT',()=>controller.abort(new Error('SIGINT')));
   process.once('SIGTERM',()=>controller.abort(new Error('SIGTERM')));
-  const concurrency=Number(process.env.RIM_DISTRIBUTED_CONCURRENCY??2);
+  const concurrency=Number(process.env.RIM_DISTRIBUTED_CONCURRENCY??1);
   process.stdout.write('RIM distributed render worker '+queue.workerId+' starting with concurrency '+concurrency+'\n');
   await runDistributedRenderPool({queue,concurrency,signal:controller.signal,handler:(payload,context)=>renderStoredFrames(payload,context,{storage,ffmpegPath:process.env.FFMPEG_PATH??'ffmpeg',tempRoot:process.env.RIM_DISTRIBUTED_TMP??join(tmpdir(),'rim-distributed-render') }),onError:error=>process.stderr.write('distributed worker: '+(error instanceof Error?error.message:String(error))+'\n')});
 }

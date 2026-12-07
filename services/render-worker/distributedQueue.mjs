@@ -39,8 +39,12 @@ export class SupabaseRenderQueue {
     try { rows = await this.tableRequest('rim_render_jobs?select=id,status,created_at', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify({ project_id: projectId, scene_id: sceneId, idempotency_key: idempotencyKey, payload, priority, max_attempts: maxAttempts }) }); }
     catch (error) { if (!/409|23505|duplicate|unique/i.test(error.message)) throw error; }
     if (Array.isArray(rows) && rows[0]) return rows[0];
-    const existing = await this.tableRequest('rim_render_jobs?select=id,status,created_at&idempotency_key=eq.' + encodeURIComponent(idempotencyKey) + '&limit=1');
-    if (Array.isArray(existing) && existing[0]) return { ...existing[0], idempotent: true };
+    const existing = await this.tableRequest('rim_render_jobs?select=id,status,created_at,project_id,scene_id,payload&idempotency_key=eq.' + encodeURIComponent(idempotencyKey) + '&limit=1');
+    if (Array.isArray(existing) && existing[0]) {
+      const row = existing[0];
+      if (row.project_id !== projectId || row.scene_id !== sceneId || JSON.stringify(row.payload) !== JSON.stringify(payload)) throw new Error('Idempotency key was reused with a different render payload');
+      return { ...row, idempotent: true };
+    }
     throw new Error('Render job enqueue returned no row');
   }
   async get(jobId) {

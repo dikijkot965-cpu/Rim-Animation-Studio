@@ -34,18 +34,6 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
       throw uploadError;
     }
   }
-  async function uploadImmutable(targetBucket, path, bytes, contentType) {
-    const encoded = encodeObjectPath(path);
-    try { await request('/storage/v1/object/' + encodeURIComponent(targetBucket) + '/' + encoded, { method:'POST', headers:{'content-type':contentType,'x-upsert':'false'}, body:bytes }); return; }
-    catch (uploadError) {
-      try {
-        const existing = await request('/storage/v1/object/authenticated/' + encodeURIComponent(targetBucket) + '/' + encoded, { method:'GET' });
-        const stored = new Uint8Array(await existing.arrayBuffer());
-        if (stored.byteLength === bytes.byteLength && stored.every((value,index)=>value===bytes[index])) return;
-      } catch { /* Preserve the original upload failure if the object is absent or unreadable. */ }
-      throw uploadError;
-    }
-  }
   async function currentRevision(name) {
     safeName(name);
     const response = await request('/rest/v1/rim_project_heads?select=revision_id&name=eq.' + encodeURIComponent(name) + '&limit=1');
@@ -57,7 +45,7 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
     async uploadRenderFrame({ projectId, sceneId, renderId, frameNumber, bytes, width, height }) {
       const segment = value => typeof value === 'string' && /^[A-Za-z0-9._-]{1,120}$/.test(value) && !value.includes('..');
       if (!segment(projectId) || !segment(sceneId) || !segment(renderId) || !Number.isInteger(frameNumber) || frameNumber < 1 || frameNumber > 10800) throw new TypeError('Invalid render frame identity');
-      if (!(bytes instanceof Uint8Array) || bytes.byteLength < 24 || bytes.byteLength > 12 * 1024 * 1024 || !Number.isInteger(width) || !Number.isInteger(height)) throw new TypeError('Invalid render frame bytes or dimensions');
+      if (!(bytes instanceof Uint8Array) || bytes.byteLength < 24 || bytes.byteLength > 12 * 1024 * 1024 || !Number.isInteger(width) || width < 1 || width > 3840 || !Number.isInteger(height) || height < 1 || height > 2160) throw new TypeError('Invalid render frame bytes or dimensions');
       const header = bytes;
       if (header[0]!==137 || header[1]!==80 || header[2]!==78 || header[3]!==71 || header[4]!==13 || header[5]!==10 || header[6]!==26 || header[7]!==10 || header[16]*16777216+header[17]*65536+header[18]*256+header[19]!==width || header[20]*16777216+header[21]*65536+header[22]*256+header[23]!==height) throw new TypeError('PNG frame header does not match the supplied dimensions');
       const path=userId+'/'+projectId+'/'+sceneId+'/'+renderId+'/frame-'+String(frameNumber).padStart(6,'0')+'.png';
@@ -78,19 +66,31 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
       if (typeof revision !== 'string') throw new Error('Supabase did not return the committed project revision ID');
       return { revision, sha256 };
     },
-    async getProject(name) {
+    async listProjectRevisions(name, limit = 50) {
       safeName(name);
-      const head = await currentRevision(name);
-      if (!head) return null;
-      const metadataResponse = await request('/rest/v1/rim_project_revisions?select=id,sha256,bytes,storage_path&id=eq.' + encodeURIComponent(head.revision) + '&limit=1');
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new TypeError('Revision history limit must be 1..100');
+      const response = await request('/rest/v1/rim_project_revisions?select=id,sha256,bytes,created_at&name=eq.' + encodeURIComponent(name) + '&order=created_at.desc&limit=' + limit);
+      return await response.json();
+    },
+    async getProjectRevision(name, revisionId) {
+      safeName(name);
+      if (typeof revisionId !== 'string' || !/^[0-9a-f-]{36}$/i.test(revisionId)) throw new TypeError('Invalid project revision ID');
+      const metadataResponse = await request('/rest/v1/rim_project_revisions?select=id,sha256,bytes,storage_path&id=eq.' + encodeURIComponent(revisionId) + '&name=eq.' + encodeURIComponent(name) + '&limit=1');
       const rows = await metadataResponse.json();
       const metadata = Array.isArray(rows) ? rows[0] : null;
-      if (!metadata || !Number.isSafeInteger(metadata.bytes) || typeof metadata.sha256 !== 'string' || typeof metadata.storage_path !== 'string') throw new Error('Cloud project revision metadata is missing or malformed');
+      if (!metadata) return null;
+      if (!Number.isSafeInteger(metadata.bytes) || typeof metadata.sha256 !== 'string' || typeof metadata.storage_path !== 'string') throw new Error('Cloud project revision metadata is missing or malformed');
       if (!metadata.storage_path.startsWith(userId + '/') || metadata.storage_path.split('/').length !== 3) throw new Error('Cloud project storage path is outside the authenticated user namespace');
       const fileResponse = await request('/storage/v1/object/authenticated/' + encodeURIComponent(bucket) + '/' + encodeObjectPath(metadata.storage_path), { method: 'GET' });
       const bytes = new Uint8Array(await fileResponse.arrayBuffer());
       if (bytes.byteLength !== metadata.bytes) throw new Error('Cloud project byte length does not match its revision metadata');
-      return { bytes, revision: head.revision, sha256: metadata.sha256 };
+      return { bytes, revision: metadata.id, sha256: metadata.sha256 };
     },
+    async getProject(name) {
+      safeName(name);
+      const head = await currentRevision(name);
+      if (!head) return null;
+      return await this.getProjectRevision(name, head.revision);
+    }
   };
 }
