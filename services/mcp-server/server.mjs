@@ -259,7 +259,7 @@ function validateDirectorScenePlan(plan, project) {
     });
     return { id: randomUUID(), name: layer.name.trim(), visible: layer.visible !== false, locked: Boolean(layer.locked), opacity: finiteNumber(layer.opacity ?? 1, 'Layer opacity', 0, 1), zIndex, objects };
   });
-  return { id: plan.sceneId, name: plan.name.trim(), durationFrames: plan.durationFrames, background: plan.background, camera, layers };
+  return { id: plan.sceneId, name: plan.name.trim(), durationFrames: plan.durationFrames, background: plan.background, camera, layers, characters: [] };
 }
 
 async function workerBinaryRequest(path, method = 'GET', body, timeoutMs = 120000) {
