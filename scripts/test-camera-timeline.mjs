@@ -79,7 +79,7 @@ try {
 
   assert.equal(frameFromTimelinePosition(100, 100, 800, 240), 1);
   assert.equal(frameFromTimelinePosition(900, 100, 800, 240), 240);
-  assert.equal(frameFromTimelinePosition(500, 100, 800, 240), 120);
+  assert.equal(frameFromTimelinePosition(500, 100, 800, 240), 121, 'halfway between frames 120 and 121 rounds to the nearest one-based frame');
   assert.equal(frameFromTimelinePosition(999, 100, 0, 240), 1);
   assert.equal(frameFromTimelinePosition(Number.NaN, 100, 800, 240), 1);
   assert.equal(stepTimelineFrame(1, -1, 240), 1);
