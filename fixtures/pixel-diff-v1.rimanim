@@ -1,0 +1,146 @@
+{
+  "format": "rimanim",
+  "schemaVersion": 1,
+  "id": "pixel-diff-reference-v1",
+  "name": "Pixel Diff Reference V1",
+  "createdAt": "2026-12-07T00:00:00.000Z",
+  "updatedAt": "2026-12-07T00:00:00.000Z",
+  "settings": {
+    "width": 160,
+    "height": 120,
+    "fps": 24
+  },
+  "characters": [],
+  "scenes": [
+    {
+      "id": "pixel-diff-scene",
+      "name": "Canvas parity primitives",
+      "durationFrames": 12,
+      "background": "#f2eee5",
+      "characters": [],
+      "layers": [
+        {
+          "id": "back",
+          "name": "Back shapes",
+          "visible": true,
+          "locked": false,
+          "opacity": 1,
+          "zIndex": 0,
+          "objects": [
+            {
+              "id": "rect-moving",
+              "kind": "rect",
+              "x": 14.25,
+              "y": 16.5,
+              "width": 48.5,
+              "height": 32.25,
+              "stroke": "#202b36",
+              "fill": "#d95d39",
+              "strokeWidth": 2.5,
+              "opacity": 1,
+              "keyframes": [
+                {
+                  "id": "r1",
+                  "frame": 1,
+                  "x": 14.25,
+                  "y": 16.5,
+                  "rotation": -7,
+                  "scaleX": 1,
+                  "scaleY": 1,
+                  "opacity": 1,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "id": "r2",
+                  "frame": 12,
+                  "x": 27.75,
+                  "y": 21.25,
+                  "rotation": 11,
+                  "scaleX": 1.08,
+                  "scaleY": 0.92,
+                  "opacity": 0.86
+                }
+              ]
+            },
+            {
+              "id": "ellipse-static",
+              "kind": "ellipse",
+              "x": 77.5,
+              "y": 15.25,
+              "width": 47.75,
+              "height": 36.5,
+              "stroke": "#283845",
+              "fill": "#4d908e",
+              "strokeWidth": 3,
+              "opacity": 0.91
+            },
+            {
+              "id": "path-open",
+              "kind": "path",
+              "points": [
+                {
+                  "x": 8.5,
+                  "y": 75.25
+                },
+                {
+                  "x": 32.75,
+                  "y": 60.5
+                },
+                {
+                  "x": 54.25,
+                  "y": 84.75
+                },
+                {
+                  "x": 74.5,
+                  "y": 68.25
+                }
+              ],
+              "x": 8.5,
+              "y": 60.5,
+              "width": 66,
+              "height": 25,
+              "stroke": "#6b3f75",
+              "fill": "transparent",
+              "strokeWidth": 4.5,
+              "opacity": 0.88
+            }
+          ]
+        },
+        {
+          "id": "front",
+          "name": "Front translucent shapes",
+          "visible": true,
+          "locked": false,
+          "opacity": 0.72,
+          "zIndex": 3,
+          "objects": [
+            {
+              "id": "rect-overlap",
+              "kind": "rect",
+              "x": 43.5,
+              "y": 42.25,
+              "width": 42.75,
+              "height": 31.5,
+              "stroke": "#17252a",
+              "fill": "#e9c46a",
+              "strokeWidth": 1.75,
+              "opacity": 0.82
+            },
+            {
+              "id": "ellipse-overlap",
+              "kind": "ellipse",
+              "x": 91.25,
+              "y": 56.5,
+              "width": 44.5,
+              "height": 42.25,
+              "stroke": "#6a2e35",
+              "fill": "#9b5de5",
+              "strokeWidth": 2.25,
+              "opacity": 0.74
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
