@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RIM Canvas pixel parity harness</title></head>
+<body>
+<script type="module">
+import { drawSceneContent } from '/src/editor/CanvasStage.tsx';
+
+const response = await fetch('/fixtures/pixel-diff-v1.rimanim');
+if (!response.ok) throw new Error('Could not load .rimanim reference fixture: HTTP ' + response.status);
+const project = await response.json();
+
+window.renderRimPixelDiffFrames = () => project.scenes.flatMap(scene => [1, 6, 12].map(frame => {
+  const canvas = document.createElement('canvas');
+  canvas.width = project.settings.width;
+  canvas.height = project.settings.height;
+  const context = canvas.getContext('2d', { alpha: true, willReadFrequently: true });
+  if (!context) throw new Error('Canvas 2D context is unavailable');
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = scene.background;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  drawSceneContent(context, scene.layers, frame);
+  return {
+    sceneId: scene.id,
+    frame,
+    width: canvas.width,
+    height: canvas.height,
+    dataUrl: canvas.toDataURL('image/png')
+  };
+}));
+window.rimPixelHarnessReady = true;
+</script>
+</body>
+</html>
