@@ -38,20 +38,20 @@ export function smoothFreehandPath(
     : DEFAULT_MAX_POINTS;
 
   const valid: Point[] = [];
-  const append = (point: Point) => {
+  const append = (point: Point, preserveEndpoint = false) => {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
     const previous = valid[valid.length - 1];
-    if (previous && Math.hypot(point.x - previous.x, point.y - previous.y) < minDistance) return;
+    if (previous && !preserveEndpoint && Math.hypot(point.x - previous.x, point.y - previous.y) < minDistance) return;
     valid.push({ x: point.x, y: point.y });
   };
 
   if (input.length <= maxPoints) {
-    for (const point of input) append(point);
+    for (let index = 0; index < input.length; index += 1) append(input[index], index === input.length - 1);
   } else {
     // Uniformly retain the complete gesture while preventing unbounded work.
     const stride = (input.length - 1) / (maxPoints - 1);
     for (let index = 0; index < maxPoints; index += 1) {
-      append(input[Math.round(index * stride)]);
+      append(input[Math.round(index * stride)], index === maxPoints - 1);
     }
   }
 
