@@ -34,13 +34,15 @@ The JSON report includes:
 - Maximum error per RGBA channel.
 - Mean absolute error over all RGBA channel samples.
 - Mean absolute error per channel.
-- Exact differing-pixel count and percentage (any channel delta greater than zero).
-- Tolerant differing-pixel count and percentage (any channel delta greater than two).
-- Exact and tolerant alpha-difference counts.
+- Exact visible-difference count and percentage after comparing premultiplied RGB plus alpha (any visible channel delta greater than zero).
+- Tolerant visible-difference count and percentage in the same space (any visible channel delta greater than two).
+- Exact straight-RGBA differing-pixel count and percentage, retained as a diagnostic for hidden RGB values under transparency.
+- Exact and tolerant alpha-difference counts, plus maximum alpha error.
+- Maximum straight-RGB error and mean absolute straight-RGBA error as separate diagnostics.
 - Bounding rectangle of tolerant differences.
 - Per-frame and worst-case summary values.
 
-The two-unit tolerance is used only for the tolerant pixel-count metric. Exact mismatch counts are also reported; no pixel differences are silently discarded from the report.
+The two-unit tolerance is used only for the tolerant visible-pixel count. Exact visible mismatches and exact straight-RGBA mismatches are both reported. RGB is compared in premultiplied-alpha space because straight RGB values at nearly transparent antialiased edges can differ by up to 255 while contributing almost no visible color. Alpha itself is always compared directly; hidden RGB diagnostics are never discarded.
 
 For each tested frame, CI stores both the browser PNG and Node PNG alongside the JSON report. This allows visual inspection instead of relying on aggregate metrics alone.
 
@@ -48,11 +50,11 @@ For each tested frame, CI stores both the browser PNG and Node PNG alongside the
 
 Thresholds are explicit environment variables:
 
-- `RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT` — default 10.
-- `RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR` — default 1.
-- `RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 100.
+- `RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT` — default 5.5.
+- `RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR` — default 0.5.
+- `RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 64, measured in premultiplied RGB plus straight alpha.
 
-The first measured baseline before transparent-alpha coverage was 12 frames, worst tolerant differing-pixel percentage 5.2552%, worst mean channel error 0.4283 and worst single-channel error 76. These figures describe that run only; they are not universal renderer guarantees. The 10%/1/100 limits are temporary regression ceilings, not an acceptable final-quality target. They must be tightened after expanded fixtures are measured and known rasterization differences are corrected. Never increase a threshold merely to make CI green.
+The first measured opaque baseline was 12 frames, with worst tolerant differing-pixel percentage 5.2552%, worst mean channel error 0.4283 and worst single-channel error 76. The first transparent-alpha run exposed why raw straight-RGB maxima are not suitable as the visual gate: its raw RGB error reached 255 at near-transparent edges, while premultiplied RGB plus alpha had a maximum error of 62. The thresholds 5.5%/0.5/64 are now calibrated narrowly against those measured results. These are regression ceilings, not claims of pixel identity or final visual quality. Tighten them as the renderer improves; never increase a threshold merely to make CI green.
 
 ## Known limitations
 
