@@ -58,12 +58,15 @@ Thresholds are explicit environment variables:
 - `RIM_CHARACTER_PIXEL_DIFF_MAX_PIXEL_PERCENT` — default 5.5 for procedural character/camera frames.
 - `RIM_CHARACTER_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR` — default 1.0 for procedural character/camera frames.
 - `RIM_CHARACTER_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 180 for procedural character/camera frames.
+- `RIM_MESH_PIXEL_DIFF_MAX_PIXEL_PERCENT` — default 4.0 for weighted-mesh frames.
+- `RIM_MESH_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR` — default 0.70 for weighted-mesh frames.
+- `RIM_MESH_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 180 for weighted-mesh frames.
 
 The first measured opaque baseline was 12 frames, with worst tolerant differing-pixel percentage 5.2552%, worst mean channel error 0.4283 and worst single-channel error 76. The first transparent-alpha run exposed why raw straight-RGB maxima are not suitable as the visual gate: its raw RGB error reached 255 at near-transparent edges, while premultiplied RGB plus alpha had a maximum error of 62 in that fixture. The existing open-path fixture has a measured maximum visible-channel error of 76. The thresholds 5.5%/0.5/80 are now calibrated narrowly against those measured results. These are regression ceilings, not claims of pixel identity or final visual quality. Tighten them as the renderer improves; never increase a threshold merely to make CI green.
 
 ## Known limitations
 
-- Vector and procedural-character/camera fixtures have separate regression ceilings. The character baseline was measured in CI run #283: worst tolerant differing-pixel percentage 5.3481%, mean channel error 0.9728 and maximum visible-channel error 179. Its initial ceilings are 5.5% / 1.0 / 180, narrowly above that measured baseline. These are provisional regression ceilings, not claims of renderer identity. The procedural character fixture is threshold-gated. Weighted-mesh metrics are collected separately as characterization-only until their baseline is reviewed; the mesh fixture is now present, but its measured baseline must not be mistaken for an accepted parity ceiling.
+- Vector and procedural-character/camera fixtures have separate regression ceilings. The character baseline was measured in CI run #283: worst tolerant differing-pixel percentage 5.3481%, mean channel error 0.9728 and maximum visible-channel error 179. Its initial ceilings are 5.5% / 1.0 / 180, narrowly above that measured baseline. These are provisional regression ceilings, not claims of renderer identity. The procedural character and weighted-mesh fixtures are independently threshold-gated. The weighted-mesh baseline was measured in CI run #288: worst tolerant differing-pixel percentage 3.8893%, mean channel error 0.6819 and maximum visible-channel error 179. Its initial ceilings are 4.0% / 0.70 / 180, narrowly above the measured baseline. These are regression ceilings, not claims of pixel identity.
 - Text, imported images, masks, filters, onion-skin overlays, selection/draft overlays and camera effects beyond the animated camera transform need explicit fixture coverage.
 - The current test uses Chromium Canvas 2D and the Node software rasterizer; antialiasing algorithms are not guaranteed to produce identical edge coverage.
 - SSIM is not currently used. It may supplement pixel metrics for visual similarity but must not replace exact channel-level measurements.
