@@ -150,7 +150,9 @@ const characterSchema = z.object({
   }
 });
 const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.string().min(1), name: z.string(), keyframes: characterKeyframesSchema, poseKeyframes: poseKeyframesSchema.optional(), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
-const cameraSchema = z.object({ x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360) });
+const cameraKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
+const cameraKeyframesSchema = z.array(cameraKeyframeSchema).max(1000).superRefine((keys, context) => { const frames = new Set<number>(); const ids = new Set<string>(); keys.forEach((key, index) => { if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate camera keyframe frame: ${key.frame}` }); if (ids.has(key.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: `Duplicate camera keyframe id: ${key.id}` }); frames.add(key.frame); ids.add(key.id); }); });
+const cameraSchema = z.object({ x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360), keyframes: cameraKeyframesSchema.optional() });
 const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive(), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), camera: cameraSchema.optional() });
 export const projectSchema = z.object({
   format: z.literal('rimanim'), schemaVersion: z.literal(1), id: z.string().min(1), name: z.string().min(1),
