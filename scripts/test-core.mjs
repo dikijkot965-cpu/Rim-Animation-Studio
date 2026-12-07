@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
@@ -34,6 +34,8 @@ try {
     'shared compositor ordering respects z-index and stable source order for both painting and hit-testing');
   const { setSceneLayerZIndex, setSceneCharacterZIndex } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.js')}`);
+  const firstCartoonFixture = JSON.parse(readFileSync(join(root, 'fixtures/first-test-cartoon.rimanim'), 'utf8'));
+  assert.equal(projectSchema.safeParse(firstCartoonFixture).success, true, 'first test cartoon fixture passes the current schema-v1 project validator');
   const zProject = createProject('Z-order');
   const zScene = zProject.scenes[0];
   const zCharacter = { id: 'z-instance', characterId: 'not-resolved-here', name: 'Z', keyframes: [] };
