@@ -54,13 +54,16 @@ Thresholds are explicit environment variables:
 
 - `RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT` — default 5.5.
 - `RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR` — default 0.5.
-- `RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 80, measured in premultiplied RGB plus straight alpha.
+- `RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 80 for vector fixtures, measured in premultiplied RGB plus straight alpha.
+- `RIM_CHARACTER_PIXEL_DIFF_MAX_PIXEL_PERCENT` — default 5.5 for procedural character/camera frames.
+- `RIM_CHARACTER_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR` — default 1.0 for procedural character/camera frames.
+- `RIM_CHARACTER_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 180 for procedural character/camera frames.
 
 The first measured opaque baseline was 12 frames, with worst tolerant differing-pixel percentage 5.2552%, worst mean channel error 0.4283 and worst single-channel error 76. The first transparent-alpha run exposed why raw straight-RGB maxima are not suitable as the visual gate: its raw RGB error reached 255 at near-transparent edges, while premultiplied RGB plus alpha had a maximum error of 62 in that fixture. The existing open-path fixture has a measured maximum visible-channel error of 76. The thresholds 5.5%/0.5/80 are now calibrated narrowly against those measured results. These are regression ceilings, not claims of pixel identity or final visual quality. Tighten them as the renderer improves; never increase a threshold merely to make CI green.
 
 ## Known limitations
 
-- The vector fixture remains the only threshold-gated suite. Character/camera frames are currently characterization-only: CI records all metrics and PNG evidence but does not invent an unmeasured character-raster tolerance. The cartoon uses procedural skeleton characters; weighted-mesh visual parity still needs a dedicated mesh fixture.
+- Vector and procedural-character/camera fixtures have separate regression ceilings. The character baseline was measured in CI run #283: worst tolerant differing-pixel percentage 5.3481%, mean channel error 0.9728 and maximum visible-channel error 179. Its initial ceilings are 5.5% / 1.0 / 180, narrowly above that measured baseline. These are provisional regression ceilings, not claims of renderer identity. The cartoon uses procedural skeleton characters; weighted-mesh visual parity still needs a dedicated mesh fixture.
 - Text, imported images, masks, filters, onion-skin overlays, selection/draft overlays and camera effects beyond the animated camera transform need explicit fixture coverage.
 - The current test uses Chromium Canvas 2D and the Node software rasterizer; antialiasing algorithms are not guaranteed to produce identical edge coverage.
 - SSIM is not currently used. It may supplement pixel metrics for visual similarity but must not replace exact channel-level measurements.
