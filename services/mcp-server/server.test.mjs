@@ -407,6 +407,22 @@ test('headless PNG rasterizer encodes valid RGBA PNG pixels from vector scene ge
   assert.throws(() => renderSceneFramePng(project, { ...scene, camera: { x: 16, y: 16, zoom: 0, rotation: 0 } }, 1), /Camera zoom/);
 });
 
+test('first test cartoon fixture renders both locked characters and animated poses through the headless camera pipeline', async () => {
+  const project = JSON.parse(await readFile(resolve('fixtures/first-test-cartoon.rimanim'), 'utf8'));
+  const scene = project.scenes[0];
+  assert.equal(project.settings.width, 640);
+  assert.equal(project.settings.height, 360);
+  assert.equal(project.settings.fps, 24);
+  assert.equal(scene.durationFrames, 120);
+  assert.deepEqual(project.characters.map(character => character.name), ['Кот', 'Злыдень']);
+  const opening = renderSceneFramePng(project, scene, 1);
+  const later = renderSceneFramePng(project, scene, 72);
+  assert.equal(opening.width, 640);
+  assert.equal(opening.height, 360);
+  assert.ok(opening.objectCount >= 20, 'frame includes the street artwork and both rigged characters');
+  assert.ok(later.bytes > 0 && later.png.length > 1000, 'animated later frame produces a non-empty PNG');
+});
+
 test('MCP headless rigged character scene uploads bounded PNG frames and persists MP4 output', async t => {
   const projectRoot = await mkdtemp(join(tmpdir(), 'rim-mcp-headless-project-'));
   const workerRoot = await mkdtemp(join(tmpdir(), 'rim-mcp-headless-worker-'));
