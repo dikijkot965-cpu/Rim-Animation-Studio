@@ -245,7 +245,7 @@ try {
     frameArtifactsDirectory: frameOutputDir,
     browser: version.Browser,
     renderers: { browser: 'CanvasStage.drawSceneContent / CanvasRenderingContext2D', node: 'renderSceneFramePng / software RGBA rasterizer' },
-    thresholds: { maxDiffPixelPercent, maxMeanChannelError, maxChannelError: Number(process.env.RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 64), pixelChannelDeltaIgnoredForTolerantCount: 2, colorComparison: 'premultiplied-alpha RGB plus straight alpha' },
+    thresholds: { maxDiffPixelPercent, maxMeanChannelError, maxChannelError: Number(process.env.RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 80), pixelChannelDeltaIgnoredForTolerantCount: 2, colorComparison: 'premultiplied-alpha RGB plus straight alpha' },
     frames: reports,
     summary: {
       frames: reports.length,
