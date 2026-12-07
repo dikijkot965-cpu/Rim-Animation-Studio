@@ -1,0 +1,231 @@
+// Shared runtime schema for the editor and MCP server.
+import { z } from 'zod';
+
+const pointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
+const objectKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().positive(), scaleY: z.number().positive(), opacity: z.number().min(0).max(1), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
+const objectKeyframesSchema = z.array(objectKeyframeSchema).superRefine((keys, context) => {
+  const frames = new Set(); const ids = new Set();
+  keys.forEach((key, index) => {
+    if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate object keyframe frame: ${key.frame}` });
+    if (ids.has(key.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: `Duplicate object keyframe id: ${key.id}` });
+    frames.add(key.frame); ids.add(key.id);
+  });
+});
+const drawingObjectSchema = z.object({
+  id: z.string().min(1), kind: z.enum(['path', 'ellipse', 'rect']),
+  points: z.array(pointSchema).optional(), x: z.number().finite(), y: z.number().finite(),
+  width: z.number().finite(), height: z.number().finite(), stroke: z.string(), fill: z.string(),
+  strokeWidth: z.number().nonnegative().finite(), opacity: z.number().min(0).max(1), keyframes: objectKeyframesSchema.optional()
+});
+const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
+const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().finite(), scaleY: z.number().finite() });
+const characterKeyframesSchema = z.array(keyframeSchema).superRefine((keys, context) => {
+  const frames = new Set(); const ids = new Set();
+  keys.forEach((key, index) => {
+    if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate character keyframe frame: ${key.frame}` });
+    if (ids.has(key.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: `Duplicate character keyframe id: ${key.id}` });
+    frames.add(key.frame); ids.add(key.id);
+  });
+});
+const skeletonBoneSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  parentId: z.string().min(1).nullable(),
+  length: z.number().positive().finite(),
+  restAngle: z.number().finite(),
+  rotation: z.number().finite(),
+  minRotation: z.number().min(-180).max(180).finite(),
+  maxRotation: z.number().min(-180).max(180).finite(),
+  attachment: z.number().min(0).max(1).optional(),
+}).refine((bone) => bone.minRotation <= bone.maxRotation, {
+  message: 'minRotation must be less than or equal to maxRotation',
+});
+const skeletonRigSchema = z.object({
+  rootBoneId: z.string().min(1),
+  bones: z.array(skeletonBoneSchema).min(1),
+}).superRefine((rig, context) => {
+  const indices = new Map();
+  rig.bones.forEach((bone, index) => {
+    if (indices.has(bone.id)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['bones', index, 'id'], message: `Duplicate bone id: ${bone.id}` });
+    } else {
+      indices.set(bone.id, index);
+    }
+  });
+
+  const roots = rig.bones.filter((bone) => bone.parentId === null);
+  if (roots.length !== 1) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['bones'], message: 'A skeleton must have exactly one root bone' });
+  }
+  const root = rig.bones.find((bone) => bone.id === rig.rootBoneId);
+  if (!root || root.parentId !== null) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['rootBoneId'], message: 'rootBoneId must reference the unique root bone' });
+  }
+
+  rig.bones.forEach((bone, index) => {
+    if (bone.parentId !== null && !indices.has(bone.parentId)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['bones', index, 'parentId'], message: `Unknown parent id: ${bone.parentId}` });
+    }
+  });
+
+  const state = new Map();
+  const visit = (id) => {
+    const current = state.get(id) ?? 0;
+    if (current === 1) {
+      const index = indices.get(id) ?? 0;
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['bones', index, 'parentId'], message: `Skeleton cycle detected at ${id}` });
+      return;
+    }
+    if (current === 2) return;
+    state.set(id, 1);
+    const bone = rig.bones[indices.get(id) ?? -1];
+    if (bone?.parentId && indices.has(bone.parentId)) visit(bone.parentId);
+    state.set(id, 2);
+  };
+  for (const bone of rig.bones) visit(bone.id);
+});
+const poseKeyframeSchema = z.object({
+  id: z.string().min(1),
+  frame: z.number().int().positive(),
+  pose: z.record(z.number().finite()),
+  easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional(),
+});
+const poseKeyframesSchema = z.array(poseKeyframeSchema).superRefine((keyframes, context) => {
+  const frames = new Set();
+  const ids = new Set();
+  keyframes.forEach((keyframe, index) => {
+    if (frames.has(keyframe.frame)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate pose keyframe frame: ${keyframe.frame}` });
+    }
+    if (ids.has(keyframe.id)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: `Duplicate pose keyframe id: ${keyframe.id}` });
+    }
+    frames.add(keyframe.frame);
+    ids.add(keyframe.id);
+  });
+});
+const skinVertexSchema = z.object({
+  id: z.string().min(1), x: z.number().finite(), y: z.number().finite(),
+  weights: z.record(z.number().min(0).max(1).finite()).refine(
+    weights => Object.keys(weights).length > 0 && Object.values(weights).some(weight => weight > 0),
+    'A skin vertex must have at least one positive bone weight',
+  ),
+});
+const skinPolygonSchema = z.object({
+  id: z.string().min(1), vertexIds: z.array(z.string().min(1)).min(3).max(256),
+  fill: z.string(), stroke: z.string(), strokeWidth: z.number().nonnegative().finite(), layer: z.number().int(),
+});
+const characterMeshSchema = z.object({
+  vertices: z.array(skinVertexSchema).max(20_000),
+  polygons: z.array(skinPolygonSchema).max(10_000),
+}).superRefine((mesh, context) => {
+  const vertexIds = new Set();
+  mesh.vertices.forEach((vertex, index) => {
+    if (vertexIds.has(vertex.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['vertices', index, 'id'], message: `Duplicate skin vertex id: ${vertex.id}` });
+    vertexIds.add(vertex.id);
+  });
+  const polygonIds = new Set();
+  mesh.polygons.forEach((polygon, index) => {
+    if (polygonIds.has(polygon.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['polygons', index, 'id'], message: `Duplicate skin polygon id: ${polygon.id}` });
+    polygonIds.add(polygon.id);
+    if (new Set(polygon.vertexIds).size !== polygon.vertexIds.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ['polygons', index, 'vertexIds'], message: 'A polygon cannot repeat a vertex' });
+    polygon.vertexIds.forEach((id, vertexIndex) => {
+      if (!vertexIds.has(id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['polygons', index, 'vertexIds', vertexIndex], message: `Unknown skin vertex id: ${id}` });
+    });
+  });
+});
+const characterSchema = z.object({
+  id: z.string().min(1), name: z.string().min(1), description: z.string(), palette: z.array(z.string()),
+  locked: z.boolean(), referenceAssetIds: z.array(z.string()),
+  proportions: z.object({ headScale: z.number().positive(), torsoScale: z.number().positive(), limbScale: z.number().positive() }),
+  appearance: z.object({ hair: z.string(), eyes: z.string(), clothing: z.string(), accessories: z.array(z.string()) }),
+  skeleton: skeletonRigSchema.optional(),
+  mesh: characterMeshSchema.optional(),
+}).superRefine((character, context) => {
+  if (character.mesh && !character.skeleton) context.addIssue({ code: z.ZodIssueCode.custom, path: ['mesh'], message: 'A weighted character mesh requires a skeleton' });
+  if (character.mesh && character.skeleton) {
+    const boneIds = new Set(character.skeleton.bones.map(bone => bone.id));
+    character.mesh.vertices.forEach((vertex, index) => Object.keys(vertex.weights).forEach(boneId => {
+      if (!boneIds.has(boneId)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['mesh', 'vertices', index, 'weights', boneId], message: `Unknown skin influence bone: ${boneId}` });
+    }));
+  }
+});
+const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.string().min(1), name: z.string(), keyframes: characterKeyframesSchema, poseKeyframes: poseKeyframesSchema.optional(), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
+const cameraKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
+const cameraKeyframesSchema = z.array(cameraKeyframeSchema).max(1000).superRefine((keys, context) => { const frames = new Set(); const ids = new Set(); keys.forEach((key, index) => { if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate camera keyframe frame: ${key.frame}` }); if (ids.has(key.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: `Duplicate camera keyframe id: ${key.id}` }); frames.add(key.frame); ids.add(key.id); }); });
+const cameraSchema = z.object({ x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360), keyframes: cameraKeyframesSchema.optional() });
+const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive(), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), camera: cameraSchema.optional() }).superRefine((scene, context) => { scene.camera?.keyframes?.forEach((key, index) => { if (key.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['camera', 'keyframes', index, 'frame'], message: 'Camera keyframe must be inside the scene duration' }); }); });
+export const projectSchema = z.object({
+  format: z.literal('rimanim'), schemaVersion: z.literal(1), id: z.string().min(1), name: z.string().min(1),
+  createdAt: z.string().datetime(), updatedAt: z.string().datetime(),
+  settings: z.object({ width: z.number().int().positive().max(7680), height: z.number().int().positive().max(4320), fps: z.number().positive().max(120) }),
+  characters: z.array(characterSchema), scenes: z.array(sceneSchema).min(1)
+}).superRefine((project, context) => {
+  const characters = new Map();
+  project.characters.forEach((character, index) => {
+    if (characters.has(character.id)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['characters', index, 'id'], message: `Duplicate character id: ${character.id}` });
+    } else {
+      characters.set(character.id, character);
+    }
+  });
+
+  const sceneIds = new Set();
+  project.scenes.forEach((scene, sceneIndex) => {
+    if (sceneIds.has(scene.id)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'id'], message: `Duplicate scene id: ${scene.id}` });
+    }
+    sceneIds.add(scene.id);
+
+    const layerIds = new Set();
+    const objectIds = new Set();
+    scene.layers.forEach((layer, layerIndex) => {
+      if (layerIds.has(layer.id)) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'id'], message: `Duplicate layer id: ${layer.id}` });
+      }
+      layerIds.add(layer.id);
+      layer.objects.forEach((object, objectIndex) => {
+        if (objectIds.has(object.id)) {
+          context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'objects', objectIndex, 'id'], message: `Duplicate drawing object id: ${object.id}` });
+        }
+        objectIds.add(object.id);
+        object.keyframes?.forEach((keyframe, keyframeIndex) => {
+          if (keyframe.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'objects', objectIndex, 'keyframes', keyframeIndex, 'frame'], message: 'Object keyframe exceeds scene duration' });
+        });
+      });
+    });
+    const instanceIds = new Set();
+    scene.characters.forEach((instance, instanceIndex) => {
+      if (instanceIds.has(instance.id)) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'id'], message: `Duplicate scene character id: ${instance.id}` });
+      }
+      instanceIds.add(instance.id);
+
+      instance.keyframes.forEach((keyframe, keyframeIndex) => {
+        if (keyframe.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'keyframes', keyframeIndex, 'frame'], message: 'Character keyframe exceeds scene duration' });
+      });
+
+      const character = characters.get(instance.characterId);
+      if (!character) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'characterId'], message: `Unknown Character DNA reference: ${instance.characterId}` });
+        return;
+      }
+      if (instance.poseKeyframes?.length && !character.skeleton) {
+        context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'poseKeyframes'], message: 'Pose keyframes require a Character DNA skeleton' });
+      }
+      instance.poseKeyframes?.forEach((keyframe, keyframeIndex) => {
+        if (keyframe.frame > scene.durationFrames) {
+          context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'poseKeyframes', keyframeIndex, 'frame'], message: 'Pose keyframe exceeds scene duration' });
+        }
+        if (character.skeleton) {
+          const boneIds = new Set(character.skeleton.bones.map((bone) => bone.id));
+          for (const boneId of Object.keys(keyframe.pose)) {
+            if (!boneIds.has(boneId)) {
+              context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'poseKeyframes', keyframeIndex, 'pose', boneId], message: `Unknown bone id in pose: ${boneId}` });
+            }
+          }
+        }
+      });
+    });
+  });
+});

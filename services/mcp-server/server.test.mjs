@@ -4,6 +4,7 @@ import { mkdtemp, readFile, writeFile, rm, chmod, readdir } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { createServer as createNetServer } from 'node:net';
 import { inflateSync } from 'node:zlib';
 import { renderSceneFramePng, rasterLine, rasterPolygon, evaluateObjectTransform } from './headlessRenderer.mjs';
 import { createRenderWorkerServer } from '../render-worker/server.mjs';
@@ -24,6 +25,25 @@ async function listen(server) {
 }
 async function close(server) {
   if (server.listening) await new Promise(resolve => server.close(resolve));
+}
+
+function validProject(overrides = {}) {
+  const timestamp = '2026-12-07T00:00:00.000Z';
+  return {
+    format: 'rimanim', schemaVersion: 1, id: 'project-valid', name: 'Valid project',
+    createdAt: timestamp, updatedAt: timestamp,
+    settings: { width: 1920, height: 1080, fps: 24 },
+    characters: [],
+    scenes: [{ id: 'scene-valid', name: 'Scene', durationFrames: 24, background: '#ffffff', layers: [], characters: [] }],
+    ...overrides,
+  };
+}
+async function unusedPort() {
+  const server = createNetServer();
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
 }
 
 test('headless object transform uses browser-compatible shortest-path rotation interpolation', () => {
@@ -108,8 +128,10 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
   assert.throws(() => safeProjectPath('folder/project.rimanim'), /simple .rimanim filename/);
   assert.throws(() => validateProject([]), /JSON object/);
   assert.throws(() => validateProject({ id: 'x', scenes: [], characters: [] }), /schemaVersion/);
-  const valid = { id: 'project-1', schemaVersion: 1, scenes: [], characters: [] };
-  assert.equal(validateProject(valid), valid);
+  const valid = validProject({ id: 'project-1' });
+  assert.deepEqual(validateProject(valid), valid);
+  assert.throws(() => validateProject({ ...valid, schemaVersion: 2 }), /schemaVersion/);
+  assert.throws(() => validateProject({ ...valid, scenes: [] }), /at least 1/);
 });
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', () => {
@@ -257,7 +279,7 @@ test('MCP project updates create immutable snapshots and restore with optimistic
     return JSON.parse(result.content[0].text);
   };
 
-  const original = { id: 'project-1', schemaVersion: 1, name: 'original', scenes: [], characters: [], settings: {} };
+  const original = validProject({ id: 'project-1', name: 'original' });
   invoke('studio_write_project', { name: 'test.rimanim', content: JSON.stringify(original) });
   const readOriginal = invoke('studio_read_project', { name: 'test.rimanim' });
   const changed = { ...original, name: 'changed' };
@@ -756,4 +778,82 @@ test('MCP HTTP supports distinct read-only and write-capable credentials', async
   const payload = await writeCredentialCanInvokeMutation.json();
   assert.equal(payload.result.isError, true);
   assert.match(payload.result.content[0].text, /schemaVersion/);
+});
+
+
+test('MCP serializes concurrent writes and rejects stale optimistic-concurrency tokens', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'rim-mcp-concurrent-'));
+  const token = 'mcp-concurrent-write-token-with-at-least-32-characters';
+  const port = await unusedPort();
+  const script = resolve('services/mcp-server/server.mjs');
+  const child = spawn(process.execPath, [script], {
+    env: {
+      ...process.env,
+      RIM_PROJECT_DIR: root,
+      RIM_MCP_TRANSPORT: 'http',
+      RIM_MCP_TOKEN: token,
+      RIM_MCP_PORT: String(port),
+      PORT: String(port),
+      HOST: '127.0.0.1',
+      RIM_MCP_ALLOWED_ORIGINS: '',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  const base = 'http://127.0.0.1:' + port;
+  t.after(async () => {
+    if (child.exitCode === null) {
+      const exited = new Promise(resolve => child.once('exit', resolve));
+      child.kill('SIGTERM');
+      await Promise.race([exited, new Promise(resolve => setTimeout(resolve, 1500))]);
+    }
+    await rm(root, { recursive: true, force: true });
+  });
+
+  let ready = false;
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    if (child.exitCode !== null) throw new Error('MCP child exited before startup: ' + stderr);
+    try {
+      const response = await fetch(base + '/healthz');
+      if (response.ok) { ready = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(ready, true, 'MCP HTTP process becomes healthy');
+
+  const call = async (id, name, args = {}) => {
+    const response = await fetch(base + '/mcp', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const initial = validProject({ id: 'concurrent-project', name: 'initial' });
+  const created = await call(1, 'studio_write_project', { name: 'concurrent.rimanim', content: JSON.stringify(initial) });
+  assert.equal(created.result.isError, false, created.result.content?.[0]?.text);
+  const read = await call(2, 'studio_read_project', { name: 'concurrent.rimanim' });
+  const expectedSha256 = JSON.parse(read.result.content[0].text).sha256;
+
+  const attempts = await Promise.all(Array.from({ length: 10 }, (_, index) =>
+    call(index + 10, 'studio_write_project', {
+      name: 'concurrent.rimanim',
+      expectedSha256,
+      content: JSON.stringify({ ...initial, name: 'concurrent-writer-' + index }),
+    })));
+  const successes = attempts.filter(result => result.result.isError === false);
+  const failures = attempts.filter(result => result.result.isError === true);
+  assert.equal(successes.length, 1, 'exactly one writer commits against a shared starting SHA');
+  assert.equal(failures.length, 9, 'all stale writers are rejected instead of overwriting the winner');
+  assert.ok(failures.every(result => /Project changed since it was read/.test(result.result.content[0].text)));
+
+  const revisions = await call(30, 'studio_list_project_revisions', { name: 'concurrent.rimanim' });
+  assert.equal(JSON.parse(revisions.result.content[0].text).revisions.length, 1,
+    'only the successful write creates a snapshot');
+  const final = await call(31, 'studio_read_project', { name: 'concurrent.rimanim' });
+  const finalName = JSON.parse(final.result.content[0].text).project.name;
+  assert.match(finalName, /^concurrent-writer-\d+$/);
 });
