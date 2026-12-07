@@ -89,9 +89,25 @@ function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, 
 
 export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
-  const [scroll, setScroll] = useState({ top: 0, height: 600 });
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [scroll, setScroll] = useState({ top: 0, height: 0 });
   useEffect(() => {
-    if (viewportRef.current) setScroll(current => ({ ...current, height: viewportRef.current!.clientHeight }));
+    const viewport = viewportRef.current;
+    const content = contentRef.current;
+    if (!viewport) return;
+    const updateViewport = () => {
+      const next = getTimelineViewportState(viewport.scrollTop, viewport.clientHeight, viewport.scrollHeight);
+      setScroll(current => current.top === next.top && current.height === next.height ? current : next);
+    };
+    updateViewport();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateViewport);
+      observer.observe(viewport);
+      if (content) observer.observe(content);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', updateViewport);
+    return () => window.removeEventListener('resize', updateViewport);
   }, []);
 
   // Scene data is stable during frame playback; memoizing descriptors avoids
@@ -131,8 +147,11 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
     ref={viewportRef}
     className="timeline-lanes"
     aria-label="Дорожки ключевых кадров"
-    onScroll={event => setScroll({ top: event.currentTarget.scrollTop, height: event.currentTarget.clientHeight })}
+    onScroll={event => setScroll(getTimelineViewportState(
+      event.currentTarget.scrollTop, event.currentTarget.clientHeight, event.currentTarget.scrollHeight,
+    ))}
   >
+    <div ref={contentRef}>
     <div aria-hidden="true" style={{ height: window.topSpacer }} />
     {visibleTracks.map(track => <TrackRow
       key={track.key}
