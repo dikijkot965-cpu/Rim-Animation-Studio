@@ -10,13 +10,13 @@ Compare the production browser Canvas compositor with the independent Node.js he
 npm run test:browser
 ```
 
-The test starts Vite and headless Chromium, loads `pixel-diff-harness.html`, renders the selected frames through `CanvasStage.drawSceneContent`, renders the same frames through `renderSceneFramePng`, decodes both RGBA PNGs, and compares every channel of every pixel.
+The test starts Vite and headless Chromium, loads `pixel-diff-harness.html`, renders the selected frames through the production Canvas compositor and scene evaluator, renders the same frames through `renderSceneFramePng`, decodes both RGBA PNGs, and compares every channel of every pixel.
 
 CI installs Chromium and runs this test as part of `npm run test:all`.
 
 ## Current fixture coverage
 
-`fixtures/pixel-diff-v1.rimanim` contains five scenes. Frames 1, 6 and 12 are rendered from each scene, for 15 frame comparisons:
+`fixtures/pixel-diff-v1.rimanim` contains five scenes. Frames 1, 6 and 12 are rendered from each scene, for 15 vector/alpha regression comparisons:
 
 - Mixed vector composition with rectangle, ellipse, open path, overlap, z-order, opacity and animated transforms.
 - Isolated rectangle rendering.
@@ -24,7 +24,9 @@ CI installs Chromium and runs this test as part of `npm run test:all`.
 - Isolated open-path rendering.
 - Transparent background with partially transparent fills, strokes, objects and layers.
 
-The fixture uses a small 160×120 canvas for fast deterministic CI. It is not a substitute for 1920×1080 performance or visual acceptance tests.
+`fixtures/first-test-cartoon.rimanim` adds four regression frames (1, 24, 60 and 120) from a 640×360 scene with two procedural animated characters, pose keyframes, layer/character z-order and animated camera zoom. `fixtures/pixel-diff-character-mesh.rimanim` adds four weighted-mesh characterization frames from the same scene composition, including per-bone skinning, multi-bone blended vertex weights and polygon layering. The browser path now uses `evaluateSceneFrame`, `applyCameraTransform` and the production `drawSceneContent` compositor. The Node path uses `renderSceneFramePng`, including its software character rasterizer and camera pass. Both PNGs are retained for visual inspection.
+
+The original vector fixture uses a small 160×120 canvas for fast deterministic CI. Neither fixture substitutes for 1920×1080 performance or mobile acceptance tests.
 
 ## Metrics
 
@@ -44,7 +46,7 @@ The JSON report includes:
 
 The two-unit tolerance is used only for the tolerant visible-pixel count. Exact visible mismatches and exact straight-RGBA mismatches are both reported. RGB is compared in premultiplied-alpha space because straight RGB values at nearly transparent antialiased edges can differ by up to 255 while contributing almost no visible color. Alpha itself is always compared directly; hidden RGB diagnostics are never discarded.
 
-For each tested frame, CI stores both the browser PNG and Node PNG alongside the JSON report. This allows visual inspection instead of relying on aggregate metrics alone.
+For each tested frame, CI stores both the browser PNG and Node PNG alongside the JSON report. Vector and procedural-character/camera metrics are evaluated against their own measured regression ceilings; weighted-mesh metrics remain characterization-only pending review of their baseline. This allows visual inspection instead of relying on aggregate metrics alone.
 
 ## Thresholds
 
@@ -52,14 +54,20 @@ Thresholds are explicit environment variables:
 
 - `RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT` — default 5.5.
 - `RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR` — default 0.5.
-- `RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 80, measured in premultiplied RGB plus straight alpha.
+- `RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 80 for vector fixtures, measured in premultiplied RGB plus straight alpha.
+- `RIM_CHARACTER_PIXEL_DIFF_MAX_PIXEL_PERCENT` — default 5.5 for procedural character/camera frames.
+- `RIM_CHARACTER_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR` — default 1.0 for procedural character/camera frames.
+- `RIM_CHARACTER_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 180 for procedural character/camera frames.
+- `RIM_MESH_PIXEL_DIFF_MAX_PIXEL_PERCENT` — default 4.0 for weighted-mesh frames.
+- `RIM_MESH_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR` — default 0.70 for weighted-mesh frames.
+- `RIM_MESH_PIXEL_DIFF_MAX_CHANNEL_ERROR` — default 180 for weighted-mesh frames.
 
 The first measured opaque baseline was 12 frames, with worst tolerant differing-pixel percentage 5.2552%, worst mean channel error 0.4283 and worst single-channel error 76. The first transparent-alpha run exposed why raw straight-RGB maxima are not suitable as the visual gate: its raw RGB error reached 255 at near-transparent edges, while premultiplied RGB plus alpha had a maximum error of 62 in that fixture. The existing open-path fixture has a measured maximum visible-channel error of 76. The thresholds 5.5%/0.5/80 are now calibrated narrowly against those measured results. These are regression ceilings, not claims of pixel identity or final visual quality. Tighten them as the renderer improves; never increase a threshold merely to make CI green.
 
 ## Known limitations
 
-- Current fixtures cover vector primitives and alpha compositing, not the complete character rig/weighted-mesh path.
-- Text, imported images, masks, filters, onion-skin overlays, selection/draft overlays and camera effects need explicit fixture coverage when those rendering paths are supported.
+- Vector and procedural-character/camera fixtures have separate regression ceilings. The character baseline was measured in CI run #283: worst tolerant differing-pixel percentage 5.3481%, mean channel error 0.9728 and maximum visible-channel error 179. Its initial ceilings are 5.5% / 1.0 / 180, narrowly above that measured baseline. These are provisional regression ceilings, not claims of renderer identity. The procedural character and weighted-mesh fixtures are independently threshold-gated. The weighted-mesh baseline was measured in CI run #288: worst tolerant differing-pixel percentage 3.8893%, mean channel error 0.6819 and maximum visible-channel error 179. Its initial ceilings are 4.0% / 0.70 / 180, narrowly above the measured baseline. These are regression ceilings, not claims of pixel identity.
+- Text, imported images, masks, filters, onion-skin overlays, selection/draft overlays and camera effects beyond the animated camera transform need explicit fixture coverage.
 - The current test uses Chromium Canvas 2D and the Node software rasterizer; antialiasing algorithms are not guaranteed to produce identical edge coverage.
 - SSIM is not currently used. It may supplement pixel metrics for visual similarity but must not replace exact channel-level measurements.
 - A passing test does not prove mobile browser parity or production-resolution performance.

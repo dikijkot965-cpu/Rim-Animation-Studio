@@ -7,12 +7,22 @@ import { createServer } from 'node:net';
 import { renderSceneFramePng } from '../services/mcp-server/headlessRenderer.mjs';
 
 const root = resolve(import.meta.dirname, '..');
-const fixturePath = join(root, 'fixtures/pixel-diff-v1.rimanim');
+const fixturePaths = ['fixtures/pixel-diff-v1.rimanim', 'fixtures/first-test-cartoon.rimanim', 'fixtures/pixel-diff-character-mesh.rimanim'];
+const fixtures = new Map(await Promise.all(fixturePaths.map(async fixturePath => [
+  fixturePath,
+  JSON.parse(await readFile(join(root, fixturePath), 'utf8')),
+])));
 const reportPath = resolve(process.env.RIM_PIXEL_DIFF_REPORT ?? join(tmpdir(), 'rim-pixel-diff-report.json'));
 const frameOutputDir = resolve(process.env.RIM_PIXEL_DIFF_FRAME_DIR ?? reportPath + '.frames');
 const maxDiffPixelPercent = Number(process.env.RIM_PIXEL_DIFF_MAX_PIXEL_PERCENT ?? 5.5);
 const maxMeanChannelError = Number(process.env.RIM_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR ?? 0.5);
-const project = JSON.parse(await readFile(fixturePath, 'utf8'));
+const maxCharacterDiffPixelPercent = Number(process.env.RIM_CHARACTER_PIXEL_DIFF_MAX_PIXEL_PERCENT ?? 5.5);
+const maxCharacterMeanChannelError = Number(process.env.RIM_CHARACTER_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR ?? 1.0);
+const maxCharacterChannelError = Number(process.env.RIM_CHARACTER_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 180);
+const maxMeshDiffPixelPercent = Number(process.env.RIM_MESH_PIXEL_DIFF_MAX_PIXEL_PERCENT ?? 4.0);
+const maxMeshMeanChannelError = Number(process.env.RIM_MESH_PIXEL_DIFF_MAX_MEAN_CHANNEL_ERROR ?? 0.70);
+const maxMeshChannelError = Number(process.env.RIM_MESH_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 180);
+const vectorFixturePath = 'fixtures/pixel-diff-v1.rimanim';
 
 function findExecutable(candidates) {
   for (const candidate of candidates) {
@@ -225,54 +235,92 @@ try {
   const browserResult = await cdp('Runtime.evaluate', { expression: 'window.renderRimPixelDiffFrames()', awaitPromise: true, returnByValue: true });
   if (browserResult.exceptionDetails) throw new Error(browserResult.exceptionDetails.text ?? 'Browser Canvas rendering failed');
   const browserFrames = browserResult.result.value;
-  assert.equal(browserFrames.length, project.scenes.length * 3, 'Browser rendered every reference frame');
+  const expectedFrames = 15 + 4 + 4;
+  assert.equal(browserFrames.length, expectedFrames, 'Browser rendered all vector and character reference frames');
   const reports = [];
   for (const browserFrame of browserFrames) {
+    const fixturePath = browserFrame.fixture;
+    const project = fixtures.get(fixturePath);
+    assert.ok(project, 'Browser frame maps to a known .rimanim fixture: ' + fixturePath);
     const scene = project.scenes.find(item => item.id === browserFrame.sceneId);
     assert.ok(scene, 'Browser frame maps to a .rimanim scene');
     const nodeFrame = renderSceneFramePng(project, scene, browserFrame.frame);
     const browserPng = Buffer.from(browserFrame.dataUrl.split(',')[1], 'base64');
     await mkdir(frameOutputDir, { recursive: true });
-    const frameBase = scene.id + '-frame-' + browserFrame.frame;
+    const fixturePrefix = fixturePath.split('/').at(-1).replace(/\\.rimanim$/, '');
+    const frameBase = fixturePrefix + '-' + scene.id + '-frame-' + browserFrame.frame;
     await writeFile(join(frameOutputDir, frameBase + '.browser.png'), browserPng);
     await writeFile(join(frameOutputDir, frameBase + '.node.png'), nodeFrame.png);
     const metrics = comparePngs(decodeRgbaPng(browserPng), decodeRgbaPng(nodeFrame.png));
-    reports.push({ sceneId: scene.id, frame: browserFrame.frame, ...metrics });
+    reports.push({ fixture: fixturePath, sceneId: scene.id, frame: browserFrame.frame, ...metrics });
   }
+  const vectorReports = reports.filter(item => item.fixture === vectorFixturePath);
+  const characterReports = reports.filter(item => item.fixture === 'fixtures/first-test-cartoon.rimanim');
+  const meshReports = reports.filter(item => item.fixture === 'fixtures/pixel-diff-character-mesh.rimanim');
+  assert.equal(vectorReports.length, 15, 'All 15 vector/alpha regression frames are present');
+  assert.equal(characterReports.length, 4, 'All four procedural character/camera regression frames are present');
+  assert.equal(meshReports.length, 4, 'All four weighted-mesh characterization frames are present');
+  const worst = items => ({
+    differentPixelPercent: Math.max(...items.map(item => item.differentPixelPercent)),
+    meanAbsoluteChannelError: Math.max(...items.map(item => item.meanAbsoluteChannelError)),
+    maxChannelError: Math.max(...items.map(item => item.maxChannelError)),
+    alphaDifferentPixelPercent: Math.max(...items.map(item => item.alphaDifferentPixelPercent)),
+    exactDifferentPixelPercent: Math.max(...items.map(item => item.exactDifferentPixelPercent)),
+    straightRgbChannelError: Math.max(...items.map(item => item.maxStraightRgbChannelError)),
+    alphaChannelError: Math.max(...items.map(item => item.maxAlphaChannelError)),
+  });
   const report = {
     generatedAt: new Date().toISOString(),
-    fixture: 'fixtures/pixel-diff-v1.rimanim',
+    fixtures: fixturePaths,
     frameArtifactsDirectory: frameOutputDir,
     browser: version.Browser,
-    renderers: { browser: 'CanvasStage.drawSceneContent / CanvasRenderingContext2D', node: 'renderSceneFramePng / software RGBA rasterizer' },
-    thresholds: { maxDiffPixelPercent, maxMeanChannelError, maxChannelError: Number(process.env.RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 80), pixelChannelDeltaIgnoredForTolerantCount: 2, colorComparison: 'premultiplied-alpha RGB plus straight alpha' },
+    renderers: { browser: 'CanvasStage.drawSceneContent + evaluateSceneFrame + applyCameraTransform / CanvasRenderingContext2D', node: 'renderSceneFramePng / software RGBA rasterizer' },
+    thresholds: {
+      vector: { maxDiffPixelPercent, maxMeanChannelError, maxChannelError: Number(process.env.RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 80) },
+      character: { maxDiffPixelPercent: maxCharacterDiffPixelPercent, maxMeanChannelError: maxCharacterMeanChannelError, maxChannelError: maxCharacterChannelError },
+      mesh: { maxDiffPixelPercent: maxMeshDiffPixelPercent, maxMeanChannelError: maxMeshMeanChannelError, maxChannelError: maxMeshChannelError },
+      pixelChannelDeltaIgnoredForTolerantCount: 2,
+      colorComparison: 'premultiplied-alpha RGB plus straight alpha',
+    },
     frames: reports,
     summary: {
       frames: reports.length,
-      worstDifferentPixelPercent: Math.max(...reports.map(item => item.differentPixelPercent)),
-      worstMeanAbsoluteChannelError: Math.max(...reports.map(item => item.meanAbsoluteChannelError)),
-      worstMaxChannelError: Math.max(...reports.map(item => item.maxChannelError)),
-      worstAlphaDifferentPixelPercent: Math.max(...reports.map(item => item.alphaDifferentPixelPercent)),
-      worstExactDifferentPixelPercent: Math.max(...reports.map(item => item.exactDifferentPixelPercent)),
-      worstStraightRgbChannelError: Math.max(...reports.map(item => item.maxStraightRgbChannelError)),
-      worstAlphaChannelError: Math.max(...reports.map(item => item.maxAlphaChannelError)),
+      vectorRegressionGate: worst(vectorReports),
+      characterRegressionGate: worst(characterReports),
+      meshRegressionGate: worst(meshReports),
+      overall: worst(reports),
     },
   };
   await mkdir(join(reportPath, '..'), { recursive: true });
   await writeFile(reportPath, JSON.stringify(report, null, 2) + '\n');
   for (const item of reports) {
-    console.log('PIXEL-DIFF', JSON.stringify({ sceneId: item.sceneId, frame: item.frame, differentPixelPercent: item.differentPixelPercent,
+    console.log('PIXEL-DIFF', JSON.stringify({ fixture: item.fixture, sceneId: item.sceneId, frame: item.frame, differentPixelPercent: item.differentPixelPercent,
       meanAbsoluteChannelError: item.meanAbsoluteChannelError, maxChannelError: item.maxChannelError,
       maxStraightRgbChannelError: item.maxStraightRgbChannelError, maxAlphaChannelError: item.maxAlphaChannelError,
       exactDifferentPixelPercent: item.exactDifferentPixelPercent, alphaDifferentPixelPercent: item.alphaDifferentPixelPercent,
       differenceBounds: item.differenceBounds }));
   }
-  assert.ok(report.summary.worstDifferentPixelPercent <= maxDiffPixelPercent,
-    'Pixel-diff percentage ' + report.summary.worstDifferentPixelPercent + '% exceeds ' + maxDiffPixelPercent + '%; see ' + reportPath);
-  assert.ok(report.summary.worstMeanAbsoluteChannelError <= maxMeanChannelError,
-    'Mean channel error ' + report.summary.worstMeanAbsoluteChannelError + ' exceeds ' + maxMeanChannelError + '; see ' + reportPath);
-  assert.ok(report.summary.worstMaxChannelError <= report.thresholds.maxChannelError,
-    'Maximum channel error ' + report.summary.worstMaxChannelError + ' exceeds ' + report.thresholds.maxChannelError + '; see ' + reportPath);
+  const vectorGate = report.summary.vectorRegressionGate;
+  assert.ok(vectorGate.differentPixelPercent <= maxDiffPixelPercent,
+    'Vector pixel-diff percentage ' + vectorGate.differentPixelPercent + '% exceeds ' + maxDiffPixelPercent + '%; see ' + reportPath);
+  assert.ok(vectorGate.meanAbsoluteChannelError <= maxMeanChannelError,
+    'Vector mean channel error ' + vectorGate.meanAbsoluteChannelError + ' exceeds ' + maxMeanChannelError + '; see ' + reportPath);
+  assert.ok(vectorGate.maxChannelError <= report.thresholds.vector.maxChannelError,
+    'Vector maximum channel error ' + vectorGate.maxChannelError + ' exceeds ' + report.thresholds.vector.maxChannelError + '; see ' + reportPath);
+  const characterGate = report.summary.characterRegressionGate;
+  assert.ok(characterGate.differentPixelPercent <= maxCharacterDiffPixelPercent,
+    'Character pixel-diff percentage ' + characterGate.differentPixelPercent + '% exceeds ' + maxCharacterDiffPixelPercent + '%; see ' + reportPath);
+  assert.ok(characterGate.meanAbsoluteChannelError <= maxCharacterMeanChannelError,
+    'Character mean channel error ' + characterGate.meanAbsoluteChannelError + ' exceeds ' + maxCharacterMeanChannelError + '; see ' + reportPath);
+  assert.ok(characterGate.maxChannelError <= maxCharacterChannelError,
+    'Character maximum channel error ' + characterGate.maxChannelError + ' exceeds ' + maxCharacterChannelError + '; see ' + reportPath);
+  const meshGate = report.summary.meshRegressionGate;
+  assert.ok(meshGate.differentPixelPercent <= maxMeshDiffPixelPercent,
+    'Mesh pixel-diff percentage ' + meshGate.differentPixelPercent + '% exceeds ' + maxMeshDiffPixelPercent + '%; see ' + reportPath);
+  assert.ok(meshGate.meanAbsoluteChannelError <= maxMeshMeanChannelError,
+    'Mesh mean channel error ' + meshGate.meanAbsoluteChannelError + ' exceeds ' + maxMeshMeanChannelError + '; see ' + reportPath);
+  assert.ok(meshGate.maxChannelError <= maxMeshChannelError,
+    'Mesh maximum channel error ' + meshGate.maxChannelError + ' exceeds ' + maxMeshChannelError + '; see ' + reportPath);
   console.log('PASS: browser Canvas and Node headless renderers compared pixel-by-pixel; report: ' + reportPath);
 } finally {
   if (socket?.readyState === WebSocket.OPEN) socket.close();

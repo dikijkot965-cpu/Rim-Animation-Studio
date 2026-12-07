@@ -1,0 +1,1320 @@
+{
+  "format": "rimanim",
+  "schemaVersion": 1,
+  "id": "rim-pixel-diff-character-mesh",
+  "name": "RIM Character Mesh Pixel-Diff Fixture",
+  "createdAt": "2026-12-07T10:12:13.576Z",
+  "updatedAt": "2026-12-07T10:12:13.576Z",
+  "settings": {
+    "width": 640,
+    "height": 360,
+    "fps": 24
+  },
+  "characters": [
+    {
+      "id": "char-cat",
+      "name": "Кот",
+      "description": "Персонаж тестового мультфильма. Тёмно-зелёная одежда, спокойная мимика, дружелюбный жест приветствия.",
+      "palette": [
+        "#263d35",
+        "#e6c3a4",
+        "#26302b"
+      ],
+      "locked": true,
+      "referenceAssetIds": [],
+      "proportions": {
+        "headScale": 1.05,
+        "torsoScale": 1,
+        "limbScale": 0.96
+      },
+      "appearance": {
+        "hair": "тёмные волосы",
+        "eyes": "тёмные",
+        "clothing": "тёмно-зелёная толстовка и чёрные брюки",
+        "accessories": [
+          "значок на груди"
+        ]
+      },
+      "skeleton": {
+        "rootBoneId": "pelvis",
+        "bones": [
+          {
+            "id": "pelvis",
+            "name": "Таз",
+            "parentId": null,
+            "length": 46,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -20,
+            "maxRotation": 20
+          },
+          {
+            "id": "torso",
+            "name": "Туловище",
+            "parentId": "pelvis",
+            "length": 104,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -18,
+            "maxRotation": 18,
+            "attachment": 0.5
+          },
+          {
+            "id": "neck",
+            "name": "Шея",
+            "parentId": "torso",
+            "length": 20,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -25,
+            "maxRotation": 25,
+            "attachment": 0.92
+          },
+          {
+            "id": "head",
+            "name": "Голова",
+            "parentId": "neck",
+            "length": 44,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -35,
+            "maxRotation": 35
+          },
+          {
+            "id": "upper-arm-left",
+            "name": "Плечо слева",
+            "parentId": "torso",
+            "length": 48,
+            "restAngle": -90,
+            "rotation": 0,
+            "minRotation": -95,
+            "maxRotation": 95,
+            "attachment": 0.82
+          },
+          {
+            "id": "forearm-left",
+            "name": "Предплечье слева",
+            "parentId": "upper-arm-left",
+            "length": 42,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -135,
+            "maxRotation": 135
+          },
+          {
+            "id": "hand-left",
+            "name": "Кисть слева",
+            "parentId": "forearm-left",
+            "length": 18,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -80,
+            "maxRotation": 80
+          },
+          {
+            "id": "upper-arm-right",
+            "name": "Плечо справа",
+            "parentId": "torso",
+            "length": 48,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -95,
+            "maxRotation": 95,
+            "attachment": 0.82
+          },
+          {
+            "id": "forearm-right",
+            "name": "Предплечье справа",
+            "parentId": "upper-arm-right",
+            "length": 42,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -135,
+            "maxRotation": 135
+          },
+          {
+            "id": "hand-right",
+            "name": "Кисть справа",
+            "parentId": "forearm-right",
+            "length": 18,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -80,
+            "maxRotation": 80
+          },
+          {
+            "id": "thigh-left",
+            "name": "Бедро слева",
+            "parentId": "pelvis",
+            "length": 65,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -75,
+            "maxRotation": 75,
+            "attachment": 0.25
+          },
+          {
+            "id": "shin-left",
+            "name": "Голень слева",
+            "parentId": "thigh-left",
+            "length": 60,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -110,
+            "maxRotation": 110
+          },
+          {
+            "id": "foot-left",
+            "name": "Ступня слева",
+            "parentId": "shin-left",
+            "length": 24,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -45,
+            "maxRotation": 45
+          },
+          {
+            "id": "thigh-right",
+            "name": "Бедро справа",
+            "parentId": "pelvis",
+            "length": 65,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -75,
+            "maxRotation": 75,
+            "attachment": 0.75
+          },
+          {
+            "id": "shin-right",
+            "name": "Голень справа",
+            "parentId": "thigh-right",
+            "length": 60,
+            "restAngle": 0,
+            "rotation": 0,
+            "minRotation": -110,
+            "maxRotation": 110
+          },
+          {
+            "id": "foot-right",
+            "name": "Ступня справа",
+            "parentId": "shin-right",
+            "length": 24,
+            "restAngle": 90,
+            "rotation": 0,
+            "minRotation": -45,
+            "maxRotation": 45
+          }
+        ]
+      },
+      "mesh": {
+        "vertices": [
+          {
+            "id": "mesh-pelvis-v0",
+            "x": 0,
+            "y": 19,
+            "weights": {
+              "pelvis": 0.7,
+              "torso": 0.3
+            }
+          },
+          {
+            "id": "mesh-pelvis-v1",
+            "x": 46,
+            "y": 19,
+            "weights": {
+              "pelvis": 0.7,
+              "torso": 0.3
+            }
+          },
+          {
+            "id": "mesh-pelvis-v2",
+            "x": 46,
+            "y": -19,
+            "weights": {
+              "pelvis": 1
+            }
+          },
+          {
+            "id": "mesh-pelvis-v3",
+            "x": 0,
+            "y": -19,
+            "weights": {
+              "pelvis": 1
+            }
+          },
+          {
+            "id": "mesh-torso-v0",
+            "x": 47,
+            "y": 1.6397140056002313e-15,
+            "weights": {
+              "torso": 0.7,
+              "pelvis": 0.3
+            }
+          },
+          {
+            "id": "mesh-torso-v1",
+            "x": 47.00000000000001,
+            "y": -104,
+            "weights": {
+              "torso": 0.7,
+              "pelvis": 0.3
+            }
+          },
+          {
+            "id": "mesh-torso-v2",
+            "x": -0.9999999999999929,
+            "y": -104,
+            "weights": {
+              "torso": 1
+            }
+          },
+          {
+            "id": "mesh-torso-v3",
+            "x": -1,
+            "y": -1.6397140056002313e-15,
+            "weights": {
+              "torso": 1
+            }
+          },
+          {
+            "id": "mesh-head-v0",
+            "x": 21.04,
+            "y": -51.68000000000001,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-head-v1",
+            "x": 18.623098284271272,
+            "y": -40.68000000000001,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-head-v2",
+            "x": 12.02,
+            "y": -32.62744111674236,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-head-v3",
+            "x": 3,
+            "y": -29.680000000000007,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-head-v4",
+            "x": -6.019999999999995,
+            "y": -32.627441116742354,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-head-v5",
+            "x": -12.623098284271276,
+            "y": -40.68000000000001,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-head-v6",
+            "x": -15.04,
+            "y": -51.68000000000001,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-head-v7",
+            "x": -12.623098284271276,
+            "y": -62.68,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-head-v8",
+            "x": -6.020000000000009,
+            "y": -70.73255888325765,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-head-v9",
+            "x": 2.999999999999996,
+            "y": -73.68,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-head-v10",
+            "x": 12.02,
+            "y": -70.73255888325765,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-head-v11",
+            "x": 18.62309828427127,
+            "y": -62.68000000000002,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-hair-v0",
+            "x": -15.04,
+            "y": -59.38000000000001,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-hair-v1",
+            "x": -13.253478376959642,
+            "y": -64.15272113029314,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-hair-v2",
+            "x": -8.247756025531555,
+            "y": -67.98014630714833,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-hair-v3",
+            "x": -1.014277648571916,
+            "y": -70.10420703400007,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-hair-v4",
+            "x": 7.014277648571907,
+            "y": -70.10420703400007,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-hair-v5",
+            "x": 14.247756025531547,
+            "y": -67.98014630714835,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-hair-v6",
+            "x": 19.253478376959638,
+            "y": -64.15272113029314,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-hair-v7",
+            "x": 21.04,
+            "y": -59.38000000000001,
+            "weights": {
+              "head": 1
+            }
+          },
+          {
+            "id": "mesh-upper-arm-left-v0",
+            "x": 23.000000000000004,
+            "y": -94.28,
+            "weights": {
+              "upper-arm-left": 1
+            }
+          },
+          {
+            "id": "mesh-upper-arm-left-v1",
+            "x": -24.999999999999996,
+            "y": -94.28,
+            "weights": {
+              "upper-arm-left": 1
+            }
+          },
+          {
+            "id": "mesh-upper-arm-left-v2",
+            "x": -24.999999999999996,
+            "y": -76.28,
+            "weights": {
+              "upper-arm-left": 1
+            }
+          },
+          {
+            "id": "mesh-upper-arm-left-v3",
+            "x": 23.000000000000004,
+            "y": -76.28,
+            "weights": {
+              "upper-arm-left": 1
+            }
+          },
+          {
+            "id": "mesh-forearm-left-v0",
+            "x": -24.999999999999996,
+            "y": -94.28,
+            "weights": {
+              "forearm-left": 1
+            }
+          },
+          {
+            "id": "mesh-forearm-left-v1",
+            "x": -67,
+            "y": -94.28,
+            "weights": {
+              "forearm-left": 1
+            }
+          },
+          {
+            "id": "mesh-forearm-left-v2",
+            "x": -67,
+            "y": -76.28,
+            "weights": {
+              "forearm-left": 1
+            }
+          },
+          {
+            "id": "mesh-forearm-left-v3",
+            "x": -24.999999999999996,
+            "y": -76.28,
+            "weights": {
+              "forearm-left": 1
+            }
+          },
+          {
+            "id": "mesh-hand-left-v0",
+            "x": -67,
+            "y": -90.28,
+            "weights": {
+              "hand-left": 1
+            }
+          },
+          {
+            "id": "mesh-hand-left-v1",
+            "x": -85,
+            "y": -90.28,
+            "weights": {
+              "hand-left": 1
+            }
+          },
+          {
+            "id": "mesh-hand-left-v2",
+            "x": -85,
+            "y": -80.28,
+            "weights": {
+              "hand-left": 1
+            }
+          },
+          {
+            "id": "mesh-hand-left-v3",
+            "x": -67,
+            "y": -80.28,
+            "weights": {
+              "hand-left": 1
+            }
+          },
+          {
+            "id": "mesh-upper-arm-right-v0",
+            "x": 23.000000000000004,
+            "y": -76.28,
+            "weights": {
+              "upper-arm-right": 1
+            }
+          },
+          {
+            "id": "mesh-upper-arm-right-v1",
+            "x": 71,
+            "y": -76.28,
+            "weights": {
+              "upper-arm-right": 1
+            }
+          },
+          {
+            "id": "mesh-upper-arm-right-v2",
+            "x": 71,
+            "y": -94.28,
+            "weights": {
+              "upper-arm-right": 1
+            }
+          },
+          {
+            "id": "mesh-upper-arm-right-v3",
+            "x": 23.000000000000004,
+            "y": -94.28,
+            "weights": {
+              "upper-arm-right": 1
+            }
+          },
+          {
+            "id": "mesh-forearm-right-v0",
+            "x": 71,
+            "y": -76.28,
+            "weights": {
+              "forearm-right": 1
+            }
+          },
+          {
+            "id": "mesh-forearm-right-v1",
+            "x": 113,
+            "y": -76.28,
+            "weights": {
+              "forearm-right": 1
+            }
+          },
+          {
+            "id": "mesh-forearm-right-v2",
+            "x": 113,
+            "y": -94.28,
+            "weights": {
+              "forearm-right": 1
+            }
+          },
+          {
+            "id": "mesh-forearm-right-v3",
+            "x": 71,
+            "y": -94.28,
+            "weights": {
+              "forearm-right": 1
+            }
+          },
+          {
+            "id": "mesh-hand-right-v0",
+            "x": 113,
+            "y": -80.28,
+            "weights": {
+              "hand-right": 1
+            }
+          },
+          {
+            "id": "mesh-hand-right-v1",
+            "x": 131,
+            "y": -80.28,
+            "weights": {
+              "hand-right": 1
+            }
+          },
+          {
+            "id": "mesh-hand-right-v2",
+            "x": 131,
+            "y": -90.28,
+            "weights": {
+              "hand-right": 1
+            }
+          },
+          {
+            "id": "mesh-hand-right-v3",
+            "x": 113,
+            "y": -90.28,
+            "weights": {
+              "hand-right": 1
+            }
+          },
+          {
+            "id": "mesh-thigh-left-v0",
+            "x": -1.5,
+            "y": 7.105427357601002e-16,
+            "weights": {
+              "thigh-left": 1
+            }
+          },
+          {
+            "id": "mesh-thigh-left-v1",
+            "x": -1.4999999999999964,
+            "y": 65,
+            "weights": {
+              "thigh-left": 1
+            }
+          },
+          {
+            "id": "mesh-thigh-left-v2",
+            "x": 24.500000000000004,
+            "y": 65,
+            "weights": {
+              "thigh-left": 1
+            }
+          },
+          {
+            "id": "mesh-thigh-left-v3",
+            "x": 24.5,
+            "y": -7.105427357601002e-16,
+            "weights": {
+              "thigh-left": 1
+            }
+          },
+          {
+            "id": "mesh-shin-left-v0",
+            "x": 1.5000000000000036,
+            "y": 65,
+            "weights": {
+              "shin-left": 1
+            }
+          },
+          {
+            "id": "mesh-shin-left-v1",
+            "x": 1.500000000000007,
+            "y": 125,
+            "weights": {
+              "shin-left": 1
+            }
+          },
+          {
+            "id": "mesh-shin-left-v2",
+            "x": 21.500000000000007,
+            "y": 125,
+            "weights": {
+              "shin-left": 1
+            }
+          },
+          {
+            "id": "mesh-shin-left-v3",
+            "x": 21.500000000000004,
+            "y": 65,
+            "weights": {
+              "shin-left": 1
+            }
+          },
+          {
+            "id": "mesh-foot-left-v0",
+            "x": 11.500000000000007,
+            "y": 120,
+            "weights": {
+              "foot-left": 1
+            }
+          },
+          {
+            "id": "mesh-foot-left-v1",
+            "x": -12.499999999999993,
+            "y": 120,
+            "weights": {
+              "foot-left": 1
+            }
+          },
+          {
+            "id": "mesh-foot-left-v2",
+            "x": -12.499999999999993,
+            "y": 130,
+            "weights": {
+              "foot-left": 1
+            }
+          },
+          {
+            "id": "mesh-foot-left-v3",
+            "x": 11.500000000000007,
+            "y": 130,
+            "weights": {
+              "foot-left": 1
+            }
+          },
+          {
+            "id": "mesh-thigh-right-v0",
+            "x": 21.5,
+            "y": 1.4210854715202005e-15,
+            "weights": {
+              "thigh-right": 1
+            }
+          },
+          {
+            "id": "mesh-thigh-right-v1",
+            "x": 21.500000000000007,
+            "y": 65,
+            "weights": {
+              "thigh-right": 1
+            }
+          },
+          {
+            "id": "mesh-thigh-right-v2",
+            "x": 47.50000000000001,
+            "y": 65,
+            "weights": {
+              "thigh-right": 1
+            }
+          },
+          {
+            "id": "mesh-thigh-right-v3",
+            "x": 47.5,
+            "y": -1.4210854715202005e-15,
+            "weights": {
+              "thigh-right": 1
+            }
+          },
+          {
+            "id": "mesh-shin-right-v0",
+            "x": 24.500000000000007,
+            "y": 65,
+            "weights": {
+              "shin-right": 1
+            }
+          },
+          {
+            "id": "mesh-shin-right-v1",
+            "x": 24.500000000000014,
+            "y": 125,
+            "weights": {
+              "shin-right": 1
+            }
+          },
+          {
+            "id": "mesh-shin-right-v2",
+            "x": 44.500000000000014,
+            "y": 125,
+            "weights": {
+              "shin-right": 1
+            }
+          },
+          {
+            "id": "mesh-shin-right-v3",
+            "x": 44.50000000000001,
+            "y": 65,
+            "weights": {
+              "shin-right": 1
+            }
+          },
+          {
+            "id": "mesh-foot-right-v0",
+            "x": 34.500000000000014,
+            "y": 120,
+            "weights": {
+              "foot-right": 1
+            }
+          },
+          {
+            "id": "mesh-foot-right-v1",
+            "x": 10.500000000000014,
+            "y": 120,
+            "weights": {
+              "foot-right": 1
+            }
+          },
+          {
+            "id": "mesh-foot-right-v2",
+            "x": 10.500000000000014,
+            "y": 130,
+            "weights": {
+              "foot-right": 1
+            }
+          },
+          {
+            "id": "mesh-foot-right-v3",
+            "x": 34.500000000000014,
+            "y": 130,
+            "weights": {
+              "foot-right": 1
+            }
+          }
+        ],
+        "polygons": [
+          {
+            "id": "mesh-pelvis",
+            "vertexIds": [
+              "mesh-pelvis-v0",
+              "mesh-pelvis-v1",
+              "mesh-pelvis-v2",
+              "mesh-pelvis-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-torso",
+            "vertexIds": [
+              "mesh-torso-v0",
+              "mesh-torso-v1",
+              "mesh-torso-v2",
+              "mesh-torso-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 10
+          },
+          {
+            "id": "mesh-head",
+            "vertexIds": [
+              "mesh-head-v0",
+              "mesh-head-v1",
+              "mesh-head-v2",
+              "mesh-head-v3",
+              "mesh-head-v4",
+              "mesh-head-v5",
+              "mesh-head-v6",
+              "mesh-head-v7",
+              "mesh-head-v8",
+              "mesh-head-v9",
+              "mesh-head-v10",
+              "mesh-head-v11"
+            ],
+            "fill": "#e6c3a4",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 20
+          },
+          {
+            "id": "mesh-hair",
+            "vertexIds": [
+              "mesh-hair-v0",
+              "mesh-hair-v1",
+              "mesh-hair-v2",
+              "mesh-hair-v3",
+              "mesh-hair-v4",
+              "mesh-hair-v5",
+              "mesh-hair-v6",
+              "mesh-hair-v7"
+            ],
+            "fill": "#26302b",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 21
+          },
+          {
+            "id": "mesh-upper-arm-left",
+            "vertexIds": [
+              "mesh-upper-arm-left-v0",
+              "mesh-upper-arm-left-v1",
+              "mesh-upper-arm-left-v2",
+              "mesh-upper-arm-left-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-forearm-left",
+            "vertexIds": [
+              "mesh-forearm-left-v0",
+              "mesh-forearm-left-v1",
+              "mesh-forearm-left-v2",
+              "mesh-forearm-left-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-hand-left",
+            "vertexIds": [
+              "mesh-hand-left-v0",
+              "mesh-hand-left-v1",
+              "mesh-hand-left-v2",
+              "mesh-hand-left-v3"
+            ],
+            "fill": "#d9b99a",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-upper-arm-right",
+            "vertexIds": [
+              "mesh-upper-arm-right-v0",
+              "mesh-upper-arm-right-v1",
+              "mesh-upper-arm-right-v2",
+              "mesh-upper-arm-right-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-forearm-right",
+            "vertexIds": [
+              "mesh-forearm-right-v0",
+              "mesh-forearm-right-v1",
+              "mesh-forearm-right-v2",
+              "mesh-forearm-right-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-hand-right",
+            "vertexIds": [
+              "mesh-hand-right-v0",
+              "mesh-hand-right-v1",
+              "mesh-hand-right-v2",
+              "mesh-hand-right-v3"
+            ],
+            "fill": "#d9b99a",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-thigh-left",
+            "vertexIds": [
+              "mesh-thigh-left-v0",
+              "mesh-thigh-left-v1",
+              "mesh-thigh-left-v2",
+              "mesh-thigh-left-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-shin-left",
+            "vertexIds": [
+              "mesh-shin-left-v0",
+              "mesh-shin-left-v1",
+              "mesh-shin-left-v2",
+              "mesh-shin-left-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-foot-left",
+            "vertexIds": [
+              "mesh-foot-left-v0",
+              "mesh-foot-left-v1",
+              "mesh-foot-left-v2",
+              "mesh-foot-left-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-thigh-right",
+            "vertexIds": [
+              "mesh-thigh-right-v0",
+              "mesh-thigh-right-v1",
+              "mesh-thigh-right-v2",
+              "mesh-thigh-right-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-shin-right",
+            "vertexIds": [
+              "mesh-shin-right-v0",
+              "mesh-shin-right-v1",
+              "mesh-shin-right-v2",
+              "mesh-shin-right-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          },
+          {
+            "id": "mesh-foot-right",
+            "vertexIds": [
+              "mesh-foot-right-v0",
+              "mesh-foot-right-v1",
+              "mesh-foot-right-v2",
+              "mesh-foot-right-v3"
+            ],
+            "fill": "#263d35",
+            "stroke": "#252a28",
+            "strokeWidth": 3,
+            "layer": 5
+          }
+        ]
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "mesh-character-scene",
+      "name": "Weighted mesh character parity",
+      "durationFrames": 120,
+      "background": "#dce8ed",
+      "camera": {
+        "x": 320,
+        "y": 180,
+        "zoom": 1,
+        "rotation": 0,
+        "keyframes": [
+          {
+            "id": "camera-opening",
+            "frame": 1,
+            "x": 320,
+            "y": 180,
+            "zoom": 1,
+            "rotation": 0,
+            "easing": "ease-in-out"
+          },
+          {
+            "id": "camera-push-in",
+            "frame": 120,
+            "x": 320,
+            "y": 180,
+            "zoom": 1.08,
+            "rotation": 0,
+            "easing": "ease-in-out"
+          }
+        ]
+      },
+      "layers": [
+        {
+          "id": "background",
+          "name": "Городская улица",
+          "visible": true,
+          "locked": true,
+          "opacity": 1,
+          "zIndex": 0,
+          "objects": [
+            {
+              "id": "building-left",
+              "kind": "rect",
+              "x": 18,
+              "y": 112,
+              "width": 155,
+              "height": 188,
+              "stroke": "#5e6264",
+              "fill": "#b6b2a6",
+              "strokeWidth": 2,
+              "opacity": 1
+            },
+            {
+              "id": "building-right",
+              "kind": "rect",
+              "x": 475,
+              "y": 90,
+              "width": 150,
+              "height": 210,
+              "stroke": "#5e6264",
+              "fill": "#c2b9a7",
+              "strokeWidth": 2,
+              "opacity": 1
+            },
+            {
+              "id": "window-a",
+              "kind": "rect",
+              "x": 40,
+              "y": 140,
+              "width": 34,
+              "height": 48,
+              "stroke": "#4a555c",
+              "fill": "#7f9aa3",
+              "strokeWidth": 2,
+              "opacity": 1
+            },
+            {
+              "id": "window-b",
+              "kind": "rect",
+              "x": 95,
+              "y": 140,
+              "width": 34,
+              "height": 48,
+              "stroke": "#4a555c",
+              "fill": "#7f9aa3",
+              "strokeWidth": 2,
+              "opacity": 1
+            },
+            {
+              "id": "window-c",
+              "kind": "rect",
+              "x": 500,
+              "y": 125,
+              "width": 36,
+              "height": 52,
+              "stroke": "#4a555c",
+              "fill": "#7f9aa3",
+              "strokeWidth": 2,
+              "opacity": 1
+            },
+            {
+              "id": "window-d",
+              "kind": "rect",
+              "x": 558,
+              "y": 125,
+              "width": 36,
+              "height": 52,
+              "stroke": "#4a555c",
+              "fill": "#7f9aa3",
+              "strokeWidth": 2,
+              "opacity": 1
+            },
+            {
+              "id": "street",
+              "kind": "rect",
+              "x": 0,
+              "y": 300,
+              "width": 640,
+              "height": 60,
+              "stroke": "#696d67",
+              "fill": "#777c72",
+              "strokeWidth": 1,
+              "opacity": 1
+            },
+            {
+              "id": "curb",
+              "kind": "rect",
+              "x": 0,
+              "y": 298,
+              "width": 640,
+              "height": 5,
+              "stroke": "#b4b0a4",
+              "fill": "#c7c1b4",
+              "strokeWidth": 0,
+              "opacity": 1
+            },
+            {
+              "id": "lamp-post",
+              "kind": "rect",
+              "x": 314,
+              "y": 118,
+              "width": 7,
+              "height": 180,
+              "stroke": "#333c3d",
+              "fill": "#333c3d",
+              "strokeWidth": 0,
+              "opacity": 1
+            },
+            {
+              "id": "lamp-top",
+              "kind": "ellipse",
+              "x": 299,
+              "y": 102,
+              "width": 37,
+              "height": 28,
+              "stroke": "#31393a",
+              "fill": "#e6c77d",
+              "strokeWidth": 2,
+              "opacity": 1
+            },
+            {
+              "id": "lamp-glow",
+              "kind": "ellipse",
+              "x": 285,
+              "y": 85,
+              "width": 65,
+              "height": 62,
+              "stroke": "#e6c77d",
+              "fill": "#e6c77d",
+              "strokeWidth": 0,
+              "opacity": 1
+            }
+          ]
+        },
+        {
+          "id": "characters-layer",
+          "name": "Персонажи",
+          "visible": true,
+          "locked": false,
+          "opacity": 1,
+          "zIndex": 10,
+          "objects": []
+        }
+      ],
+      "characters": [
+        {
+          "id": "mesh-character-instance",
+          "characterId": "char-cat",
+          "name": "Кот",
+          "keyframes": [
+            {
+              "id": "cat-start",
+              "frame": 1,
+              "x": 195,
+              "y": 200,
+              "rotation": 0,
+              "scaleX": 1,
+              "scaleY": 1
+            },
+            {
+              "id": "cat-end",
+              "frame": 120,
+              "x": 210,
+              "y": 200,
+              "rotation": 0,
+              "scaleX": 1,
+              "scaleY": 1
+            }
+          ],
+          "poseKeyframes": [
+            {
+              "id": "cat-wave-start",
+              "frame": 1,
+              "pose": {
+                "upper-arm-right": -112,
+                "forearm-right": -24
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "cat-wave-high",
+              "frame": 24,
+              "pose": {
+                "upper-arm-right": -132,
+                "forearm-right": -48
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "cat-wave-low",
+              "frame": 48,
+              "pose": {
+                "upper-arm-right": -104,
+                "forearm-right": -18
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "cat-wave-high-2",
+              "frame": 72,
+              "pose": {
+                "upper-arm-right": -132,
+                "forearm-right": -48
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "cat-wave-low-2",
+              "frame": 96,
+              "pose": {
+                "upper-arm-right": -104,
+                "forearm-right": -18
+              },
+              "easing": "ease-in-out"
+            },
+            {
+              "id": "cat-wave-end",
+              "frame": 120,
+              "pose": {
+                "upper-arm-right": -112,
+                "forearm-right": -24
+              },
+              "easing": "ease-in-out"
+            }
+          ],
+          "zIndex": 11
+        }
+      ]
+    }
+  ]
+}
