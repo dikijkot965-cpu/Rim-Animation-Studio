@@ -13,6 +13,14 @@ const clone = <T,>(value: T): T => structuredClone(value);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const EPSILON = 1e-8;
 
+function exceedsOwnKeyLimit(value: Record<string, unknown>, limit: number): boolean {
+  let count = 0;
+  for (const key in value) {
+    if (Object.prototype.hasOwnProperty.call(value, key) && ++count > limit) return true;
+  }
+  return false;
+}
+
 function cross(a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }): number {
   return (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
 }
@@ -112,7 +120,9 @@ export function moveMeshVertex(mesh: CharacterMesh, vertexId: string, x: number,
 export function addMeshVertex(mesh: CharacterMesh, vertex: SkinVertex): CharacterMesh {
   if (!vertex.id?.trim() || mesh.vertices.some(v => v.id === vertex.id) ||
       !Number.isFinite(vertex.x) || !Number.isFinite(vertex.y)) return mesh;
-  const entries = Object.entries(vertex.weights ?? {});
+  if (!vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights) ||
+      exceedsOwnKeyLimit(vertex.weights, CHARACTER_MESH_LIMITS.influencesPerVertex)) return mesh;
+  const entries = Object.entries(vertex.weights);
   if (entries.some(([, weight]) => !Number.isFinite(weight) || weight < 0)) return mesh;
   const weights = Object.fromEntries(entries.filter(([, weight]) => weight > 0));
   const total = Object.values(weights).reduce((a, b) => a + b, 0);
@@ -141,7 +151,9 @@ export function setMeshVertexWeight(mesh: CharacterMesh, vertexId: string, boneI
   if (!Number.isFinite(weight) || weight < 0 || weight > 1 || !boneId.trim() ||
       !mesh.vertices.some(v => v.id === vertexId)) return mesh;
   const target = mesh.vertices.find(vertex => vertex.id === vertexId);
-  const existingWeights = Object.values(target?.weights ?? {});
+  if (!target?.weights || typeof target.weights !== 'object' || Array.isArray(target.weights) ||
+      exceedsOwnKeyLimit(target.weights, CHARACTER_MESH_LIMITS.influencesPerVertex)) return mesh;
+  const existingWeights = Object.values(target.weights);
   if (existingWeights.some(value => !Number.isFinite(value) || value < 0) ||
       !existingWeights.some(value => value > 0)) return mesh;
   return {
@@ -234,11 +246,11 @@ export function inspectCharacterMesh(character: CharacterDNA): MeshIssue[] {
       issues.push({ severity: 'error', code: 'weight-map', message: 'Карта весов вершины повреждена', vertexId: vertex.id });
       continue;
     }
-    const weights = Object.entries(vertex.weights);
-    if (weights.length > CHARACTER_MESH_LIMITS.influencesPerVertex) {
+    if (exceedsOwnKeyLimit(vertex.weights, CHARACTER_MESH_LIMITS.influencesPerVertex)) {
       issues.push({ severity: 'error', code: 'weight-influence-limit', message: 'У вершины слишком много влияний костей', vertexId: vertex.id });
       continue;
     }
+    const weights = Object.entries(vertex.weights);
     const total = weights.reduce((sum, [, value]) => sum + value, 0);
     if (!weights.length || !Number.isFinite(total) || total <= 0) {
       issues.push({ severity: 'error', code: 'weight-empty', message: 'У вершины нет положительных весов костей', vertexId: vertex.id });
@@ -376,7 +388,7 @@ export function commitCharacterMeshEdit(character: CharacterDNA, candidate: Char
         Math.abs(vertex.x) > CHARACTER_MESH_LIMITS.coordinateMagnitude ||
         Math.abs(vertex.y) > CHARACTER_MESH_LIMITS.coordinateMagnitude ||
         !vertex.weights || typeof vertex.weights !== 'object' || Array.isArray(vertex.weights) ||
-        Object.keys(vertex.weights).length > CHARACTER_MESH_LIMITS.influencesPerVertex) return null;
+        exceedsOwnKeyLimit(vertex.weights, CHARACTER_MESH_LIMITS.influencesPerVertex)) return null;
   }
 
   const errors = inspectCharacterMesh({ ...character, mesh: candidate })
