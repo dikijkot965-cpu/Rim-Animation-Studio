@@ -32,7 +32,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Project-to-video pipeline: render one frame at a time, upload PNGs to the separate worker, encode MP4/H.264 with FFmpeg, then retrieve the result
 - Durable single-worker render jobs with on-disk manifests, restart reconciliation, retry, cancellation, quotas and retention
 - MCP server with local stdio and stateless Streamable HTTP transports
-- MCP project read/write with SHA-256 optimistic concurrency, immutable project revisions and restore
+- MCP project read/write with the same full Zod schema as the editor, SHA-256 optimistic concurrency, per-project serialized mutations, immutable revisions and restore
 - AI Director scene-plan creation and MCP tools for SVG/MP4 rendering and render-job lifecycle
 - Browser Canvas vs Node PNG pixel-diff regression using real Chromium and canonical `.rimanim` fixtures
 
