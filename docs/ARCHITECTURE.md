@@ -37,10 +37,11 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 5. Locked layers cannot be modified by drawing or transform operations.
 6. Character DNA content cannot be changed through domain mutations while locked; unlocking is a separate operation.
 7. Keyframes are one-based, unique per track and bounded by scene duration.
-8. Skeletons have unique bone IDs, exactly one root, valid parent references and no cycles.
-9. A weighted mesh requires a valid skeleton and references existing bones/vertices.
-10. Browser-local persistence must never be described as cloud backup.
-11. MCP writes use optimistic concurrency and preserve an immutable pre-write revision.
+8. Skeletons have unique bounded bone IDs, exactly one root, valid parent references and no cycles; validation is capped at 256 bones before graph traversal.
+9. Pose evaluation accepts at most 256 finite rotations with bounded bone identifiers; malformed imported rig/pose data is rejected before recursive or map-based evaluation.
+10. A weighted mesh requires a valid skeleton and references existing bones/vertices.
+11. Browser-local persistence must never be described as cloud backup.
+12. MCP writes use optimistic concurrency and preserve an immutable pre-write revision.
 
 ## Deterministic animation and rendering
 
@@ -83,6 +84,12 @@ The worker reconciles durable manifests and stored PNG files after restart. An i
 
 The multi-track Timeline keeps the full logical track list derived from scene objects, character transforms, character poses and camera keys, but only mounts the visible fixed-height row window plus eight rows of overscan on each side. The virtual window is computed by `getTimelineVirtualWindow` in `src/animation/timeline.ts`; spacer elements preserve the full scroll height. Track descriptors are memoized against the scene object, so normal playhead updates do not rebuild thousands of descriptors; only visible rows create interaction callbacks. Keyframe editing callbacks remain attached to the same logical track IDs, so virtualization does not alter project data or key identity. The regression suite covers large-scene evaluation and virtual-window boundaries independently.
 
+
+## Character rig and pose validation boundary
+
+`validateSkeleton` is the shared domain gate used by FK, IK, weighted-mesh deformation and character rendering. It rejects malformed records without dereferencing null/non-object entries and applies the 256-bone ceiling before recursive cycle detection or parent-first evaluation. Bone identifiers and names are bounded to 128 characters. `evaluateSkeleton` validates root coordinates and accepts at most 256 finite pose rotations, each keyed by a bounded bone identifier. Renderer fallback is permitted only when the rig, root position, proportions and pose are independently safe; a rejected mesh must never cause the same malformed rig to crash the fallback path.
+
+These are input/resource-safety limits, not target scene-size limits. They should be changed only with corresponding complexity analysis, regression tests and updated documentation.
 
 ## Character mesh commit boundary
 
