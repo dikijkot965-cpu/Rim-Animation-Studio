@@ -56,6 +56,13 @@ try {
     vertices: [{ ...validVertex, x: CHARACTER_MESH_LIMITS.coordinateMagnitude + 1 }], polygons: [],
   }), null, 'coordinates outside the documented authoring envelope are rejected');
   assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [null], polygons: [],
+  }), null, 'malformed null vertex records are rejected without throwing');
+  assert.equal(commitCharacterMeshEdit(character, {
+    vertices: [validVertex],
+    polygons: [{ id: 'bad-layer', vertexIds: ['v', 'v2', 'v3'], fill: '#fff', stroke: '#000', strokeWidth: 1, layer: 10_001 }],
+  }), null, 'excessive polygon layers are rejected');
+  assert.equal(commitCharacterMeshEdit(character, {
     vertices: [validVertex, { ...validVertex }], polygons: [],
   }), null, 'duplicate vertex identities are rejected');
   assert.equal(commitCharacterMeshEdit(character, {
