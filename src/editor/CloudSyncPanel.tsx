@@ -11,6 +11,16 @@ const input: CSSProperties = { width: '100%', minWidth: 180, boxSizing: 'border-
 const button: CSSProperties = { padding: '8px 12px', borderRadius: 6, border: '1px solid #627064', background: '#29352d', color: '#f1f5f1', cursor: 'pointer' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+function tokenExpiry(token: string): number | null {
+  try {
+    const part = token.trim().split('.')[1];
+    if (!part) return null;
+    const normalized = part.replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')));
+    return typeof payload.exp === 'number' ? payload.exp * 1000 : null;
+  } catch { return null; }
+}
+
 function authenticatedUserId(token: string): string {
   const parts = token.trim().split('.');
   if (parts.length !== 3) throw new Error('Нужен действующий JWT access token Supabase.');
@@ -30,6 +40,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
   const [supabaseUrl, setSupabaseUrl] = useState('');
   const [anonKey, setAnonKey] = useState('');
   const [accessToken, setAccessToken] = useState('');
+  const [refreshToken, setRefreshToken] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -39,6 +50,33 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
   const filename = `${project.id}.rimanim`;
   const configured = !!supabaseUrl.trim() && !!anonKey.trim() && !!accessToken.trim();
   useEffect(() => { setRemoteRevision(null); setRevisionKnown(false); }, [supabaseUrl, anonKey, accessToken]);
+  useEffect(() => {
+    if (!accessToken || !refreshToken || !supabaseUrl.trim() || !anonKey.trim()) return;
+    const expiresAt = tokenExpiry(accessToken);
+    if (!expiresAt) return;
+    const delay = Math.max(1000, expiresAt - Date.now() - 60_000);
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(supabaseUrl.trim().replace(/\\/$/, '') + '/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST',
+          headers: { apikey: anonKey.trim(), 'content-type': 'application/json' },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || typeof result.access_token !== 'string' || typeof result.refresh_token !== 'string') {
+          throw new Error(String(result.msg ?? result.message ?? 'Supabase session refresh failed'));
+        }
+        authenticatedUserId(result.access_token);
+        setAccessToken(result.access_token);
+        setRefreshToken(result.refresh_token);
+      } catch {
+        setAccessToken('');
+        setRefreshToken('');
+        setStatus('Сессия истекла или не может быть обновлена. Выполните вход повторно.');
+      }
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [accessToken, refreshToken, supabaseUrl, anonKey]);
   const connection = useMemo(() => {
     if (!configured) return null;
     try {
@@ -71,6 +109,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
       }
       authenticatedUserId(result.access_token);
       setAccessToken(result.access_token);
+      setRefreshToken(typeof result.refresh_token === 'string' ? result.refresh_token : '');
       setPassword('');
       setStatus(mode === 'signup' ? 'Регистрация завершена, пользовательская сессия активна.' : 'Вход выполнен. Пользовательская сессия активна.');
     } catch (error) {
@@ -90,6 +129,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
       }
     } finally {
       setAccessToken('');
+      setRefreshToken('');
       setRemoteRevision(null);
       setRevisionKnown(false);
       setStatus('Сессия очищена из памяти интерфейса.');
