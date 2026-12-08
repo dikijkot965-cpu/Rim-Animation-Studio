@@ -184,6 +184,28 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     finally { setBusy(false); }
   };
 
+  const checkMcp = async () => {
+    if (busy) return;
+    if (!configured) { setStatus('Сначала войдите в аккаунт RIM Studio.'); return; }
+    setBusy(true);
+    try {
+      const endpoint = supabaseUrl.replace(/\\/+$/, '') + '/functions/v1/studio-mcp';
+      const headers = { apikey: anonKey, authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' };
+      const initializeResponse = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'rim-studio-onboarding', version: '1.0.0' } } }) });
+      const initialized = await initializeResponse.json().catch(() => ({}));
+      if (!initializeResponse.ok || !initialized.result?.serverInfo) throw new Error('MCP initialize отклонён (HTTP ' + initializeResponse.status + '). ' + String(initialized.error?.message ?? initialized.message ?? 'Проверьте сессию и развёртывание endpoint.'));
+      const listResponse = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) });
+      const listed = await listResponse.json().catch(() => ({}));
+      if (!listResponse.ok || !Array.isArray(listed.result?.tools)) throw new Error('MCP tools/list не выполнен (HTTP ' + listResponse.status + ').');
+      const count = listed.result.tools.length;
+      setStatus(count === 21
+        ? 'MCP полностью отвечает: initialize и tools/list успешны, опубликовано 21 инструмент. Аккаунт и права пользователя подтверждены.'
+        : 'MCP доступен, но на сервере опубликовано ' + count + ' из 21 ожидаемого инструмента. Обновление серверной функции ещё не завершено.');
+    } catch (error) {
+      setStatus('Проверка MCP не пройдена: ' + (error instanceof Error ? error.message : String(error)));
+    } finally { setBusy(false); }
+  };
+
   const push = async () => {
     if (busy) return;
     if (!connection || 'error' in connection) { setStatus(connection && 'error' in connection ? String(connection.error ?? 'Ошибка конфигурации Supabase') : 'Заполните поля подключения.'); return; }
@@ -278,7 +300,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
         <div className="rim-action-grid"><button style={action} onClick={check} disabled={busy}>Проверить облако</button><button style={primary} onClick={push} disabled={busy}>Сохранить в облако</button><button style={action} onClick={pull} disabled={busy}>Восстановить из облака</button></div>
         <div className="rim-mcp-card"><div className="rim-mcp-title"><div className="rim-mcp-icon">✳</div><div><span className="rim-eyebrow">AI CONNECTION</span><h3>Подключить Grok через MCP</h3><p>Авторизованный endpoint использует вашу учётную запись Supabase и её RLS-права.</p></div><span className="rim-live-pill">SECURE</span></div>
           <div className="rim-endpoint"><small>MCP SERVER URL</small><code>{supabaseUrl}/functions/v1/studio-mcp</code></div>
-          <div className="rim-mcp-actions"><button style={primary} onClick={copyMcpConfig} disabled={busy}>Скопировать конфигурацию для Grok CLI</button><a href="https://grok.com/connectors" target="_blank" rel="noreferrer" className="rim-grok-link">Открыть Grok Connectors ↗</a></div>
+          <div className="rim-mcp-actions"><button style={primary} onClick={copyMcpConfig} disabled={busy}>Скопировать конфигурацию для Grok CLI</button><button style={action} onClick={checkMcp} disabled={busy}>Проверить MCP</button><a href="https://grok.com/connectors" target="_blank" rel="noreferrer" className="rim-grok-link">Открыть Grok Connectors ↗</a></div>
           <div className="rim-steps"><div><b>1</b><span>Откройте grok.com/connectors → New Connector → Custom.</span></div><div><b>2</b><span>Укажите URL выше. В Authentication выберите Bearer token и вставьте access token; в дополнительных HTTP headers добавьте <code>apikey</code> со значением publishable key.</span></div><div><b>3</b><span>Сохраните подключение и попросите Grok вызвать <code>studio_list_projects</code>.</span></div></div>
           <small className="rim-security-note">Access token ограничен сроком действия. Не публикуйте конфигурацию: она содержит секрет сессии. После повторного входа обновите заголовок в Grok.</small>
         </div>
