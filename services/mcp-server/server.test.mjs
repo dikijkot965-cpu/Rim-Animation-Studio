@@ -1022,7 +1022,7 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
   const script = resolve('services/mcp-server/server.mjs');
   const invoke = (name, args) => {
     const child = spawnSync(process.execPath, [script], {
-      input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) + '\\n',
+      input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) + '\n',
       encoding: 'utf8', timeout: 10000,
       env: { ...process.env, RIM_PROJECT_DIR: rootDir, RIM_MCP_TRANSPORT: 'stdio' },
     });
@@ -1051,7 +1051,7 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
     input: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'studio_upsert_object_keyframe', arguments: {
       name: 'episode.rimanim', sceneId: 'scene-valid', layerId: 'layer-main', objectId: 'object-original',
       expectedSha256: sha, frame: 12, x: 160, y: 130, rotation: 12, scaleX: 1.1, scaleY: 0.9, opacity: 0.8,
-    } } }) + '\\n',
+    } } }) + '\n',
     encoding: 'utf8', timeout: 10000, env: { ...process.env, RIM_PROJECT_DIR: rootDir, RIM_MCP_TRANSPORT: 'stdio' },
   });
   assert.equal(duplicate.status, 0, duplicate.stderr);
@@ -1086,7 +1086,7 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
     input: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'studio_create_drawing_object', arguments: {
       name: 'episode.rimanim', sceneId: 'scene-valid', layerId: 'layer-locked', expectedSha256: edited.sha256,
       kind: 'rect', x: 0, y: 0, width: 10, height: 10,
-    } } }) + '\\n',
+    } } }) + '\n',
     encoding: 'utf8', timeout: 10000, env: { ...process.env, RIM_PROJECT_DIR: rootDir, RIM_MCP_TRANSPORT: 'stdio' },
   });
   assert.equal(lockedAttempt.status, 0, lockedAttempt.stderr);
