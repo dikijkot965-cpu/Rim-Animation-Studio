@@ -32,14 +32,14 @@ revoke all on public.rim_render_jobs from anon, authenticated;
 grant select, insert, update on public.rim_render_jobs to service_role;
 
 create or replace function public.rim_claim_render_job(p_worker_id text, p_lease_seconds integer default 90)
-returns setof public.rim_render_jobs language plpgsql security definer set search_path = public
+returns setof public.rim_render_jobs language plpgsql security definer set search_path = pg_catalog, public
 as $$
 declare v_job public.rim_render_jobs;
 begin
+  if p_worker_id is null or length(p_worker_id) < 3 or length(p_worker_id) > 120 then raise exception 'invalid worker id'; end if;
+  if p_lease_seconds is null or p_lease_seconds < 15 or p_lease_seconds > 600 then raise exception 'invalid lease duration'; end if;
   update public.rim_render_jobs set status='failed', error_code='LEASE_EXHAUSTED', error_message='Worker lease expired after maximum attempts', completed_at=now(), updated_at=now(), lease_token=null, lease_expires_at=null, worker_id=null
    where status in ('leased','running') and lease_expires_at <= now() and attempts >= max_attempts;
-  if p_worker_id is null or length(p_worker_id) < 3 or length(p_worker_id) > 120 then raise exception 'invalid worker id'; end if;
-  if p_lease_seconds < 15 or p_lease_seconds > 600 then raise exception 'invalid lease duration'; end if;
   select * into v_job from public.rim_render_jobs
    where (status = 'queued' or (status in ('leased','running') and lease_expires_at < now()))
      and attempts < max_attempts
@@ -54,11 +54,11 @@ begin
 end $$;
 
 create or replace function public.rim_heartbeat_render_job(p_job_id uuid, p_lease_token uuid, p_progress numeric default null, p_lease_seconds integer default 90)
-returns boolean language plpgsql security definer set search_path = public
+returns boolean language plpgsql security definer set search_path = pg_catalog, public
 as $$
 declare v_updated integer;
 begin
-  if p_lease_seconds < 15 or p_lease_seconds > 600 then raise exception 'invalid lease duration'; end if;
+  if p_lease_seconds is null or p_lease_seconds < 15 or p_lease_seconds > 600 then raise exception 'invalid lease duration'; end if;
   update public.rim_render_jobs set status='running', heartbeat_at=now(),
     lease_expires_at=now() + make_interval(secs => p_lease_seconds),
     progress=coalesce(p_progress,progress), updated_at=now()
@@ -68,7 +68,7 @@ begin
 end $$;
 
 create or replace function public.rim_finish_render_job(p_job_id uuid, p_lease_token uuid, p_result jsonb)
-returns boolean language plpgsql security definer set search_path = public
+returns boolean language plpgsql security definer set search_path = pg_catalog, public
 as $$
 declare v_updated integer;
 begin
@@ -80,7 +80,7 @@ begin
 end $$;
 
 create or replace function public.rim_fail_render_job(p_job_id uuid, p_lease_token uuid, p_error_code text, p_error_message text)
-returns boolean language plpgsql security definer set search_path = public
+returns boolean language plpgsql security definer set search_path = pg_catalog, public
 as $$
 declare v_updated integer;
 begin
