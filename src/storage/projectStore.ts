@@ -7,6 +7,14 @@ const DB_NAME = 'rim-animation-studio';
 const PROJECTS = 'projects';
 const ASSETS = 'assets';
 
+function hasUnsafeAssetName(name: string): boolean {
+  return name.includes('/') || name.includes('\\') || [...name].some(character => {
+    const code = character.charCodeAt(0);
+    return code <= 0x1f || code === 0x7f;
+  });
+}
+
+
 export type StoredAsset = {
   id: string;
   name: string;
@@ -103,7 +111,7 @@ export async function restoreAssets(assets: Array<{ id: string; name: string; ty
   let total = 0;
   const records: StoredAsset[] = assets.map(asset => {
     if (!asset || typeof asset.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(asset.id) || asset.id.includes('..')
-      || seen.has(asset.id) || typeof asset.name !== 'string' || !asset.name.trim() || asset.name.length > 255
+      || hasUnsafeAssetName(asset.name)
       || asset.name.includes('/') || asset.name.includes(String.fromCharCode(92)) || /[\\x00-\\x1f]/.test(asset.name) || typeof asset.type !== 'string || !asset.type
       || asset.type.length > 160 || !(asset.bytes instanceof Uint8Array) || asset.bytes.byteLength < 1
       || asset.bytes.byteLength > 64 * 1024 * 1024) throw new Error('Облачный ресурс содержит недопустимые метаданные или данные.');
