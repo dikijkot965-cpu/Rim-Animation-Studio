@@ -70,10 +70,12 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
   useEffect(() => {
     if (!accessToken) return;
     const expiresAt = tokenExpiry(accessToken);
-    if (!expiresAt || expiresAt <= Date.now()) {
+    if (!expiresAt || (expiresAt <= Date.now() && !refreshToken)) {
       setAccessToken(''); setRefreshToken('');
       setStatus('Срок сессии истёк. Войдите в аккаунт повторно.');
     }
+    // If an access token expired while a refresh token is still present,
+    // the refresh effect below renews the session instead of dropping it.
   }, []);
   useEffect(() => { setRemoteRevision(null); setRevisionKnown(false); }, [supabaseUrl, anonKey, accessToken]);
   useEffect(() => {
