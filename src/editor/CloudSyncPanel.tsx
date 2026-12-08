@@ -58,7 +58,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
   const [busy, setBusy] = useState(false);
   const [remoteRevision, setRemoteRevision] = useState<string | null>(null);
   const [revisionKnown, setRevisionKnown] = useState(false);
-  const [status, setStatus] = useState('Подключите Supabase и войдите по email и паролю. Пользовательский JWT будет получен автоматически и останется в памяти интерфейса.');
+  const [status, setStatus] = useState('Создайте аккаунт RIM Studio или войдите. Затем выпустите персональный ключ для Grok.');
   const filename = `${project.id}.rimanim`;
   const configured = !!accessToken.trim();
   useEffect(() => {
@@ -361,7 +361,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
         <div className="rim-account-user"><div className="rim-user-avatar">{(accountEmail || 'R').slice(0,1).toUpperCase()}</div><div><span className="rim-eyebrow">SIGNED IN</span><b>{accountEmail || 'Аккаунт RIM Studio'}</b><small>Персональная сессия активна · проекты принадлежат этому аккаунту</small></div><button style={action} onClick={signOut} disabled={busy}>Выйти</button></div>
         <div className="rim-section-title"><div><span className="rim-eyebrow">CLOUD WORKSPACE</span><h3>Синхронизация проекта</h3></div><span className="rim-project-chip">{filename}</span></div>
         <div className="rim-action-grid"><button style={action} onClick={check} disabled={busy}>Проверить облако</button><button style={primary} onClick={push} disabled={busy}>Сохранить в облако</button><button style={action} onClick={pull} disabled={busy}>Восстановить из облака</button></div>
-        <div className="rim-mcp-card"><div className="rim-mcp-title"><div className="rim-mcp-icon">✳</div><div><span className="rim-eyebrow">AI CONNECTION</span><h3>Подключить Grok через MCP</h3><p>Авторизованный endpoint использует вашу учётную запись Supabase и её RLS-права.</p></div><span className="rim-live-pill">SECURE</span></div>
+        <div className="rim-mcp-card"><div className="rim-mcp-title"><div className="rim-mcp-icon">✳</div><div><span className="rim-eyebrow">AI CONNECTION</span><h3>Подключить Grok через MCP</h3><p>Персональный ключ привязан к вашей учётной записи; сервер проверяет владельца каждого проекта и хранит только SHA-256 ключа.</p></div><span className="rim-live-pill">SECURE</span></div>
           <div className="rim-endpoint"><small>MCP SERVER URL</small><code>{mcpEndpoint}</code></div>
           <div className="rim-mcp-actions"><button style={primary} onClick={createMcpToken} disabled={busy}>Создать персональный ключ Grok</button>{mcpToken && <><button style={action} onClick={copyMcpToken} disabled={busy}>Скопировать Bearer token</button><button style={action} onClick={copyMcpConfig} disabled={busy}>Конфигурация Grok CLI</button><button style={action} onClick={checkMcp} disabled={busy}>Проверить MCP</button><button style={action} onClick={() => revokeMcpToken(mcpTokenId)} disabled={busy}>Отозвать новый ключ</button></>}<a href="https://grok.com/connectors" target="_blank" rel="noreferrer" className="rim-grok-link">Открыть Grok Connectors ↗</a></div>
           {mcpToken && <div className="rim-key-display"><small>НОВЫЙ КЛЮЧ · ПОКАЗЫВАЕТСЯ ТОЛЬКО ОДИН РАЗ</small><code>{mcpToken}</code><span>Скопируйте сейчас. В базе хранится только SHA-256 хеш, исходный ключ восстановить нельзя.</span></div>}
