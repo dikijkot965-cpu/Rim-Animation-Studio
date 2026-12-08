@@ -29,4 +29,4 @@ This is device- and browser-profile-local storage. It does not synchronize to a 
 - Export/restore tests, including missing asset and interrupted upload cases.
 - Clear indication of local-only, uploading, synced, and backup states.
 
-Cloud storage and cross-device synchronization are not implemented in v0.6.0.
+Supabase Cloud Sync now transfers assets referenced by Character DNA using revision-bound manifests and SHA-256 verification. Arbitrary media-library synchronization, large video sources, conflict UI and cross-device live verification are not yet complete.

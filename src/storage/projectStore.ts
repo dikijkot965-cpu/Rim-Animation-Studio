@@ -96,6 +96,40 @@ export async function loadAsset(id: string): Promise<StoredAsset | undefined> {
   return (await db()).get(ASSETS, id);
 }
 
+
+export async function restoreAssets(assets: Array<{ id: string; name: string; type: string; bytes: Uint8Array }>): Promise<void> {
+  if (!Array.isArray(assets) || assets.length > 1000) throw new Error('Облачный архив содержит недопустимое количество ресурсов.');
+  const seen = new Set<string>();
+  let total = 0;
+  const records: StoredAsset[] = assets.map(asset => {
+    if (!asset || typeof asset.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(asset.id) || asset.id.includes('..')
+      || seen.has(asset.id) || typeof asset.name !== 'string' || !asset.name.trim() || asset.name.length > 255
+      || /[\\\\/\\u0000-\\u001f]/.test(asset.name) || typeof asset.type !== 'string' || !asset.type
+      || asset.type.length > 160 || !(asset.bytes instanceof Uint8Array) || asset.bytes.byteLength < 1
+      || asset.bytes.byteLength > 64 * 1024 * 1024) throw new Error('Облачный ресурс содержит недопустимые метаданные или данные.');
+    seen.add(asset.id);
+    total += asset.bytes.byteLength;
+    if (total > 256 * 1024 * 1024) throw new Error('Облачные ресурсы превышают лимит восстановления 256 MiB.');
+    const copy = new Uint8Array(asset.bytes.byteLength);
+    copy.set(asset.bytes);
+    const blob = new Blob([copy.buffer], { type: asset.type });
+    return { id: asset.id, name: asset.name, type: asset.type, size: blob.size, createdAt: new Date().toISOString(), blob };
+  });
+  const estimate = await navigator.storage?.estimate?.();
+  if (estimate?.quota && estimate.usage !== undefined && estimate.usage + total > estimate.quota * 0.9) {
+    throw new Error('Недостаточно места в браузерном хранилище для восстановления ресурсов.');
+  }
+  const database = await db();
+  const transaction = database.transaction(ASSETS, 'readwrite');
+  try {
+    for (const record of records) await transaction.store.put(record);
+    await transaction.done;
+  } catch (error) {
+    transaction.abort();
+    throw error;
+  }
+}
+
 export async function deleteAsset(id: string): Promise<void> {
   await (await db()).delete(ASSETS, id);
 }

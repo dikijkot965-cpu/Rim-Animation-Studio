@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { RimProject } from '../core/types';
 import { projectSchema } from '../core/projectSchema';
+import { listAssets, loadAsset, restoreAssets } from '../storage/projectStore';
 import { createCloudProjectSync } from '../storage/cloudProjectSync.mjs';
 import { createSupabaseProjectTransport } from '../storage/supabaseProjectTransport.mjs';
 import { DistributedRenderPanel } from './DistributedRenderPanel';
@@ -171,7 +172,20 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
         if (current) throw new Error('Найдена существующая облачная версия. Проверьте соединение и повторите отправку, чтобы подтвердить ожидаемую ревизию.');
       }
       const bytes = new TextEncoder().encode(JSON.stringify(project));
-      const result = await connection.sync.push(filename, bytes, remoteRevision);
+      const referencedIds = [...new Set(project.characters.flatMap(character => character.referenceAssetIds ?? []))];
+      const availableAssets = new Map((await listAssets()).map(asset => [asset.id, asset]));
+      const cloudAssets = [];
+      let assetBytes = 0;
+      for (const id of referencedIds) {
+        const info = availableAssets.get(id);
+        const stored = await loadAsset(id);
+        if (!info || !stored) throw new Error('Не найден локальный файл ресурса ' + id + '. Синхронизация остановлена, чтобы не потерять связь с персонажем.');
+        const bytes = new Uint8Array(await stored.blob.arrayBuffer());
+        assetBytes += bytes.byteLength;
+        if (assetBytes > 256 * 1024 * 1024) throw new Error('Ресурсы проекта превышают облачный лимит передачи 256 MiB.');
+        cloudAssets.push({ id: stored.id, name: stored.name, type: stored.type, bytes });
+      }
+      const result = await connection.sync.push(filename, bytes, remoteRevision, cloudAssets);
       if (result.status !== 'synced') throw new Error('Облачная ревизия изменилась после последней проверки. Повторно проверьте соединение перед отправкой.');
       setRemoteRevision(result.revision); setRevisionKnown(true);
       setStatus(`Загружено в Supabase. Ревизия ${result.revision}; SHA-256 ${result.sha256.slice(0, 16)}…`);
@@ -190,6 +204,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
       const parsed = projectSchema.safeParse(JSON.parse(new TextDecoder().decode(result.bytes)));
       if (!parsed.success) throw new Error('Облачный файл не прошёл проверку схемы проекта.');
       if (parsed.data.id !== project.id) throw new Error('ID облачного проекта не совпадает с открытым проектом.');
+      await restoreAssets(result.assets ?? []);
       onLoadProject(parsed.data);
       setRemoteRevision(result.revision); setRevisionKnown(true);
       setStatus(`Проект загружен из Supabase. Ревизия ${result.revision}; SHA-256 проверен.`);

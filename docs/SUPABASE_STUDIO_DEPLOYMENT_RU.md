@@ -50,13 +50,13 @@ Project revision metadata is owner-scoped by RLS; the revision writer is `SECURI
 - Revision RPC: verified `SECURITY INVOKER`, fixed `search_path`, anon execution denied, authenticated execution granted.
 - Supabase advisors: Studio-owned RLS init-plan warnings and authenticated SECURITY DEFINER warning were eliminated. Remaining warning-level findings are on the untouched legacy `public.messages` table (duplicate permissive policies). Informational findings: the render queue intentionally has no client-facing RLS policies because it has no anon/authenticated table grants; two indexes are currently unused because Studio tables are empty.
 - Edge Function `studio-render` now exposes authenticated enqueue, status and cancellation routes. It derives owner identity from a verified JWT, scopes idempotency keys per user, validates render paths and bounded render profiles, and keeps service-role access server-side.
-- Cloud Sync panel now supports email/password sign-in and account creation through Supabase Auth; the access and refresh tokens stay in component memory and are automatically refreshed before expiry. No Auth users existed at the last database inspection, so the first real sign-up/sign-in and authenticated project upload/restore remain unverified.
+- Cloud Sync panel now supports email/password sign-in and account creation through Supabase Auth; the access and refresh tokens stay in component memory and are automatically refreshed before expiry. Referenced Character DNA assets are transferred with immutable, revision-bound manifests, SHA-256 verification, per-file limits and a 256 MiB restore ceiling. No Auth users existed at the last database inspection, so the first real sign-up/sign-in and authenticated project upload/restore remain unverified.
 - A browser-side `studioRenderTransport` client and automated contract tests are in `src/storage/studioRenderTransport.mjs` and `scripts/test-studio-render-transport.mjs`.
 
 ## Not yet live
 
 - Create the first Studio Auth user and test email/password sign-in.
-- Real authenticated Cloud Sync push/pull and cross-session revision-conflict tests.
+- Real authenticated Cloud Sync push/pull and cross-session revision-conflict tests. Automated transport tests now cover revision-bound asset upload/download and corrupted-asset rejection; the real user-account round trip remains pending.
 - Render frame upload and enqueue through `studio-render` with a real user JWT.
 - Start at least one distributed worker with server-side service-role credentials; no worker replica is currently running. A manually triggered GitHub Actions worker workflow now exists, but requires the two repository secrets documented in `docs/STUDIO_RENDER_API_RU.md`.
 - Verify worker claim, FFmpeg execution, artifact upload and MP4 retrieval end to end.

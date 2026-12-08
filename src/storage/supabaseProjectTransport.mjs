@@ -3,6 +3,22 @@ function safeName(name) {
   return name;
 }
 function encodeObjectPath(path) { return path.split('/').map(encodeURIComponent).join('/'); }
+const MAX_CLOUD_ASSET_BYTES = 64 * 1024 * 1024;
+const MAX_CLOUD_ASSET_TOTAL_BYTES = 256 * 1024 * 1024;
+const ASSET_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+async function sha256(bytes) {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join('');
+}
+function safeAsset(asset) {
+  if (!asset || typeof asset !== 'object' || !ASSET_ID.test(asset.id ?? '') || String(asset.id).includes('..')
+    || typeof asset.name !== 'string' || !asset.name.trim() || asset.name.length > 255 || /[\\\\/\\u0000-\\u001f]/.test(asset.name)
+    || typeof asset.type !== 'string' || !asset.type || asset.type.length > 160
+    || !(asset.bytes instanceof Uint8Array) || asset.bytes.byteLength < 1 || asset.bytes.byteLength > MAX_CLOUD_ASSET_BYTES) {
+    throw new TypeError('Invalid cloud asset metadata or bytes');
+  }
+  return asset;
+}
 
 export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessToken, userId, bucket = 'rim-projects', artifactBucket = 'rim-render-artifacts', fetchImpl = fetch }) {
   if (typeof supabaseUrl !== 'string' || !/^https:\/\//.test(supabaseUrl)) throw new TypeError('Supabase URL must use HTTPS');
@@ -16,7 +32,7 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
     const response = await fetchImpl(base + path, { ...init, headers: authHeaders(init.headers ?? {}) });
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
-      const error = new Error('Supabase project storage request failed with HTTP ' + response.status + (detail ? ': ' + detail.slice(0,300) : ''));
+      const error = new Error('Supabase project storage request failed with HTTP ' + response.status + (detail ? ': ' + detail.slice(0,300) : '')); error.status = response.status;
       if (/revision conflict|stale revision/i.test(detail)) error.code = 'REVISION_CONFLICT';
       throw error;
     }
@@ -52,19 +68,38 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
       await uploadImmutable(artifactBucket,path,bytes,'image/png');
       return {bucket:artifactBucket,path,bytes:bytes.byteLength};
     },
-    async putProject({ name, bytes, sha256, expectedRevision }) {
+    async putProject({ name, bytes, sha256: projectSha256, expectedRevision, assets = [] }) {
       safeName(name);
-      if (!(bytes instanceof Uint8Array) || bytes.byteLength > 64 * 1024 * 1024 || !/^[0-9a-f]{64}$/.test(sha256)) throw new TypeError('Invalid project bytes or SHA-256');
-      const storagePath = userId + '/' + name + '/' + sha256;
-      await uploadImmutable(bucket,storagePath,bytes,'application/octet-stream');
+      if (!(bytes instanceof Uint8Array) || bytes.byteLength > 64 * 1024 * 1024 || !/^[0-9a-f]{64}$/.test(projectSha256)) throw new TypeError('Invalid project bytes or SHA-256');
+      if (!Array.isArray(assets) || assets.length > 1000) throw new TypeError('Cloud project assets must be an array of at most 1000 items');
+      const seen = new Set();
+      let totalAssetBytes = 0;
+      const manifestAssets = [];
+      for (const raw of assets) {
+        const asset = safeAsset(raw);
+        if (seen.has(asset.id)) throw new TypeError('Cloud asset IDs must be unique');
+        seen.add(asset.id);
+        totalAssetBytes += asset.bytes.byteLength;
+        if (totalAssetBytes > MAX_CLOUD_ASSET_TOTAL_BYTES) throw new TypeError('Cloud project assets exceed the 256 MiB transfer limit');
+        const assetSha256 = await sha256(asset.bytes);
+        const path = userId + '/' + name + '/' + projectSha256 + '/assets/' + asset.id;
+        await uploadImmutable(artifactBucket, path, asset.bytes, asset.type);
+        manifestAssets.push({ id: asset.id, name: asset.name, type: asset.type, bytes: asset.bytes.byteLength, sha256: assetSha256, path });
+      }
+      const manifest = { format: 'rim-cloud-assets', version: 1, projectSha256, assets: manifestAssets };
+      const manifestBytes = new TextEncoder().encode(JSON.stringify(manifest));
+      const manifestPath = userId + '/' + name + '/' + projectSha256 + '/assets-manifest.json';
+      await uploadImmutable(artifactBucket, manifestPath, manifestBytes, 'application/json');
+      const storagePath = userId + '/' + name + '/' + projectSha256;
+      await uploadImmutable(bucket, storagePath, bytes, 'application/octet-stream');
       const response = await request('/rest/v1/rpc/rim_commit_project_revision', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ p_name: name, p_sha256: sha256, p_bytes: bytes.byteLength, p_storage_path: storagePath, p_expected_revision: expectedRevision }),
+        body: JSON.stringify({ p_name: name, p_sha256: projectSha256, p_bytes: bytes.byteLength, p_storage_path: storagePath, p_expected_revision: expectedRevision }),
       });
       const value = await response.json();
       const revision = Array.isArray(value) ? value[0] : value;
       if (typeof revision !== 'string') throw new Error('Supabase did not return the committed project revision ID');
-      return { revision, sha256 };
+      return { revision, sha256: projectSha256 };
     },
     async listProjectRevisions(name, limit = 50) {
       safeName(name);
@@ -83,8 +118,35 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
       if (!metadata.storage_path.startsWith(userId + '/') || metadata.storage_path.split('/').length !== 3) throw new Error('Cloud project storage path is outside the authenticated user namespace');
       const fileResponse = await request('/storage/v1/object/authenticated/' + encodeURIComponent(bucket) + '/' + encodeObjectPath(metadata.storage_path), { method: 'GET' });
       const bytes = new Uint8Array(await fileResponse.arrayBuffer());
-      if (bytes.byteLength !== metadata.bytes) throw new Error('Cloud project byte length does not match its revision metadata');
-      return { bytes, revision: metadata.id, sha256: metadata.sha256 };
+      if (bytes.byteLength !== metadata.bytes || await sha256(bytes) !== metadata.sha256) throw new Error('Cloud project bytes do not match revision integrity metadata');
+      const manifestPath = userId + '/' + name + '/' + metadata.sha256 + '/assets-manifest.json';
+      let assets = [];
+      try {
+        const manifestResponse = await request('/storage/v1/object/authenticated/' + encodeURIComponent(artifactBucket) + '/' + encodeObjectPath(manifestPath), { method: 'GET' });
+        const manifestBytes = new Uint8Array(await manifestResponse.arrayBuffer());
+        if (manifestBytes.byteLength > 2 * 1024 * 1024) throw new Error('Cloud asset manifest exceeds 2 MiB');
+        const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+        if (!manifest || manifest.format !== 'rim-cloud-assets' || manifest.version !== 1 || manifest.projectSha256 !== metadata.sha256 || !Array.isArray(manifest.assets) || manifest.assets.length > 1000) throw new Error('Cloud asset manifest is malformed or belongs to another project revision');
+        let totalAssetBytes = 0;
+        const seen = new Set();
+        for (const entry of manifest.assets) {
+          if (!entry || !ASSET_ID.test(entry.id ?? '') || String(entry.id).includes('..') || seen.has(entry.id)
+            || typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 255 || /[\\\\/\\u0000-\\u001f]/.test(entry.name)
+            || typeof entry.type !== 'string' || !entry.type || entry.type.length > 160
+            || !Number.isSafeInteger(entry.bytes) || entry.bytes < 1 || entry.bytes > MAX_CLOUD_ASSET_BYTES
+            || !/^[0-9a-f]{64}$/.test(entry.sha256 ?? '')
+            || entry.path !== userId + '/' + name + '/' + metadata.sha256 + '/assets/' + entry.id) throw new Error('Cloud asset manifest contains invalid or unowned metadata');
+          seen.add(entry.id); totalAssetBytes += entry.bytes;
+          if (totalAssetBytes > MAX_CLOUD_ASSET_TOTAL_BYTES) throw new Error('Cloud assets exceed the 256 MiB restore limit');
+          const assetResponse = await request('/storage/v1/object/authenticated/' + encodeURIComponent(artifactBucket) + '/' + encodeObjectPath(entry.path), { method: 'GET' });
+          const assetBytes = new Uint8Array(await assetResponse.arrayBuffer());
+          if (assetBytes.byteLength !== entry.bytes || await sha256(assetBytes) !== entry.sha256) throw new Error('Cloud asset failed integrity verification: ' + entry.name);
+          assets.push({ id: entry.id, name: entry.name, type: entry.type, bytes: assetBytes });
+        }
+      } catch (error) {
+        if (error?.status !== 404) throw error;
+      }
+      return { bytes, revision: metadata.id, sha256: metadata.sha256, assets };
     },
     async getProject(name) {
       safeName(name);
