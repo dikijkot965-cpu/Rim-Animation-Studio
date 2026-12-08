@@ -44,7 +44,7 @@ function stableJson(value: unknown): string {
     const record = value as Record<string, unknown>;
     return "{" + Object.keys(record).sort().map(key => JSON.stringify(key) + ":" + stableJson(record[key])).join(",") + "}";
   }
-  return JSON.stringify(value);
+  return JSON.stringify(value) ?? "null";
 }
 
 function safeJob(row: Record<string, unknown>) {
@@ -148,16 +148,17 @@ Deno.serve(async (request: Request) => {
   }
 
   const jobMatch = route.match(/^\/jobs\/([0-9a-f-]{36})(?:\/(cancel))?$/i);
-  if (jobMatch && UUID.test(jobMatch[1])) {
-    const jobId = jobMatch[1];
-    if (request.method === "GET" && !jobMatch[2]) {
+  const jobId = jobMatch?.[1];
+  const action = jobMatch?.[2];
+  if (jobId && UUID.test(jobId)) {
+    if (request.method === "GET" && !action) {
       const result = await admin.from("rim_render_jobs").select(fields)
         .eq("id", jobId).eq("payload->>ownerId", user.id).maybeSingle();
       if (result.error) return reply(request, 500, { error: "render_status_lookup_failed" });
       if (!result.data) return reply(request, 404, { error: "render_job_not_found" });
       return reply(request, 200, { job: safeJob(result.data) });
     }
-    if (request.method === "POST" && jobMatch[2] === "cancel") {
+    if (request.method === "POST" && action === "cancel") {
       const cancelled = await admin.from("rim_render_jobs").update({
         status: "cancelled", completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         lease_token: null, lease_expires_at: null, worker_id: null,
