@@ -59,7 +59,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     let active = true;
     const timer = window.setTimeout(async () => {
       try {
-        const response = await fetch(supabaseUrl.trim().replace(/\\/$/, '') + '/auth/v1/token?grant_type=refresh_token', {
+        const response = await fetch(supabaseUrl.trim().replace(/\/$/, '') + '/auth/v1/token?grant_type=refresh_token', {
           method: 'POST',
           headers: { apikey: anonKey.trim(), 'content-type': 'application/json' },
           body: JSON.stringify({ refresh_token: refreshToken }),
