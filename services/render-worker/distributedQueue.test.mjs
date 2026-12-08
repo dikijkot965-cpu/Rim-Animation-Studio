@@ -42,6 +42,12 @@ test('enqueue, status and owner-scoped cancellation use the privileged REST API'
   assert.ok(calls.some(call=>call.url.includes('payload->>ownerId=eq.')));
   assert.match(calls[0].options.headers.authorization,/^Bearer /);
 });
+test('enqueue rejects dot-only identifiers and malformed idempotency keys before network access', async () => {
+  const queue = new SupabaseRenderQueue({ url: 'https://example.supabase.co', serviceRoleKey: 's'.repeat(40), fetchImpl: async () => { throw new Error('network must not be called'); } });
+  await assert.rejects(queue.enqueue({ projectId: '.', sceneId: 's1', idempotencyKey: 'key-1', payload: {} }), /project or scene ID/);
+  await assert.rejects(queue.enqueue({ projectId: 'p1', sceneId: 's1', idempotencyKey: 'bad/key', payload: {} }), /idempotency key/);
+});
+
 test('worker pool requires an AbortSignal for controlled shutdown', async () => {
   await assert.rejects(runDistributedRenderPool({queue:{claim:async()=>null},handler:async()=>{},concurrency:1}),/AbortSignal/);
 });
