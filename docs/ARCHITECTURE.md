@@ -24,7 +24,7 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 - `animation`: transform interpolation, easing, timeline frame mapping, scene evaluation, skeleton FK/IK, pose interpolation, weighted mesh deformation and frame export.
 - `editor`: React application shell, CanvasStage, TimelinePanel and MeshAuthoringPanel.
 - `storage`: IndexedDB projects/assets, import/export, quota inspection and browser-persistence request.
-- `services/mcp-server`: separate Node.js process with stdio and stateless Streamable HTTP transports; 39 MCP tools for project/revision access, Character DNA, layer/vector-object creation and patching, object/character/camera keyframes, AI Director scene-plan validation, SVG/PNG/MP4 rendering, durable task state and render queues.
+- `services/mcp-server`: separate Node.js process with stdio and stateless Streamable HTTP transports; 43 MCP tools for project/revision access, Character DNA creation/locking/scene instancing, layer/vector-object creation and patching, object/character/camera keyframes, AI Director scene-plan validation, SVG/PNG/MP4 rendering, durable task state and render queues.
 - `services/render-worker`: independent authenticated HTTP service for bounded PNG uploads, durable job metadata, recovery, retry and FFmpeg encoding.
 - `storage/cloudProjectSync.mjs` + `storage/supabaseProjectTransport.mjs`: explicit user-initiated Supabase Auth/Storage/PostgREST project revision sync, SHA-256 integrity checks, compare-and-swap heads and Character DNA referenced-asset transfer. General media-library sync and background sync remain future work.
 
