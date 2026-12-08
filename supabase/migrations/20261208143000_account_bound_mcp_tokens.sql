@@ -40,7 +40,7 @@ declare
   v_rows integer;
 begin
   if p_owner_id is null then raise exception 'owner required'; end if;
-  if p_name !~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.rimanim$' or position('..' in p_name) > 0 then
+  if p_name !~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.rimanim$' or position('..' in p_name) > 0 then
     raise exception 'invalid project name';
   end if;
   if p_sha256 !~ '^[0-9a-f]{64}$' or p_bytes < 1 or p_bytes > 5242880 then
