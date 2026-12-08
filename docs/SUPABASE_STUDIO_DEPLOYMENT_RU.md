@@ -57,7 +57,7 @@ Project revision metadata is owner-scoped by RLS; the revision writer is `SECURI
 - Create the first Studio Auth user and test email/password sign-in.
 - Real authenticated Cloud Sync push/pull and cross-session revision-conflict tests.
 - Render frame upload and enqueue through `studio-render` with a real user JWT.
-- Start at least one distributed worker with server-side service-role credentials; no worker replica is currently running.
+- Start at least one distributed worker with server-side service-role credentials; no worker replica is currently running. A manually triggered GitHub Actions worker workflow now exists, but requires the two repository secrets documented in `docs/STUDIO_RENDER_API_RU.md`.
 - Verify worker claim, FFmpeg execution, artifact upload and MP4 retrieval end to end.
 - Global Storage upload limit and TUS settings have not yet been verified against the Free-plan ceiling.
 - Public MCP currently remains the lightweight Cloudflare analysis endpoint; this database deployment does not by itself deploy the full Node.js MCP or FFmpeg workers.
