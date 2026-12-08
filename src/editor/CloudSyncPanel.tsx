@@ -212,6 +212,28 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     finally { setBusy(false); }
   };
 
+  const copyMcpConfig = async () => {
+    if (!configured || !accessToken.trim()) return;
+    const endpoint = supabaseUrl.trim().replace(/\/+$/, '') + '/functions/v1/studio-mcp';
+    const config = {
+      mcpServers: {
+        'rim-studio': {
+          url: endpoint,
+          headers: {
+            apikey: anonKey.trim(),
+            Authorization: 'Bearer ' + accessToken.trim(),
+          },
+        },
+      },
+    };
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(config, null, 2));
+      setStatus('MCP-конфигурация скопирована. Вставьте её только в доверенный MCP-клиент; access token действует ограниченное время.');
+    } catch {
+      setStatus('Не удалось скопировать MCP-конфигурацию. Проверьте разрешение браузера на доступ к буферу обмена.');
+    }
+  };
+
   return <section style={box} aria-label="Облачная синхронизация Supabase">
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
       <strong style={{ fontSize: 14 }}>CLOUD PROJECT SYNC · SUPABASE</strong>
@@ -234,6 +256,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
       <button style={button} onClick={() => authenticate('password')} disabled={busy || !supabaseUrl.trim() || !anonKey.trim()}>Войти</button>
       <button style={button} onClick={() => authenticate('signup')} disabled={busy || !supabaseUrl.trim() || !anonKey.trim()}>Создать аккаунт</button>
+      <button style={button} onClick={copyMcpConfig} disabled={busy || !configured}>Скопировать MCP-конфигурацию</button>
       <button style={button} onClick={check} disabled={busy || !configured}>Проверить соединение</button>
       <button style={button} onClick={push} disabled={busy || !configured}>Отправить проект в облако</button>
       <button style={button} onClick={pull} disabled={busy || !configured}>Загрузить из облака</button>
@@ -241,6 +264,15 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     </div>
     <div role="status" aria-live="polite" style={{ fontSize: 12, color: '#c3cec5', marginTop: 9 }}>{busy ? 'Выполняется запрос…' : status}</div>
     <small style={{ display: 'block', color: '#91a096', fontSize: 11, marginTop: 7 }}>
+      Удалённый MCP endpoint: <code>https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp</code>. Кнопка копирует конфигурацию с текущим access token; не публикуйте её и не отправляйте в чаты.
+    </small>
+
+      Используется только пользовательский JWT и RLS. Service role key запрещён и не должен попадать в браузер. Пароль не сохраняется. JWT хранится только в памяти интерфейса и действует ограниченное время; после истечения срока выполните вход повторно. Service role key никогда не используется в браузере.
+    </small>
+    <DistributedRenderPanel project={project} supabaseUrl={supabaseUrl.trim()} anonKey={anonKey.trim()} accessToken={accessToken.trim()} />
+  </section>;
+}
+
       Используется только пользовательский JWT и RLS. Service role key запрещён и не должен попадать в браузер. Пароль не сохраняется. JWT хранится только в памяти интерфейса и действует ограниченное время; после истечения срока выполните вход повторно. Service role key никогда не используется в браузере.
     </small>
     <DistributedRenderPanel project={project} supabaseUrl={supabaseUrl.trim()} anonKey={anonKey.trim()} accessToken={accessToken.trim()} />
