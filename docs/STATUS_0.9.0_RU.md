@@ -73,7 +73,7 @@ RIM Animation Studio уже является работающим 2D-редак�
 
 ### Полный Node.js MCP server
 
-`services/mcp-server/server.mjs` предоставляет 43 уникальных инструмента, локальный stdio и stateless Streamable HTTP:
+`services/mcp-server/server.mjs` предоставляет 42 уникальных инструмента, локальный stdio и stateless Streamable HTTP:
 - чтение проектов, сцен, Character DNA и ревизий;
 - запись проекта с полной Zod-проверкой, SHA-256 optimistic concurrency и snapshot до изменения;
 - восстановление предыдущей ревизии;
@@ -97,7 +97,7 @@ HTTP transport поддерживает раздельные Bearer credentials:
 - `studio_ai_director_plan`;
 - `studio_quality_repair_plan`.
 
-Это **analysis-only endpoint**: он не сохраняет проекты, не изменяет сцены, не запускает FFmpeg и не предоставляет все 43 инструмента Node MCP.
+Это **analysis-only endpoint**: он не сохраняет проекты, не изменяет сцены, не запускает FFmpeg и не предоставляет все 42 инструмента Node MCP.
 
 ### Что это означает на практике
 
