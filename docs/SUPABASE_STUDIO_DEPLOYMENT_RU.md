@@ -49,7 +49,7 @@ Project revision metadata is owner-scoped by RLS; the revision writer is `SECURI
 - Revision RPC: verified `SECURITY INVOKER`, fixed `search_path`, anon execution denied, authenticated execution granted.
 - Supabase advisors: Studio-owned RLS init-plan warnings and authenticated SECURITY DEFINER warning were eliminated. Remaining warnings are on the untouched legacy `public.messages` table (duplicate permissive policies).
 - Edge Function `studio-render` now exposes authenticated enqueue, status and cancellation routes. It derives owner identity from a verified JWT, scopes idempotency keys per user, validates render paths and bounded render profiles, and keeps service-role access server-side.
-- Cloud Sync panel now supports email/password sign-in and account creation through Supabase Auth; the access token stays in component memory. No Auth users existed at the last database inspection, so the first real sign-up/sign-in and authenticated project upload/restore remain unverified.
+- Cloud Sync panel now supports email/password sign-in and account creation through Supabase Auth; the access and refresh tokens stay in component memory and are automatically refreshed before expiry. No Auth users existed at the last database inspection, so the first real sign-up/sign-in and authenticated project upload/restore remain unverified.
 - A browser-side `studioRenderTransport` client and automated contract tests are in `src/storage/studioRenderTransport.mjs` and `scripts/test-studio-render-transport.mjs`.
 
 ## Not yet live
