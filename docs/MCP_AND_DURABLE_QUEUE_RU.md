@@ -29,22 +29,28 @@ npm run mcp
 | Tool | Назначение |
 |---|---|
 | `studio_list_projects` | список файлов проектов |
-| `studio_read_project` | чтение и SHA-256 ревизия проекта |
-| `studio_project_summary` | краткая сводка проекта и счётчики сущностей |
-| `studio_read_scene` | чтение отдельной сцены по ID |
-| `studio_read_character` | чтение отдельной записи Character DNA по ID |
+| `studio_project_summary` | сводка проекта и счётчики сущностей |
+| `studio_read_project` | чтение проекта и SHA-256 для optimistic concurrency |
+| `studio_read_scene` | чтение сцены по ID |
+| `studio_read_character` | чтение Character DNA по ID |
+| `studio_update_character_dna` | обновление разблокированного Character DNA с полной Zod-валидацией и snapshot |
+| `studio_set_character_lock` | явная блокировка/разблокировка Character DNA с проверкой ожидаемого состояния |
+| `studio_upsert_character_pose_keyframe` | запись pose keyframe с проверкой костей, лимитов вращения и Character Lock |
+| `studio_upsert_character_transform_keyframe` | запись transform keyframe персонажа; дизайн-lock не блокирует анимацию |
+| `studio_list_project_revisions` | список неизменяемых снимков проекта |
+| `studio_restore_project_revision` | восстановление ревизии с проверкой текущего SHA-256 |
 | `studio_create_scene_from_plan` | AI Director: создание сцены из проверяемого плана |
-| `studio_render_scene_svg` | headless SVG-рендер конкретного кадра векторной сцены |
+| `studio_render_scene_svg` | headless SVG-рендер кадра векторной сцены |
 | `studio_render_scene_to_mp4` | headless PNG → durable Worker → FFmpeg → MP4 |
-| `render_job_download` | скачивание завершённого задания в каталог рендера проекта |
-| `studio_write_project` | атомарная запись проекта с optimistic concurrency |
-| `render_worker_health` | проверка доступности worker |
-| `render_queue_list` | список сохранённых заданий |
-| `render_job_status` | состояние и прогресс задания |
-| `render_job_retry` | повтор кодирования при наличии всех кадров |
-| `render_job_cancel` | отмена/удаление задания |
+| `render_job_download` | скачивание готового MP4 в каталог проекта |
+| `studio_write_project` | запись проекта с optimistic concurrency и защитой locked Character DNA |
+| `render_queue_list`, `render_job_status`, `render_job_retry`, `render_job_cancel` | управление локальной очередью Worker |
+| `render_worker_health` | проверка доступности Worker |
+| `studio_ai_director_plan`, `studio_quality_repair_plan` | планирование производства и предложения QC без автоматической мутации |
+| `studio_task_create`, `studio_task_status`, `studio_task_start_stage`, `studio_task_complete_stage`, `studio_task_fail_stage`, `studio_task_cancel` | durable orchestration производственной задачи |
+| `distributed_render_enqueue`, `distributed_render_status`, `distributed_render_cancel` | управление Supabase distributed render queue |
 
-MCP выполняет базовую структурную проверку JSON (schemaVersion, id, scenes, characters), но не подменяет полную Zod-валидацию редактора. Перед использованием изменённого проекта его следует открыть в Studio и дать приложению выполнить полную проверку схемы. Перед каждой заменой существующего проекта MCP сохраняет неизменяемую копию в `.rim-history/<project-name>/`. Доступны просмотр версий и восстановление выбранной ревизии; восстановление также сохраняет текущую версию перед заменой. Запись существующего проекта требует `expectedSha256`, полученного из последнего чтения. Это предотвращает незаметное затирание изменений, внесённых другим клиентом. Проекты ограничены 64 MiB, имена ограничены форматом простого имени файла, символические ссылки отклоняются, запись выполняется через временный файл и атомарное переименование.
+MCP и редактор используют один и тот же Zod-контракт из `src/core/projectSchema.mjs`: проверяются схема проекта, сцены, слои, объекты, Character DNA, скелеты, веса мешей, pose keyframes и ссылки между сущностями. Каждая структурная операция повторно валидирует весь проект до атомарной записи. Character Lock защищает Character DNA от изменения через специализированный или общий project-write инструмент; разблокировка выполняется отдельной операцией. Lock не блокирует transform/pose keyframes: он сохраняет дизайн персонажа, а не запрещает его анимацию. Перед каждой заменой существующего проекта MCP сохраняет неизменяемую копию в `.rim-history/<project-name>/`. Доступны просмотр версий и восстановление выбранной ревизии; восстановление также сохраняет текущую версию перед заменой. Запись существующего проекта требует `expectedSha256`, полученного из последнего чтения. Это предотвращает незаметное затирание изменений, внесённых другим клиентом. Проекты ограничены 64 MiB, имена ограничены форматом простого имени файла, символические ссылки отклоняются, запись выполняется через временный файл и атомарное переименование.
 
 MCP server — отдельный процесс. Для локального stdio режима его нужно зарегистрировать в MCP host с командой `node` и аргументом `services/mcp-server/server.mjs`. Для удалённого облачного клиента нужен HTTP режим, HTTPS reverse proxy, секретный токен и регистрация удалённого MCP endpoint в настройках клиента. Наличие исходника не означает, что endpoint уже развёрнут или подключён к конкретному аккаунту ChatGPT; это отдельный deployment/onboarding шаг.
 

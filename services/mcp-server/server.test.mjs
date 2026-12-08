@@ -143,6 +143,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_update_character_dna'));
   assert.ok(names.includes('studio_set_character_lock'));
   assert.ok(names.includes('studio_upsert_character_pose_keyframe'));
+  assert.ok(names.includes('studio_upsert_character_transform_keyframe'));
   assert.ok(names.includes('studio_list_project_revisions'));
   assert.ok(names.includes('studio_restore_project_revision'));
   assert.ok(names.includes('studio_write_project'));
@@ -394,16 +395,35 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
     name: 'character.rimanim', characterId: character.id, expectedSha256: pose.sha256,
     expectedLocked: false, locked: true,
   });
-  const lockedPose = invoke('studio_upsert_character_pose_keyframe', {
+  const lockedPose = value('studio_upsert_character_pose_keyframe', {
     name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
     expectedSha256: saved.sha256, frame: 18, pose: { root: 10 },
   });
-  assert.equal(lockedPose.isError, true);
-  assert.match(lockedPose.content[0].text, /Character is locked/);
+  assert.equal(lockedPose.keyframe.pose.root, 10, 'Character DNA Lock preserves design but does not freeze animation');
+  const outOfRangePose = invoke('studio_upsert_character_pose_keyframe', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: lockedPose.sha256, frame: 20, pose: { root: 100 },
+  });
+  assert.equal(outOfRangePose.isError, true);
+  assert.match(outOfRangePose.content[0].text, /must be within/);
+  const transform = value('studio_upsert_character_transform_keyframe', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: lockedPose.sha256, frame: 18, x: 100, y: 200, rotation: 15, scaleX: 1, scaleY: 1,
+  });
+  assert.equal(transform.keyframe.x, 100, 'locked character instances remain animatable');
+  const duplicateTransform = invoke('studio_upsert_character_transform_keyframe', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: transform.sha256, frame: 18, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1,
+  });
+  assert.equal(duplicateTransform.isError, true);
+  assert.match(duplicateTransform.content[0].text, /already exists/);
   read = value('studio_read_project', { name: 'character.rimanim' });
   assert.equal(read.project.characters[0].name, 'Кот — revised');
   assert.equal(read.project.characters[0].locked, true);
+  assert.equal(read.project.scenes[0].characters[0].poseKeyframes.length, 2);
   assert.equal(read.project.scenes[0].characters[0].poseKeyframes[0].pose.root, -30);
+  assert.equal(read.project.scenes[0].characters[0].poseKeyframes[1].pose.root, 10);
+  assert.equal(read.project.scenes[0].characters[0].keyframes[1].x, 100);
 });
 
 test('AI Director creates a versioned scene plan and headless SVG renderer evaluates exact keyframes', async t => {
