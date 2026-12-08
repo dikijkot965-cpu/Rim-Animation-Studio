@@ -449,6 +449,7 @@ const tools = [
   { name: 'render_worker_health', description: 'Check connectivity and health of the configured FFmpeg render worker.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'studio_ai_director_plan', description: 'AI Director: inspect a project scene and create an ordered production plan connected to Character Studio, Scene Studio, Animation, Quality Control and Render. Read-only; never mutates the project.', inputSchema: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 124 }, sceneId: { type: 'string', minLength: 1, maxLength: 120 } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_quality_repair_plan', description: 'Convert a validated QC report into minimal, revision-bound repair proposals. Proposal-only; does not mutate the scene.', inputSchema: { type: 'object', properties: { reportJson: { type: 'string', minLength: 2, maxLength: 262144 }, sceneRevision: { type: 'string', minLength: 1, maxLength: 256 } }, required: ['reportJson','sceneRevision'], additionalProperties: false } },
+  { name: 'studio_list_motion_clips', description: 'List reusable motion clips with frame duration, loopability and track counts without returning every keyframe.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_save_motion_clip', description: 'Validate and save a reusable transform/pose motion clip in the project motion library. Clip tracks are frame-bounded and reusable across compatible character rigs.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, clip: { type: 'object' } }, required: ['name','expectedSha256','clip'], additionalProperties: false } },
   { name: 'studio_apply_motion_clip', description: 'Apply a saved motion clip to one scene character instance. Supports repeated loopable clips, relative root transforms, bone-pose tracks, conflict detection and explicit range replacement.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, loopCount: { type: 'integer', minimum: 1, maximum: 100 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','clipId','expectedSha256','startFrame'], additionalProperties: false } },
   { name: 'studio_delete_motion_clip', description: 'Delete a reusable motion-library entry without removing keyframes already copied into scenes.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 } }, required: ['name','clipId','expectedSha256'], additionalProperties: false } },
@@ -468,6 +469,7 @@ const READ_ONLY_TOOLS = new Set([
   'studio_project_summary',
   'studio_read_scene',
   'studio_read_character',
+  'studio_list_motion_clips',
   'studio_read_project',
   'studio_list_project_revisions',
   'studio_render_scene_svg',
@@ -992,6 +994,17 @@ async function callToolUnlocked(name, args = {}) {
       try { report = JSON.parse(args.reportJson); } catch { throw new Error('reportJson must contain valid JSON'); }
       if (!report || report.schemaVersion !== 1 || !Array.isArray(report.findings) || report.findings.length > 1000) throw new Error('QC report schemaVersion/findings are invalid');
       return planMinimalRepairs(report, args.sceneRevision);
+    }
+    case 'studio_list_motion_clips': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      return (project.motionLibrary ?? []).map(clip => ({
+        id: clip.id, name: clip.name, description: clip.description, durationFrames: clip.durationFrames,
+        loopable: clip.loopable, transformKeyframeCount: clip.transformKeyframes.length,
+        poseKeyframeCount: clip.poseKeyframes.length,
+      }));
     }
     case 'studio_save_motion_clip': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
