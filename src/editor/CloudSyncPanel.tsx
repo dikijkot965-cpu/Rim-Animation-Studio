@@ -121,7 +121,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     } catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
   }, [supabaseUrl, anonKey, accessToken, configured]);
 
-  const mcpEndpoint = supabaseUrl.replace(/\\/+$/, '') + '/functions/v1/studio-mcp';
+  const mcpEndpoint = (supabaseUrl.endsWith('/') ? supabaseUrl.slice(0, -1) : supabaseUrl) + '/functions/v1/studio-mcp';
   const loadMcpTokens = async (sessionToken = accessToken) => {
     if (!sessionToken) { setMcpTokenRecords([]); return; }
     try {
