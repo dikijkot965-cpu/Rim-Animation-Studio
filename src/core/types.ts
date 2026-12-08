@@ -25,6 +25,8 @@ export type SkeletonBone = {
 export type SkeletonRig = { rootBoneId: string; bones: SkeletonBone[] };
 export type SkeletonPose = Record<string, number>;
 export type SkeletonPoseKeyframe = { id: string; frame: number; pose: SkeletonPose; easing?: KeyframeEasing };
+export type MotionTransformKeyframe = { id: string; frame: number; dx: number; dy: number; rotation: number; scaleX: number; scaleY: number; easing?: KeyframeEasing };
+export type MotionClip = { id: string; name: string; description: string; durationFrames: number; loopable: boolean; transformKeyframes: MotionTransformKeyframe[]; poseKeyframes: SkeletonPoseKeyframe[] };
 
 export type SkinVertex = { id: string; x: number; y: number; weights: Record<string, number> };
 export type SkinPolygon = { id: string; vertexIds: string[]; fill: string; stroke: string; strokeWidth: number; layer: number };
@@ -46,12 +48,12 @@ export type SceneCharacter = { id: string; characterId: string; name: string; ke
 export type CameraKeyframe = { id: string; frame: number; x: number; y: number; zoom: number; rotation: number; easing?: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' };
 export type CameraSettings = { x: number; y: number; zoom: number; rotation: number; keyframes?: CameraKeyframe[] };
 export type Scene = { id: string; name: string; durationFrames: number; background: string; layers: Layer[]; characters: SceneCharacter[]; /** Optional camera metadata keeps schema-v1 legacy projects compatible. */ camera?: CameraSettings };
-export type RimProject = { format: 'rimanim'; schemaVersion: 1; id: string; name: string; createdAt: string; updatedAt: string; settings: { width: number; height: number; fps: number }; characters: CharacterDNA[]; scenes: Scene[] };
+export type RimProject = { format: 'rimanim'; schemaVersion: 1; id: string; name: string; createdAt: string; updatedAt: string; settings: { width: number; height: number; fps: number }; characters: CharacterDNA[]; scenes: Scene[]; motionLibrary?: MotionClip[] };
 export const uid = () => globalThis.crypto?.randomUUID?.() ?? `id-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 export function createProject(name = 'Новый проект'): RimProject {
   const now = new Date().toISOString();
   return { format: 'rimanim', schemaVersion: 1, id: uid(), name, createdAt: now, updatedAt: now,
-    settings: { width: 1920, height: 1080, fps: 24 }, characters: [],
+    settings: { width: 1920, height: 1080, fps: 24 }, characters: [], motionLibrary: [],
     scenes: [{ id: uid(), name: 'Сцена 1', durationFrames: 240, background: '#e8e4dc', layers: [
       { id: uid(), name: 'Фон', visible: true, locked: false, opacity: 1, objects: [] },
       { id: uid(), name: 'Персонажи', visible: true, locked: false, opacity: 1, objects: [] },
