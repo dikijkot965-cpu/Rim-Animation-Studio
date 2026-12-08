@@ -104,7 +104,7 @@ export async function restoreAssets(assets: Array<{ id: string; name: string; ty
   const records: StoredAsset[] = assets.map(asset => {
     if (!asset || typeof asset.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(asset.id) || asset.id.includes('..')
       || seen.has(asset.id) || typeof asset.name !== 'string' || !asset.name.trim() || asset.name.length > 255
-      || /[\\\\/\\u0000-\\u001f]/.test(asset.name) || typeof asset.type !== 'string' || !asset.type
+      || asset.name.includes('/') || asset.name.includes(String.fromCharCode(92)) || /[\\x00-\\x1f]/.test(asset.name) || typeof asset.type !== 'string || !asset.type
       || asset.type.length > 160 || !(asset.bytes instanceof Uint8Array) || asset.bytes.byteLength < 1
       || asset.bytes.byteLength > 64 * 1024 * 1024) throw new Error('Облачный ресурс содержит недопустимые метаданные или данные.');
     seen.add(asset.id);
@@ -122,7 +122,7 @@ export async function restoreAssets(assets: Array<{ id: string; name: string; ty
   const database = await db();
   const transaction = database.transaction(ASSETS, 'readwrite');
   try {
-    for (const record of records) await transaction.store.put(record);
+    await Promise.all(records.map(record => transaction.store.put(record)));
     await transaction.done;
   } catch (error) {
     transaction.abort();

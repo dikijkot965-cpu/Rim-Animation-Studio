@@ -12,7 +12,7 @@ async function sha256(bytes) {
 }
 function safeAsset(asset) {
   if (!asset || typeof asset !== 'object' || !ASSET_ID.test(asset.id ?? '') || String(asset.id).includes('..')
-    || typeof asset.name !== 'string' || !asset.name.trim() || asset.name.length > 255 || /[\\\\/\\u0000-\\u001f]/.test(asset.name)
+    || typeof asset.name !== 'string' || !asset.name.trim() || asset.name.length > 255 || asset.name.includes('/') || asset.name.includes(String.fromCharCode(92)) || /[\\x00-\\x1f]/.test(asset.name)
     || typeof asset.type !== 'string' || !asset.type || asset.type.length > 160
     || !(asset.bytes instanceof Uint8Array) || asset.bytes.byteLength < 1 || asset.bytes.byteLength > MAX_CLOUD_ASSET_BYTES) {
     throw new TypeError('Invalid cloud asset metadata or bytes');
@@ -131,7 +131,7 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
         const seen = new Set();
         for (const entry of manifest.assets) {
           if (!entry || !ASSET_ID.test(entry.id ?? '') || String(entry.id).includes('..') || seen.has(entry.id)
-            || typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 255 || /[\\\\/\\u0000-\\u001f]/.test(entry.name)
+            || typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 255 || entry.name.includes('/') || entry.name.includes(String.fromCharCode(92)) || /[\\x00-\\x1f]/.test(entry.name)
             || typeof entry.type !== 'string' || !entry.type || entry.type.length > 160
             || !Number.isSafeInteger(entry.bytes) || entry.bytes < 1 || entry.bytes > MAX_CLOUD_ASSET_BYTES
             || !/^[0-9a-f]{64}$/.test(entry.sha256 ?? '')
