@@ -60,7 +60,7 @@ The Render Worker requires a separately deployed Node.js + FFmpeg environment wi
 
 ## Remaining product milestones
 
-The current implementation is not yet RIM Animation Studio 1.0. Remaining work includes a full professional Character Studio (multi-view model sheets, face/part editing and facial rigging), advanced drawing tools (Bezier editing, masks and raster brushes), a complete Scene/Camera Studio, browser E2E on mobile input, character/mesh visual-regression fixtures, tighter cross-renderer pixel parity, automatic editor-side cloud-sync integration and production deployment of multi-worker orchestration. Audio and lip sync remain outside the current milestone.
+The current implementation is not yet RIM Animation Studio 1.0. Remaining work includes a full professional Character Studio (multi-view model sheets, face/part editing and facial rigging), advanced drawing tools (Bezier editing, masks and raster brushes), a complete Scene/Camera Studio, browser E2E on mobile input, character/mesh visual-regression fixtures, tighter cross-renderer pixel parity, background/automatic cloud synchronization and complete media-library sync, plus production deployment of multi-worker orchestration. Audio and lip sync remain outside the current milestone.
 
 ## Production quality and orchestration
 
