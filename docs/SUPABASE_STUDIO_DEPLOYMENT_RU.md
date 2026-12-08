@@ -17,7 +17,7 @@ The project was selected explicitly by the owner. It was not replaced with the o
 
 ## Existing resources preserved
 
-The project contained a legacy `public.messages` table and a public `chat-photos` bucket. They were not dropped, renamed, or modified. The inspected table row count was zero. Keep these resources isolated from Studio code until an explicit cleanup/migration decision is made.
+The project contained a legacy `public.messages` table with 30 rows and a public `chat-photos` bucket containing 2 objects. They were not dropped, renamed, or modified. Keep these resources isolated from Studio code until an explicit cleanup/migration decision is made.
 
 ## Applied migrations
 
