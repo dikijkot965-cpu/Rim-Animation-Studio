@@ -265,8 +265,6 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     <div role="status" aria-live="polite" style={{ fontSize: 12, color: '#c3cec5', marginTop: 9 }}>{busy ? 'Выполняется запрос…' : status}</div>
     <small style={{ display: 'block', color: '#91a096', fontSize: 11, marginTop: 7 }}>
       Удалённый MCP endpoint: <code>https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp</code>. Кнопка копирует конфигурацию с текущим access token; не публикуйте её и не отправляйте в чаты.
-    </small>
-
       Используется только пользовательский JWT и RLS. Service role key запрещён и не должен попадать в браузер. Пароль не сохраняется. JWT хранится только в памяти интерфейса и действует ограниченное время; после истечения срока выполните вход повторно. Service role key никогда не используется в браузере.
     </small>
     <DistributedRenderPanel project={project} supabaseUrl={supabaseUrl.trim()} anonKey={anonKey.trim()} accessToken={accessToken.trim()} />
