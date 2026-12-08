@@ -4,7 +4,7 @@ The deployed Supabase Edge Function is `studio-render`:
 
 `https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-render`
 
-Deployment state: ACTIVE, version 2, `verify_jwt=true`.
+Deployment state: ACTIVE, version 3, `verify_jwt=true`.
 
 ## Authentication
 
@@ -41,7 +41,7 @@ Body:
 }
 ```
 
-The function overrides `ownerId`, `projectId` and `sceneId` in the worker payload using verified/request-validated values. Both storage prefixes must be inside the authenticated user's project/scene namespace. Dimensions, FPS, frame count, priority, retry count and serialized payload size are bounded. Idempotency keys are prefixed with the authenticated user ID; reusing a key with a different payload returns HTTP 409.
+The function overrides `ownerId`, `projectId` and `sceneId` in the worker payload using verified/request-validated values. Both storage prefixes must be inside the authenticated user's project/scene namespace. Dot-only path segments, traversal-like double dots, malformed project/scene identifiers and unsafe idempotency-key characters are rejected at the client, Edge Function, worker and database boundaries. Dimensions, FPS, frame count, priority, retry count and serialized payload size are bounded. Idempotency keys are prefixed with the authenticated user ID; reusing a key with a different payload returns HTTP 409.
 
 ### Get status
 
