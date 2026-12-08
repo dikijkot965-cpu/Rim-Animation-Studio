@@ -58,6 +58,14 @@ test('Supabase transport stores immutable project bytes and restores the authent
   const frame=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(frame);frame.writeUInt32BE(13,8);frame.write('IHDR',12,'ascii');frame.writeUInt32BE(320,16);frame.writeUInt32BE(180,20);
   const uploadedFrame=await transport.uploadRenderFrame({projectId:'project-1',sceneId:'scene-1',renderId:'render-1',frameNumber:1,bytes:frame,width:320,height:180});
   assert.equal(uploadedFrame.path,userId+'/project-1/scene-1/render-1/frame-000001.png');
+  const validStoragePath = metadata.storage_path;
+  metadata.storage_path = userId + '/../other-project/' + metadata.sha256;
+  await assert.rejects(transport.getProjectRevision('episode.rimanim',revision),/storage path does not match/);
+  metadata.storage_path = validStoragePath;
+  const validBytes = metadata.bytes;
+  metadata.bytes = 64 * 1024 * 1024 + 1;
+  await assert.rejects(transport.getProjectRevision('episode.rimanim',revision),/64 MiB limit/);
+  metadata.bytes = validBytes;
 });
 
 test('Supabase transport requires HTTPS and a user-scoped credential', () => {

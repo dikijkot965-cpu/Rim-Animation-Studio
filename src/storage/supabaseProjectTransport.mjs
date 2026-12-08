@@ -119,8 +119,11 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
       const rows = await metadataResponse.json();
       const metadata = Array.isArray(rows) ? rows[0] : null;
       if (!metadata) return null;
-      if (!Number.isSafeInteger(metadata.bytes) || typeof metadata.sha256 !== 'string' || typeof metadata.storage_path !== 'string') throw new Error('Cloud project revision metadata is missing or malformed');
-      if (!metadata.storage_path.startsWith(userId + '/') || metadata.storage_path.split('/').length !== 3) throw new Error('Cloud project storage path is outside the authenticated user namespace');
+      if (!Number.isSafeInteger(metadata.bytes) || metadata.bytes < 1 || metadata.bytes > 64 * 1024 * 1024
+        || typeof metadata.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(metadata.sha256)
+        || typeof metadata.storage_path !== 'string') throw new Error('Cloud project revision metadata is missing, malformed or exceeds the 64 MiB limit');
+      const expectedStoragePath = userId + '/' + name + '/' + metadata.sha256;
+      if (metadata.storage_path !== expectedStoragePath) throw new Error('Cloud project storage path does not match the authenticated user, project and revision');
       const fileResponse = await request('/storage/v1/object/authenticated/' + encodeURIComponent(bucket) + '/' + encodeObjectPath(metadata.storage_path), { method: 'GET' });
       const bytes = new Uint8Array(await fileResponse.arrayBuffer());
       if (bytes.byteLength !== metadata.bytes || await sha256(bytes) !== metadata.sha256) throw new Error('Cloud project bytes do not match revision integrity metadata');
@@ -135,7 +138,7 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
         let totalAssetBytes = 0;
         const seen = new Set();
         for (const entry of manifest.assets) {
-          if (!entry || !ASSET_ID.test(entry.id ?? '') || String(entry.id).includes('..') || seen.has(entry.id)
+          if (!entry || typeof entry.id !== 'string' || !ASSET_ID.test(entry.id) || String(entry.id).includes('..') || seen.has(entry.id)
             || typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 255 || hasUnsafeAssetName(entry.name)
             || typeof entry.type !== 'string' || !entry.type || entry.type.length > 160
             || !Number.isSafeInteger(entry.bytes) || entry.bytes < 1 || entry.bytes > MAX_CLOUD_ASSET_BYTES
