@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createInterface } from 'node:readline';
 import { renderSceneFramePng, evaluateCameraSettings } from './headlessRenderer.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
+import { saveMotionClip, applyMotionClipToProject, deleteMotionClip } from '../../src/animation/motionLibrary.mjs';
 import { DurableTaskStore, TASK_STAGES } from './taskOrchestrator.mjs';
 import { SupabaseRenderQueue } from '../render-worker/distributedQueue.mjs';
 import { buildDirectorPlan } from '../../src/production/directorPlanner.mjs';
@@ -448,6 +449,9 @@ const tools = [
   { name: 'render_worker_health', description: 'Check connectivity and health of the configured FFmpeg render worker.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'studio_ai_director_plan', description: 'AI Director: inspect a project scene and create an ordered production plan connected to Character Studio, Scene Studio, Animation, Quality Control and Render. Read-only; never mutates the project.', inputSchema: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 124 }, sceneId: { type: 'string', minLength: 1, maxLength: 120 } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_quality_repair_plan', description: 'Convert a validated QC report into minimal, revision-bound repair proposals. Proposal-only; does not mutate the scene.', inputSchema: { type: 'object', properties: { reportJson: { type: 'string', minLength: 2, maxLength: 262144 }, sceneRevision: { type: 'string', minLength: 1, maxLength: 256 } }, required: ['reportJson','sceneRevision'], additionalProperties: false } },
+  { name: 'studio_save_motion_clip', description: 'Validate and save a reusable transform/pose motion clip in the project motion library. Clip tracks are frame-bounded and reusable across compatible character rigs.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, clip: { type: 'object' } }, required: ['name','expectedSha256','clip'], additionalProperties: false } },
+  { name: 'studio_apply_motion_clip', description: 'Apply a saved motion clip to one scene character instance. Supports repeated loopable clips, relative root transforms, bone-pose tracks, conflict detection and explicit range replacement.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, loopCount: { type: 'integer', minimum: 1, maximum: 100 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','clipId','expectedSha256','startFrame'], additionalProperties: false } },
+  { name: 'studio_delete_motion_clip', description: 'Delete a reusable motion-library entry without removing keyframes already copied into scenes.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 } }, required: ['name','clipId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_task_create', description: 'Create a durable, ordered multi-stage AI production task.', inputSchema: { type: 'object', properties: { projectName: { type: 'string' }, stages: { type: 'array', minItems: 1, maxItems: 9, items: { type: 'string', enum: TASK_STAGES } }, taskId: { type: 'string' } }, required: ['projectName','stages'], additionalProperties: false } },
   { name: 'studio_task_status', description: 'Read durable AI production task state.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'], additionalProperties: false } },
   { name: 'studio_task_start_stage', description: 'Start the next ordered stage.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','stage','expectedRevision'], additionalProperties: false } },
@@ -989,6 +993,26 @@ async function callToolUnlocked(name, args = {}) {
       if (!report || report.schemaVersion !== 1 || !Array.isArray(report.findings) || report.findings.length > 1000) throw new Error('QC report schemaVersion/findings are invalid');
       return planMinimalRepairs(report, args.sceneRevision);
     }
+    case 'studio_save_motion_clip': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const validated = validateProject(saveMotionClip(project, args.clip));
+      const clip = validated.motionLibrary.find(item => item.id === args.clip.id);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), clip };
+    }
+    case 'studio_apply_motion_clip': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const updated = applyMotionClipToProject(project, args.sceneId, args.instanceId, args.clipId, args.startFrame, {
+        loopCount: args.loopCount ?? 1, replaceExisting: args.replaceExisting === true,
+      });
+      const validated = validateProject(updated);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: args.sceneId, instanceId: args.instanceId, clipId: args.clipId, startFrame: args.startFrame, loopCount: args.loopCount ?? 1 };
+    }
+    case 'studio_delete_motion_clip': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const updated = deleteMotionClip(project, args.clipId);
+      const validated = validateProject(updated);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), deletedClipId: args.clipId };
+    }
     case 'studio_task_create':
       return await taskStore.create({ projectName: args.projectName, stages: args.stages, taskId: args.taskId });
     case 'studio_task_status':
@@ -1054,6 +1078,9 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_upsert_character_pose_keyframe',
   'studio_upsert_character_transform_keyframe',
   'studio_create_scene_from_plan',
+  'studio_save_motion_clip',
+  'studio_apply_motion_clip',
+  'studio_delete_motion_clip',
   'studio_restore_project_revision',
 ]);
 const projectMutationQueues = new Map();
