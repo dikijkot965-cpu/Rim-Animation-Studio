@@ -129,9 +129,16 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
       if (bytes.byteLength !== metadata.bytes || await sha256(bytes) !== metadata.sha256) throw new Error('Cloud project bytes do not match revision integrity metadata');
       const manifestPath = userId + '/' + name + '/' + metadata.sha256 + '/assets-manifest.json';
       let assets = [];
+      let manifestBytes = null;
       try {
         const manifestResponse = await request('/storage/v1/object/authenticated/' + encodeURIComponent(artifactBucket) + '/' + encodeObjectPath(manifestPath), { method: 'GET' });
-        const manifestBytes = new Uint8Array(await manifestResponse.arrayBuffer());
+        manifestBytes = new Uint8Array(await manifestResponse.arrayBuffer());
+      } catch (error) {
+        // Only a missing manifest is a supported legacy revision. Missing files
+        // listed by an existing manifest must fail the restore, never go partial.
+        if (error?.status !== 404) throw error;
+      }
+      if (manifestBytes) {
         if (manifestBytes.byteLength > 2 * 1024 * 1024) throw new Error('Cloud asset manifest exceeds 2 MiB');
         const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
         if (!manifest || manifest.format !== 'rim-cloud-assets' || manifest.version !== 1 || manifest.projectSha256 !== metadata.sha256 || !Array.isArray(manifest.assets) || manifest.assets.length > 1000) throw new Error('Cloud asset manifest is malformed or belongs to another project revision');
@@ -151,8 +158,6 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
           if (assetBytes.byteLength !== entry.bytes || await sha256(assetBytes) !== entry.sha256) throw new Error('Cloud asset failed integrity verification: ' + entry.name);
           assets.push({ id: entry.id, name: entry.name, type: entry.type, bytes: assetBytes });
         }
-      } catch (error) {
-        if (error?.status !== 404) throw error;
       }
       return { bytes, revision: metadata.id, sha256: metadata.sha256, assets };
     },
