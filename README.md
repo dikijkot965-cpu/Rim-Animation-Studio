@@ -31,9 +31,9 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Node.js headless PNG rendering, including procedural character rigs and weighted mesh deformation
 - Project-to-video pipeline: render one frame at a time, upload PNGs to the separate worker, encode MP4/H.264 with FFmpeg, then retrieve the result
 - Durable single-worker render jobs with on-disk manifests, restart reconciliation, retry, cancellation, quotas and retention
-- MCP server with local stdio and stateless Streamable HTTP transports
+- Full Node MCP server with 43 tools, local stdio and stateless Streamable HTTP transports
 - MCP project read/write with the same full Zod schema as the editor, SHA-256 optimistic concurrency, per-project serialized mutations, immutable revisions and restore
-- AI Director scene-plan creation; MCP layer/vector-object creation, layer metadata controls, object geometry/style patches, isolated object and camera keyframes, and scoped object deletion, SVG/MP4 rendering and render-job lifecycle
+- AI Director scene-plan creation; MCP Character DNA creation and scene instancing, layer/vector-object creation, layer metadata controls, object geometry/style patches, isolated object and camera keyframes, and scoped object/instance deletion, SVG/MP4 rendering and render-job lifecycle
 - Browser Canvas vs Node PNG pixel-diff regression using real Chromium, canonical `.rimanim` fixtures, animated Character DNA/weighted mesh and native 1920×1080 weighted-mesh/camera frames (33 frame comparisons; see `docs/PIXEL-DIFF.md`)
 - Animation and graphics engine contracts, coordinate conventions, resource limits and known gaps: `docs/ENGINE.md`
 
