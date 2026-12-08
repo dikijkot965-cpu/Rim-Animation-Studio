@@ -252,7 +252,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     if (!mcpToken) { setStatus('Сначала создайте персональный ключ Grok — он не истекает и может быть отозван в любой момент.'); return; }
     setBusy(true);
     try {
-      const endpoint = supabaseUrl.replace(/\/+$/, '') + '/functions/v1/studio-mcp';
+      const endpoint = mcpEndpoint;
       const headers = { apikey: anonKey, authorization: 'Bearer ' + mcpToken, 'content-type': 'application/json' };
       const initializeResponse = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'rim-studio-onboarding', version: '1.0.0' } } }) });
       const initialized = await initializeResponse.json().catch(() => ({}));
