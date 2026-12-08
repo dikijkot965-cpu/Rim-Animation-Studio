@@ -79,6 +79,8 @@ function createAuthClient(url: string, key: string, token: string) {
 
 function createServiceClient(url: string, serviceRoleKey: string) {
   return createClient(url, serviceRoleKey, {
+    // Supabase secret keys are sent on apikey only; never put an sb_secret key in Authorization.
+    global: { headers: { Authorization: '' } },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }
