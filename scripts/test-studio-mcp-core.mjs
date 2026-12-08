@@ -80,7 +80,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
-  assert.equal(MCP_TOOLS.length, 14);
+  assert.equal(MCP_TOOLS.length, 21);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
 });
 
@@ -103,13 +103,49 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   const initialized = await handleMcpMessage(client, userId, request('initialize', { protocolVersion: '2025-03-26' }));
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 14);
+  assert.equal(listed.result.tools.length, 21);
 
   const created = await call('studio_write_project', { name: 'episode.rimanim', project: validProject() });
   assert.equal(created.unchanged, false);
   let read = await call('studio_read_project', { name: 'episode.rimanim' });
   assert.equal(read.sha256, created.sha256);
   assert.equal(read.project.scenes[0].id, 'scene-1');
+
+  const layerResult = await call('studio_create_layer', {
+    name: 'episode.rimanim', sceneId: 'scene-1', layerName: 'Background', expectedSha256: read.sha256,
+  });
+  const objectResult = await call('studio_create_drawing_object', {
+    name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
+    expectedSha256: layerResult.sha256, kind: 'rect', x: 10, y: 20, width: 120, height: 80,
+    stroke: '#111111', fill: '#eeeeee', opacity: 1,
+  });
+  const objectUpdate = await call('studio_update_drawing_object', {
+    name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
+    objectId: objectResult.object.id, expectedSha256: objectResult.sha256, patch: { fill: '#ff0000' },
+  });
+  assert.equal(objectUpdate.object.fill, '#ff0000');
+  const objectKey = await call('studio_upsert_object_keyframe', {
+    name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
+    objectId: objectResult.object.id, expectedSha256: objectUpdate.sha256,
+    frame: 12, x: 100, y: 90, rotation: 15, scaleX: 1, scaleY: 1, opacity: 1,
+  });
+  assert.equal(objectKey.keyframe.frame, 12);
+  const cameraKey = await call('studio_upsert_camera_keyframe', {
+    name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: objectKey.sha256,
+    frame: 12, x: 960, y: 540, zoom: 1.2, rotation: 0,
+  });
+  assert.equal(cameraKey.keyframe.zoom, 1.2);
+  const layerUpdate = await call('studio_update_layer', {
+    name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
+    expectedSha256: cameraKey.sha256, patch: { opacity: 0.8 },
+  });
+  assert.equal(layerUpdate.layer.opacity, 0.8);
+  const deletedObject = await call('studio_delete_drawing_object', {
+    name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
+    objectId: objectResult.object.id, expectedSha256: layerUpdate.sha256,
+  });
+  assert.equal(deletedObject.deletedObjectId, objectResult.object.id);
+  read = await call('studio_read_project', { name: 'episode.rimanim' });
 
   const character = {
     id: 'character-kot', name: 'Кот', description: 'Dark hoodie character',
