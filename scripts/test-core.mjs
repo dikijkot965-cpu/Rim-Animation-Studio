@@ -7,7 +7,7 @@ const root = resolve(import.meta.dirname, '..');
 const out = mkdtempSync(join(root, '.rim-animation-core-'));
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/pathSmoothing.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'),
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/pathSmoothing.ts'), join(root, 'src/animation/rigGeometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'),
     join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/animation/sceneEvaluator.ts'), join(root, 'src/animation/camera.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   copyFileSync(join(root, 'src/core/projectSchema.mjs'), join(out, 'core/projectSchema.mjs'));
@@ -90,6 +90,24 @@ try {
 
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
   const { smoothFreehandPath } = await import(`file://${join(out, 'animation/pathSmoothing.js')}`);
+  const { screenPointToRigLocal, rigLocalHitTolerance } = await import(`file://${join(out, 'animation/rigGeometry.js')}`);
+  const rigOrigin = { x: 100, y: 80 };
+  const rigLocalPoint = { x: 130, y: 110 };
+  const rigRotation = 30, rigScaleX = -2, rigScaleY = 0.5;
+  const rigAngle = rigRotation * Math.PI / 180;
+  const rigDx = (rigLocalPoint.x - rigOrigin.x) * rigScaleX;
+  const rigDy = (rigLocalPoint.y - rigOrigin.y) * rigScaleY;
+  const rigWorldPoint = {
+    x: rigOrigin.x + rigDx * Math.cos(rigAngle) - rigDy * Math.sin(rigAngle),
+    y: rigOrigin.y + rigDx * Math.sin(rigAngle) + rigDy * Math.cos(rigAngle),
+  };
+  const recoveredRigPoint = screenPointToRigLocal(rigWorldPoint, rigOrigin, rigRotation, rigScaleX, rigScaleY);
+  assert.ok(recoveredRigPoint && Math.abs(recoveredRigPoint.x - rigLocalPoint.x) < 1e-9, 'mirrored rig inverse transform recovers local X');
+  assert.ok(recoveredRigPoint && Math.abs(recoveredRigPoint.y - rigLocalPoint.y) < 1e-9, 'mirrored rig inverse transform recovers local Y');
+  assert.equal(screenPointToRigLocal(rigWorldPoint, rigOrigin, rigRotation, 0, 1), null, 'singular rig transforms fail closed');
+  assert.equal(screenPointToRigLocal({ x: Number.NaN, y: 0 }, rigOrigin, 0, 1, 1), null, 'non-finite rig pointers fail closed');
+  assert.equal(rigLocalHitTolerance(12, -2, 0.5, 2), 12, 'hit tolerance uses absolute scale magnitudes and camera zoom');
+  assert.equal(rigLocalHitTolerance(12, 0, 1, 1), null, 'singular rig hit tolerance is rejected');
   assert.deepEqual(smoothFreehandPath([]), [], 'empty freehand input remains empty');
   assert.deepEqual(smoothFreehandPath([{ x: 3, y: 4 }]), [{ x: 3, y: 4 }], 'single-point input is preserved');
   assert.deepEqual(smoothFreehandPath([{ x: 0, y: 0 }, { x: 10, y: 0 }]), [{ x: 0, y: 0 }, { x: 10, y: 0 }], 'two-point strokes remain straight');
