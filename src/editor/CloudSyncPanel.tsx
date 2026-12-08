@@ -287,5 +287,5 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
       </div>}
       <div className="rim-status" role="status" aria-live="polite">{busy ? 'Выполняется запрос…' : status}</div>
     </div>
-  </section>;>;
+  </section>;
 }
