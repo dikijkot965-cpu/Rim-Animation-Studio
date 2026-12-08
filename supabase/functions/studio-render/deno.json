@@ -1,0 +1,8 @@
+{
+  "imports": {},
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true
+  }
+}
