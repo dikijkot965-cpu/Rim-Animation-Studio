@@ -31,6 +31,7 @@ The database migration history was initially empty. The following migrations are
 6. `20261208141507_studio_queue_revision_integrity`
 7. `20261208141532_studio_filename_regex_correction`
 8. `20261208142230_studio_queue_segment_validation`
+9. `20261208182952_account_bound_mcp_tokens`
 
 The queue table is protected by RLS and has no anon/authenticated table grants. Queue RPCs are executable by `service_role` only. The queue now has bounded identifiers and JSON payload/result sizes, constrained priority/error fields, and a terminal-state/completion-timestamp invariant. Retryable failures reset progress and return to `queued`; exhausted failures become terminal with `completed_at`.
 
@@ -39,7 +40,7 @@ Project revision metadata is owner-scoped by RLS; the revision writer is `SECURI
 ## Verification
 
 - Project status: `ACTIVE_HEALTHY`.
-- Migration history: all eight versions listed by Supabase.
+- Migration history: all nine versions listed by Supabase.
 - Filename validation: `episode.rimanim` accepted; names without the literal dot rejected; RPC definition verified to use the corrected pattern.
 - Database transaction smoke test: retryable failure returned the job to `queued` with progress reset; exhausted retry became `failed` with a completion timestamp; invalid project identifiers were rejected.
 - Revision integrity: composite owner/name/revision foreign key is active.
@@ -50,12 +51,15 @@ Project revision metadata is owner-scoped by RLS; the revision writer is `SECURI
 - Revision RPC: verified `SECURITY INVOKER`, fixed `search_path`, anon execution denied, authenticated execution granted.
 - Supabase advisors: Studio-owned RLS init-plan warnings and authenticated SECURITY DEFINER warning were eliminated. Remaining warning-level findings are on the untouched legacy `public.messages` table (duplicate permissive policies). Informational findings: the render queue intentionally has no client-facing RLS policies because it has no anon/authenticated table grants; two indexes are currently unused because Studio tables are empty.
 - Edge Function `studio-render` now exposes authenticated enqueue, status and cancellation routes. It derives owner identity from a verified JWT, scopes idempotency keys per user, validates render paths and bounded render profiles, and keeps service-role access server-side.
-- Cloud Sync panel now supports email/password sign-in and account creation through Supabase Auth; the access and refresh tokens stay in component memory and are automatically refreshed before expiry. Referenced Character DNA assets are transferred with immutable, revision-bound manifests, SHA-256 verification, per-file limits and a 256 MiB restore ceiling. No Auth users existed at the last database inspection, so the first real sign-up/sign-in and authenticated project upload/restore remain unverified.
+- Cloud Sync panel now supports email/password sign-in and account creation through Supabase Auth; the session is persisted in browser local storage and refreshes automatically. A personal MCP key can be issued for Grok; only its SHA-256 hash is stored server-side and the key is revocable. Referenced Character DNA assets are transferred with immutable, revision-bound manifests, SHA-256 verification, per-file limits and a 256 MiB restore ceiling. No Auth users existed at the last database inspection, so the first real sign-up/sign-in and authenticated project upload/restore remain unverified.
 - A browser-side `studioRenderTransport` client and automated contract tests are in `src/storage/studioRenderTransport.mjs` and `scripts/test-studio-render-transport.mjs`.
+- `rim_mcp_tokens` has RLS enabled, no anon/authenticated table grants, and service_role-only access. The owner-scoped revision commit RPC is executable by service_role only; privilege checks returned anon=false, authenticated=false, service_role=true.
 
 ## Not yet live
 
 - Create the first Studio Auth user and test email/password sign-in.
+- Issue the first personal MCP key and test the complete create → authenticate → list projects → revoke cycle with a real user account.
+- Complete the first Grok custom connector handshake and perform a real project read/write round trip.
 - Real authenticated Cloud Sync push/pull and cross-session revision-conflict tests. Automated transport tests now cover revision-bound asset upload/download and corrupted-asset rejection; the real user-account round trip remains pending.
 - Render frame upload and enqueue through `studio-render` with a real user JWT.
 - Start at least one distributed worker with server-side service-role credentials; no worker replica is currently running. A manually triggered GitHub Actions worker workflow now exists, but requires the two repository secrets documented in `docs/STUDIO_RENDER_API_RU.md`.
