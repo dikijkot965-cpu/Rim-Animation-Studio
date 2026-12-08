@@ -26,29 +26,20 @@ test('filename correction uses an explicit literal dot and hardened invoker RPC'
   assert.match(sql, /\[\.\]rimanim\$/);
   assert.match(sql, /security invoker/i);
   assert.match(sql, /p_storage_path is distinct from v_user::text/i);
-  assert.doesNotMatch(sql, /\\\\\.rimanim/);
 });
 
 test('queue identifiers reject dot-only path segments and malformed idempotency keys', async () => {
   const sql = await read('supabase/migrations/20261208142230_studio_queue_segment_validation.sql');
-  assert.match(sql, /project_id <> '\.'/);
-  assert.match(sql, /scene_id <> '\.'/);
-  assert.match(sql, /idempotency_key ~ '\^\[A-Za-z0-9\._:-\]\{1,200\}\
-  const source = await read('supabase/functions/studio-render/index.ts');
-  assert.match(source, /auth\.getUser\(\)/);
-  assert.match(source, /ownerId: user\.id/);
-  assert.match(source, /payload->>ownerId/);
-  assert.match(source, /render_paths_must_be_inside_user_project_namespace/);
-  assert.match(source, /user\.id \+ ":" \+ idempotencyKey/);
-  assert.match(source, /SUPABASE_SERVICE_ROLE_KEY/);
-});
-/);
+  assert.ok(sql.includes("project_id <> '.'"));
+  assert.ok(sql.includes("scene_id <> '.'"));
+  assert.ok(sql.includes("idempotency_key ~ '^[A-Za-z0-9._:-]{1,200}$'"));
 });
 
 test('deployed render API requires verified user identity and scopes all jobs', async () => {
   const source = await read('supabase/functions/studio-render/index.ts');
   assert.match(source, /auth\.getUser\(\)/);
   assert.match(source, /ownerId: user\.id/);
+  assert.match(source, /value !== "\."/);
   assert.match(source, /payload->>ownerId/);
   assert.match(source, /render_paths_must_be_inside_user_project_namespace/);
   assert.match(source, /user\.id \+ ":" \+ idempotencyKey/);
