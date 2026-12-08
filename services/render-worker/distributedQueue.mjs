@@ -31,8 +31,9 @@ export class SupabaseRenderQueue {
     return response.json().catch(() => null);
   }
   async enqueue({ projectId, sceneId, idempotencyKey, payload, priority = 0, maxAttempts = 3 }) {
-    if (typeof projectId !== 'string' || !projectId || projectId.length > 120 || typeof sceneId !== 'string' || !sceneId || sceneId.length > 120) throw new TypeError('Invalid project or scene ID');
-    if (typeof idempotencyKey !== 'string' || !idempotencyKey || idempotencyKey.length > 200) throw new TypeError('Invalid idempotency key');
+    const validSegment = value => typeof value === 'string' && value !== '.' && /^[A-Za-z0-9._-]{1,120}$/.test(value) && !value.includes('..');
+    if (!validSegment(projectId) || !validSegment(sceneId)) throw new TypeError('Invalid project or scene ID');
+    if (typeof idempotencyKey !== 'string' || !/^[A-Za-z0-9._:-]{1,200}$/.test(idempotencyKey)) throw new TypeError('Invalid idempotency key');
     if (!payload || typeof payload !== 'object' || Array.isArray(payload) || Buffer.byteLength(JSON.stringify(payload)) > 64000) throw new TypeError('Render payload must be a bounded JSON object');
     if (!Number.isInteger(priority) || priority < -1000 || priority > 1000 || !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw new TypeError('Invalid queue priority or retry limit');
     let rows = null;
