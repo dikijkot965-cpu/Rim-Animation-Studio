@@ -149,7 +149,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   await fail('studio_upsert_character_pose_keyframe', {
     name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id,
     expectedSha256: lockedPose.sha256, frame: 20, pose: { root: 120 },
-  }, /configured limits/);
+  }, /configured rotation limits/);
   const transform = await call('studio_upsert_character_transform_keyframe', {
     name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id,
     expectedSha256: lockedPose.sha256, frame: 18, x: 500, y: 250, rotation: 15, scaleX: 1, scaleY: 1,
