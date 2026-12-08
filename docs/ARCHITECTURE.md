@@ -12,7 +12,7 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 - Canvas 2D: drawing, rig overlays, browser preview and production compositor.
 - SVG/vector data: paths and weighted character mesh geometry.
 - MediaRecorder + canvas.captureStream: browser WebM export.
-- Node.js MCP/headless renderer: project inspection, AI Director scene plans, SVG frame output and PNG frame rendering.
+- Node.js MCP/headless renderer: project inspection, AI Director scene plans, incremental scene/layer/vector-object mutations, isolated object/camera keyframes, SVG frame output and PNG/MP4 rendering.
 - Node.js + FFmpeg Render Worker: authenticated durable PNG-sequence encoding to MP4/H.264.
 - IndexedDB via idb: browser-local project documents and binary assets.
 - Zod: runtime validation for imported and saved `.rimanim` project documents.
@@ -24,9 +24,9 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 - `animation`: transform interpolation, easing, timeline frame mapping, scene evaluation, skeleton FK/IK, pose interpolation, weighted mesh deformation and frame export.
 - `editor`: React application shell, CanvasStage, TimelinePanel and MeshAuthoringPanel.
 - `storage`: IndexedDB projects/assets, import/export, quota inspection and browser-persistence request.
-- `services/mcp-server`: separate Node.js process with stdio and stateless Streamable HTTP transports; project/revision tools, AI Director scene-plan validation, SVG/PNG/MP4 render tools and queue controls.
+- `services/mcp-server`: separate Node.js process with stdio and stateless Streamable HTTP transports; 36 MCP tools for project/revision access, Character DNA, layer/vector-object creation and patching, object/character/camera keyframes, AI Director scene-plan validation, SVG/PNG/MP4 rendering, durable task state and render queues.
 - `services/render-worker`: independent authenticated HTTP service for bounded PNG uploads, durable job metadata, recovery, retry and FFmpeg encoding.
-- `cloud-storage`: not implemented; future private object storage adapter with signed URLs, checksums and lifecycle management.
+- `storage/cloudProjectSync.mjs` + `storage/supabaseProjectTransport.mjs`: explicit user-initiated Supabase Auth/Storage/PostgREST project revision sync, SHA-256 integrity checks, compare-and-swap heads and Character DNA referenced-asset transfer. General media-library sync and background sync remain future work.
 
 ## Core invariants
 
@@ -51,9 +51,7 @@ This does **not** establish complete visual parity. The Chromium Pixel-Diff suit
 
 ## Storage boundary
 
-Projects and binary assets currently live in the current browser profile's IndexedDB. They are not automatically synchronized to another device and may be lost if site data is cleared. Persistent-storage requests are browser-controlled and are not a backup. Important projects and assets must be exported separately.
-
-A future cloud adapter must use private buckets, short-lived signed URLs, per-user/project authorization, content hashes, resumable uploads, explicit retention/deletion and a restore path. Never expose service credentials in the browser.
+Projects and imported assets are stored in the current browser profile's IndexedDB. The Cloud Project Sync panel adds an explicit manual Supabase workflow for project revisions and assets referenced by Character DNA; it is not background synchronization and does not include every unreferenced media-library item or arbitrary video source. Project and asset hashes are verified and revision heads use compare-and-swap. Site-data deletion can still remove local copies, so independent exports remain necessary. The browser uses the user's JWT; service-role credentials remain server-side.
 
 ## Render boundary
 
@@ -67,7 +65,7 @@ The worker reconciles durable manifests and stored PNG files after restart. An i
 - Browser E2E coverage on real mobile browsers and pointer devices remains incomplete.
 - Character mesh and rig rendering do not yet have comprehensive cross-renderer visual fixtures.
 - Pixel-Diff has measured renderer differences; its current thresholds are regression guards, not proof of pixel identity. Preserve per-frame PNGs and metrics for diagnosis.
-- IndexedDB is local to the browser profile; there is no cloud project sync.
+- Cloud project sync is explicit/manual and currently limited to project revisions plus Character DNA referenced assets; it is not full media-library or background sync.
 - MCP and Render Worker containers have CI smoke coverage, but no externally deployed endpoint or ChatGPT-account connection is implied by those tests.
 - The v1 project schema has accumulated optional fields. Keep legacy compatibility and add explicit migrations before incompatible changes.
 
@@ -76,7 +74,7 @@ The worker reconciles durable manifests and stored PNG files after restart. An i
 - Do not implement heavy video rendering in Cloudflare Workers.
 - Do not place API keys or worker secrets in client bundles or Git.
 - Do not add fake controls or claim incomplete functionality.
-- Keep changes in feature branches, add tests with domain changes, inspect the PR diff and merge only after CI succeeds.
+- For the current repository workflow, commit changes directly to `main`; re-check the latest HEAD and file SHA before each write, add regression tests with domain changes, and do not claim verification until CI completes.
 - Do not claim preview/export parity until the relevant fixtures pass with documented metrics.
 
 
