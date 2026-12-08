@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, validateMotionClip } from '../../src/animation/motionLibrary.mjs';
+import { projectSchema } from '../../src/core/projectSchema.mjs';
+
+const now = '2026-12-08T00:00:00.000Z';
+function fixture() {
+  return {
+    format: 'rimanim', schemaVersion: 1, id: 'motion-project', name: 'Motion test',
+    createdAt: now, updatedAt: now, settings: { width: 1920, height: 1080, fps: 24 },
+    characters: [{
+      id: 'character-kot', name: 'Кот', description: 'test', palette: ['#111111'],
+      locked: true, referenceAssetIds: [], proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+      appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
+      skeleton: { rootBoneId: 'root', bones: [
+        { id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -45, maxRotation: 45 },
+      ] },
+    }],
+    motionLibrary: [],
+    scenes: [{
+      id: 'scene-1', name: 'Scene', durationFrames: 48, background: '#ffffff', layers: [],
+      characters: [{
+        id: 'instance-1', characterId: 'character-kot', name: 'Кот',
+        keyframes: [
+          { id: 'base-1', frame: 1, x: 100, y: 200, rotation: 0, scaleX: 1, scaleY: 1 },
+          { id: 'base-4', frame: 4, x: 100, y: 200, rotation: 0, scaleX: 1, scaleY: 1 },
+          { id: 'after-40', frame: 40, x: 200, y: 200, rotation: 0, scaleX: 1, scaleY: 1 },
+        ],
+        poseKeyframes: [
+          { id: 'pose-before', frame: 1, pose: { root: 5 } },
+          { id: 'pose-after', frame: 40, pose: { root: 10 } },
+        ],
+      }],
+    }],
+  };
+}
+const walkClip = () => ({
+  id: 'walk-cycle', name: 'Walk cycle', description: 'Reusable 12-frame walk cycle',
+  durationFrames: 12, loopable: true,
+  transformKeyframes: [
+    { id: 'walk-transform-1', frame: 1, dx: 0, dy: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+    { id: 'walk-transform-12', frame: 12, dx: 20, dy: 5, rotation: 15, scaleX: 1, scaleY: 1 },
+  ],
+  poseKeyframes: [
+    { id: 'walk-pose-1', frame: 1, pose: { root: 0 } },
+    { id: 'walk-pose-12', frame: 12, pose: { root: 15 }, easing: 'ease-in-out' },
+  ],
+});
+
+test('motion clips validate bounded tracks and reject duplicate or out-of-range frames', () => {
+  assert.equal(validateMotionClip(walkClip()).id, 'walk-cycle');
+  const duplicate = walkClip();
+  duplicate.transformKeyframes.push({ ...duplicate.transformKeyframes[0], id: 'duplicate-frame' });
+  assert.throws(() => validateMotionClip(duplicate), /Duplicate motion transform frame/);
+  const outside = walkClip();
+  outside.poseKeyframes[1].frame = 13;
+  assert.throws(() => validateMotionClip(outside), /exceeds clip duration/);
+  const missingStart = walkClip();
+  missingStart.transformKeyframes[0].frame = 2;
+  assert.throws(() => validateMotionClip(missingStart), /must start at frame 1/);
+});
+
+test('motion clip is saved in project library and applied repeatedly without touching outside frames', () => {
+  const original = fixture();
+  const saved = saveMotionClip(original, walkClip());
+  assert.equal(original.motionLibrary.length, 0, 'saving a clip is immutable');
+  assert.equal(saved.motionLibrary.length, 1);
+  assert.equal(projectSchema.safeParse(saved).success, true);
+
+  const applied = applyMotionClipToProject(saved, 'scene-1', 'instance-1', 'walk-cycle', 5, { loopCount: 2 });
+  const instance = applied.scenes[0].characters[0];
+  assert.deepEqual(instance.keyframes.map(key => key.frame), [1, 4, 5, 16, 17, 28, 40]);
+  assert.equal(instance.keyframes.find(key => key.frame === 5).x, 100);
+  assert.equal(instance.keyframes.find(key => key.frame === 16).x, 120);
+  assert.equal(instance.keyframes.find(key => key.frame === 17).x, 120);
+  assert.equal(instance.keyframes.find(key => key.frame === 28).x, 140);
+  assert.deepEqual(instance.poseKeyframes.map(key => key.frame), [1, 5, 16, 17, 28, 40]);
+  assert.equal(instance.poseKeyframes.find(key => key.frame === 28).pose.root, 15);
+  assert.equal(instance.poseKeyframes.find(key => key.frame === 40).pose.root, 10);
+  assert.equal(projectSchema.safeParse(applied).success, true);
+});
+
+test('motion application rejects collisions unless replacement is explicit and preserves other tracks', () => {
+  const saved = saveMotionClip(fixture(), walkClip());
+  const first = applyMotionClipToProject(saved, 'scene-1', 'instance-1', 'walk-cycle', 5);
+  assert.throws(() => applyMotionClipToProject(first, 'scene-1', 'instance-1', 'walk-cycle', 5), /already contains keyframes/);
+  const replaced = applyMotionClipToProject(first, 'scene-1', 'instance-1', 'walk-cycle', 5, { replaceExisting: true });
+  const instance = replaced.scenes[0].characters[0];
+  assert.equal(instance.keyframes.filter(key => key.frame === 5).length, 1);
+  assert.equal(instance.poseKeyframes.filter(key => key.frame === 5).length, 1);
+  assert.ok(instance.keyframes.some(key => key.id === 'base-1'));
+  assert.ok(instance.keyframes.some(key => key.id === 'after-40'));
+});
+
+test('motion application enforces skeleton compatibility, loopability and scene bounds', () => {
+  const saved = saveMotionClip(fixture(), walkClip());
+  const unknownBone = walkClip();
+  unknownBone.id = 'bad-bone';
+  unknownBone.name = 'Bad bone';
+  unknownBone.poseKeyframes[0].pose = { missing: 10 };
+  const withBad = saveMotionClip(saved, unknownBone);
+  assert.throws(() => applyMotionClipToProject(withBad, 'scene-1', 'instance-1', 'bad-bone', 5), /unknown skeleton bone/);
+  const oneShot = walkClip();
+  oneShot.id = 'one-shot';
+  oneShot.name = 'One shot';
+  oneShot.loopable = false;
+  const withOneShot = saveMotionClip(saved, oneShot);
+  assert.throws(() => applyMotionClipToProject(withOneShot, 'scene-1', 'instance-1', 'one-shot', 5, { loopCount: 2 }), /not marked as loopable/);
+  assert.throws(() => applyMotionClipToProject(saved, 'scene-1', 'instance-1', 'walk-cycle', 40), /scene duration/);
+});
+
+test('deleting a motion clip leaves already-applied animation intact', () => {
+  const saved = saveMotionClip(fixture(), walkClip());
+  const applied = applyMotionClipToProject(saved, 'scene-1', 'instance-1', 'walk-cycle', 5);
+  const deleted = deleteMotionClip(applied, 'walk-cycle');
+  assert.deepEqual(deleted.motionLibrary, []);
+  assert.ok(deleted.scenes[0].characters[0].keyframes.some(key => key.frame === 5));
+  assert.throws(() => deleteMotionClip(deleted, 'walk-cycle'), /not found/);
+});
