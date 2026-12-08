@@ -14,7 +14,10 @@ npm run mcp
 Переменные окружения:
 
 - `RIM_MCP_TRANSPORT` — `stdio` (по умолчанию) или `http` для stateless Streamable HTTP.
-- `RIM_MCP_TOKEN` — Bearer secret не короче 32 символов для HTTP transport.
+- `RIM_MCP_TOKEN` — необязательный admin Bearer secret с полным доступом (не короче 32 символов).
+- `RIM_MCP_READ_TOKEN` — отдельный read-only Bearer secret; доступен только набор инструментов чтения/анализа.
+- `RIM_MCP_WRITE_TOKEN` — отдельный write Bearer secret для операций изменения проектов и запуска/отмены рендера; генерируется независимо от read/admin.
+- Все заданные токены должны быть не короче 32 символов и попарно различаться. Compose передаёт все три значения в MCP server; для удалённых клиентов предпочтительны отдельные read/write токены вместо admin.
 - `RIM_MCP_ALLOWED_ORIGINS` — точные browser origins через запятую; без wildcard.
 - `PORT` / `RIM_MCP_PORT` и `HOST` — bind-параметры HTTP сервера.
 - `RIM_PROJECT_DIR` — каталог проектов `.rimanim` (по умолчанию `./projects`).

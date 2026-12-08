@@ -54,7 +54,7 @@ The browser parity test requires Chromium. CI provisions it and uploads the JSON
 
 Projects and imported assets in the editor remain in the current browser profile's IndexedDB. They are not cloud-synced; clearing site data can remove them. Export `.rimanim` projects and download important assets as separate backups.
 
-The Render Worker requires a separately deployed Node.js + FFmpeg environment with persistent disk, HTTPS, and a strong bearer token. The original local HTTP render worker remains single-instance; the separate Supabase-backed distributed queue and FFmpeg worker deployment are documented in the production orchestration milestone below. MCP HTTP requires a separate HTTPS deployment, a strong `RIM_MCP_TOKEN`, and an exact-origin allowlist. Never put service tokens into project files or client bundles.
+The Render Worker requires a separately deployed Node.js + FFmpeg environment with persistent disk, HTTPS, and a strong bearer token. The original local HTTP render worker remains single-instance; the separate Supabase-backed distributed queue and FFmpeg worker deployment are documented in the production orchestration milestone below. MCP HTTP requires a separate HTTPS deployment, strong distinct Bearer credentials (`RIM_MCP_READ_TOKEN`, `RIM_MCP_WRITE_TOKEN`, and optionally `RIM_MCP_TOKEN` for admin), and an exact-origin allowlist. Never put service tokens into project files or client bundles.
 
 ## Remaining product milestones
 
