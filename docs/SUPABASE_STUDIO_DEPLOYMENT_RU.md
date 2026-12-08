@@ -28,23 +28,36 @@ The database migration history was initially empty. The following migrations are
 3. `20261208140133_cloud_project_sync_invoker_hardening`
 4. `20261208140156_cloud_project_sync_regex_fix`
 5. `20261208140220_cloud_project_sync_rls_initplan_fix`
+6. `20261208141507_studio_queue_revision_integrity`
+7. `20261208141532_studio_filename_regex_correction`
 
-The queue table is protected by RLS and has no anon/authenticated table grants. Queue RPCs are executable by `service_role` only. Project revision metadata is owner-scoped by RLS; the revision writer is now `SECURITY INVOKER`, with authenticated execution and no anon/public execution. Revision rows cannot be updated or deleted by authenticated clients. Private buckets created: `rim-projects` (64 MiB bucket limit) and `rim-render-artifacts` (2 GiB bucket limit).
+The queue table is protected by RLS and has no anon/authenticated table grants. Queue RPCs are executable by `service_role` only. The queue now has bounded identifiers and JSON payload/result sizes, constrained priority/error fields, and a terminal-state/completion-timestamp invariant. Retryable failures reset progress and return to `queued`; exhausted failures become terminal with `completed_at`.
+
+Project revision metadata is owner-scoped by RLS; the revision writer is `SECURITY INVOKER`, with authenticated execution and no anon/public execution. A composite foreign key now ensures a project head can reference only a revision with the same owner and filename. Revision rows cannot be updated or deleted by authenticated clients. Filename validation uses a literal-dot pattern and rejects traversal-like double dots. Private buckets: `rim-projects` (64 MiB per object) and `rim-render-artifacts` (2 GiB per object).
 
 ## Verification
 
 - Project status: `ACTIVE_HEALTHY`.
-- Migration history: all five versions listed by Supabase.
+- Migration history: all seven versions listed by Supabase.
+- Filename validation: `episode.rimanim` accepted; names without the literal dot rejected; RPC definition verified to use the corrected pattern.
+- Database transaction smoke test: retryable failure returned the job to `queued` with progress reset; exhausted retry became `failed` with a completion timestamp; invalid project identifiers were rejected.
+- Revision integrity: composite owner/name/revision foreign key is active.
+- Worker failure RPC: anon/authenticated execution denied; service_role execution granted.
+- Edge Function `studio-render`: deployed and ACTIVE, version 2, JWT verification enabled.
 - Tables: `rim_render_jobs`, `rim_project_revisions`, `rim_project_heads` exist with RLS enabled.
 - Queue transactional smoke test: claim → heartbeat → finish succeeded inside a rolled-back transaction; null lease duration was rejected.
 - Revision RPC: verified `SECURITY INVOKER`, fixed `search_path`, anon execution denied, authenticated execution granted.
 - Supabase advisors: Studio-owned RLS init-plan warnings and authenticated SECURITY DEFINER warning were eliminated. Remaining warnings are on the untouched legacy `public.messages` table (duplicate permissive policies).
-- No Edge Functions or Auth users existed at inspection time. An authenticated user flow and an end-to-end cloud project upload/restore have not yet been verified.
+- Edge Function `studio-render` now exposes authenticated enqueue, status and cancellation routes. It derives owner identity from a verified JWT, scopes idempotency keys per user, validates render paths and bounded render profiles, and keeps service-role access server-side.
+- Cloud Sync panel now supports email/password sign-in and account creation through Supabase Auth; the access token stays in component memory. No Auth users existed at the last database inspection, so the first real sign-up/sign-in and authenticated project upload/restore remain unverified.
+- A browser-side `studioRenderTransport` client and automated contract tests are in `src/storage/studioRenderTransport.mjs` and `scripts/test-studio-render-transport.mjs`.
 
 ## Not yet live
 
-- Editor sign-in/user provisioning and a real authenticated upload/restore test.
-- Worker service-role secret delivery to a trusted server-side runtime.
-- Render frame upload, queue enqueue, worker claim, FFmpeg execution and MP4 result retrieval end to end.
+- Create the first Studio Auth user and test email/password sign-in.
+- Real authenticated Cloud Sync push/pull and cross-session revision-conflict tests.
+- Render frame upload and enqueue through `studio-render` with a real user JWT.
+- Start at least one distributed worker with server-side service-role credentials; no worker replica is currently running.
+- Verify worker claim, FFmpeg execution, artifact upload and MP4 retrieval end to end.
 - Global Storage upload limit and TUS settings have not yet been verified against the Free-plan ceiling.
 - Public MCP currently remains the lightweight Cloudflare analysis endpoint; this database deployment does not by itself deploy the full Node.js MCP or FFmpeg workers.
