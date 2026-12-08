@@ -64,3 +64,14 @@ The transport validates the JWT role/expiry and storage namespace before making 
 ## Deployment boundaries
 
 This API creates and manages queue records. It does not itself execute FFmpeg. At least one trusted distributed worker must be started with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in its server-side environment. Until then, accepted jobs remain queued.
+
+## On-demand GitHub Actions worker
+
+A free, ephemeral worker workflow is available at `.github/workflows/studio-render-worker.yml`. It is manually started from the GitHub Actions tab and runs one FFmpeg worker on a GitHub-hosted Linux runner. It is not a permanent worker service: it stops after the selected runtime (5, 10, 20 or 25 minutes), then expired leases can be reclaimed by a later worker.
+
+Before running it, configure these repository Actions secrets:
+
+- `RIM_STUDIO_SUPABASE_URL` — `https://rmfjdzlybnuxywnqhcaj.supabase.co`
+- `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY` — the project's server-side service-role key
+
+The service-role key must remain in GitHub Actions Secrets and must never be copied into the browser, source code, issue comments or logs. The workflow validates that both secrets exist without printing their values, installs FFmpeg, runs the distributed queue tests, and then starts the worker. The workflow has not yet been run because the required secrets are not available to the repository workflow at this time.
