@@ -137,7 +137,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 42, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 45, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_read_project'));
@@ -145,6 +145,9 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_read_scene'));
   assert.ok(names.includes('studio_read_character'));
   assert.ok(names.includes('studio_create_character_dna'));
+  assert.ok(names.includes('studio_save_motion_clip'));
+  assert.ok(names.includes('studio_apply_motion_clip'));
+  assert.ok(names.includes('studio_delete_motion_clip'));
   assert.ok(names.includes('studio_add_character_to_scene'));
   assert.ok(names.includes('studio_remove_character_instance'));
   assert.ok(names.includes('studio_create_character_dna'));
@@ -1222,4 +1225,81 @@ test('MCP creates reusable Character DNA, instances it, enforces Character Lock 
   assert.equal(stored.characters[0].description, 'Обновлённый паспорт');
   assert.equal(stored.scenes[0].characters.length, 0);
   assert.equal(removed.removedInstanceId, attached.instance.id);
+});
+
+test('MCP saves, applies and deletes reusable motion clips without damaging scene tracks', async t => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'rim-mcp-motion-'));
+  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  const projectPath = join(rootDir, 'motion.rimanim');
+  const character = {
+    id: 'character-kot', name: 'Кот', description: 'test', palette: ['#202020'],
+    locked: true, referenceAssetIds: [], proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
+    skeleton: { rootBoneId: 'root', bones: [
+      { id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -45, maxRotation: 45 },
+    ] },
+  };
+  const project = validProject({
+    characters: [character],
+    scenes: [{
+      id: 'scene-valid', name: 'Scene', durationFrames: 48, background: '#ffffff', layers: [],
+      characters: [{
+        id: 'instance-kot', characterId: character.id, name: 'Кот',
+        keyframes: [{ id: 'base-transform', frame: 1, x: 100, y: 200, rotation: 0, scaleX: 1, scaleY: 1 }],
+        poseKeyframes: [],
+      }],
+    }],
+  });
+  const initial = Buffer.from(JSON.stringify(project));
+  await writeFile(projectPath, initial);
+  let sha = createHash('sha256').update(initial).digest('hex');
+  const script = resolve('services/mcp-server/server.mjs');
+  const invoke = (name, args, expectError = false) => {
+    const child = spawnSync(process.execPath, [script], {
+      input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) + '\n',
+      encoding: 'utf8', timeout: 10000,
+      env: { ...process.env, RIM_PROJECT_DIR: rootDir, RIM_MCP_TRANSPORT: 'stdio' },
+    });
+    assert.equal(child.status, 0, child.stderr);
+    const response = JSON.parse(child.stdout.trim()).result;
+    if (expectError) { assert.equal(response.isError, true); return response.content[0].text; }
+    assert.equal(response.isError, false, response.content?.[0]?.text);
+    return JSON.parse(response.content[0].text);
+  };
+  const clip = {
+    id: 'walk-cycle', name: 'Walk cycle', description: '12-frame loop',
+    durationFrames: 12, loopable: true,
+    transformKeyframes: [
+      { id: 'walk-1', frame: 1, dx: 0, dy: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+      { id: 'walk-12', frame: 12, dx: 20, dy: 0, rotation: 10, scaleX: 1, scaleY: 1 },
+    ],
+    poseKeyframes: [
+      { id: 'pose-1', frame: 1, pose: { root: 0 } },
+      { id: 'pose-12', frame: 12, pose: { root: 15 } },
+    ],
+  };
+  const saved = invoke('studio_save_motion_clip', { name: 'motion.rimanim', expectedSha256: sha, clip });
+  sha = saved.sha256;
+  const applied = invoke('studio_apply_motion_clip', {
+    name: 'motion.rimanim', sceneId: 'scene-valid', instanceId: 'instance-kot',
+    clipId: 'walk-cycle', expectedSha256: sha, startFrame: 5, loopCount: 2,
+  });
+  sha = applied.sha256;
+  assert.match(invoke('studio_apply_motion_clip', {
+    name: 'motion.rimanim', sceneId: 'scene-valid', instanceId: 'instance-kot',
+    clipId: 'walk-cycle', expectedSha256: sha, startFrame: 5,
+  }, true), /already contains keyframes/);
+  const replaced = invoke('studio_apply_motion_clip', {
+    name: 'motion.rimanim', sceneId: 'scene-valid', instanceId: 'instance-kot',
+    clipId: 'walk-cycle', expectedSha256: sha, startFrame: 5, loopCount: 2, replaceExisting: true,
+  });
+  sha = replaced.sha256;
+  const deleted = invoke('studio_delete_motion_clip', {
+    name: 'motion.rimanim', clipId: 'walk-cycle', expectedSha256: sha,
+  });
+  const stored = JSON.parse(await readFile(projectPath, 'utf8'));
+  assert.deepEqual(stored.motionLibrary, []);
+  assert.deepEqual(stored.scenes[0].characters[0].keyframes.map(key => key.frame), [1, 5, 16, 17, 28]);
+  assert.deepEqual(stored.scenes[0].characters[0].poseKeyframes.map(key => key.frame), [5, 16, 17, 28]);
+  assert.equal(deleted.deletedClipId, 'walk-cycle');
 });
