@@ -147,6 +147,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_create_character_dna'));
   assert.ok(names.includes('studio_add_character_to_scene'));
   assert.ok(names.includes('studio_remove_character_instance'));
+  assert.ok(names.includes('studio_create_character'));
   assert.ok(names.includes('studio_update_character_dna'));
   assert.ok(names.includes('studio_set_character_lock'));
   assert.ok(names.includes('studio_create_layer'));
@@ -1150,4 +1151,65 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
   });
   assert.equal(lockedAttempt.status, 0, lockedAttempt.stderr);
   assert.match(JSON.parse(lockedAttempt.stdout.trim()).result.content[0].text, /locked/);
+});
+
+test('MCP creates a bounded locked Character DNA and attaches an editable scene instance', async t => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'rim-mcp-character-'));
+  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  const projectPath = join(rootDir, 'character.rimanim');
+  const bytes = Buffer.from(JSON.stringify(validProject()));
+  await writeFile(projectPath, bytes);
+  let sha = createHash('sha256').update(bytes).digest('hex');
+  const script = resolve('services/mcp-server/server.mjs');
+  const invoke = (name, args, expectError = false) => {
+    const child = spawnSync(process.execPath, [script], {
+      input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) + '\\n',
+      encoding: 'utf8', timeout: 10000,
+      env: { ...process.env, RIM_PROJECT_DIR: rootDir, RIM_MCP_TRANSPORT: 'stdio' },
+    });
+    assert.equal(child.status, 0, child.stderr);
+    const response = JSON.parse(child.stdout.trim()).result;
+    if (expectError) {
+      assert.equal(response.isError, true);
+      return response.content[0].text;
+    }
+    assert.equal(response.isError, false, response.content?.[0]?.text);
+    return JSON.parse(response.content[0].text);
+  };
+  const created = invoke('studio_create_character', {
+    name: 'character.rimanim', sceneId: 'scene-valid', expectedSha256: sha,
+    character: {
+      name: 'Кот', description: 'Тестовый персонаж с неизменяемым паспортом',
+      palette: ['#202020', '#f4f4f4', '#315b42'],
+      proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+      appearance: { hair: 'dark', eyes: 'green', clothing: 'hoodie', accessories: ['cap'] },
+      skeleton: { rootBoneId: 'root', bones: [
+        { id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180 },
+      ] },
+    },
+  });
+  sha = created.sha256;
+  assert.equal(created.character.locked, true);
+  assert.deepEqual(created.character.referenceAssetIds, []);
+  assert.equal(created.instance.characterId, created.character.id);
+  assert.equal(invoke('studio_update_character_dna', {
+    name: 'character.rimanim', characterId: created.character.id, expectedSha256: sha, character: created.character,
+  }, true).includes('locked'), true);
+  const unlocked = invoke('studio_set_character_lock', {
+    name: 'character.rimanim', characterId: created.character.id, expectedSha256: sha,
+    expectedLocked: true, locked: false,
+  });
+  sha = unlocked.sha256;
+  const editedDNA = { ...created.character, locked: false, description: 'Updated after explicit unlock' };
+  const updated = invoke('studio_update_character_dna', {
+    name: 'character.rimanim', characterId: created.character.id, expectedSha256: sha, character: editedDNA,
+  });
+  const stored = JSON.parse(await readFile(projectPath, 'utf8'));
+  assert.equal(stored.characters.length, 1);
+  assert.equal(stored.characters[0].description, 'Updated after explicit unlock');
+  assert.equal(stored.characters[0].locked, false);
+  assert.equal(stored.scenes[0].characters.length, 1);
+  assert.equal(stored.scenes[0].characters[0].characterId, created.character.id);
+  assert.equal(stored.scenes[0].characters[0].id, created.instance.id);
+  assert.ok(updated.sha256);
 });
