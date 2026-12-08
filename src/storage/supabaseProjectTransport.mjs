@@ -17,12 +17,11 @@ function hasUnsafeAssetName(name) {
   });
 }
 function safeAsset(asset) {
-  if (!asset || typeof asset !== 'object' || !ASSET_ID.test(asset.id ?? '') || String(asset.id).includes('..')
-    || typeof asset.name !== 'string' || !asset.name.trim() || asset.name.length > 255 || hasUnsafeAssetName(asset.name)
-    || typeof asset.type !== 'string' || !asset.type || asset.type.length > 160
-    || !(asset.bytes instanceof Uint8Array) || asset.bytes.byteLength < 1 || asset.bytes.byteLength > MAX_CLOUD_ASSET_BYTES) {
-    throw new TypeError('Invalid cloud asset metadata or bytes');
-  }
+  if (!asset || typeof asset !== 'object') throw new TypeError('Cloud asset must be an object');
+  if (typeof asset.id !== 'string' || !ASSET_ID.test(asset.id) || asset.id.includes('..')) throw new TypeError('Cloud asset ID is invalid');
+  if (typeof asset.name !== 'string' || !asset.name.trim() || asset.name.length > 255 || hasUnsafeAssetName(asset.name)) throw new TypeError('Cloud asset filename is invalid');
+  if (typeof asset.type !== 'string' || !asset.type || asset.type.length > 160) throw new TypeError('Cloud asset MIME type is invalid');
+  if (!(asset.bytes instanceof Uint8Array) || asset.bytes.byteLength < 1 || asset.bytes.byteLength > MAX_CLOUD_ASSET_BYTES) throw new TypeError('Cloud asset bytes must be a non-empty Uint8Array no larger than 64 MiB');
   return asset;
 }
 
