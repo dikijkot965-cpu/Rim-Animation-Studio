@@ -55,14 +55,18 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     const expiresAt = tokenExpiry(accessToken);
     if (!expiresAt) return;
     const delay = Math.max(1000, expiresAt - Date.now() - 60_000);
+    const controller = new AbortController();
+    let active = true;
     const timer = window.setTimeout(async () => {
       try {
         const response = await fetch(supabaseUrl.trim().replace(/\\/$/, '') + '/auth/v1/token?grant_type=refresh_token', {
           method: 'POST',
           headers: { apikey: anonKey.trim(), 'content-type': 'application/json' },
           body: JSON.stringify({ refresh_token: refreshToken }),
+          signal: controller.signal,
         });
         const result = await response.json().catch(() => ({}));
+        if (!active) return;
         if (!response.ok || typeof result.access_token !== 'string' || typeof result.refresh_token !== 'string') {
           throw new Error(String(result.msg ?? result.message ?? 'Supabase session refresh failed'));
         }
@@ -70,12 +74,17 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
         setAccessToken(result.access_token);
         setRefreshToken(result.refresh_token);
       } catch {
+        if (!active) return;
         setAccessToken('');
         setRefreshToken('');
         setStatus('Сессия истекла или не может быть обновлена. Выполните вход повторно.');
       }
     }, delay);
-    return () => window.clearTimeout(timer);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
   }, [accessToken, refreshToken, supabaseUrl, anonKey]);
   const connection = useMemo(() => {
     if (!configured) return null;
