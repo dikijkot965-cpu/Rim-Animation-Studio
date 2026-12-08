@@ -1,69 +1,84 @@
 # RIM Studio — подключение Grok через персональный MCP
 
-## Что пользователь получает
+## Результат
 
-RIM Studio использует один Supabase Auth аккаунт для облачного хранения и внешнего AI-доступа. MCP endpoint принимает только действующий пользовательский access token. Вызовы выполняются от имени этого пользователя через Supabase Auth; RLS ограничивает доступ его собственными проектами.
+RIM Studio использует один Supabase Auth аккаунт для облачных проектов и управления персональными MCP-ключами. Для Grok выпускается отдельный долговременный bearer key вида `rim_mcp_…`. Он привязан к конкретному `owner_id`, не зависит от короткого срока жизни пользовательского JWT и может быть отозван в интерфейсе Studio.
 
 **Endpoint**
 
 `https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp`
 
-Транспорт: stateless MCP over HTTP, JSON-RPC 2.0. Endpoint не является публичным анонимным инструментом: каждый запрос требует `apikey` и пользовательский `Authorization: Bearer <access-token>`.
+Транспорт: stateless MCP over HTTP, JSON-RPC 2.0. Для каждого запроса нужны `apikey` и `Authorization: Bearer <personal-mcp-key>`.
 
 ## Регистрация в Studio
 
 1. Откройте RIM Studio.
-2. Нажмите **«Аккаунт · AI»** в правой части верхней панели.
+2. Нажмите **«Аккаунт · AI»** в верхней панели.
 3. Откройте вкладку **«Регистрация»**.
 4. Введите email и пароль и нажмите **«Создать аккаунт»**.
 5. Если включено подтверждение email, подтвердите адрес по письму и вернитесь во вкладку **«Вход»**.
 6. Войдите. Сессия сохраняется в локальном хранилище браузера и автоматически обновляется через refresh token.
-7. В блоке **«Подключить Grok через MCP»** нажмите **«Скопировать конфигурацию MCP»**.
+7. В блоке **«Подключить Grok через MCP»** нажмите **«Создать персональный ключ Grok»**.
+8. Скопируйте показанный ключ. Он отображается только один раз; сервер сохраняет только SHA-256 хеш.
+9. Если ключ потерян, создайте новый. Старый можно отозвать в списке ключей.
 
-URL проекта и publishable key уже встроены в сборку Studio. Пользователю не нужно создавать или вводить отдельный Supabase проект.
-
-## Grok CLI
-
-Вставьте скопированную конфигурацию в совместимый MCP config Grok либо используйте команду, заменив `<ACCESS_TOKEN>` на текущий access token из конфигурации:
-
-```bash
-grok mcp add --transport http rim-studio https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp --header "apikey: sb_publishable_SedZKtuQpklpAAYanh_1HA_HN-JgVQc" --header "Authorization: Bearer <ACCESS_TOKEN>"
-```
+URL проекта и publishable key встроены в сборку Studio. Пользователю не нужно создавать или вводить отдельный Supabase проект.
 
 ## Grok app / Remote MCP connector
 
 В Grok откройте [grok.com/connectors](https://grok.com/connectors) → **New Connector** → **Custom**:
 
 - Server URL: endpoint выше.
-- Authentication: Bearer token — текущий Supabase access token.
-- Дополнительный HTTP header: `apikey` со значением publishable key выше.
+- Authentication: Bearer token — персональный ключ `rim_mcp_…`, созданный в Studio.
+- Дополнительный HTTP header: `apikey` со значением publishable key, встроенным в Studio.
 
-Сохраните подключение. Grok поддерживает Streamable HTTP и статические Bearer/custom headers для пользовательских MCP-коннекторов.
+Сохраните подключение. После этого попросите Grok вызвать `studio_list_projects`. Затем можно поручать ему читать и изменять проекты этого аккаунта.
 
-После подключения попросите Grok вызвать `studio_list_projects`. Это проверяет реальную авторизацию и список проектов текущего аккаунта.
+## Grok CLI
+
+Нажмите **«Конфигурация Grok CLI»** в Studio и вставьте скопированный `mcpServers` JSON в совместимый MCP config Grok. Он содержит endpoint, publishable key и персональный MCP bearer key.
+
+Либо используйте команду, заменив `<PERSONAL_MCP_KEY>` ключом из Studio:
+
+```bash
+grok mcp add --transport http rim-studio https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp --header "apikey: sb_publishable_SedZKtuQpklpAAYanh_1HA_HN-JgVQc" --header "Authorization: Bearer <PERSONAL_MCP_KEY>"
+```
+
+## Ключи и безопасность
+
+- Ключи создаются только после проверки пользовательской Supabase-сессии.
+- Сырой ключ показывается только при выпуске; в БД находится только SHA-256 хеш.
+- До пяти активных ключей на аккаунт. У каждого есть имя, дата создания и время последнего использования.
+- Ключ можно отозвать из Studio. Отзыв блокирует последующие MCP-запросы с этим ключом.
+- Выход из Studio очищает локальную пользовательскую сессию, но не отзывает отдельный ключ Grok. Это позволяет Grok продолжать работу; при необходимости ключ отзывается отдельно.
+- Не отправляйте ключ в публичные чаты, GitHub или сторонние сайты.
+- Service-role key остаётся только в Edge Function и никогда не передаётся браузеру или Grok.
+
+## Архитектура изоляции
+
+1. Edge Function проверяет пользовательский JWT при выпуске, просмотре и отзыве ключей.
+2. MCP-запрос с `rim_mcp_…` хешируется; запись ключа ищется среди неотозванных credentials.
+3. `owner_id` берётся только из найденной записи БД, а не из аргументов модели.
+4. Внутренние операции используют server-side Supabase client, но каждый запрос к project heads/revisions фильтруется по этому `owner_id`; Storage paths также проверяются на соответствие владельцу и имени проекта.
+5. Запись ревизии выполняется отдельной SECURITY DEFINER RPC, доступной только `service_role`, с явной проверкой owner, filename, SHA-256, размера и optimistic revision.
+6. Таблица MCP-ключей не доступна ролям `anon` и `authenticated`; доступ к ней есть только у серверного `service_role`.
 
 ## Доступные remote tools
 
-Текущий Supabase Edge MCP публикует 21 инструмент для чтения/записи проектов и работы с Character DNA, слоями, векторными объектами, трансформациями объектов и ключевыми кадрами камеры. Для полного изменения документа доступен `studio_write_project`; для точечных изменений доступны `studio_create_layer`, `studio_create_drawing_object`, `studio_update_drawing_object`, `studio_delete_drawing_object`, `studio_update_layer`, `studio_upsert_object_keyframe` и `studio_upsert_camera_keyframe`. Главный инструмент полного изменения документа — `studio_write_project`: он валидирует .rimanim и использует optimistic concurrency; существующий проект нельзя перезаписать без актуального SHA-256. Остальные инструменты позволяют читать сцены и персонажей, создавать/обновлять Character DNA, управлять блокировкой и ключевыми кадрами персонажей.
+Supabase Edge MCP публикует 21 инструмент для чтения/записи проектов, Character DNA, слоёв, векторных объектов и ключевых кадров объектов/камеры. Полное изменение документа доступно через `studio_write_project`; точечные операции имеют отдельные схемы и проверки. Все записи используют актуальный SHA-256 и optimistic concurrency.
 
-Полный Node.js MCP в `services/mcp-server/server.mjs` имеет более широкий набор локальных инструментов, включая операции с векторными объектами, motion clips, durable tasks и рендеринг. Он **не должен считаться удалённым аккаунтным MCP** до отдельного развёртывания с проверкой JWT и привязкой всех операций к `auth.uid()`. Нельзя подключать к Grok текущий локальный MCP через общий статический административный токен.
-
-## Срок действия и безопасность
-
-- Access token ограничен сроком действия (обычно около часа); Studio обновляет сессию автоматически, но Grok CLI с уже скопированным статическим заголовком не получает новый токен автоматически. После истечения нужно обновить конфигурацию Grok.
-- Не отправляйте скопированную конфигурацию в публичные чаты, GitHub или сторонние сайты: она содержит bearer credential.
-- Не используйте service-role key. Он не нужен клиенту и никогда не должен попадать в браузер или Grok.
-- RLS и проверка владельца проекта остаются обязательными для каждой операции.
-- Выход из Studio очищает локальную сессию и отзывает refresh session; уже выданный JWT может оставаться валидным до истечения срока действия.
+Полный локальный Node.js MCP в `services/mcp-server/server.mjs` имеет более широкий набор инструментов, включая motion clips, durable tasks и рендеринг. Он не подключается к Grok напрямую: для этого потребуется отдельное развёртывание Node MCP и проверка полного production pipeline.
 
 ## Production rendering — отдельная граница
 
-Удалённый Edge MCP пока не выполняет Node.js/FFmpeg внутри себя. Распределённая очередь Supabase и Render Worker существуют отдельно. Сквозной удалённый цикл Grok → проект → PNG frames → очередь → FFmpeg → MP4 нельзя объявлять завершённым, пока не развёрнут постоянно доступный Node renderer/worker и не пройден тест реального MP4 по пользовательскому JWT. Текущий GitHub Actions worker — временный запуск, а не постоянно работающий сервис.
+Удалённый Edge MCP не исполняет Node.js/FFmpeg внутри себя. В Studio уже есть браузерная подготовка PNG-кадров, Supabase render queue и отдельный Render Worker. Сквозной удалённый цикл **Grok → изменение .rimanim → запуск Node renderer → FFmpeg → получение MP4** пока нельзя объявлять завершённым: для него требуется постоянно доступный Node renderer/worker, связанный с персональным MCP-ключом, и реальный E2E-тест.
+
+Cloudflare Containers для подключённого аккаунта недоступны без Workers Paid plan; платное развёртывание без согласования не выполнялось. GitHub Actions worker остаётся временным способом запуска и требует серверных repository secrets.
 
 ## Проверки
 
-- Edge Function `studio-mcp`: ACTIVE; JWT gateway verification включён.
-- Authenticated request: требуется пользовательский JWT, проверяемый через Supabase Auth.
-- Project access: выполняется через user-scoped Supabase client и RLS.
-- Изоляция: запросы не могут указать другого владельца и получить чужие project heads/revisions.
-- Реальный тест Grok требует зарегистрировать пользователя и выполнить первый вход.
+- Edge Function `studio-mcp`: ACTIVE; endpoint проверяет credentials внутри функции.
+- MCP tools: 21, включая vector/layer editing и camera keyframes.
+- Migration `account_bound_mcp_tokens`: таблица ключей и owner-scoped commit RPC.
+- CI должен подтвердить Deno typecheck, unit/integration tests, build и production image smoke tests.
+- Практический Grok E2E требует создать первый пользовательский аккаунт, выпустить ключ и выполнить тестовое чтение/изменение проекта.
