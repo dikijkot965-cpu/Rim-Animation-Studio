@@ -90,6 +90,41 @@ const poseKeyframeSchema = z.object({
   pose: z.record(z.number().finite()),
   easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional(),
 });
+const motionTransformKeyframeSchema = z.object({
+  id: z.string().min(1), frame: z.number().int().positive(),
+  dx: z.number().finite().min(-100_000).max(100_000), dy: z.number().finite().min(-100_000).max(100_000),
+  rotation: z.number().finite().min(-360_000).max(360_000),
+  scaleX: z.number().finite().min(0.01).max(100), scaleY: z.number().finite().min(0.01).max(100),
+  easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional(),
+});
+const motionTransformKeyframesSchema = z.array(motionTransformKeyframeSchema).max(1000).superRefine((keys, context) => {
+  const frames = new Set(); const ids = new Set();
+  keys.forEach((key, index) => {
+    if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: 'Duplicate motion transform frame' });
+    if (ids.has(key.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: 'Duplicate motion transform key ID' });
+    frames.add(key.frame); ids.add(key.id);
+  });
+});
+const motionPoseKeyframesSchema = z.array(poseKeyframeSchema).max(1000).superRefine((keys, context) => {
+  const frames = new Set(); const ids = new Set();
+  keys.forEach((key, index) => {
+    if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: 'Duplicate motion pose frame' });
+    if (ids.has(key.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: 'Duplicate motion pose key ID' });
+    frames.add(key.frame); ids.add(key.id);
+  });
+});
+export const motionClipSchema = z.object({
+  id: z.string().min(1).max(128), name: z.string().min(1).max(120), description: z.string().max(2000),
+  durationFrames: z.number().int().positive().max(10800), loopable: z.boolean(),
+  transformKeyframes: motionTransformKeyframesSchema, poseKeyframes: motionPoseKeyframesSchema,
+}).superRefine((clip, context) => {
+  for (const [trackName, keys] of [['transformKeyframes', clip.transformKeyframes], ['poseKeyframes', clip.poseKeyframes]]) {
+    if (keys.length && keys[0].frame !== 1) context.addIssue({ code: z.ZodIssueCode.custom, path: [trackName, 0, 'frame'], message: 'Motion tracks must start at frame 1 for deterministic application' });
+    keys.forEach((key, index) => {
+      if (key.frame > clip.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: [trackName, index, 'frame'], message: 'Motion keyframe exceeds clip duration' });
+    });
+  }
+});
 const poseKeyframesSchema = z.array(poseKeyframeSchema).superRefine((keyframes, context) => {
   const frames = new Set();
   const ids = new Set();
@@ -159,7 +194,7 @@ export const projectSchema = z.object({
   format: z.literal('rimanim'), schemaVersion: z.literal(1), id: z.string().min(1), name: z.string().min(1),
   createdAt: z.string().datetime(), updatedAt: z.string().datetime(),
   settings: z.object({ width: z.number().int().positive().max(7680), height: z.number().int().positive().max(4320), fps: z.number().positive().max(120) }),
-  characters: z.array(characterSchema), scenes: z.array(sceneSchema).min(1)
+  characters: z.array(characterSchema), scenes: z.array(sceneSchema).min(1), motionLibrary: z.array(motionClipSchema).max(500).optional()
 }).superRefine((project, context) => {
   const characters = new Map();
   project.characters.forEach((character, index) => {
@@ -227,5 +262,13 @@ export const projectSchema = z.object({
         }
       });
     });
+  const motionIds = new Set();
+  const motionNames = new Set();
+  project.motionLibrary?.forEach((clip, index) => {
+    const normalizedName = clip.name.trim().toLocaleLowerCase();
+    if (motionIds.has(clip.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['motionLibrary', index, 'id'], message: 'Duplicate motion clip ID' });
+    if (motionNames.has(normalizedName)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['motionLibrary', index, 'name'], message: 'Motion clip names must be unique' });
+    motionIds.add(clip.id); motionNames.add(normalizedName);
+  });
   });
 });
