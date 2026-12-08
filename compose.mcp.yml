@@ -26,7 +26,7 @@ services:
       PORT: "8789"
       HOST: "0.0.0.0"
       RIM_MCP_TRANSPORT: http
-      RIM_MCP_TOKEN: ${RIM_MCP_TOKEN:?Set RIM_MCP_TOKEN in .env}
+      RIM_MCP_TOKEN: ${RIM_MCP_TOKEN:-}
       RIM_MCP_READ_TOKEN: ${RIM_MCP_READ_TOKEN:-}
       RIM_MCP_WRITE_TOKEN: ${RIM_MCP_WRITE_TOKEN:-}
       RIM_MCP_ALLOWED_ORIGINS: ${RIM_MCP_ALLOWED_ORIGINS:?Set exact allowed origins in .env}

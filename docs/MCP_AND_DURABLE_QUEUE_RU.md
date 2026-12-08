@@ -17,7 +17,7 @@ npm run mcp
 - `RIM_MCP_TOKEN` — необязательный admin Bearer secret с полным доступом (не короче 32 символов).
 - `RIM_MCP_READ_TOKEN` — отдельный read-only Bearer secret; доступен только набор инструментов чтения/анализа.
 - `RIM_MCP_WRITE_TOKEN` — отдельный write Bearer secret для операций изменения проектов и запуска/отмены рендера; генерируется независимо от read/admin.
-- Все заданные токены должны быть не короче 32 символов и попарно различаться. Compose передаёт все три значения в MCP server; для удалённых клиентов предпочтительны отдельные read/write токены вместо admin.
+- Все заданные токены должны быть не короче 32 символов и попарно различаться. Достаточно настроить read и write; admin-токен необязателен. Compose передаёт все три переменные, но не требует admin credential.
 - `RIM_MCP_ALLOWED_ORIGINS` — точные browser origins через запятую; без wildcard.
 - `PORT` / `RIM_MCP_PORT` и `HOST` — bind-параметры HTTP сервера.
 - `RIM_PROJECT_DIR` — каталог проектов `.rimanim` (по умолчанию `./projects`).
@@ -50,7 +50,7 @@ MCP server — отдельный процесс. Для локального st
 
 ### Контейнерное развёртывание MCP + Render Worker
 
-Для удалённого подключения подготовлен отдельный production Dockerfile и Compose stack. MCP и Worker работают в одной внутренней сети Docker; у обоих сервисов отдельные постоянные volumes. HTTP порт MCP опубликован только на loopback хоста, поэтому наружу его следует выводить через reverse proxy с HTTPS и собственными ограничениями доступа.
+Для удалённого подключения подготовлен отдельный production Dockerfile и Compose stack. Admin-токен в Compose необязателен: сервер можно запускать только с раздельными read/write credentials. MCP и Worker работают в одной внутренней сети Docker; у обоих сервисов отдельные постоянные volumes. HTTP порт MCP опубликован только на loopback хоста, поэтому наружу его следует выводить через reverse proxy с HTTPS и собственными ограничениями доступа.
 
 1. Скопируйте `.env.mcp.example` в `.env`.
 2. Сгенерируйте два независимых секрета командой `openssl rand -hex 32` и замените оба placeholder. Не используйте один токен для MCP и Worker.
