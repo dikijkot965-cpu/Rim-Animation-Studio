@@ -50,9 +50,11 @@ npm run build
 
 The browser parity test requires Chromium. CI provisions it and uploads the JSON metrics plus the browser and Node PNG evidence for each fixture frame.
 
-## Storage and deployment boundaries
+## Storage and cloud synchronization boundaries
 
-Projects and imported assets in the editor remain in the current browser profile's IndexedDB. They are not cloud-synced; clearing site data can remove them. Export `.rimanim` projects and download important assets as separate backups.
+The editor stores projects and imported media in the current browser profile's IndexedDB. The **Cloud Project Sync** panel provides an explicit, user-initiated Supabase workflow: email/password sign-in, revision-aware project upload/download, and transfer of assets referenced by Character DNA. Project bytes and referenced assets are SHA-256 verified; revision updates use compare-and-swap to detect concurrent edits. The panel keeps the user JWT in component memory and does not accept a service-role key.
+
+This is not background or automatic synchronization. Unreferenced items in the general media library, arbitrary video sources, and unrelated local assets are not included in the cloud manifest. Clearing browser site data can still remove local copies. Keep `.rimanim` exports and independent backups of important source media. A real authenticated cross-device round trip has not yet been verified; see `docs/SUPABASE_STUDIO_DEPLOYMENT_RU.md`.
 
 The Render Worker requires a separately deployed Node.js + FFmpeg environment with persistent disk, HTTPS, and a strong bearer token. The original local HTTP render worker remains single-instance; the separate Supabase-backed distributed queue and FFmpeg worker deployment are documented in the production orchestration milestone below. MCP HTTP requires a separate HTTPS deployment, strong distinct Bearer credentials (`RIM_MCP_READ_TOKEN`, `RIM_MCP_WRITE_TOKEN`, and optionally `RIM_MCP_TOKEN` for admin), and an exact-origin allowlist. Never put service tokens into project files or client bundles.
 
