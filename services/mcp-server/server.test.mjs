@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, writeFile, rm, chmod, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -142,6 +143,10 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_read_character'));
   assert.ok(names.includes('studio_update_character_dna'));
   assert.ok(names.includes('studio_set_character_lock'));
+  assert.ok(names.includes('studio_create_layer'));
+  assert.ok(names.includes('studio_create_drawing_object'));
+  assert.ok(names.includes('studio_update_drawing_object'));
+  assert.ok(names.includes('studio_upsert_object_keyframe'));
   assert.ok(names.includes('studio_upsert_character_pose_keyframe'));
   assert.ok(names.includes('studio_upsert_character_transform_keyframe'));
   assert.ok(names.includes('studio_list_project_revisions'));
@@ -985,4 +990,102 @@ test('MCP serializes concurrent writes and rejects stale optimistic-concurrency 
   const final = await call(31, 'studio_read_project', { name: 'concurrent.rimanim' });
   const finalName = JSON.parse(final.result.content[0].text).project.name;
   assert.match(finalName, /^concurrent-writer-\d+$/);
+});
+
+test('MCP edits existing scenes incrementally: layer, vector object, isolated frame and minimal object patch', async t => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'rim-mcp-drawing-'));
+  t.after(() => rm(rootDir, { recursive: true, force: true }));
+  const timestamp = '2026-12-08T00:00:00.000Z';
+  const original = {
+    id: 'object-original', kind: 'rect', x: 10, y: 20, width: 80, height: 40,
+    stroke: '#111111', fill: '#eeeeee', strokeWidth: 2, opacity: 1,
+    keyframes: [
+      { id: 'key-start', frame: 1, x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+      { id: 'key-end', frame: 24, x: 110, y: 20, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+    ],
+  };
+  const project = validProject({
+    updatedAt: timestamp,
+    scenes: [{
+      id: 'scene-valid', name: 'Scene', durationFrames: 24, background: '#ffffff',
+      layers: [
+        { id: 'layer-main', name: 'Main', visible: true, locked: false, opacity: 1, objects: [original] },
+        { id: 'layer-locked', name: 'Locked', visible: true, locked: true, opacity: 1, objects: [] },
+      ],
+      characters: [],
+    }],
+  });
+  const projectPath = join(rootDir, 'episode.rimanim');
+  const initialBytes = Buffer.from(JSON.stringify(project));
+  await writeFile(projectPath, initialBytes);
+  const initialSha = createHash('sha256').update(initialBytes).digest('hex');
+  const script = resolve('services/mcp-server/server.mjs');
+  const invoke = (name, args) => {
+    const child = spawnSync(process.execPath, [script], {
+      input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) + '\\n',
+      encoding: 'utf8', timeout: 10000,
+      env: { ...process.env, RIM_PROJECT_DIR: rootDir, RIM_MCP_TRANSPORT: 'stdio' },
+    });
+    assert.equal(child.status, 0, child.stderr);
+    const response = JSON.parse(child.stdout.trim());
+    assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text ?? 'MCP call failed');
+    return JSON.parse(response.result.content[0].text);
+  };
+  const layer = invoke('studio_create_layer', {
+    name: 'episode.rimanim', sceneId: 'scene-valid', layerName: 'AI Ink', expectedSha256: initialSha,
+  });
+  let sha = layer.sha256;
+  const drawn = invoke('studio_create_drawing_object', {
+    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, expectedSha256: sha,
+    kind: 'path', x: 100, y: 120, width: 90, height: 60,
+    stroke: '#243c32', fill: 'transparent', strokeWidth: 4, opacity: 1,
+    points: [{ x: 100, y: 120 }, { x: 145, y: 150 }, { x: 190, y: 180 }],
+  });
+  sha = drawn.sha256;
+  const key = invoke('studio_upsert_object_keyframe', {
+    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, objectId: drawn.object.id,
+    expectedSha256: sha, frame: 12, x: 160, y: 130, rotation: 12, scaleX: 1.1, scaleY: 0.9, opacity: 0.8,
+  });
+  sha = key.sha256;
+  const duplicate = spawnSync(process.execPath, [script], {
+    input: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'studio_upsert_object_keyframe', arguments: {
+      name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, objectId: drawn.object.id,
+      expectedSha256: sha, frame: 12, x: 160, y: 130, rotation: 12, scaleX: 1.1, scaleY: 0.9, opacity: 0.8,
+    } } }) + '\\n',
+    encoding: 'utf8', timeout: 10000, env: { ...process.env, RIM_PROJECT_DIR: rootDir, RIM_MCP_TRANSPORT: 'stdio' },
+  });
+  assert.equal(duplicate.status, 0, duplicate.stderr);
+  assert.equal(JSON.parse(duplicate.stdout.trim()).result.isError, true, 'existing keyframes require explicit replacement');
+  const replaced = invoke('studio_upsert_object_keyframe', {
+    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, objectId: drawn.object.id,
+    expectedSha256: sha, frame: 12, x: 175, y: 140, rotation: 18, scaleX: 1.2, scaleY: 0.8, opacity: 0.75,
+    easing: 'ease-in-out', replaceExisting: true,
+  });
+  sha = replaced.sha256;
+  const edited = invoke('studio_update_drawing_object', {
+    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, objectId: drawn.object.id,
+    expectedSha256: sha, patch: { stroke: '#ff0000', strokeWidth: 6 },
+  });
+  assert.ok(edited.sha256);
+  const stored = JSON.parse(await readFile(projectPath, 'utf8'));
+  const scene = stored.scenes[0];
+  const untouched = scene.layers[0].objects[0];
+  assert.deepEqual(untouched, original, 'unrelated pre-existing objects and their keyframes remain byte-for-byte equivalent');
+  const createdLayer = scene.layers.find(item => item.id === layer.layer.id);
+  const createdObject = createdLayer.objects.find(item => item.id === drawn.object.id);
+  assert.equal(createdLayer.locked, false);
+  assert.equal(createdObject.stroke, '#ff0000');
+  assert.equal(createdObject.strokeWidth, 6);
+  assert.deepEqual(createdObject.keyframes.map(item => item.frame), [12]);
+  assert.equal(createdObject.keyframes[0].x, 175);
+  assert.equal(createdObject.keyframes[0].easing, 'ease-in-out');
+  const lockedAttempt = spawnSync(process.execPath, [script], {
+    input: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'studio_create_drawing_object', arguments: {
+      name: 'episode.rimanim', sceneId: 'scene-valid', layerId: 'layer-locked', expectedSha256: edited.sha256,
+      kind: 'rect', x: 0, y: 0, width: 10, height: 10,
+    } } }) + '\\n',
+    encoding: 'utf8', timeout: 10000, env: { ...process.env, RIM_PROJECT_DIR: rootDir, RIM_MCP_TRANSPORT: 'stdio' },
+  });
+  assert.equal(lockedAttempt.status, 0, lockedAttempt.stderr);
+  assert.match(JSON.parse(lockedAttempt.stdout.trim()).result.content[0].text, /locked/);
 });
