@@ -118,6 +118,8 @@ export const motionClipSchema = z.object({
   durationFrames: z.number().int().positive().max(10800), loopable: z.boolean(),
   transformKeyframes: motionTransformKeyframesSchema, poseKeyframes: motionPoseKeyframesSchema,
 }).superRefine((clip, context) => {
+  if (!clip.name.trim()) context.addIssue({ code: z.ZodIssueCode.custom, path: ['name'], message: 'Motion clip name cannot be blank' });
+  if (!clip.transformKeyframes.length && !clip.poseKeyframes.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ['transformKeyframes'], message: 'Motion clip must contain a transform or pose track' });
   for (const [trackName, keys] of [['transformKeyframes', clip.transformKeyframes], ['poseKeyframes', clip.poseKeyframes]]) {
     if (keys.length && keys[0].frame !== 1) context.addIssue({ code: z.ZodIssueCode.custom, path: [trackName, 0, 'frame'], message: 'Motion tracks must start at frame 1 for deterministic application' });
     keys.forEach((key, index) => {
