@@ -53,7 +53,7 @@ end $$;
 
 create or replace function public.rim_commit_project_revision(
   p_name text, p_sha256 text, p_bytes bigint, p_storage_path text, p_expected_revision uuid default null
-) returns uuid language plpgsql security definer set search_path = public
+) returns uuid language plpgsql security definer set search_path = pg_catalog, public
 as $$
 declare v_user uuid := auth.uid(); v_revision uuid; v_rows integer;
 begin
