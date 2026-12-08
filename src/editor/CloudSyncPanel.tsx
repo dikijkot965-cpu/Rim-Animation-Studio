@@ -7,6 +7,7 @@ import { createCloudProjectSync } from '../storage/cloudProjectSync.mjs';
 import { createSupabaseProjectTransport } from '../storage/supabaseProjectTransport.mjs';
 import { DistributedRenderPanel } from './DistributedRenderPanel';
 
+type McpTokenRecord = { id: string; label: string; created_at: string; last_used_at: string | null; revoked_at: string | null };
 type Props = { project: RimProject; onLoadProject: (project: RimProject) => void; onClose?: () => void };
 const SUPABASE_URL = 'https://rmfjdzlybnuxywnqhcaj.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_SedZKtuQpklpAAYanh_1HA_HN-JgVQc';
@@ -48,6 +49,9 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
   const [accessToken, setAccessToken] = useState(() => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null')?.accessToken ?? ''; } catch { return ''; } });
   const [refreshToken, setRefreshToken] = useState(() => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null')?.refreshToken ?? ''; } catch { return ''; } });
   const [accountEmail, setAccountEmail] = useState(() => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null')?.email ?? ''; } catch { return ''; } });
+  const [mcpToken, setMcpToken] = useState('');
+  const [mcpTokenId, setMcpTokenId] = useState('');
+  const [mcpTokenRecords, setMcpTokenRecords] = useState<McpTokenRecord[]>([]);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -117,6 +121,63 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     } catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
   }, [supabaseUrl, anonKey, accessToken, configured]);
 
+  const mcpEndpoint = supabaseUrl.replace(/\\/+$/, '') + '/functions/v1/studio-mcp';
+  const loadMcpTokens = async (sessionToken = accessToken) => {
+    if (!sessionToken) { setMcpTokenRecords([]); return; }
+    try {
+      const response = await fetch(mcpEndpoint + '/tokens', { method: 'GET', headers: { apikey: anonKey, authorization: 'Bearer ' + sessionToken } });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(result.tokens)) throw new Error(result.error ?? 'Не удалось получить список MCP-ключей.');
+      setMcpTokenRecords(result.tokens as McpTokenRecord[]);
+    } catch (error) {
+      setStatus('Не удалось загрузить список MCP-ключей: ' + (error instanceof Error ? error.message : String(error)));
+    }
+  };
+  useEffect(() => { if (accessToken) void loadMcpTokens(accessToken); else setMcpTokenRecords([]); }, [accessToken]);
+
+  const createMcpToken = async () => {
+    if (busy || !accessToken) return;
+    setBusy(true);
+    try {
+      const response = await fetch(mcpEndpoint + '/tokens', {
+        method: 'POST',
+        headers: { apikey: anonKey, authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
+        body: JSON.stringify({ label: 'Grok' }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || typeof result.token !== 'string' || typeof result.credential?.id !== 'string') throw new Error(result.error ?? 'Не удалось создать MCP-ключ.');
+      setMcpToken(result.token);
+      setMcpTokenId(result.credential.id);
+      setMcpTokenRecords(current => [result.credential as McpTokenRecord, ...current]);
+      setStatus('Создан персональный ключ Grok. Он показан только сейчас; скопируйте его и сохраните в Grok Connectors. В базе хранится только SHA-256 хеш.');
+    } catch (error) {
+      setStatus('Создание MCP-ключа не выполнено: ' + (error instanceof Error ? error.message : String(error)));
+    } finally { setBusy(false); }
+  };
+
+  const revokeMcpToken = async (id: string) => {
+    if (busy || !accessToken || !id) return;
+    setBusy(true);
+    try {
+      const response = await fetch(mcpEndpoint + '/tokens/' + encodeURIComponent(id), {
+        method: 'DELETE', headers: { apikey: anonKey, authorization: 'Bearer ' + accessToken },
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.revoked !== true) throw new Error(result.error ?? 'Не удалось отозвать ключ.');
+      setMcpTokenRecords(current => current.filter(item => item.id !== id));
+      if (mcpTokenId === id) { setMcpToken(''); setMcpTokenId(''); }
+      setStatus('MCP-ключ отозван. Grok больше не сможет авторизоваться этим ключом.');
+    } catch (error) {
+      setStatus('Отзыв MCP-ключа не выполнен: ' + (error instanceof Error ? error.message : String(error)));
+    } finally { setBusy(false); }
+  };
+
+  const copyMcpToken = async () => {
+    if (!mcpToken) { setStatus('Сначала создайте новый MCP-ключ. Старые ключи нельзя восстановить — создайте новый.'); return; }
+    try { await navigator.clipboard.writeText(mcpToken); setStatus('Персональный Bearer token скопирован. Вставьте его в Authentication Grok Connector.'); }
+    catch { setStatus('Не удалось скопировать ключ. Проверьте разрешение браузера на буфер обмена.'); }
+  };
+
   const authenticate = async (mode: 'password' | 'signup') => {
     if (busy) return;
     setBusy(true);
@@ -164,6 +225,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
       setAccessToken('');
       setRefreshToken('');
       setAccountEmail('');
+      setMcpToken(''); setMcpTokenId(''); setMcpTokenRecords([]);
       setRemoteRevision(null);
       setRevisionKnown(false);
       setStatus('Сессия очищена из памяти интерфейса.');
@@ -187,10 +249,11 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
   const checkMcp = async () => {
     if (busy) return;
     if (!configured) { setStatus('Сначала войдите в аккаунт RIM Studio.'); return; }
+    if (!mcpToken) { setStatus('Сначала создайте персональный ключ Grok — он не истекает и может быть отозван в любой момент.'); return; }
     setBusy(true);
     try {
       const endpoint = supabaseUrl.replace(/\/+$/, '') + '/functions/v1/studio-mcp';
-      const headers = { apikey: anonKey, authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' };
+      const headers = { apikey: anonKey, authorization: 'Bearer ' + mcpToken, 'content-type': 'application/json' };
       const initializeResponse = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'rim-studio-onboarding', version: '1.0.0' } } }) });
       const initialized = await initializeResponse.json().catch(() => ({}));
       if (!initializeResponse.ok || !initialized.result?.serverInfo) throw new Error('MCP initialize отклонён (HTTP ' + initializeResponse.status + '). ' + String(initialized.error?.message ?? initialized.message ?? 'Проверьте сессию и развёртывание endpoint.'));
@@ -258,22 +321,22 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
   };
 
   const copyMcpConfig = async () => {
-    if (!configured || !accessToken.trim()) return;
-    const endpoint = supabaseUrl.trim().replace(/\/+$/, '') + '/functions/v1/studio-mcp';
+    if (!configured || !mcpToken.trim()) { setStatus('Сначала создайте персональный MCP-ключ Grok.'); return; }
+    const endpoint = mcpEndpoint;
     const config = {
       mcpServers: {
         'rim-studio': {
           url: endpoint,
           headers: {
             apikey: anonKey.trim(),
-            Authorization: 'Bearer ' + accessToken.trim(),
+            Authorization: 'Bearer ' + mcpToken.trim(),
           },
         },
       },
     };
     try {
       await navigator.clipboard.writeText(JSON.stringify(config, null, 2));
-      setStatus('Настройки MCP скопированы. Вставьте их в Grok CLI или используйте URL и Bearer token в настройках удалённого MCP Grok. Токен истекает; после повторного входа скопируйте конфигурацию заново.');
+      setStatus('Настройки MCP скопированы. Это персональный ключ, который не зависит от срока сессии Studio; отозвать его можно в этом окне.');
     } catch {
       setStatus('Не удалось скопировать MCP-конфигурацию. Проверьте разрешение браузера на доступ к буферу обмена.');
     }
