@@ -189,7 +189,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     if (!configured) { setStatus('Сначала войдите в аккаунт RIM Studio.'); return; }
     setBusy(true);
     try {
-      const endpoint = supabaseUrl.replace(/\\/+$/, '') + '/functions/v1/studio-mcp';
+      const endpoint = supabaseUrl.replace(/\/+$/, '') + '/functions/v1/studio-mcp';
       const headers = { apikey: anonKey, authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' };
       const initializeResponse = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'rim-studio-onboarding', version: '1.0.0' } } }) });
       const initialized = await initializeResponse.json().catch(() => ({}));
