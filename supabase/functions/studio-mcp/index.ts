@@ -78,9 +78,15 @@ function createAuthClient(url: string, key: string, token: string) {
 }
 
 function createServiceClient(url: string, serviceRoleKey: string) {
+  // Supabase sb_secret keys belong in apikey only. Strip the SDK's default
+  // Authorization: Bearer <key> header while retaining its apikey header.
+  const apikeyOnlyFetch: typeof fetch = (input, init) => {
+    const headers = new Headers(init?.headers);
+    headers.delete('authorization');
+    return fetch(input, { ...init, headers });
+  };
   return createClient(url, serviceRoleKey, {
-    // Supabase secret keys are sent on apikey only; never put an sb_secret key in Authorization.
-    global: { headers: { Authorization: '' } },
+    global: { fetch: apikeyOnlyFetch },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }
