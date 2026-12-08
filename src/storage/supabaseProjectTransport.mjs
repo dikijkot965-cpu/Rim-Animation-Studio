@@ -137,7 +137,7 @@ export function createSupabaseProjectTransport({ supabaseUrl, anonKey, accessTok
         const seen = new Set();
         for (const entry of manifest.assets) {
           if (!entry || !ASSET_ID.test(entry.id ?? '') || String(entry.id).includes('..') || seen.has(entry.id)
-            || typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 255 || entry.name.includes('/') || entry.name.includes(String.fromCharCode(92)) || /[\\x00-\\x1f]/.test(entry.name)
+            || typeof entry.name !== 'string' || !entry.name.trim() || entry.name.length > 255 || hasUnsafeAssetName(entry.name)
             || typeof entry.type !== 'string' || !entry.type || entry.type.length > 160
             || !Number.isSafeInteger(entry.bytes) || entry.bytes < 1 || entry.bytes > MAX_CLOUD_ASSET_BYTES
             || !/^[0-9a-f]{64}$/.test(entry.sha256 ?? '')
