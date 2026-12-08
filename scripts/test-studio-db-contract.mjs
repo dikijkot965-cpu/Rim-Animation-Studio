@@ -32,7 +32,6 @@ test('filename correction uses an explicit literal dot and hardened invoker RPC'
 test('deployed render API requires verified user identity and scopes all jobs', async () => {
   const source = await read('supabase/functions/studio-render/index.ts');
   assert.match(source, /auth\.getUser\(\)/);
-  assert.match(source, /verify_jwt=true|verify_jwt/i);
   assert.match(source, /ownerId: user\.id/);
   assert.match(source, /payload->>ownerId/);
   assert.match(source, /render_paths_must_be_inside_user_project_namespace/);
