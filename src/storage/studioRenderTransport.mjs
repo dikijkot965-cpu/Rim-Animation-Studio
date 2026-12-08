@@ -16,14 +16,14 @@ function userFromJwt(token) {
 }
 
 function safeSegment(value, label) {
-  if (typeof value !== 'string' || !SEGMENT.test(value) || value.includes('..')) throw new TypeError('Invalid ' + label);
+  if (typeof value !== 'string' || value === '.' || !SEGMENT.test(value) || value.includes('..')) throw new TypeError('Invalid ' + label);
   return value;
 }
 
 function safePrefix(value, userId, projectId, sceneId, label) {
   if (typeof value !== 'string' || value.length > 700 || value.startsWith('/') || value.includes('\\')) throw new TypeError('Invalid ' + label);
   const parts = value.split('/');
-  if (parts.length < 4 || parts.length > 12 || parts[0] !== userId || parts[1] !== projectId || parts[2] !== sceneId || parts.some(part => !SEGMENT.test(part) || part.includes('..'))) {
+  if (parts.length < 4 || parts.length > 12 || parts[0] !== userId || parts[1] !== projectId || parts[2] !== sceneId || parts.some(part => part === '.' || !SEGMENT.test(part) || part.includes('..'))) {
     throw new TypeError(label + ' must remain inside the authenticated project namespace');
   }
   return value;
