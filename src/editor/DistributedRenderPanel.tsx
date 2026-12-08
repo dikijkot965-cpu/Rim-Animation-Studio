@@ -1,0 +1,147 @@
+import { useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
+import type { RimProject } from '../core/types';
+import { renderSceneFrame } from '../animation/videoExport';
+import { createStudioRenderTransport } from '../storage/studioRenderTransport.mjs';
+
+type Props = { project: RimProject; supabaseUrl: string; anonKey: string; accessToken: string };
+const panel: CSSProperties = { marginTop: 12, padding: 12, border: '1px solid #46534a', borderRadius: 8, background: '#202922' };
+const action: CSSProperties = { padding: '8px 12px', borderRadius: 6, border: '1px solid #627064', background: '#29352d', color: '#f1f5f1', cursor: 'pointer' };
+const SEGMENT = /^[A-Za-z0-9._-]{1,120}$/;
+const MAX_FRAME_BYTES = 12 * 1024 * 1024;
+const MAX_JOB_BYTES = 2 * 1024 * 1024 * 1024;
+const delay = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms));
+const pngBlob = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Не удалось закодировать PNG-кадр.')), 'image/png'));
+
+export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessToken }: Props) {
+  const [sceneId, setSceneId] = useState(project.scenes[0]?.id ?? '');
+  const [busy, setBusy] = useState(false);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [status, setStatus] = useState('Распределённый рендер использует приватное хранилище и очередь Supabase. Для выполнения нужен запущенный worker.');
+  const [outputUrl, setOutputUrl] = useState<string | null>(null);
+  const scene = useMemo(() => project.scenes.find(item => item.id === sceneId) ?? project.scenes[0], [project.scenes, sceneId]);
+  const configured = /^https:\/\//i.test(supabaseUrl) && anonKey.length >= 20 && accessToken.length > 0;
+  const transport = useMemo(() => {
+    if (!configured) return null;
+    try { return createStudioRenderTransport({ supabaseUrl, anonKey, accessToken }); }
+    catch { return null; }
+  }, [configured, supabaseUrl, anonKey, accessToken]);
+
+  const uploadFrame = async (prefix: string, frame: number, blob: Blob) => {
+    if (blob.size < 24 || blob.size > MAX_FRAME_BYTES) throw new Error(`PNG кадра ${frame} имеет недопустимый размер.`);
+    const name = 'frame-' + String(frame).padStart(6, '0') + '.png';
+    const path = prefix + '/' + name;
+    const base = supabaseUrl.replace(/\/$/, '');
+    const encoded = path.split('/').map(encodeURIComponent).join('/');
+    const response = await fetch(base + '/storage/v1/object/rim-render-artifacts/' + encoded, {
+      method: 'POST',
+      headers: { apikey: anonKey, authorization: 'Bearer ' + accessToken, 'content-type': 'image/png', 'cache-control': '3600' },
+      body: blob,
+    });
+    if (!response.ok) throw new Error(`Загрузка кадра ${frame} отклонена хранилищем (HTTP ${response.status}).`);
+  };
+
+  const start = async () => {
+    if (busy || !transport || !scene) return;
+    const { width, height, fps } = project.settings;
+    const frameCount = scene.durationFrames;
+    if (!SEGMENT.test(project.id) || project.id.includes('..') || !SEGMENT.test(scene.id) || scene.id.includes('..')) {
+      setStatus('ID проекта или сцены не соответствует безопасному формату очереди.'); return;
+    }
+    if (!Number.isInteger(width) || width < 2 || width > 3840 || width % 2 !== 0
+      || !Number.isInteger(height) || height < 2 || height > 2160 || height % 2 !== 0
+      || !Number.isInteger(fps) || fps < 1 || fps > 60
+      || !Number.isInteger(frameCount) || frameCount < 1 || frameCount > 10800) {
+      setStatus('Параметры рендера выходят за пределы очереди: 2–3840×2–2160 (чётные размеры), 1–60 FPS, до 10 800 кадров.'); return;
+    }
+    setBusy(true); setJobId(null); setOutputUrl(null); setProgress(0);
+    try {
+      const userId = transport.userId;
+      const runId = crypto.randomUUID();
+      const prefix = userId + '/' + project.id + '/' + scene.id + '/' + runId;
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      const context = canvas.getContext('2d', { alpha: false });
+      if (!context) throw new Error('Браузер не создал Canvas 2D context.');
+      let totalBytes = 0;
+      for (let frame = 1; frame <= frameCount; frame += 1) {
+        renderSceneFrame(context, scene, width, height, frame, project.characters);
+        const blob = await pngBlob(canvas);
+        totalBytes += blob.size;
+        if (totalBytes > MAX_JOB_BYTES) throw new Error('Последовательность PNG превысила лимит 2 GiB.');
+        await uploadFrame(prefix, frame, blob);
+        setProgress(Math.round(frame / frameCount * 45));
+        setStatus(`Подготовка кадров: ${frame}/${frameCount} загружено в приватное хранилище.`);
+      }
+      const queued = await transport.enqueue({
+        projectId: project.id, sceneId: scene.id, idempotencyKey: 'render-' + runId,
+        payload: { width, height, fps, frameCount, inputPrefix: prefix, outputPrefix: prefix + '/output', maxOutputBytes: MAX_JOB_BYTES },
+        priority: 0, maxAttempts: 3,
+      });
+      const queuedId = queued.job.id;
+      setJobId(queuedId);
+      setStatus('Задание принято очередью. Ожидание распределённого worker…');
+      for (let attempt = 0; attempt < 720; attempt += 1) {
+        const current = (await transport.get(queuedId)).job;
+        setProgress(45 + Math.round(Number(current.progress || 0) * 0.54));
+        setStatus(`Задание ${current.status}: ${Math.round(Number(current.progress || 0))}% · попытка ${current.attempts}/${current.max_attempts}`);
+        if (current.status === 'failed') throw new Error(current.error_message || current.error_code || 'Worker завершил задание с ошибкой.');
+        if (current.status === 'cancelled') throw new Error('Рендер отменён.');
+        if (current.status === 'succeeded') {
+          const result = current.result as Record<string, unknown> | null;
+          const path = result?.path;
+          if (result?.bucket !== 'rim-render-artifacts' || typeof path !== 'string' || !path.startsWith(prefix + '/output/')) {
+            throw new Error('Worker вернул некорректный путь результата; загрузка заблокирована.');
+          }
+          const encoded = path.split('/').map(encodeURIComponent).join('/');
+          const signed = await fetch(supabaseUrl.replace(/\/$/, '') + '/storage/v1/object/sign/rim-render-artifacts/' + encoded, {
+            method: 'POST', headers: { apikey: anonKey, authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
+            body: JSON.stringify({ expiresIn: 3600 }),
+          });
+          const signedBody = await signed.json().catch(() => ({}));
+          if (!signed.ok || typeof signedBody.signedURL !== 'string') throw new Error('MP4 готов, но Supabase не выдал временную ссылку на результат.');
+          setOutputUrl(new URL(signedBody.signedURL, supabaseUrl).href);
+          setProgress(100); setStatus('Рендер завершён. MP4 сохранён в приватном bucket; ссылка действует 1 час.');
+          return;
+        }
+        await delay(2500);
+      }
+      throw new Error('Ожидание worker превысило 30 минут. Задание осталось в очереди; обновите статус позже.');
+    } catch (error) {
+      setStatus('Распределённый рендер: ' + (error instanceof Error ? error.message : String(error)));
+    } finally { setBusy(false); }
+  };
+
+  const cancel = async () => {
+    if (!transport || !jobId) return;
+    try {
+      const result = await transport.cancel(jobId);
+      setStatus('Запрос отмены принят: ' + result.job.status + '.');
+    } catch (error) { setStatus('Отмена не выполнена: ' + (error instanceof Error ? error.message : String(error))); }
+  };
+
+  return <section style={panel} aria-label="Распределённый рендер Supabase">
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+      <strong style={{ fontSize: 13 }}>DISTRIBUTED RENDER · SUPABASE</strong>
+      <span style={{ fontSize: 11, color: '#aebbb1' }}>{widthLabel(project.settings.width, project.settings.height, project.settings.fps)}</span>
+    </div>
+    <label style={{ display: 'grid', gap: 4, marginTop: 9, fontSize: 11, color: '#bdc9bf' }}>Сцена
+      <select value={scene?.id ?? ''} onChange={event => setSceneId(event.target.value)} disabled={busy || project.scenes.length === 0} style={{ ...action, textAlign: 'left' }}>
+        {project.scenes.map(item => <option key={item.id} value={item.id}>{item.name} · {item.durationFrames} кадров</option>)}
+      </select>
+    </label>
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}>
+      <button style={action} onClick={start} disabled={busy || !configured || !scene || !transport}>Сформировать кадры и поставить в очередь</button>
+      <button style={action} onClick={cancel} disabled={!jobId || !transport}>Отменить задание</button>
+      {outputUrl && <a href={outputUrl} target="_blank" rel="noreferrer" style={{ ...action, textDecoration: 'none' }}>Открыть MP4</a>}
+    </div>
+    <div role="status" aria-live="polite" style={{ fontSize: 12, color: '#c3cec5', marginTop: 9 }}>{status}</div>
+    <div style={{ height: 5, background: '#111713', borderRadius: 8, overflow: 'hidden', marginTop: 8 }}><div style={{ width: progress + '%', height: '100%', background: '#86bd91', transition: 'width .2s' }}/></div>
+    {jobId && <small style={{ display: 'block', marginTop: 6, color: '#91a096', fontSize: 10 }}>Job ID: {jobId}</small>}
+    {!configured && <small style={{ display: 'block', marginTop: 6, color: '#d8b77c', fontSize: 11 }}>Сначала войдите в Supabase Auth в блоке Cloud Project Sync.</small>}
+    <small style={{ display: 'block', marginTop: 7, color: '#91a096', fontSize: 10 }}>Кадры загружаются последовательно, без накопления всей последовательности в RAM. Нужен активный worker; секрет service_role в браузер не передаётся.</small>
+  </section>;
+}
+
+function widthLabel(width: number, height: number, fps: number) { return width + '×' + height + ' · ' + fps + ' FPS'; }

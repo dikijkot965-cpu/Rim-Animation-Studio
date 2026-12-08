@@ -4,6 +4,7 @@ import type { RimProject } from '../core/types';
 import { projectSchema } from '../core/projectSchema';
 import { createCloudProjectSync } from '../storage/cloudProjectSync.mjs';
 import { createSupabaseProjectTransport } from '../storage/supabaseProjectTransport.mjs';
+import { DistributedRenderPanel } from './DistributedRenderPanel';
 
 type Props = { project: RimProject; onLoadProject: (project: RimProject) => void };
 const box: CSSProperties = { margin: '12px 18px', padding: 14, border: '1px solid #46534a', borderRadius: 10, background: '#1b211d', color: '#e5ece6' };
@@ -227,5 +228,6 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     <small style={{ display: 'block', color: '#91a096', fontSize: 11, marginTop: 7 }}>
       Используется только пользовательский JWT и RLS. Service role key запрещён и не должен попадать в браузер. Пароль не сохраняется. JWT хранится только в памяти интерфейса и действует ограниченное время; после истечения срока выполните вход повторно. Service role key никогда не используется в браузере.
     </small>
+    <DistributedRenderPanel project={project} supabaseUrl={supabaseUrl.trim()} anonKey={anonKey.trim()} accessToken={accessToken.trim()} />
   </section>;
 }
