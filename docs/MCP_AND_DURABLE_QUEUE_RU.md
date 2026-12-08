@@ -35,8 +35,12 @@ npm run mcp
 | `studio_read_character` | чтение Character DNA по ID |
 | `studio_update_character_dna` | обновление разблокированного Character DNA с полной Zod-валидацией и snapshot |
 | `studio_set_character_lock` | явная блокировка/разблокировка Character DNA с проверкой ожидаемого состояния |
-| `studio_upsert_character_pose_keyframe` | запись pose keyframe с проверкой костей, лимитов вращения и Character Lock |
-| `studio_upsert_character_transform_keyframe` | запись transform keyframe персонажа; дизайн-lock не блокирует анимацию |
+| `studio_create_layer` | создание слоя в существующей сцене без замены других слоёв |
+| `studio_create_drawing_object` | создание rect/ellipse/path в незаблокированном слое |
+| `studio_update_drawing_object` | точечное изменение геометрии и стиля существующего объекта |
+| `studio_upsert_object_keyframe` | добавление или явная замена одного ключа объекта без изменения соседних |
+| `studio_upsert_character_pose_keyframe` | pose keyframe с проверкой костей и углов; дизайн-lock не запрещает анимацию |
+| `studio_upsert_character_transform_keyframe` | transform keyframe персонажа; дизайн-lock не запрещает анимацию |
 | `studio_list_project_revisions` | список неизменяемых снимков проекта |
 | `studio_restore_project_revision` | восстановление ревизии с проверкой текущего SHA-256 |
 | `studio_create_scene_from_plan` | AI Director: создание сцены из проверяемого плана |
