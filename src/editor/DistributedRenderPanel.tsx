@@ -142,6 +142,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
     const controller = controllerRef.current;
     if (!controller) return;
     const currentTransport = transportRef.current;
+    controller.abort();
     if (currentTransport && jobId) {
       try {
         const result = await currentTransport.cancel(jobId);
@@ -152,7 +153,6 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
     } else {
       setStatus('Останавливается подготовка кадров…');
     }
-    controller.abort();
   };
 
   return <section style={panel} aria-label="Распределённый рендер Supabase">
