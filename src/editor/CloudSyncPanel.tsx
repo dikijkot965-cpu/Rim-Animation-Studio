@@ -270,9 +270,3 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     <DistributedRenderPanel project={project} supabaseUrl={supabaseUrl.trim()} anonKey={anonKey.trim()} accessToken={accessToken.trim()} />
   </section>;
 }
-
-      Используется только пользовательский JWT и RLS. Service role key запрещён и не должен попадать в браузер. Пароль не сохраняется. JWT хранится только в памяти интерфейса и действует ограниченное время; после истечения срока выполните вход повторно. Service role key никогда не используется в браузере.
-    </small>
-    <DistributedRenderPanel project={project} supabaseUrl={supabaseUrl.trim()} anonKey={anonKey.trim()} accessToken={accessToken.trim()} />
-  </section>;
-}
