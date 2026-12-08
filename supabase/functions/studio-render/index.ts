@@ -27,7 +27,7 @@ function reply(request: Request, status: number, body: unknown): Response {
 }
 
 function validSegment(value: unknown): value is string {
-  return typeof value === "string" && SEGMENT.test(value) && !value.includes("..");
+  return typeof value === "string" && value !== "." && SEGMENT.test(value) && !value.includes("..");
 }
 
 function validOwnedPrefix(value: unknown, ownerId: string, projectId: string, sceneId: string): value is string {
