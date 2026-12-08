@@ -7,10 +7,14 @@ import { createCloudProjectSync } from '../storage/cloudProjectSync.mjs';
 import { createSupabaseProjectTransport } from '../storage/supabaseProjectTransport.mjs';
 import { DistributedRenderPanel } from './DistributedRenderPanel';
 
-type Props = { project: RimProject; onLoadProject: (project: RimProject) => void };
-const box: CSSProperties = { margin: '12px 18px', padding: 14, border: '1px solid #46534a', borderRadius: 10, background: '#1b211d', color: '#e5ece6' };
-const input: CSSProperties = { width: '100%', minWidth: 180, boxSizing: 'border-box', padding: 8, borderRadius: 6, border: '1px solid #58645b', background: '#151a17', color: '#fff' };
-const button: CSSProperties = { padding: '8px 12px', borderRadius: 6, border: '1px solid #627064', background: '#29352d', color: '#f1f5f1', cursor: 'pointer' };
+type Props = { project: RimProject; onLoadProject: (project: RimProject) => void; onClose?: () => void };
+const SUPABASE_URL = 'https://rmfjdzlybnuxywnqhcaj.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_SedZKtuQpklpAAYanh_1HA_HN-JgVQc';
+const SESSION_KEY = 'rim.studio.auth.session.v1';
+const panel: CSSProperties = { width: 'min(920px, calc(100vw - 32px))', margin: '0 auto', padding: 0, border: '1px solid #303747', borderRadius: 20, background: '#111722', color: '#edf2fa', boxShadow: '0 28px 90px rgba(0,0,0,.55)', overflow: 'hidden' };
+const field: CSSProperties = { width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '13px 14px', borderRadius: 10, border: '1px solid #364153', background: '#0d131e', color: '#f4f7fb', font: 'inherit', outlineColor: '#8b9cf5' };
+const action: CSSProperties = { padding: '11px 15px', borderRadius: 10, border: '1px solid #45516a', background: '#202b3d', color: '#f4f7fb', cursor: 'pointer', fontWeight: 650 };
+const primary: CSSProperties = { ...action, background: 'linear-gradient(135deg,#7c8cf4,#5969d9)', borderColor: '#7c8cf4', color: '#fff' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function tokenExpiry(token: string): number | null {
@@ -38,11 +42,13 @@ function authenticatedUserId(token: string): string {
   return payload.sub;
 }
 
-export function CloudSyncPanel({ project, onLoadProject }: Props) {
-  const [supabaseUrl, setSupabaseUrl] = useState('');
-  const [anonKey, setAnonKey] = useState('');
-  const [accessToken, setAccessToken] = useState('');
-  const [refreshToken, setRefreshToken] = useState('');
+export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
+  const supabaseUrl = SUPABASE_URL;
+  const anonKey = SUPABASE_PUBLISHABLE_KEY;
+  const [accessToken, setAccessToken] = useState(() => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null')?.accessToken ?? ''; } catch { return ''; } });
+  const [refreshToken, setRefreshToken] = useState(() => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null')?.refreshToken ?? ''; } catch { return ''; } });
+  const [accountEmail, setAccountEmail] = useState(() => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null')?.email ?? ''; } catch { return ''; } });
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,7 +56,21 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
   const [revisionKnown, setRevisionKnown] = useState(false);
   const [status, setStatus] = useState('Подключите Supabase и войдите по email и паролю. Пользовательский JWT будет получен автоматически и останется в памяти интерфейса.');
   const filename = `${project.id}.rimanim`;
-  const configured = !!supabaseUrl.trim() && !!anonKey.trim() && !!accessToken.trim();
+  const configured = !!accessToken.trim();
+  useEffect(() => {
+    try {
+      if (accessToken && refreshToken) localStorage.setItem(SESSION_KEY, JSON.stringify({ accessToken, refreshToken, email: accountEmail }));
+      else localStorage.removeItem(SESSION_KEY);
+    } catch { setStatus('Не удалось сохранить сессию в памяти браузера. Разрешите локальное хранилище для RIM Studio.'); }
+  }, [accessToken, refreshToken, accountEmail]);
+  useEffect(() => {
+    if (!accessToken) return;
+    const expiresAt = tokenExpiry(accessToken);
+    if (!expiresAt || expiresAt <= Date.now()) {
+      setAccessToken(''); setRefreshToken('');
+      setStatus('Срок сессии истёк. Войдите в аккаунт повторно.');
+    }
+  }, []);
   useEffect(() => { setRemoteRevision(null); setRevisionKnown(false); }, [supabaseUrl, anonKey, accessToken]);
   useEffect(() => {
     if (!accessToken || !refreshToken || !supabaseUrl.trim() || !anonKey.trim()) return;
@@ -115,12 +135,14 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
       if (!response.ok) throw new Error(String(result.msg ?? result.message ?? result.error_description ?? result.error ?? 'Supabase Auth отклонил запрос.'));
       if (typeof result.access_token !== 'string') {
         setPassword('');
-        setStatus('Аккаунт создан. Если включено подтверждение email, проверьте почту, затем выполните вход.');
+        setAuthMode('login');
+        setStatus('Аккаунт создан. Проверьте почту и подтвердите адрес, затем войдите.');
         return;
       }
       authenticatedUserId(result.access_token);
       setAccessToken(result.access_token);
       setRefreshToken(typeof result.refresh_token === 'string' ? result.refresh_token : '');
+      setAccountEmail(email.trim());
       setPassword('');
       setStatus(mode === 'signup' ? 'Регистрация завершена, пользовательская сессия активна.' : 'Вход выполнен. Пользовательская сессия активна.');
     } catch (error) {
@@ -141,6 +163,7 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     } finally {
       setAccessToken('');
       setRefreshToken('');
+      setAccountEmail('');
       setRemoteRevision(null);
       setRevisionKnown(false);
       setStatus('Сессия очищена из памяти интерфейса.');
@@ -228,45 +251,41 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
     };
     try {
       await navigator.clipboard.writeText(JSON.stringify(config, null, 2));
-      setStatus('MCP-конфигурация скопирована. Вставьте её только в доверенный MCP-клиент; access token действует ограниченное время.');
+      setStatus('Настройки MCP скопированы. Вставьте их в Grok CLI или используйте URL и Bearer token в настройках удалённого MCP Grok. Токен истекает; после повторного входа скопируйте конфигурацию заново.');
     } catch {
       setStatus('Не удалось скопировать MCP-конфигурацию. Проверьте разрешение браузера на доступ к буферу обмена.');
     }
   };
 
-  return <section style={box} aria-label="Облачная синхронизация Supabase">
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-      <strong style={{ fontSize: 14 }}>CLOUD PROJECT SYNC · SUPABASE</strong>
-      <span style={{ fontSize: 11, color: '#aebbb1' }}>Проект: {filename}</span>
+  return <section className="rim-account-card" style={panel} aria-label="Аккаунт RIM Studio и подключение AI">
+    <header className="rim-account-head">
+      <div className="rim-account-brand"><div className="rim-account-mark">R</div><div><span className="rim-eyebrow">RIM STUDIO · ACCOUNT</span><h2>Аккаунт и AI-подключения</h2><p>Облачные проекты, безопасный доступ Grok и производственный рендеринг</p></div></div>
+      <button className="rim-close" type="button" onClick={onClose} aria-label="Закрыть">×</button>
+    </header>
+    <div className="rim-account-body">
+      {!configured ? <div className="rim-auth-layout">
+        <div className="rim-auth-copy"><span className="rim-eyebrow">YOUR CREATIVE WORKSPACE</span><h3>{authMode === 'signup' ? 'Создайте свой аккаунт' : 'С возвращением'}</h3><p>Один аккаунт для проектов RIM Studio и подключения AI-агентов. Данные проектов изолированы по владельцу.</p><div className="rim-auth-benefit"><span>01</span><div><b>Облачные проекты</b><small>Сохранение и восстановление ревизий .rimanim</small></div></div><div className="rim-auth-benefit"><span>02</span><div><b>Персональный MCP</b><small>Grok работает только с вашими проектами</small></div></div><div className="rim-auth-benefit"><span>03</span><div><b>История и контроль</b><small>Проверяемые изменения и контроль доступа</small></div></div></div>
+        <form className="rim-auth-form" onSubmit={event => { event.preventDefault(); void authenticate(authMode === 'signup' ? 'signup' : 'password'); }}>
+          <div className="rim-auth-tabs"><button type="button" className={authMode === 'signup' ? 'active' : ''} onClick={() => setAuthMode('signup')}>Регистрация</button><button type="button" className={authMode === 'login' ? 'active' : ''} onClick={() => setAuthMode('login')}>Вход</button></div>
+          <label>Email<input style={field} type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" required/></label>
+          <label>Пароль<input style={field} type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Не менее 8 символов" autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} minLength={8} required/></label>
+          <button style={primary} type="submit" disabled={busy}>{busy ? 'Подождите…' : authMode === 'signup' ? 'Создать аккаунт' : 'Войти в RIM Studio'}</button>
+          <small>Регистрация использует защищённую авторизацию Supabase. Пароль не сохраняется в браузере.</small>
+        </form>
+      </div> : <div className="rim-account-content">
+        <div className="rim-account-user"><div className="rim-user-avatar">{(accountEmail || 'R').slice(0,1).toUpperCase()}</div><div><span className="rim-eyebrow">SIGNED IN</span><b>{accountEmail || 'Аккаунт RIM Studio'}</b><small>Персональная сессия активна · проекты принадлежат этому аккаунту</small></div><button style={action} onClick={signOut} disabled={busy}>Выйти</button></div>
+        <div className="rim-section-title"><div><span className="rim-eyebrow">CLOUD WORKSPACE</span><h3>Синхронизация проекта</h3></div><span className="rim-project-chip">{filename}</span></div>
+        <div className="rim-action-grid"><button style={action} onClick={check} disabled={busy}>Проверить облако</button><button style={primary} onClick={push} disabled={busy}>Сохранить в облако</button><button style={action} onClick={pull} disabled={busy}>Восстановить из облака</button></div>
+        <div className="rim-mcp-card"><div className="rim-mcp-title"><div className="rim-mcp-icon">✳</div><div><span className="rim-eyebrow">AI CONNECTION</span><h3>Подключить Grok через MCP</h3><p>Авторизованный endpoint использует вашу учётную запись Supabase и её RLS-права.</p></div><span className="rim-live-pill">SECURE</span></div>
+          <div className="rim-endpoint"><small>MCP SERVER URL</small><code>{supabaseUrl}/functions/v1/studio-mcp</code></div>
+          <button style={primary} onClick={copyMcpConfig} disabled={busy}>Скопировать конфигурацию MCP</button>
+          <div className="rim-steps"><div><b>1</b><span>В Grok откройте настройки подключений / MCP и добавьте удалённый сервер.</span></div><div><b>2</b><span>Укажите URL выше и заголовки из скопированной конфигурации: <code>apikey</code> и <code>Authorization: Bearer …</code>.</span></div><div><b>3</b><span>Сохраните подключение и попросите Grok вызвать <code>studio_list_projects</code>.</span></div></div>
+          <small className="rim-security-note">Access token ограничен сроком действия. Не публикуйте конфигурацию: она содержит секрет сессии. После повторного входа обновите заголовок в Grok.</small>
+        </div>
+        <div className="rim-render-note"><b>FFmpeg Production</b><span>Очередь и серверный рендер доступны после запуска доверенного Render Worker. Это отдельный серверный процесс, а не функция браузера.</span></div>
+        <DistributedRenderPanel project={project} supabaseUrl={supabaseUrl} anonKey={anonKey} accessToken={accessToken}/>
+      </div>}
+      <div className="rim-status" role="status" aria-live="polite">{busy ? 'Выполняется запрос…' : status}</div>
     </div>
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 9, marginTop: 10 }}>
-      <label style={{ display: 'grid', gap: 4, fontSize: 11, color: '#bdc9bf' }}>Supabase Project URL
-        <input style={input} type="url" value={supabaseUrl} onChange={event => setSupabaseUrl(event.target.value)} placeholder="https://project-ref.supabase.co" autoComplete="url"/>
-      </label>
-      <label style={{ display: 'grid', gap: 4, fontSize: 11, color: '#bdc9bf' }}>Publishable / anon key
-        <input style={input} type="password" value={anonKey} onChange={event => setAnonKey(event.target.value)} placeholder="sb_publishable_… / anon JWT" autoComplete="off"/>
-      </label>
-      <label style={{ display: 'grid', gap: 4, fontSize: 11, color: '#bdc9bf' }}>Email
-        <input style={input} type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="name@example.com" autoComplete="email"/>
-      </label>
-      <label style={{ display: 'grid', gap: 4, fontSize: 11, color: '#bdc9bf' }}>Пароль Supabase Auth
-        <input style={input} type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Пароль аккаунта" autoComplete="current-password"/>
-      </label>
-    </div>
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-      <button style={button} onClick={() => authenticate('password')} disabled={busy || !supabaseUrl.trim() || !anonKey.trim()}>Войти</button>
-      <button style={button} onClick={() => authenticate('signup')} disabled={busy || !supabaseUrl.trim() || !anonKey.trim()}>Создать аккаунт</button>
-      <button style={button} onClick={copyMcpConfig} disabled={busy || !configured}>Скопировать MCP-конфигурацию</button>
-      <button style={button} onClick={check} disabled={busy || !configured}>Проверить соединение</button>
-      <button style={button} onClick={push} disabled={busy || !configured}>Отправить проект в облако</button>
-      <button style={button} onClick={pull} disabled={busy || !configured}>Загрузить из облака</button>
-      <button style={button} onClick={signOut} disabled={busy || !accessToken}>Выйти</button>
-    </div>
-    <div role="status" aria-live="polite" style={{ fontSize: 12, color: '#c3cec5', marginTop: 9 }}>{busy ? 'Выполняется запрос…' : status}</div>
-    <small style={{ display: 'block', color: '#91a096', fontSize: 11, marginTop: 7 }}>
-      Удалённый MCP endpoint: <code>https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp</code>. Кнопка копирует конфигурацию с текущим access token; не публикуйте её и не отправляйте в чаты.
-      Используется только пользовательский JWT и RLS. Service role key запрещён и не должен попадать в браузер. Пароль не сохраняется. JWT хранится только в памяти интерфейса и действует ограниченное время; после истечения срока выполните вход повторно. Service role key никогда не используется в браузере.
-    </small>
-    <DistributedRenderPanel project={project} supabaseUrl={supabaseUrl.trim()} anonKey={anonKey.trim()} accessToken={accessToken.trim()} />
-  </section>;
+  </section>;>;
 }
