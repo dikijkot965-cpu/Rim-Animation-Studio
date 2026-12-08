@@ -76,9 +76,12 @@ export class SupabaseRenderQueue {
 }
 
 /** Run one claimed job. A stale/expired lease cannot complete a job because every mutation is token-fenced. */
-export async function runClaimedJob(queue, job, handler) {
+export async function runClaimedJob(queue, job, handler, parentSignal) {
   if (!job || !job.id || !job.lease_token || typeof handler !== 'function') throw new TypeError('A leased job and handler are required');
   const controller = new AbortController();
+  const abortFromParent = () => controller.abort(parentSignal?.reason ?? new Error('Worker shutdown requested'));
+  if (parentSignal?.aborted) abortFromParent();
+  else parentSignal?.addEventListener('abort', abortFromParent, { once: true });
   let heartbeatBusy = false;
   const intervalMs = Math.max(5000, Math.floor((queue.leaseSeconds ?? 90) * 1000 / 3));
   const timer = setInterval(async () => {
@@ -97,7 +100,10 @@ export async function runClaimedJob(queue, job, handler) {
   } catch (error) {
     await queue.fail(job, error).catch(() => {});
     throw error;
-  } finally { clearInterval(timer); }
+  } finally {
+    clearInterval(timer);
+    parentSignal?.removeEventListener('abort', abortFromParent);
+  }
 }
 
 function waitForWork(ms, signal) {
@@ -119,7 +125,7 @@ export async function runDistributedRenderPool({ queue, handler, concurrency = 1
       try {
         const job = await queue.claim();
         if (!job) { await waitForWork(pollIntervalMs, signal); continue; }
-        await runClaimedJob(queue, job, handler);
+        await runClaimedJob(queue, job, handler, signal);
       } catch (error) {
         try { onError(error); } catch { /* Logging callbacks must not terminate the worker loop. */ }
         await waitForWork(pollIntervalMs, signal);

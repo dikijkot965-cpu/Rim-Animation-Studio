@@ -61,3 +61,29 @@ test('idempotency key cannot be reused for a different project payload',async()=
   const queue=new SupabaseRenderQueue({url:'https://example.supabase.co',serviceRoleKey:'s'.repeat(40),fetchImpl});
   await assert.rejects(queue.enqueue({projectId:'p1',sceneId:'s1',idempotencyKey:'same-key',payload:{frameCount:24}}),/different render payload/);
 });
+
+
+test('worker pool abort propagates to an active render and releases its lease', async () => {
+  const parent = new AbortController();
+  const calls = [];
+  let claims = 0;
+  const queue = {
+    leaseSeconds: 15,
+    claim: async () => (++claims === 1 ? { id: 'job-1', lease_token: 'lease-1', payload: {} } : null),
+    heartbeat: async () => true,
+    finish: async () => { calls.push('finish'); return true; },
+    fail: async (_job, error) => { calls.push(['fail', error.message]); return true; },
+  };
+  const running = runDistributedRenderPool({
+    queue, concurrency: 1, pollIntervalMs: 100, signal: parent.signal,
+    handler: async (_payload, context) => new Promise((_resolve, reject) => {
+      context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true });
+    }),
+  });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  parent.abort(new Error('test shutdown'));
+  await running;
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'fail');
+  assert.match(calls[0][1], /test shutdown/);
+});
