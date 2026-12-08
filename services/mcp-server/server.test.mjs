@@ -137,7 +137,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 45, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 46, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_read_project'));
@@ -145,6 +145,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_read_scene'));
   assert.ok(names.includes('studio_read_character'));
   assert.ok(names.includes('studio_create_character_dna'));
+  assert.ok(names.includes('studio_list_motion_clips'));
   assert.ok(names.includes('studio_save_motion_clip'));
   assert.ok(names.includes('studio_apply_motion_clip'));
   assert.ok(names.includes('studio_delete_motion_clip'));
@@ -1280,6 +1281,10 @@ test('MCP saves, applies and deletes reusable motion clips without damaging scen
   };
   const saved = invoke('studio_save_motion_clip', { name: 'motion.rimanim', expectedSha256: sha, clip });
   sha = saved.sha256;
+  const listed = invoke('studio_list_motion_clips', { name: 'motion.rimanim' });
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].id, 'walk-cycle');
+  assert.equal(listed[0].transformKeyframeCount, 2);
   const applied = invoke('studio_apply_motion_clip', {
     name: 'motion.rimanim', sceneId: 'scene-valid', instanceId: 'instance-kot',
     clipId: 'walk-cycle', expectedSha256: sha, startFrame: 5, loopCount: 2,
