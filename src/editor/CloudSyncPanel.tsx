@@ -30,10 +30,12 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
   const [supabaseUrl, setSupabaseUrl] = useState('');
   const [anonKey, setAnonKey] = useState('');
   const [accessToken, setAccessToken] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [remoteRevision, setRemoteRevision] = useState<string | null>(null);
   const [revisionKnown, setRevisionKnown] = useState(false);
-  const [status, setStatus] = useState('Облачная синхронизация выключена. Введите публичный URL, anon key и пользовательский JWT.');
+  const [status, setStatus] = useState('Подключите Supabase и войдите по email и паролю. Пользовательский JWT будет получен автоматически и останется в памяти интерфейса.');
   const filename = `${project.id}.rimanim`;
   const configured = !!supabaseUrl.trim() && !!anonKey.trim() && !!accessToken.trim();
   useEffect(() => { setRemoteRevision(null); setRevisionKnown(false); }, [supabaseUrl, anonKey, accessToken]);
@@ -45,6 +47,55 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
       return { transport, sync: createCloudProjectSync({ transport }) };
     } catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
   }, [supabaseUrl, anonKey, accessToken, configured]);
+
+  const authenticate = async (mode: 'password' | 'signup') => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const base = supabaseUrl.trim().replace(/\/$/, '');
+      if (!/^https:\/\//i.test(base) || !anonKey.trim()) throw new Error('Укажите HTTPS URL Supabase и публичный ключ.');
+      if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error('Укажите корректный email.');
+      if (password.length < 6) throw new Error('Пароль должен содержать не менее 6 символов.');
+      const endpoint = mode === 'signup' ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password';
+      const response = await fetch(base + endpoint, {
+        method: 'POST',
+        headers: { apikey: anonKey.trim(), 'content-type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(String(result.msg ?? result.message ?? result.error_description ?? result.error ?? 'Supabase Auth отклонил запрос.'));
+      if (typeof result.access_token !== 'string') {
+        setPassword('');
+        setStatus('Аккаунт создан. Если включено подтверждение email, проверьте почту, затем выполните вход.');
+        return;
+      }
+      authenticatedUserId(result.access_token);
+      setAccessToken(result.access_token);
+      setPassword('');
+      setStatus(mode === 'signup' ? 'Регистрация завершена, пользовательская сессия активна.' : 'Вход выполнен. Пользовательская сессия активна.');
+    } catch (error) {
+      setStatus('Авторизация не выполнена: ' + (error instanceof Error ? error.message : String(error)));
+    } finally { setBusy(false); }
+  };
+
+  const signOut = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (accessToken && supabaseUrl.trim() && anonKey.trim()) {
+        await fetch(supabaseUrl.trim().replace(/\/$/, '') + '/auth/v1/logout', {
+          method: 'POST',
+          headers: { apikey: anonKey.trim(), authorization: 'Bearer ' + accessToken },
+        }).catch(() => undefined);
+      }
+    } finally {
+      setAccessToken('');
+      setRemoteRevision(null);
+      setRevisionKnown(false);
+      setStatus('Сессия очищена из памяти интерфейса.');
+      setBusy(false);
+    }
+  };
 
   const check = async () => {
     if (busy) return;
@@ -108,19 +159,24 @@ export function CloudSyncPanel({ project, onLoadProject }: Props) {
       <label style={{ display: 'grid', gap: 4, fontSize: 11, color: '#bdc9bf' }}>Publishable / anon key
         <input style={input} type="password" value={anonKey} onChange={event => setAnonKey(event.target.value)} placeholder="sb_publishable_… / anon JWT" autoComplete="off"/>
       </label>
-      <label style={{ display: 'grid', gap: 4, fontSize: 11, color: '#bdc9bf' }}>Пользовательский JWT access token
-        <input style={input} type="password" value={accessToken} onChange={event => setAccessToken(event.target.value)} placeholder="Supabase Auth access_token" autoComplete="off"/>
+      <label style={{ display: 'grid', gap: 4, fontSize: 11, color: '#bdc9bf' }}>Email
+        <input style={input} type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="name@example.com" autoComplete="email"/>
+      </label>
+      <label style={{ display: 'grid', gap: 4, fontSize: 11, color: '#bdc9bf' }}>Пароль Supabase Auth
+        <input style={input} type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Пароль аккаунта" autoComplete="current-password"/>
       </label>
     </div>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+      <button style={button} onClick={() => authenticate('password')} disabled={busy || !supabaseUrl.trim() || !anonKey.trim()}>Войти</button>
+      <button style={button} onClick={() => authenticate('signup')} disabled={busy || !supabaseUrl.trim() || !anonKey.trim()}>Создать аккаунт</button>
       <button style={button} onClick={check} disabled={busy || !configured}>Проверить соединение</button>
       <button style={button} onClick={push} disabled={busy || !configured}>Отправить проект в облако</button>
       <button style={button} onClick={pull} disabled={busy || !configured}>Загрузить из облака</button>
-      <button style={button} onClick={() => { setAccessToken(''); setStatus('Пользовательский JWT очищен из памяти интерфейса.'); }}>Очистить JWT</button>
+      <button style={button} onClick={signOut} disabled={busy || !accessToken}>Выйти</button>
     </div>
     <div role="status" aria-live="polite" style={{ fontSize: 12, color: '#c3cec5', marginTop: 9 }}>{busy ? 'Выполняется запрос…' : status}</div>
     <small style={{ display: 'block', color: '#91a096', fontSize: 11, marginTop: 7 }}>
-      Используется только пользовательский JWT и RLS. Service role key запрещён и не должен попадать в браузер. JWT не сохраняется в localStorage или проекте. Перед синхронизацией примените cloud-sync migrations и создайте private buckets rim-projects и rim-render-artifacts.
+      Используется только пользовательский JWT и RLS. Service role key запрещён и не должен попадать в браузер. Пароль не сохраняется. JWT хранится только в памяти интерфейса и действует ограниченное время; после истечения срока выполните вход повторно. Service role key никогда не используется в браузере.
     </small>
   </section>;
 }
