@@ -74,4 +74,4 @@ Before running it, configure these repository Actions secrets:
 - `RIM_STUDIO_SUPABASE_URL` — `https://rmfjdzlybnuxywnqhcaj.supabase.co`
 - `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY` — the project's server-side service-role key
 
-The service-role key must remain in GitHub Actions Secrets and must never be copied into the browser, source code, issue comments or logs. The workflow validates that both secrets exist without printing their values, installs FFmpeg, runs the distributed queue tests, and then starts the worker. The workflow has not yet been run because the required secrets are not available to the repository workflow at this time.
+The service-role key must remain in GitHub Actions Secrets and must never be copied into the browser, source code, issue comments or logs. The workflow validates that both secrets exist without printing their values, installs FFmpeg, runs the distributed queue tests, and then starts the worker. The workflow has not yet been manually run in this session. The GitHub connector used here cannot inspect or create repository secret values, so their presence must be checked in repository Settings before dispatch.
