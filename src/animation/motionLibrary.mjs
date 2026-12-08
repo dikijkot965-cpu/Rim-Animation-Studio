@@ -21,7 +21,7 @@ const validateProject = project => {
 export function validateMotionClip(value) {
   const parsed = motionClipSchema.safeParse(value);
   if (!parsed.success) throw new Error('Motion clip validation failed: ' + parsed.error.issues.slice(0, 8).map(issue => issue.path.join('.') + ': ' + issue.message).join('; '));
-  return parsed.data;
+  return { ...parsed.data, name: parsed.data.name.trim() };
 }
 
 export function saveMotionClip(project, value) {
@@ -110,6 +110,9 @@ export function applyMotionClipToProject(project, sceneId, instanceId, clipId, s
   const nextPose = poseTrack.length
     ? existingPose.filter(key => !inRange(key))
     : existingPose.slice();
+
+  if (transformTrack.length && nextTransform.length + transformTrack.length * loopCount > 1000) throw new Error('Applied transform track would exceed the 1,000-keyframe limit');
+  if (poseTrack.length && nextPose.length + poseTrack.length * loopCount > 1000) throw new Error('Applied pose track would exceed the 1,000-keyframe limit');
 
   if (transformTrack.length) {
     const ordered = [...transformTrack].sort((a, b) => a.frame - b.frame);
