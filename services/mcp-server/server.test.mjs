@@ -147,6 +147,10 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_create_layer'));
   assert.ok(names.includes('studio_create_drawing_object'));
   assert.ok(names.includes('studio_update_drawing_object'));
+  const objectPatchTool = mcpTools.find(tool => tool.name === 'studio_update_drawing_object');
+  assert.equal(objectPatchTool.inputSchema.properties.patch.additionalProperties, false);
+  assert.ok(objectPatchTool.inputSchema.properties.patch.properties.points.items.required.includes('x'));
+  assert.ok(objectPatchTool.inputSchema.properties.patch.properties.points.items.required.includes('y'));
   assert.ok(names.includes('studio_upsert_object_keyframe'));
   assert.ok(names.includes('studio_upsert_character_pose_keyframe'));
   assert.ok(names.includes('studio_upsert_character_transform_keyframe'));
