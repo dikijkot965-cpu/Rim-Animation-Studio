@@ -397,6 +397,7 @@ const tools = [
   { name: 'studio_read_scene', description: 'Read one scene by ID from a project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name', 'sceneId'], additionalProperties: false } },
   { name: 'studio_read_character', description: 'Read one Character DNA record by ID from a project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name', 'characterId'], additionalProperties: false } },
   { name: 'studio_create_character_dna', description: 'Create a new editable Character DNA record in an existing project. Requires the latest project SHA-256, a unique character ID and an initially unlocked record.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}
+  { name: 'studio_create_character', description: 'Create a new locked Character DNA record and attach one instance to an existing scene. Requires a valid bounded skeleton and the latest project SHA-256.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, character: { type: 'object' } }, required: ['name','sceneId','expectedSha256','character'], additionalProperties: false } },
   { name: 'studio_update_character_dna', description: 'Replace one unlocked Character DNA record using the latest project SHA-256. The character ID and lock state cannot be changed through this tool; the full project schema is revalidated and a snapshot is created.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, character: { type: 'object' } }, required: ['name','characterId','expectedSha256','character'], additionalProperties: false } },
   { name: 'studio_set_character_lock', description: 'Explicitly lock or unlock a Character DNA record. Requires the current project SHA-256 and expected previous lock state.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, expectedLocked: { type: 'boolean' }, locked: { type: 'boolean' } }, required: ['name','characterId','expectedSha256','expectedLocked','locked'], additionalProperties: false } },
   { name: 'studio_create_layer', description: 'Create a new editable layer inside an existing scene without replacing other layers or objects. Requires the latest project SHA-256.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerName: { type: 'string', minLength: 1, maxLength: 120 }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','layerName','expectedSha256'], additionalProperties: false } },
@@ -598,6 +599,57 @@ async function callToolUnlocked(name, args = {}) {
       const [removed] = scene.characters.splice(index, 1);
       const validated = validateProject(project);
       return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, removedInstanceId: removed.id, characterId: removed.characterId };
+    }
+    case 'studio_create_character': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      if (project.characters.length >= 1000 || scene.characters.length >= 1000) throw new Error('Character/project instance limit reached');
+      const input = args.character;
+      if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Character definition must be an object');
+      const name = typeof input.name === 'string' ? input.name.trim() : '';
+      const description = typeof input.description === 'string' ? input.description : '';
+      if (!name || name.length > 120 || description.length > 2000) throw new Error('Character name or description is outside supported limits');
+      if (!Array.isArray(input.palette) || input.palette.length < 1 || input.palette.length > 32) throw new Error('Character palette must contain 1 to 32 colors');
+      const palette = input.palette.map(color => safeSvgColor(color, 'Character palette color'));
+      const proportionsInput = input.proportions;
+      if (!proportionsInput || typeof proportionsInput !== 'object' || Array.isArray(proportionsInput)) throw new Error('Character proportions are required');
+      const proportions = {
+        headScale: finiteNumber(proportionsInput.headScale, 'Character headScale', 0.1, 5),
+        torsoScale: finiteNumber(proportionsInput.torsoScale, 'Character torsoScale', 0.1, 5),
+        limbScale: finiteNumber(proportionsInput.limbScale, 'Character limbScale', 0.1, 5),
+      };
+      const appearanceInput = input.appearance;
+      if (!appearanceInput || typeof appearanceInput !== 'object' || Array.isArray(appearanceInput)) throw new Error('Character appearance is required');
+      const appearance = {
+        hair: typeof appearanceInput.hair === 'string' ? appearanceInput.hair.slice(0, 256) : '',
+        eyes: typeof appearanceInput.eyes === 'string' ? appearanceInput.eyes.slice(0, 256) : '',
+        clothing: typeof appearanceInput.clothing === 'string' ? appearanceInput.clothing.slice(0, 256) : '',
+        accessories: Array.isArray(appearanceInput.accessories) && appearanceInput.accessories.length <= 64
+          ? appearanceInput.accessories.map(item => {
+              if (typeof item !== 'string' || item.length > 120) throw new Error('Character accessories must be strings of at most 120 characters');
+              return item;
+            })
+          : (() => { throw new Error('Character accessories must contain at most 64 entries'); })(),
+      };
+      const skeleton = input.skeleton;
+      if (!skeleton || typeof skeleton !== 'object' || Array.isArray(skeleton) || !Array.isArray(skeleton.bones)
+        || skeleton.bones.length < 1 || skeleton.bones.length > 256) throw new Error('Character creation requires a skeleton containing 1 to 256 bones');
+      for (const bone of skeleton.bones) {
+        if (!bone || typeof bone.id !== 'string' || bone.id.length > 128 || typeof bone.name !== 'string' || bone.name.length > 128) {
+          throw new Error('Skeleton bone identifiers and names must be bounded strings');
+        }
+      }
+      const character = {
+        id: randomUUID(), name, description, palette, locked: true, referenceAssetIds: [],
+        proportions, appearance, skeleton: structuredClone(skeleton),
+        ...(input.mesh !== undefined ? { mesh: structuredClone(input.mesh) } : {}),
+      };
+      project.characters.push(character);
+      const instance = { id: randomUUID(), characterId: character.id, name: character.name, keyframes: [] };
+      scene.characters.push(instance);
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, character, instance };
     }
     case 'studio_update_character_dna': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
@@ -1040,6 +1092,7 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_create_character_dna',
   'studio_add_character_to_scene',
   'studio_remove_character_instance',
+  'studio_create_character',
   'studio_update_character_dna',
   'studio_set_character_lock',
   'studio_create_layer',
