@@ -18,7 +18,7 @@ function hasUnsafeAssetName(name) {
 }
 function safeAsset(asset) {
   if (!asset || typeof asset !== 'object' || !ASSET_ID.test(asset.id ?? '') || String(asset.id).includes('..')
-    || hasUnsafeAssetName(asset.name)
+    || typeof asset.name !== 'string' || !asset.name.trim() || asset.name.length > 255 || hasUnsafeAssetName(asset.name)
     || typeof asset.type !== 'string' || !asset.type || asset.type.length > 160
     || !(asset.bytes instanceof Uint8Array) || asset.bytes.byteLength < 1 || asset.bytes.byteLength > MAX_CLOUD_ASSET_BYTES) {
     throw new TypeError('Invalid cloud asset metadata or bytes');
