@@ -73,42 +73,62 @@ RIM Animation Studio уже является работающим 2D-редак�
 
 ### Полный Node.js MCP server
 
-`services/mcp-server/server.mjs` предоставляет 43 уникальных инструмента, локальный stdio и stateless Streamable HTTP:
-- чтение проектов, сцен, Character DNA и ревизий;\n- создание Character DNA, добавление и удаление экземпляров персонажа в сценах, явная блокировка паспорта;
-- запись проекта с полной Zod-проверкой, SHA-256 optimistic concurrency и snapshot до изменения;
+`services/mcp-server/server.mjs` предоставляет **42 уникальных инструмента**, локальный stdio и stateless Streamable HTTP:
+- чтение проектов, сцен, Character DNA и ревизий;
+- создание и изменение Character DNA, явный Character Lock;
+- создание/удаление экземпляров персонажей в сценах;
+- создание и изменение слоёв, векторных объектов и ключевых кадров;
+- управление camera, pose и transform keyframes;
+- запись проекта с полной Zod-валидацией, SHA-256 optimistic concurrency и snapshot до изменения;
 - восстановление предыдущей ревизии;
-- создание сцены из AI Director plan;\n- создание слоёв и векторных объектов в существующих сценах;\n- точечное изменение геометрии/стиля объекта и отдельного ключевого кадра без перезаписи соседних кадров;\n- изменение метаданных слоёв, управление ключевыми кадрами камеры и адресное удаление объектов;
 - headless SVG и MP4 rendering;
-- управление render jobs;
-- AI Director analysis, QC repair proposals и durable multi-stage task orchestration;
-- инструменты Supabase distributed render queue.
+- управление локальными и Supabase render jobs;
+- AI Director analysis, QC repair proposals и durable multi-stage task orchestration.
 
-HTTP transport поддерживает раздельные Bearer credentials:
-- read-only token;
-- write token;
-- optional admin token.
+HTTP transport поддерживает раздельные Bearer credentials: read-only, write и optional admin. Полный Node MCP server **не развёрнут как постоянно работающий удалённый сервис**; Docker Compose и CI-контейнер не являются постоянным хостингом.
 
-Проект и история хранятся в подключённом каталоге сервера. Для удалённой нейросети Node MCP server должен быть развёрнут на доступном хосте с HTTPS reverse proxy, точным Origin allowlist и секретами.
+### Удалённый Supabase MCP endpoint
+
+<badge color="success">ACTIVE · version 2 · JWT required</badge>
+
+`https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp`
+
+Развёрнута Edge Function `studio-mcp`, которая поддерживает MCP JSON-RPC по HTTP POST и предоставляет 14 инструментов:
+- project list/read/write и immutable revision list/restore;
+- чтение сцен и Character DNA;
+- создание/изменение Character DNA и Character Lock;
+- добавление/удаление экземпляров персонажей в сценах;
+- pose и transform keyframes.
+
+Она использует существующие `rim_project_heads`, `rim_project_revisions` и приватный `rim-projects` bucket. Новых миграций и таблиц не создавалось. JWT проверяется gateway и повторно через `auth.getUser()`; запросы выполняются от имени пользователя с RLS. Service-role key не используется и не передаётся браузеру. Максимальный размер удалённого MCP проекта/запроса — 5 МиБ.
+
+В Cloud Sync Panel добавлена кнопка **«Скопировать MCP-конфигурацию»**. Она копирует URL, публичный ключ и текущий access token; refresh token не копируется. Токен временный, поэтому после его обновления конфигурацию нужно скопировать заново.
+
+**Ограничение:** удалённый Supabase MCP пока не выполняет headless rendering/FFmpeg. Он управляет проектами и персонажами; MP4 export остаётся в Studio/Node render pipeline. Полный удалённый Node MCP с 42 инструментами ещё требует постоянного хостинга.
 
 ### Публичный Cloudflare MCP endpoint
 
-`https://rim-animation-mcp.dikijkot965.workers.dev/mcp` развёрнут и проходит CI smoke test. Он предоставляет три анализа:
+`https://rim-animation-mcp.dikijkot965.workers.dev/mcp` развёрнут и предоставляет три инструмента анализа:
 - `studio_capabilities`;
 - `studio_ai_director_plan`;
 - `studio_quality_repair_plan`.
 
-Это **analysis-only endpoint**: он не сохраняет проекты, не изменяет сцены, не запускает FFmpeg и не предоставляет все 43 инструмента Node MCP.
+Это analysis-only endpoint: он не сохраняет проекты, не изменяет сцены и не запускает рендер.
 
 ### Что это означает на практике
 
-Нейросеть может подключиться к публичному endpoint для анализа и планирования. Для полноценного автономного цикла «прочитать проект → изменить персонажа/сцену → сохранить ревизию → отрендерить → проверить результат» нужно подключить её к полному Node MCP server. Сам исходный код и Docker Compose не означают, что такой удалённый сервер уже размещён и доступен извне.
+Нейросеть с поддержкой remote MCP может подключиться к Supabase endpoint после входа в Studio и копирования конфигурации. Она сможет читать и изменять проекты и персонажей в пределах 14 удалённых инструментов. Для headless MP4 и полного набора из 42 инструментов нужен Node MCP host или отдельное завершение remote render pipeline.
+
+Аутентифицированный end-to-end тест пока не завершён: на момент последней проверки в Supabase не было Auth-пользователей. Поэтому deployment, JWT gate и код проверены, но реальную пользовательскую сессию необходимо проверить после создания первого аккаунта.
 
 ## 6. Проверки и подтверждённые результаты
 
 Последний полностью успешный комплексный CI на момент этого среза:
 
-- **Workflow #477:** [успешный запуск](https://github.com/dikijkot965-cpu/Rim-Animation-Studio/actions/runs/48087203365)
-- **Проверенный commit:** `c499babbd863dd104ac35a97294d7df0eb0bda4b)
+- **Workflow #555:** [успешный запуск](https://github.com/dikijkot965-cpu/Rim-Animation-Studio/actions/runs/48116812910)
+- **Проверенный commit:** `b66fb4f764c144a4f1582392e8734130ff7ba890`
+- Deno typecheck для Supabase remote MCP: PASS.
+- Remote MCP core tests: PASS (project schema parity, user scoping, revisions, SHA-256, Character DNA lifecycle, lock and animation).
 - Core/worker/MCP/browser pixel-diff tests: PASS.
 - Chromium Canvas rendering и pixel-diff: PASS.
 - TypeScript и production build: PASS.
@@ -117,14 +137,14 @@ HTTP transport поддерживает раздельные Bearer credentials:
 - Реальный FFmpeg MP4 render из тестового проекта: PASS.
 - GitHub Pages deployment: PASS.
 
-Созданы и сохранены в CI artifacts:
+Созданы пять CI artifacts:
 - production dist;
 - source ZIP;
 - browser pixel-diff report;
 - MP4 первого тестового мультфильма;
 - GitHub Pages artifact.
 
-Успешный #501 подтверждает Character DNA/pose/transform MCP, но не подтверждает текущий `main` целиком: после него добавлены incremental drawing tools и регрессионные проверки, для которых идёт отдельный CI.
+Supabase Edge Function `studio-mcp` развёрнута отдельно, version 2, `verify_jwt=true`. Она не требует новых миграций и не использует service-role key. Аутентифицированный end-to-end smoke test ожидает первого Supabase Auth пользователя.
 
 ## 7. Что остаётся до RIM Animation Studio 1.0
 

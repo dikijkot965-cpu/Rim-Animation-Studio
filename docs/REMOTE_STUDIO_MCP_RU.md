@@ -43,9 +43,9 @@ The full Node MCP server remains the larger 42-tool local/hosted implementation.
 ## Connecting an external MCP client
 
 1. Sign in or create an account through Studio's Cloud Sync panel.
-2. Obtain a current Supabase Auth access token from the authenticated Studio session. Treat it as a password; never commit it or paste it into public chats.
-3. Configure the MCP client with the endpoint URL above and the access token as its Bearer authorization header.
-4. Access tokens expire. Re-authenticate or refresh the Studio session and update the client credential when necessary.
+2. In Cloud Sync, click **«Скопировать MCP-конфигурацию»**. The copied JSON contains the endpoint, public anon/publishable key and current access token; the refresh token is never copied.
+3. Paste the configuration into a trusted MCP client. Treat the access token as a password; never commit it or paste it into public chats.
+4. Access tokens expire. Refresh or re-authenticate in Studio, then click the copy button again to replace the expired client credential.
 
 A live authenticated smoke test still requires a real Supabase Auth user. The project currently has no Auth users, so deployment and unauthenticated gateway behavior can be checked, but successful user-scoped project operations must be verified after the first account is created.
 
