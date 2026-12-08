@@ -34,23 +34,30 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
     try { return createStudioRenderTransport({ supabaseUrl, anonKey, accessToken }); }
     catch { return null; }
   }, [configured, supabaseUrl, anonKey, accessToken]);
+  const authRef = useRef({ supabaseUrl, anonKey, accessToken });
+  authRef.current = { supabaseUrl, anonKey, accessToken };
+  const transportRef = useRef(transport);
+  transportRef.current = transport;
+  useEffect(() => { if (!accessToken) controllerRef.current?.abort(); }, [accessToken]);
 
   const uploadFrame = async (prefix: string, frame: number, blob: Blob, signal: AbortSignal) => {
     if (blob.size < 24 || blob.size > MAX_FRAME_BYTES) throw new Error(`PNG кадра ${frame} имеет недопустимый размер.`);
     const name = 'frame-' + String(frame).padStart(6, '0') + '.png';
     const path = prefix + '/' + name;
-    const base = supabaseUrl.replace(/\/$/, '');
+    const auth = authRef.current;
+    const base = auth.supabaseUrl.replace(/\/$/, '');
     const encoded = path.split('/').map(encodeURIComponent).join('/');
     const response = await fetch(base + '/storage/v1/object/rim-render-artifacts/' + encoded, {
       method: 'POST',
-      headers: { apikey: anonKey, authorization: 'Bearer ' + accessToken, 'content-type': 'image/png', 'cache-control': '3600' },
+      headers: { apikey: auth.anonKey, authorization: 'Bearer ' + auth.accessToken, 'content-type': 'image/png', 'cache-control': '3600' },
       body: blob, signal,
     });
     if (!response.ok) throw new Error(`Загрузка кадра ${frame} отклонена хранилищем (HTTP ${response.status}).`);
   };
 
   const start = async () => {
-    if (busy || !transport || !scene) return;
+    const initialTransport = transportRef.current;
+    if (busy || !initialTransport || !scene) return;
     const { width, height, fps } = project.settings;
     const frameCount = scene.durationFrames;
     if (!SEGMENT.test(project.id) || project.id.includes('..') || !SEGMENT.test(scene.id) || scene.id.includes('..')) {
@@ -66,7 +73,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
-      const userId = transport.userId;
+      const userId = initialTransport.userId;
       const runId = crypto.randomUUID();
       const prefix = userId + '/' + project.id + '/' + scene.id + '/' + runId;
       const canvas = document.createElement('canvas');
@@ -85,7 +92,9 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
         setStatus(`Подготовка кадров: ${frame}/${frameCount} загружено в приватное хранилище.`);
       }
       if (controller.signal.aborted) throw new DOMException('Рендер отменён.', 'AbortError');
-      const queued = await transport.enqueue({
+      const currentTransport = transportRef.current;
+      if (!currentTransport) throw new Error('Supabase-сессия завершена. Войдите повторно.');
+      const queued = await currentTransport.enqueue({
         projectId: project.id, sceneId: scene.id, idempotencyKey: 'render-' + runId,
         payload: { width, height, fps, frameCount, inputPrefix: prefix, outputPrefix: prefix + '/output', maxOutputBytes: MAX_JOB_BYTES },
         priority: 0, maxAttempts: 3, signal: controller.signal,
@@ -94,7 +103,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
       setJobId(queuedId);
       setStatus('Задание принято очередью. Ожидание распределённого worker…');
       for (let attempt = 0; attempt < 720; attempt += 1) {
-        const current = (await transport.get(queuedId, { signal: controller.signal })).job;
+        const current = (await (transportRef.current ?? currentTransport).get(queuedId, { signal: controller.signal })).job;
         setProgress(45 + Math.round(Number(current.progress || 0) * 0.54));
         setStatus(`Задание ${current.status}: ${Math.round(Number(current.progress || 0))}% · попытка ${current.attempts}/${current.max_attempts}`);
         if (current.status === 'failed') throw new Error(current.error_message || current.error_code || 'Worker завершил задание с ошибкой.');
@@ -106,13 +115,14 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
             throw new Error('Worker вернул некорректный путь результата; загрузка заблокирована.');
           }
           const encoded = path.split('/').map(encodeURIComponent).join('/');
-          const signed = await fetch(supabaseUrl.replace(/\/$/, '') + '/storage/v1/object/sign/rim-render-artifacts/' + encoded, {
-            method: 'POST', headers: { apikey: anonKey, authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
+          const auth = authRef.current;
+          const signed = await fetch(auth.supabaseUrl.replace(/\/$/, '') + '/storage/v1/object/sign/rim-render-artifacts/' + encoded, {
+            method: 'POST', headers: { apikey: auth.anonKey, authorization: 'Bearer ' + auth.accessToken, 'content-type': 'application/json' },
             body: JSON.stringify({ expiresIn: 3600 }),
           });
           const signedBody = await signed.json().catch(() => ({}));
           if (!signed.ok || typeof signedBody.signedURL !== 'string') throw new Error('MP4 готов, но Supabase не выдал временную ссылку на результат.');
-          setOutputUrl(new URL(signedBody.signedURL, supabaseUrl).href);
+          setOutputUrl(new URL(signedBody.signedURL, auth.supabaseUrl).href);
           setProgress(100); setStatus('Рендер завершён. MP4 сохранён в приватном bucket; ссылка действует 1 час.');
           return;
         }
@@ -131,9 +141,10 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
   const cancel = async () => {
     const controller = controllerRef.current;
     if (!controller) return;
-    if (transport && jobId) {
+    const currentTransport = transportRef.current;
+    if (currentTransport && jobId) {
       try {
-        const result = await transport.cancel(jobId);
+        const result = await currentTransport.cancel(jobId);
         setStatus('Запрос отмены задания принят: ' + result.job.status + '. Остановка локальной подготовки…');
       } catch (error) {
         setStatus('Не удалось подтвердить отмену задания: ' + (error instanceof Error ? error.message : String(error)));
