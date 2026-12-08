@@ -38,6 +38,7 @@ test('rejects invalid credentials, path traversal and oversized/invalid job iden
   assert.throws(() => createStudioRenderTransport({ supabaseUrl: 'https://project.supabase.co', anonKey: 'p'.repeat(24), accessToken: token({ exp: 1 }) }), /expired/);
   const transport = createStudioRenderTransport({ supabaseUrl: 'https://project.supabase.co', anonKey: 'p'.repeat(24), accessToken: token(), fetchImpl: async () => { throw new Error('network must not be called'); } });
   await assert.rejects(transport.enqueue({ projectId: 'project-1', sceneId: 'scene-1', idempotencyKey: 'x', payload: { ...payload, inputPrefix: userId + '/other/scene/file' } }), /namespace/);
+  await assert.rejects(transport.enqueue({ projectId: '.', sceneId: 'scene-1', idempotencyKey: 'x', payload }), /project ID/);
   await assert.rejects(transport.get('not-a-uuid'), /job ID/);
 });
 
