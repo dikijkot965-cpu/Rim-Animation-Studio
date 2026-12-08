@@ -47,7 +47,8 @@ class MemorySupabase {
   }
   from(table) { return new Query(this, table); }
   async rpc(name, args) {
-    assert.equal(name, 'rim_commit_project_revision');
+    assert.equal(name, 'rim_commit_project_revision_for_owner');
+    assert.equal(args.p_owner_id, this.userId, 'service-role commit must use the authenticated credential owner');
     const key = this.userId + '|' + args.p_name;
     const current = this.state.heads.get(key);
     if (args.p_expected_revision === null ? Boolean(current) : current?.revision_id !== args.p_expected_revision) {
