@@ -569,9 +569,10 @@ async function callToolUnlocked(name, args = {}) {
       const scene = project.scenes.find(item => item.id === args.sceneId);
       if (!scene) throw new Error('Scene not found');
       if (scene.layers.length >= 100) throw new Error('Scene exceeds the 100-layer limit');
-      if (scene.layers.some(layer => layer.name === args.layerName)) throw new Error('A layer with this name already exists in the scene');
+      const layerName = args.layerName.trim();
+      if (!layerName || scene.layers.some(layer => layer.name === layerName)) throw new Error('A layer with this name already exists in the scene');
       const zIndex = scene.layers.reduce((max, layer, index) => Math.max(max, layer.zIndex ?? index), -1) + 1;
-      const layer = { id: randomUUID(), name: args.layerName.trim(), visible: true, locked: false, opacity: 1, objects: [], zIndex };
+      const layer = { id: randomUUID(), name: layerName, visible: true, locked: false, opacity: 1, objects: [], zIndex };
       scene.layers.push(layer);
       const validated = validateProject(project);
       return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, layer };
@@ -642,7 +643,7 @@ async function callToolUnlocked(name, args = {}) {
       const object = layer.objects.find(item => item.id === args.objectId);
       if (!object) throw new Error('Drawing object not found in the target layer');
       const keyframes = object.keyframes ?? [];
-      if (keyframes.length > 1000) throw new Error('Object keyframes exceed the 1,000-entry limit');
+      if (keyframes.length > 1000 || (keyframes.length >= 1000 && !keyframes.some(key => key.frame === args.frame))) throw new Error('Object keyframes exceed the 1,000-entry limit');
       if (new Set(keyframes.map(key => key.frame)).size !== keyframes.length) throw new Error('Existing object keyframes contain duplicate frame positions');
       const existingIndex = keyframes.findIndex(key => key.frame === args.frame);
       if (existingIndex >= 0 && args.replaceExisting !== true) throw new Error('An object keyframe already exists at this frame; set replaceExisting=true to replace it');
