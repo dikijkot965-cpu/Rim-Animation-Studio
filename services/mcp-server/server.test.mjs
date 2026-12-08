@@ -147,7 +147,9 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_create_character_dna'));
   assert.ok(names.includes('studio_add_character_to_scene'));
   assert.ok(names.includes('studio_remove_character_instance'));
-  assert.ok(names.includes('studio_create_character'));
+  assert.ok(names.includes('studio_create_character_dna'));
+  assert.ok(names.includes('studio_add_character_to_scene'));
+  assert.ok(names.includes('studio_remove_character_instance'));
   assert.ok(names.includes('studio_update_character_dna'));
   assert.ok(names.includes('studio_set_character_lock'));
   assert.ok(names.includes('studio_create_layer'));
@@ -1153,7 +1155,8 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
   assert.match(JSON.parse(lockedAttempt.stdout.trim()).result.content[0].text, /locked/);
 });
 
-test('MCP creates a bounded locked Character DNA and attaches an editable scene instance', async t => {
+
+test('MCP creates reusable Character DNA, instances it, enforces Character Lock and removes only the instance', async t => {
   const rootDir = await mkdtemp(join(tmpdir(), 'rim-mcp-character-'));
   t.after(() => rm(rootDir, { recursive: true, force: true }));
   const projectPath = join(rootDir, 'character.rimanim');
@@ -1163,7 +1166,7 @@ test('MCP creates a bounded locked Character DNA and attaches an editable scene 
   const script = resolve('services/mcp-server/server.mjs');
   const invoke = (name, args, expectError = false) => {
     const child = spawnSync(process.execPath, [script], {
-      input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) + '\\n',
+      input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) + '\n',
       encoding: 'utf8', timeout: 10000,
       env: { ...process.env, RIM_PROJECT_DIR: rootDir, RIM_MCP_TRANSPORT: 'stdio' },
     });
@@ -1176,40 +1179,47 @@ test('MCP creates a bounded locked Character DNA and attaches an editable scene 
     assert.equal(response.isError, false, response.content?.[0]?.text);
     return JSON.parse(response.content[0].text);
   };
-  const created = invoke('studio_create_character', {
-    name: 'character.rimanim', sceneId: 'scene-valid', expectedSha256: sha,
-    character: {
-      name: 'Кот', description: 'Тестовый персонаж с неизменяемым паспортом',
-      palette: ['#202020', '#f4f4f4', '#315b42'],
-      proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
-      appearance: { hair: 'dark', eyes: 'green', clothing: 'hoodie', accessories: ['cap'] },
-      skeleton: { rootBoneId: 'root', bones: [
-        { id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180 },
-      ] },
-    },
+  const dna = {
+    id: 'character-kot', name: 'Кот', description: 'Тестовый персонаж',
+    palette: ['#202020', '#f4f4f4', '#315b42'], locked: false, referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: 'dark', eyes: 'green', clothing: 'hoodie', accessories: ['cap'] },
+    skeleton: { rootBoneId: 'root', bones: [
+      { id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180 },
+    ] },
+  };
+  const created = invoke('studio_create_character_dna', {
+    name: 'character.rimanim', expectedSha256: sha, character: dna,
   });
   sha = created.sha256;
-  assert.equal(created.character.locked, true);
-  assert.deepEqual(created.character.referenceAssetIds, []);
-  assert.equal(created.instance.characterId, created.character.id);
-  assert.equal(invoke('studio_update_character_dna', {
-    name: 'character.rimanim', characterId: created.character.id, expectedSha256: sha, character: created.character,
-  }, true).includes('locked'), true);
-  const unlocked = invoke('studio_set_character_lock', {
-    name: 'character.rimanim', characterId: created.character.id, expectedSha256: sha,
-    expectedLocked: true, locked: false,
+  const attached = invoke('studio_add_character_to_scene', {
+    name: 'character.rimanim', sceneId: 'scene-valid', characterId: dna.id, expectedSha256: sha,
+    instanceName: 'Кот — основной', x: 420, y: 680, scaleX: 1, scaleY: 1, rotation: 0,
   });
-  sha = unlocked.sha256;
-  const editedDNA = { ...created.character, locked: false, description: 'Updated after explicit unlock' };
+  sha = attached.sha256;
+  assert.equal(attached.instance.characterId, dna.id);
+  assert.equal(attached.instance.keyframes[0].frame, 1);
+  const updatedDNA = { ...dna, description: 'Обновлённый паспорт', locked: false };
   const updated = invoke('studio_update_character_dna', {
-    name: 'character.rimanim', characterId: created.character.id, expectedSha256: sha, character: editedDNA,
+    name: 'character.rimanim', characterId: dna.id, expectedSha256: sha, character: updatedDNA,
+  });
+  sha = updated.sha256;
+  const locked = invoke('studio_set_character_lock', {
+    name: 'character.rimanim', characterId: dna.id, expectedSha256: sha,
+    expectedLocked: false, locked: true,
+  });
+  sha = locked.sha256;
+  assert.match(invoke('studio_update_character_dna', {
+    name: 'character.rimanim', characterId: dna.id, expectedSha256: sha,
+    character: { ...updatedDNA, locked: true },
+  }, true), /locked/);
+  const removed = invoke('studio_remove_character_instance', {
+    name: 'character.rimanim', sceneId: 'scene-valid', instanceId: attached.instance.id, expectedSha256: sha,
   });
   const stored = JSON.parse(await readFile(projectPath, 'utf8'));
-  assert.equal(stored.characters.length, 1);
-  assert.equal(stored.characters[0].description, 'Updated after explicit unlock');
-  assert.equal(stored.characters[0].locked, false);
-  assert.equal(stored.scenes[0].characters.length, 1);
-  assert.equal(stored.scenes[0].characters[0].characterId, created.character.id);
-  assert.equal(stored.scenes[0].characters[0].id, created.instance.id);
-  assert.ok(updated.sha256);
+  assert.equal(stored.characters.length, 1, 'removing an instance must not delete reusable Character DNA');
+  assert.equal(stored.characters[0].locked, true);
+  assert.equal(stored.characters[0].description, 'Обновлённый паспорт');
+  assert.equal(stored.scenes[0].characters.length, 0);
+  assert.equal(removed.removedInstanceId, attached.instance.id);
 });
