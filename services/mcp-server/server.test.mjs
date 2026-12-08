@@ -145,6 +145,9 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_update_character_dna'));
   assert.ok(names.includes('studio_set_character_lock'));
   assert.ok(names.includes('studio_create_layer'));
+  assert.ok(names.includes('studio_update_layer'));
+  assert.ok(names.includes('studio_upsert_camera_keyframe'));
+  assert.ok(names.includes('studio_delete_drawing_object'));
   assert.ok(names.includes('studio_create_drawing_object'));
   assert.ok(names.includes('studio_update_drawing_object'));
   const objectPatchTool = mcpTools.find(tool => tool.name === 'studio_update_drawing_object');
@@ -1040,6 +1043,11 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
     name: 'episode.rimanim', sceneId: 'scene-valid', layerName: 'AI Ink', expectedSha256: initialSha,
   });
   let sha = layer.sha256;
+  const layerEdited = invoke('studio_update_layer', {
+    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, expectedSha256: sha,
+    patch: { name: 'AI Ink Edited', opacity: 0.85, zIndex: 5 },
+  });
+  sha = layerEdited.sha256;
   const drawn = invoke('studio_create_drawing_object', {
     name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, expectedSha256: sha,
     kind: 'path', x: 100, y: 120, width: 90, height: 60,
@@ -1047,6 +1055,21 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
     points: [{ x: 100, y: 120 }, { x: 145, y: 150 }, { x: 190, y: 180 }],
   });
   sha = drawn.sha256;
+  const camera = invoke('studio_upsert_camera_keyframe', {
+    name: 'episode.rimanim', sceneId: 'scene-valid', expectedSha256: sha,
+    frame: 12, x: 960, y: 540, zoom: 1.25, rotation: 3, easing: 'ease-in-out',
+  });
+  sha = camera.sha256;
+  const temporary = invoke('studio_create_drawing_object', {
+    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, expectedSha256: sha,
+    kind: 'rect', x: 5, y: 5, width: 10, height: 10,
+  });
+  sha = temporary.sha256;
+  const removed = invoke('studio_delete_drawing_object', {
+    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id,
+    objectId: temporary.object.id, expectedSha256: sha,
+  });
+  sha = removed.sha256;
   const key = invoke('studio_upsert_object_keyframe', {
     name: 'episode.rimanim', sceneId: 'scene-valid', layerId: 'layer-main', objectId: 'object-original',
     expectedSha256: sha, frame: 12, x: 160, y: 130, rotation: 12, scaleX: 1.1, scaleY: 0.9, opacity: 0.8,
@@ -1085,6 +1108,12 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
   const createdLayer = scene.layers.find(item => item.id === layer.layer.id);
   const createdObject = createdLayer.objects.find(item => item.id === drawn.object.id);
   assert.equal(createdLayer.locked, false);
+  assert.equal(createdLayer.name, 'AI Ink Edited');
+  assert.equal(createdLayer.opacity, 0.85);
+  assert.equal(createdLayer.zIndex, 5);
+  assert.deepEqual(scene.camera.keyframes.map(item => item.frame), [12]);
+  assert.equal(scene.camera.keyframes[0].zoom, 1.25);
+  assert.equal(scene.layers.flatMap(item => item.objects).some(item => item.id === temporary.object.id), false);
   assert.equal(createdObject.kind, 'path');
   assert.deepEqual(createdObject.points, [{ x: 100, y: 120 }, { x: 145, y: 150 }, { x: 190, y: 180 }]);
   const lockedAttempt = spawnSync(process.execPath, [script], {
