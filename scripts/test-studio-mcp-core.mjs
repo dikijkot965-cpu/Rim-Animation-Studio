@@ -1,0 +1,173 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { MCP_TOOLS, handleMcpMessage } from '../supabase/functions/studio-mcp/core.mjs';
+
+class Query {
+  constructor(client, table) { this.client = client; this.table = table; this.filters = []; this.sort = null; this.max = null; }
+  select() { return this; }
+  eq(key, value) { this.filters.push([key, value]); return this; }
+  order(key, options = {}) { this.sort = [key, options.ascending !== false]; return this; }
+  limit(value) { this.max = value; return this; }
+  rows() {
+    const source = this.table === 'rim_project_heads'
+      ? [...this.client.state.heads.values()]
+      : [...this.client.state.revisions.values()];
+    let rows = source.filter(row => this.filters.every(([key, value]) => row[key] === value));
+    if (this.sort) rows.sort((a, b) => (a[this.sort[0]] < b[this.sort[0]] ? -1 : a[this.sort[0]] > b[this.sort[0]] ? 1 : 0) * (this.sort[1] ? 1 : -1));
+    if (this.max !== null) rows = rows.slice(0, this.max);
+    return rows;
+  }
+  async maybeSingle() {
+    const rows = this.rows();
+    return rows.length > 1 ? { data: null, error: { message: 'multiple rows' } } : { data: rows[0] ?? null, error: null };
+  }
+  async single() {
+    const rows = this.rows();
+    return rows.length === 1 ? { data: rows[0], error: null } : { data: null, error: { message: 'expected one row' } };
+  }
+  then(resolve, reject) { return Promise.resolve({ data: this.rows(), error: null }).then(resolve, reject); }
+}
+
+class MemorySupabase {
+  constructor(state, userId) {
+    this.state = state; this.userId = userId;
+    this.storage = { from: bucket => ({
+      upload: async (path, blob) => {
+        if (bucket !== 'rim-projects') return { error: { message: 'wrong bucket' } };
+        if (this.state.objects.has(path)) return { error: { message: 'Object already exists' } };
+        this.state.objects.set(path, new Blob([blob]));
+        return { data: { path }, error: null };
+      },
+      download: async path => {
+        const blob = this.state.objects.get(path);
+        return blob ? { data: blob, error: null } : { data: null, error: { message: 'not found' } };
+      },
+    }) };
+  }
+  from(table) { return new Query(this, table); }
+  async rpc(name, args) {
+    assert.equal(name, 'rim_commit_project_revision');
+    const key = this.userId + '|' + args.p_name;
+    const current = this.state.heads.get(key);
+    if (args.p_expected_revision === null ? Boolean(current) : current?.revision_id !== args.p_expected_revision) {
+      return { data: null, error: { message: 'project revision conflict' } };
+    }
+    const existing = [...this.state.revisions.values()].find(row => row.owner_id === this.userId && row.name === args.p_name && row.sha256 === args.p_sha256);
+    const revision = existing ?? {
+      id: 'revision-' + (++this.state.sequence),
+      owner_id: this.userId, name: args.p_name, sha256: args.p_sha256,
+      bytes: args.p_bytes, storage_path: args.p_storage_path, created_at: new Date().toISOString(),
+    };
+    this.state.revisions.set(revision.id, revision);
+    this.state.heads.set(key, { owner_id: this.userId, name: args.p_name, revision_id: revision.id, updated_at: new Date().toISOString() });
+    return { data: revision.id, error: null };
+  }
+}
+
+function validProject() {
+  const timestamp = '2026-12-08T00:00:00.000Z';
+  return {
+    format: 'rimanim', schemaVersion: 1, id: 'edge-mcp-project', name: 'Edge MCP project',
+    createdAt: timestamp, updatedAt: timestamp,
+    settings: { width: 1920, height: 1080, fps: 24 },
+    characters: [],
+    scenes: [{ id: 'scene-1', name: 'Scene 1', durationFrames: 24, background: '#ffffff', layers: [], characters: [] }],
+  };
+}
+
+test('remote Studio MCP schema stays byte-identical to the editor project schema', async () => {
+  const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
+  const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
+  assert.equal(edge, root);
+  assert.equal(MCP_TOOLS.length, 14);
+  assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
+});
+
+test('remote MCP provides authenticated project revisions and a complete Character DNA/animation lifecycle', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), sequence: 0 };
+  const userId = 'user-11111111-1111-4111-8111-111111111111';
+  const client = new MemorySupabase(state, userId);
+  const request = (method, params = {}) => ({ jsonrpc: '2.0', id: 1, method, params });
+  const call = async (name, args = {}) => {
+    const response = await handleMcpMessage(client, userId, request('tools/call', { name, arguments: args }));
+    assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text);
+    return JSON.parse(response.result.content[0].text);
+  };
+  const fail = async (name, args = {}, pattern) => {
+    const response = await handleMcpMessage(client, userId, request('tools/call', { name, arguments: args }));
+    assert.equal(response.result?.isError, true);
+    if (pattern) assert.match(response.result.content[0].text, pattern);
+  };
+
+  const initialized = await handleMcpMessage(client, userId, request('initialize', { protocolVersion: '2025-03-26' }));
+  assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
+  const listed = await handleMcpMessage(client, userId, request('tools/list'));
+  assert.equal(listed.result.tools.length, 14);
+
+  const created = await call('studio_write_project', { name: 'episode.rimanim', project: validProject() });
+  assert.equal(created.unchanged, false);
+  let read = await call('studio_read_project', { name: 'episode.rimanim' });
+  assert.equal(read.sha256, created.sha256);
+  assert.equal(read.project.scenes[0].id, 'scene-1');
+
+  const character = {
+    id: 'character-kot', name: 'Кот', description: 'Dark hoodie character',
+    palette: ['#202020'], locked: false, referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: 'dark', eyes: 'green', clothing: 'hoodie', accessories: [] },
+    skeleton: { rootBoneId: 'root', bones: [
+      { id: 'root', name: 'Root', parentId: null, length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
+    ] },
+  };
+  let saved = await call('studio_create_character_dna', {
+    name: 'episode.rimanim', expectedSha256: read.sha256, character,
+  });
+  const added = await call('studio_add_character_to_scene', {
+    name: 'episode.rimanim', sceneId: 'scene-1', characterId: character.id,
+    expectedSha256: saved.sha256, instanceName: 'Кот', x: 300, y: 400,
+  });
+  assert.equal(added.instance.keyframes[0].x, 300);
+  saved = await call('studio_upsert_character_pose_keyframe', {
+    name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id,
+    expectedSha256: added.sha256, frame: 12, pose: { root: 45 },
+  });
+  assert.equal(saved.keyframe.pose.root, 45);
+  saved = await call('studio_set_character_lock', {
+    name: 'episode.rimanim', characterId: character.id, expectedSha256: saved.sha256,
+    expectedLocked: false, locked: true,
+  });
+  await fail('studio_update_character_dna', {
+    name: 'episode.rimanim', characterId: character.id, expectedSha256: saved.sha256,
+    character: { ...character, name: 'Tampered', locked: true },
+  }, /locked/);
+  const lockedPose = await call('studio_upsert_character_pose_keyframe', {
+    name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id,
+    expectedSha256: saved.sha256, frame: 18, pose: { root: -30 },
+  });
+  assert.equal(lockedPose.keyframe.pose.root, -30, 'design lock must not block animation');
+  await fail('studio_upsert_character_pose_keyframe', {
+    name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id,
+    expectedSha256: lockedPose.sha256, frame: 20, pose: { root: 120 },
+  }, /rotation limits/);
+  const transform = await call('studio_upsert_character_transform_keyframe', {
+    name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id,
+    expectedSha256: lockedPose.sha256, frame: 18, x: 500, y: 250, rotation: 15, scaleX: 1, scaleY: 1,
+  });
+  const removed = await call('studio_remove_character_instance', {
+    name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id,
+    expectedSha256: transform.sha256,
+  });
+  assert.equal(removed.removedInstanceId, added.instance.id);
+  read = await call('studio_read_project', { name: 'episode.rimanim' });
+  assert.equal(read.project.characters[0].locked, true);
+  assert.equal(read.project.scenes[0].characters.length, 0);
+  assert.equal(read.project.characters[0].id, character.id);
+  const revisions = await call('studio_list_project_revisions', { name: 'episode.rimanim' });
+  assert.ok(revisions.length >= 5);
+
+  await fail('studio_write_project', { name: '../escape.rimanim', project: validProject() }, /Invalid project name/);
+  const otherUser = new MemorySupabase(state, 'user-22222222-2222-4222-8222-222222222222');
+  const otherList = await handleMcpMessage(otherUser, otherUser.userId, request('tools/call', { name: 'studio_list_projects', arguments: {} }));
+  assert.equal(JSON.parse(otherList.result.content[0].text).length, 0, 'project listing is scoped to the authenticated user');
+});
