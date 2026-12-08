@@ -46,7 +46,7 @@ test('Supabase transport stores immutable project bytes and restores the authent
     await assert.rejects(transport.putProject({
       name:'episode.rimanim',bytes,sha256:pushed.sha256,expectedRevision:pushed.revision,
       assets:[{id:'asset-bad',name:unsafeName,type:'image/png',bytes:assetBytes}],
-    }),/Invalid cloud asset metadata or bytes/);
+    }),/Cloud asset filename is invalid/);
   }
   assert.equal((await transport.listProjectRevisions('episode.rimanim')).length,1);
   assert.equal((await sync.restore('episode.rimanim',revision,pushed.revision)).status,'synced');
