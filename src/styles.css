@@ -174,3 +174,15 @@
 .rim-mcp-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:15px}
 .rim-grok-link{display:inline-flex;align-items:center;justify-content:center;padding:11px 15px;border:1px solid #465574;border-radius:10px;color:#d9e0ff;text-decoration:none;font-size:12px;font-weight:650;background:#1a2639}
 .rim-grok-link:hover{background:#263653}
+
+.rim-key-display{display:grid;gap:8px;margin-top:14px;padding:13px;border:1px solid #5b527e;border-radius:11px;background:rgba(83,68,135,.13)}
+.rim-key-display small{color:#c3b9ff;font-size:9px;font-weight:850;letter-spacing:1.2px}
+.rim-key-display code{display:block;overflow-wrap:anywhere;padding:10px;border-radius:8px;background:#0b111c;color:#e3ddff;font-size:11px;user-select:all}
+.rim-key-display span{color:#9ba8bd;font-size:10px;line-height:1.5}
+.rim-token-list{display:grid;gap:9px;margin-top:14px}
+.rim-token-list>b{font-size:11px;color:#cbd5e5}
+.rim-token-list>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid #303d51;border-radius:10px;background:#111a27}
+.rim-token-list>div span{display:grid;gap:4px;min-width:0}
+.rim-token-list strong{font-size:11px}
+.rim-token-list small{color:#8f9db2;font-size:9px;overflow-wrap:anywhere}
+@media(max-width:640px){.rim-token-list>div{align-items:flex-start;flex-direction:column}}
