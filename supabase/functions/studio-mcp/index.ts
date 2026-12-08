@@ -66,7 +66,9 @@ Deno.serve(async (request: Request) => {
     const message = await readJsonLimited(request);
     const response = await handleMcpMessage(client, authData.user.id, message);
     if (response === null) return new Response(null, { status: 202, headers });
-    return new Response(JSON.stringify(response), { status: 200, headers });
+    const responseBody = JSON.stringify(response);
+    if (encoder.encode(responseBody).byteLength > MAX_REQUEST_BYTES) return new Response(JSON.stringify({ error: 'MCP response exceeds the 5 MiB endpoint limit' }), { status: 413, headers });
+    return new Response(responseBody, { status: 200, headers });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const status = message.includes('5 MiB') ? 413 : message.includes('Unexpected end') || message.includes('JSON') ? 400 : 500;

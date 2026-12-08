@@ -89,7 +89,7 @@ async function currentProject(client, userId, name) {
     .select('id,owner_id,name,sha256,bytes,storage_path,created_at')
     .eq('id', head.revision_id).eq('owner_id', userId).eq('name', name).single();
   if (revisionError || !revision) throw new Error('Project revision metadata is missing');
-  if (!Number.isSafeInteger(Number(revision.bytes)) || Number(revision.bytes) < 1 || Number(revision.bytes) > 64 * 1024 * 1024
+  if (!Number.isSafeInteger(Number(revision.bytes)) || Number(revision.bytes) < 1 || Number(revision.bytes) > MAX_PROJECT_BYTES
     || !SHA256.test(revision.sha256) || revision.storage_path !== userId + '/' + name + '/' + revision.sha256) {
     throw new Error('Project revision metadata failed integrity validation');
   }
@@ -188,7 +188,7 @@ async function callTool(client, userId, name, args) {
       if (!current || current.revision.sha256 !== args.expectedSha256) throw new Error('Project changed since it was read; retry with the latest expectedSha256');
       const { data: revision, error } = await client.from('rim_project_revisions').select('id,sha256,bytes,storage_path').eq('id', args.revisionId).eq('owner_id', userId).eq('name', args.name).single();
       if (error || !revision) throw new Error('Requested revision was not found for this user and project');
-      if (revision.storage_path !== userId + '/' + args.name + '/' + revision.sha256 || !SHA256.test(revision.sha256)) throw new Error('Requested revision has an unsafe storage path');
+      if (Number(revision.bytes) > MAX_PROJECT_BYTES || revision.storage_path !== userId + '/' + args.name + '/' + revision.sha256 || !SHA256.test(revision.sha256)) throw new Error('Requested revision exceeds the remote payload limit or has an unsafe storage path');
       const { data: blob, error: downloadError } = await client.storage.from(BUCKET).download(revision.storage_path);
       if (downloadError || !blob) throw new Error('Revision download failed');
       const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -279,7 +279,7 @@ async function callTool(client, userId, name, args) {
         for (const [boneId, angle] of entries) {
           const bone = bones.get(boneId);
           if (!bone) throw new Error('Unknown bone ID: ' + boneId);
-          if (!Number.isFinite(angle) || angle < bone.minRotation || angle > bone.maxRotation) throw new Error('Bone rotation is outside its configured limits');
+          if (!Number.isFinite(angle) || angle < bone.minRotation || angle > bone.maxRotation) throw new Error('Bone rotation is outside configured rotation limits');
         }
         const keys = instance.poseKeyframes ?? [];
         const index = keys.findIndex(key => key.frame === args.frame);
