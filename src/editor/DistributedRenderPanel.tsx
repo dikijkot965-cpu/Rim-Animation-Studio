@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { RimProject } from '../core/types';
 import { renderSceneFrame } from '../animation/videoExport';
@@ -27,6 +27,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const scene = useMemo(() => project.scenes.find(item => item.id === sceneId) ?? project.scenes[0], [project.scenes, sceneId]);
+  useEffect(() => () => controllerRef.current?.abort(), []);
   const configured = /^https:\/\//i.test(supabaseUrl) && anonKey.length >= 20 && accessToken.length > 0;
   const transport = useMemo(() => {
     if (!configured) return null;
@@ -87,13 +88,13 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
       const queued = await transport.enqueue({
         projectId: project.id, sceneId: scene.id, idempotencyKey: 'render-' + runId,
         payload: { width, height, fps, frameCount, inputPrefix: prefix, outputPrefix: prefix + '/output', maxOutputBytes: MAX_JOB_BYTES },
-        priority: 0, maxAttempts: 3,
+        priority: 0, maxAttempts: 3, signal: controller.signal,
       });
       const queuedId = queued.job.id;
       setJobId(queuedId);
       setStatus('Задание принято очередью. Ожидание распределённого worker…');
       for (let attempt = 0; attempt < 720; attempt += 1) {
-        const current = (await transport.get(queuedId)).job;
+        const current = (await transport.get(queuedId, { signal: controller.signal })).job;
         setProgress(45 + Math.round(Number(current.progress || 0) * 0.54));
         setStatus(`Задание ${current.status}: ${Math.round(Number(current.progress || 0))}% · попытка ${current.attempts}/${current.max_attempts}`);
         if (current.status === 'failed') throw new Error(current.error_message || current.error_code || 'Worker завершил задание с ошибкой.');
