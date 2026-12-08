@@ -5,12 +5,19 @@ const encoder = new TextEncoder();
 const MAX_REQUEST_BYTES = 5 * 1024 * 1024;
 const TOKEN_PREFIX = 'rim_mcp_';
 const TOKEN_HASH = /^[0-9a-f]{64}$/;
+
+function defaultKeyFromJson(name: string): string {
+  try {
+    const parsed = JSON.parse(Deno.env.get(name) ?? '{}');
+    return typeof parsed.default === 'string' ? parsed.default : '';
+  } catch { return ''; }
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function originHeaders(request: Request): Headers | null {
   const origin = request.headers.get('origin');
   const configured = (Deno.env.get('STUDIO_MCP_ALLOWED_ORIGINS') ?? '').split(',').map(value => value.trim()).filter(Boolean);
-  const allowed = new Set(['https://dikijkot965-cpu.github.io', 'http://localhost:5173', ...configured]);
+  const allowed = new Set(['https://dikijkot965-cpu.github.io', 'https://grok.com', 'https://www.grok.com', 'http://localhost:5173', ...configured]);
   if (origin && !allowed.has(origin)) return null;
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
@@ -139,8 +146,8 @@ Deno.serve(async (request: Request) => {
 
   try {
     const url = Deno.env.get('SUPABASE_URL');
-    const publishableKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY');
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    const publishableKey = defaultKeyFromJson('SUPABASE_PUBLISHABLE_KEYS') || Deno.env.get('SUPABASE_ANON_KEY') || Deno.env.get('SUPABASE_PUBLISHABLE_KEY');
+    const serviceRoleKey = defaultKeyFromJson('SUPABASE_SECRET_KEYS') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     if (!url || !publishableKey || !serviceRoleKey) throw new Error('Supabase URL, publishable key or server service-role key is not configured');
     const serviceClient = createServiceClient(url, serviceRoleKey);
     const pathname = new URL(request.url).pathname;
