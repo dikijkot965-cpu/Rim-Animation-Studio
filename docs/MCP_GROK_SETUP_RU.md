@@ -32,11 +32,13 @@ grok mcp add --transport http rim-studio https://rmfjdzlybnuxywnqhcaj.supabase.c
 
 ## Grok app / Remote MCP connector
 
-В интерфейсе Grok добавьте Custom/Remote MCP connector:
+В Grok откройте [grok.com/connectors](https://grok.com/connectors) → **New Connector** → **Custom**:
 
 - Server URL: endpoint выше.
-- Authentication: Bearer token / API key — значение текущего Supabase access token.
+- Authentication: Bearer token — текущий Supabase access token.
 - Дополнительный HTTP header: `apikey` со значением publishable key выше.
+
+Сохраните подключение. Grok поддерживает Streamable HTTP и статические Bearer/custom headers для пользовательских MCP-коннекторов.
 
 После подключения попросите Grok вызвать `studio_list_projects`. Это проверяет реальную авторизацию и список проектов текущего аккаунта.
 
