@@ -22,6 +22,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
   const [sceneId, setSceneId] = useState(project.scenes[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
+  const [jobTerminal, setJobTerminal] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState('Распределённый рендер использует приватное хранилище и очередь Supabase. Для выполнения нужен запущенный worker.');
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
@@ -69,7 +70,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
       || !Number.isInteger(frameCount) || frameCount < 1 || frameCount > 10800) {
       setStatus('Параметры рендера выходят за пределы очереди: 2–3840×2–2160 (чётные размеры), 1–60 FPS, до 10 800 кадров.'); return;
     }
-    setBusy(true); setJobId(null); setOutputUrl(null); setProgress(0);
+    setBusy(true); setJobId(null); setJobTerminal(false); setOutputUrl(null); setProgress(0);
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
@@ -106,9 +107,10 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
         const current = (await (transportRef.current ?? currentTransport).get(queuedId, { signal: controller.signal })).job;
         setProgress(45 + Math.round(Number(current.progress || 0) * 0.54));
         setStatus(`Задание ${current.status}: ${Math.round(Number(current.progress || 0))}% · попытка ${current.attempts}/${current.max_attempts}`);
-        if (current.status === 'failed') throw new Error(current.error_message || current.error_code || 'Worker завершил задание с ошибкой.');
-        if (current.status === 'cancelled') throw new Error('Рендер отменён.');
+        if (current.status === 'failed') { setJobTerminal(true); throw new Error(current.error_message || current.error_code || 'Worker завершил задание с ошибкой.'); }
+        if (current.status === 'cancelled') { setJobTerminal(true); throw new Error('Рендер отменён.'); }
         if (current.status === 'succeeded') {
+          setJobTerminal(true);
           const result = current.result as Record<string, unknown> | null;
           const path = result?.path;
           if (result?.bucket !== 'rim-render-artifacts' || typeof path !== 'string' || !path.startsWith(prefix + '/output/')) {
@@ -146,6 +148,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
     if (currentTransport && jobId) {
       try {
         const result = await currentTransport.cancel(jobId);
+        setJobTerminal(!['queued', 'leased', 'running'].includes(result.job.status));
         setStatus('Запрос отмены задания принят: ' + result.job.status + '. Остановка локальной подготовки…');
       } catch (error) {
         setStatus('Не удалось подтвердить отмену задания: ' + (error instanceof Error ? error.message : String(error)));
@@ -167,7 +170,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
     </label>
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}>
       <button style={action} onClick={busy ? cancel : start} disabled={!busy && (!configured || !scene || !transport)}>{busy ? 'Остановить подготовку / отменить' : 'Сформировать кадры и поставить в очередь'}</button>
-      {!busy && jobId && transport && <button style={action} onClick={cancel}>Отменить активное задание</button>}
+      {!busy && jobId && transport && !jobTerminal && <button style={action} onClick={cancel}>Отменить активное задание</button>}
       {outputUrl && <a href={outputUrl} target="_blank" rel="noreferrer" style={{ ...action, textDecoration: 'none' }}>Открыть MP4</a>}
     </div>
     <div role="status" aria-live="polite" style={{ fontSize: 12, color: '#c3cec5', marginTop: 9 }}>{status}</div>
