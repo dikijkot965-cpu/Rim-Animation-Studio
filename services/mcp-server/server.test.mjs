@@ -1043,13 +1043,13 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
   });
   sha = drawn.sha256;
   const key = invoke('studio_upsert_object_keyframe', {
-    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, objectId: drawn.object.id,
+    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: 'layer-main', objectId: 'object-original',
     expectedSha256: sha, frame: 12, x: 160, y: 130, rotation: 12, scaleX: 1.1, scaleY: 0.9, opacity: 0.8,
   });
   sha = key.sha256;
   const duplicate = spawnSync(process.execPath, [script], {
     input: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'studio_upsert_object_keyframe', arguments: {
-      name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, objectId: drawn.object.id,
+      name: 'episode.rimanim', sceneId: 'scene-valid', layerId: 'layer-main', objectId: 'object-original',
       expectedSha256: sha, frame: 12, x: 160, y: 130, rotation: 12, scaleX: 1.1, scaleY: 0.9, opacity: 0.8,
     } } }) + '\\n',
     encoding: 'utf8', timeout: 10000, env: { ...process.env, RIM_PROJECT_DIR: rootDir, RIM_MCP_TRANSPORT: 'stdio' },
@@ -1057,28 +1057,31 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
   assert.equal(duplicate.status, 0, duplicate.stderr);
   assert.equal(JSON.parse(duplicate.stdout.trim()).result.isError, true, 'existing keyframes require explicit replacement');
   const replaced = invoke('studio_upsert_object_keyframe', {
-    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, objectId: drawn.object.id,
+    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: 'layer-main', objectId: 'object-original',
     expectedSha256: sha, frame: 12, x: 175, y: 140, rotation: 18, scaleX: 1.2, scaleY: 0.8, opacity: 0.75,
     easing: 'ease-in-out', replaceExisting: true,
   });
   sha = replaced.sha256;
   const edited = invoke('studio_update_drawing_object', {
-    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, objectId: drawn.object.id,
+    name: 'episode.rimanim', sceneId: 'scene-valid', layerId: 'layer-main', objectId: 'object-original',
     expectedSha256: sha, patch: { stroke: '#ff0000', strokeWidth: 6 },
   });
   assert.ok(edited.sha256);
   const stored = JSON.parse(await readFile(projectPath, 'utf8'));
   const scene = stored.scenes[0];
-  const untouched = scene.layers[0].objects[0];
-  assert.deepEqual(untouched, original, 'unrelated pre-existing objects and their keyframes remain byte-for-byte equivalent');
+  const updatedOriginal = scene.layers[0].objects[0];
+  assert.equal(updatedOriginal.stroke, '#ff0000');
+  assert.equal(updatedOriginal.strokeWidth, 6);
+  assert.deepEqual(updatedOriginal.keyframes.map(item => item.frame), [1, 12, 24]);
+  assert.deepEqual(updatedOriginal.keyframes[0], original.keyframes[0], 'the preceding keyframe remains unchanged');
+  assert.deepEqual(updatedOriginal.keyframes[2], original.keyframes[1], 'the following keyframe remains unchanged');
+  assert.equal(updatedOriginal.keyframes[1].x, 175);
+  assert.equal(updatedOriginal.keyframes[1].easing, 'ease-in-out');
   const createdLayer = scene.layers.find(item => item.id === layer.layer.id);
   const createdObject = createdLayer.objects.find(item => item.id === drawn.object.id);
   assert.equal(createdLayer.locked, false);
-  assert.equal(createdObject.stroke, '#ff0000');
-  assert.equal(createdObject.strokeWidth, 6);
-  assert.deepEqual(createdObject.keyframes.map(item => item.frame), [12]);
-  assert.equal(createdObject.keyframes[0].x, 175);
-  assert.equal(createdObject.keyframes[0].easing, 'ease-in-out');
+  assert.equal(createdObject.kind, 'path');
+  assert.deepEqual(createdObject.points, [{ x: 100, y: 120 }, { x: 145, y: 150 }, { x: 190, y: 180 }]);
   const lockedAttempt = spawnSync(process.execPath, [script], {
     input: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'studio_create_drawing_object', arguments: {
       name: 'episode.rimanim', sceneId: 'scene-valid', layerId: 'layer-locked', expectedSha256: edited.sha256,
