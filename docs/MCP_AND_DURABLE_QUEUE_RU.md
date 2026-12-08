@@ -33,6 +33,9 @@ npm run mcp
 | `studio_read_project` | чтение проекта и SHA-256 для optimistic concurrency |
 | `studio_read_scene` | чтение сцены по ID |
 | `studio_read_character` | чтение Character DNA по ID |
+| `studio_create_character_dna` | создание нового Character DNA с полной проверкой схемы |
+| `studio_add_character_to_scene` | добавление Character DNA в сцену как отдельного анимируемого экземпляра |
+| `studio_remove_character_instance` | удаление экземпляра из сцены без удаления Character DNA |
 | `studio_update_character_dna` | обновление разблокированного Character DNA с полной Zod-валидацией и snapshot |
 | `studio_set_character_lock` | явная блокировка/разблокировка Character DNA с проверкой ожидаемого состояния |
 | `studio_create_layer` | создание слоя в существующей сцене без замены других слоёв |

@@ -137,13 +137,16 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 39, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 42, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_read_project'));
   assert.ok(names.includes('studio_project_summary'));
   assert.ok(names.includes('studio_read_scene'));
   assert.ok(names.includes('studio_read_character'));
+  assert.ok(names.includes('studio_create_character_dna'));
+  assert.ok(names.includes('studio_add_character_to_scene'));
+  assert.ok(names.includes('studio_remove_character_instance'));
   assert.ok(names.includes('studio_update_character_dna'));
   assert.ok(names.includes('studio_set_character_lock'));
   assert.ok(names.includes('studio_create_layer'));
@@ -362,6 +365,19 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   });
   value('studio_write_project', { name: 'character.rimanim', content: JSON.stringify(project) });
   let read = value('studio_read_project', { name: 'character.rimanim' });
+  const anna = { ...character, id: 'character-anna', name: 'Ання', description: 'Second cast member', locked: false, appearance: { hair: 'light', eyes: 'blue', clothing: 'cardigan', accessories: [] } };
+  let created = value('studio_create_character_dna', {
+    name: 'character.rimanim', expectedSha256: read.sha256, character: anna,
+  });
+  const added = value('studio_add_character_to_scene', {
+    name: 'character.rimanim', sceneId: 'scene-character', characterId: anna.id,
+    expectedSha256: created.sha256, instanceName: 'Ання', x: 420, y: 300,
+  });
+  assert.equal(added.instance.name, 'Ання');
+  assert.equal(added.instance.keyframes[0].frame, 1);
+  read = value('studio_read_project', { name: 'character.rimanim' });
+  assert.equal(read.project.characters.length, 2);
+  assert.equal(read.project.scenes[0].characters.length, 2);
   const lockedDna = invoke('studio_update_character_dna', {
     name: 'character.rimanim', characterId: character.id, expectedSha256: read.sha256,
     character: { ...character, name: 'Tampered' },
@@ -439,6 +455,13 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   assert.equal(read.project.scenes[0].characters[0].poseKeyframes[0].pose.root, -30);
   assert.equal(read.project.scenes[0].characters[0].poseKeyframes[1].pose.root, 10);
   assert.equal(read.project.scenes[0].characters[0].keyframes[1].x, 100);
+  const removed = value('studio_remove_character_instance', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: added.instance.id, expectedSha256: read.sha256,
+  });
+  assert.equal(removed.removedInstanceId, added.instance.id);
+  read = value('studio_read_project', { name: 'character.rimanim' });
+  assert.equal(read.project.scenes[0].characters.length, 1);
+  assert.ok(read.project.characters.some(item => item.id === anna.id), 'removing an instance preserves its Character DNA');
 });
 
 test('AI Director creates a versioned scene plan and headless SVG renderer evaluates exact keyframes', async t => {
