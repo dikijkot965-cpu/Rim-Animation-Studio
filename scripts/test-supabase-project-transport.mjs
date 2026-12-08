@@ -53,8 +53,18 @@ test('Supabase transport stores immutable project bytes and restores the authent
   assert.ok(calls.some(call=>call.url.includes('/rpc/rim_commit_project_revision')));
   assert.ok(calls.some(call=>call.url.includes('/assets-manifest.json')));
   const assetKey=[...objects.keys()].find(key=>key.endsWith('/assets/asset-1'));
+  const originalAssetBytes = new Uint8Array(objects.get(assetKey));
   objects.get(assetKey)[0]^=0xff;
   await assert.rejects(transport.getProjectRevision('episode.rimanim',revision),/integrity verification/);
+  objects.set(assetKey, originalAssetBytes);
+  const manifestKey=[...objects.keys()].find(key=>key.endsWith('/assets-manifest.json'));
+  const originalManifestBytes = new Uint8Array(objects.get(manifestKey));
+  objects.delete(manifestKey);
+  const legacyRevision = await transport.getProjectRevision('episode.rimanim',revision);
+  assert.deepEqual(legacyRevision.assets, []);
+  objects.set(manifestKey, originalManifestBytes);
+  objects.delete(assetKey);
+  await assert.rejects(transport.getProjectRevision('episode.rimanim',revision),/HTTP 404/);
   const frame=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(frame);frame.writeUInt32BE(13,8);frame.write('IHDR',12,'ascii');frame.writeUInt32BE(320,16);frame.writeUInt32BE(180,20);
   const uploadedFrame=await transport.uploadRenderFrame({projectId:'project-1',sceneId:'scene-1',renderId:'render-1',frameNumber:1,bytes:frame,width:320,height:180});
   assert.equal(uploadedFrame.path,userId+'/project-1/scene-1/render-1/frame-000001.png');
