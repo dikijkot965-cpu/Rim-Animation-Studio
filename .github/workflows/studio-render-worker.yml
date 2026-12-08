@@ -1,18 +1,6 @@
 name: RIM Studio Distributed Render Worker
 
-on:
-  workflow_dispatch:
-    inputs:
-      runtime_minutes:
-        description: "Maximum worker runtime (minutes)"
-        required: false
-        default: "20"
-        type: choice
-        options:
-          - "5"
-          - "10"
-          - "20"
-          - "25"
+on: workflow_dispatch
 
 permissions:
   contents: read
@@ -32,7 +20,7 @@ jobs:
       RIM_DISTRIBUTED_WORKER_ID: studio-gh-${{ github.run_id }}-${{ github.run_attempt }}
       RIM_DISTRIBUTED_CONCURRENCY: "1"
       RIM_RENDER_LEASE_SECONDS: "90"
-      RIM_DISTRIBUTED_MAX_RUNTIME_MS: ${{ inputs.runtime_minutes == '5' && '300000' || inputs.runtime_minutes == '10' && '600000' || inputs.runtime_minutes == '25' && '1500000' || '1200000' }}
+      RIM_DISTRIBUTED_MAX_RUNTIME_MS: "1200000"
     steps:
       - name: Validate server-side credentials
         shell: bash
