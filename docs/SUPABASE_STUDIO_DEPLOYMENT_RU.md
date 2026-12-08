@@ -30,24 +30,25 @@ The database migration history was initially empty. The following migrations are
 5. `20261208140220_cloud_project_sync_rls_initplan_fix`
 6. `20261208141507_studio_queue_revision_integrity`
 7. `20261208141532_studio_filename_regex_correction`
+8. `20261208142230_studio_queue_segment_validation`
 
 The queue table is protected by RLS and has no anon/authenticated table grants. Queue RPCs are executable by `service_role` only. The queue now has bounded identifiers and JSON payload/result sizes, constrained priority/error fields, and a terminal-state/completion-timestamp invariant. Retryable failures reset progress and return to `queued`; exhausted failures become terminal with `completed_at`.
 
-Project revision metadata is owner-scoped by RLS; the revision writer is `SECURITY INVOKER`, with authenticated execution and no anon/public execution. A composite foreign key now ensures a project head can reference only a revision with the same owner and filename. Revision rows cannot be updated or deleted by authenticated clients. Filename validation uses a literal-dot pattern and rejects traversal-like double dots. Private buckets: `rim-projects` (64 MiB per object) and `rim-render-artifacts` (2 GiB per object).
+Project revision metadata is owner-scoped by RLS; the revision writer is `SECURITY INVOKER`, with authenticated execution and no anon/public execution. A composite foreign key now ensures a project head can reference only a revision with the same owner and filename. Revision rows cannot be updated or deleted by authenticated clients. Filename validation uses a literal-dot pattern and rejects traversal-like double dots. Queue identifiers reject dot-only segments; idempotency keys are restricted to a bounded safe character set. Private buckets: `rim-projects` (64 MiB per object) and `rim-render-artifacts` (2 GiB per object).
 
 ## Verification
 
 - Project status: `ACTIVE_HEALTHY`.
-- Migration history: all seven versions listed by Supabase.
+- Migration history: all eight versions listed by Supabase.
 - Filename validation: `episode.rimanim` accepted; names without the literal dot rejected; RPC definition verified to use the corrected pattern.
 - Database transaction smoke test: retryable failure returned the job to `queued` with progress reset; exhausted retry became `failed` with a completion timestamp; invalid project identifiers were rejected.
 - Revision integrity: composite owner/name/revision foreign key is active.
 - Worker failure RPC: anon/authenticated execution denied; service_role execution granted.
-- Edge Function `studio-render`: deployed and ACTIVE, version 2, JWT verification enabled.
+- Edge Function `studio-render`: deployed and ACTIVE, version 3, JWT verification enabled.
 - Tables: `rim_render_jobs`, `rim_project_revisions`, `rim_project_heads` exist with RLS enabled.
 - Queue transactional smoke test: claim → heartbeat → finish succeeded inside a rolled-back transaction; null lease duration was rejected.
 - Revision RPC: verified `SECURITY INVOKER`, fixed `search_path`, anon execution denied, authenticated execution granted.
-- Supabase advisors: Studio-owned RLS init-plan warnings and authenticated SECURITY DEFINER warning were eliminated. Remaining warnings are on the untouched legacy `public.messages` table (duplicate permissive policies).
+- Supabase advisors: Studio-owned RLS init-plan warnings and authenticated SECURITY DEFINER warning were eliminated. Remaining warning-level findings are on the untouched legacy `public.messages` table (duplicate permissive policies). Informational findings: the render queue intentionally has no client-facing RLS policies because it has no anon/authenticated table grants; two indexes are currently unused because Studio tables are empty.
 - Edge Function `studio-render` now exposes authenticated enqueue, status and cancellation routes. It derives owner identity from a verified JWT, scopes idempotency keys per user, validates render paths and bounded render profiles, and keeps service-role access server-side.
 - Cloud Sync panel now supports email/password sign-in and account creation through Supabase Auth; the access and refresh tokens stay in component memory and are automatically refreshed before expiry. No Auth users existed at the last database inspection, so the first real sign-up/sign-in and authenticated project upload/restore remain unverified.
 - A browser-side `studioRenderTransport` client and automated contract tests are in `src/storage/studioRenderTransport.mjs` and `scripts/test-studio-render-transport.mjs`.
