@@ -148,7 +148,8 @@ async function commitProject(client, userId, name, projectInput, expectedSha256)
       if (await sha256Hex(existingBytes) !== sha256) throw new Error('Existing immutable object does not match the requested project SHA-256');
     }
   }
-  const { data: revisionId, error: commitError } = await client.rpc('rim_commit_project_revision', {
+  const { data: revisionId, error: commitError } = await client.rpc('rim_commit_project_revision_for_owner', {
+    p_owner_id: userId,
     p_name: name,
     p_sha256: sha256,
     p_bytes: bytes.byteLength,
