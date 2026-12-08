@@ -3,11 +3,15 @@ import { handleMcpMessage } from './core.mjs';
 
 const encoder = new TextEncoder();
 const MAX_REQUEST_BYTES = 5 * 1024 * 1024;
+const TOKEN_PREFIX = 'rim_mcp_';
+const TOKEN_HASH = /^[0-9a-f]{64}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function originHeaders(request: Request): Headers | null {
   const origin = request.headers.get('origin');
-  const allowed = (Deno.env.get('STUDIO_MCP_ALLOWED_ORIGINS') ?? '').split(',').map(value => value.trim()).filter(Boolean);
-  if (origin && !allowed.includes(origin)) return null;
+  const configured = (Deno.env.get('STUDIO_MCP_ALLOWED_ORIGINS') ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  const allowed = new Set(['https://dikijkot965-cpu.github.io', 'http://localhost:5173', ...configured]);
+  if (origin && !allowed.has(origin)) return null;
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -16,11 +20,15 @@ function originHeaders(request: Request): Headers | null {
   if (origin) {
     headers.set('Access-Control-Allow-Origin', origin);
     headers.set('Vary', 'Origin');
-    headers.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    headers.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     headers.set('Access-Control-Allow-Headers', 'authorization, apikey, content-type, mcp-protocol-version');
     headers.set('Access-Control-Expose-Headers', 'MCP-Protocol-Version');
   }
   return headers;
+}
+
+function json(data: unknown, status: number, headers: Headers): Response {
+  return new Response(JSON.stringify(data), { status, headers });
 }
 
 async function readJsonLimited(request: Request): Promise<unknown> {
@@ -44,34 +52,133 @@ async function readJsonLimited(request: Request): Promise<unknown> {
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
 }
 
+async function hashToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(token));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function createPersonalToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const binary = Array.from(bytes, value => String.fromCharCode(value)).join('');
+  return TOKEN_PREFIX + btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function createAuthClient(url: string, key: string, token: string) {
+  return createClient(url, key, {
+    global: { headers: { Authorization: 'Bearer ' + token } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
+function createServiceClient(url: string, serviceRoleKey: string) {
+  return createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
+async function authenticateUser(url: string, publishableKey: string, token: string) {
+  const client = createAuthClient(url, publishableKey, token);
+  const { data, error } = await client.auth.getUser(token);
+  if (error || !data.user) return null;
+  return data.user;
+}
+
+async function handleTokenRoute(request: Request, pathname: string, headers: Headers, url: string, publishableKey: string, serviceClient: ReturnType<typeof createServiceClient>): Promise<Response> {
+  const authorization = request.headers.get('authorization') ?? '';
+  if (!authorization.startsWith('Bearer ')) return json({ error: 'A signed-in RIM Studio account is required' }, 401, headers);
+  const userToken = authorization.slice(7).trim();
+  if (!userToken || userToken.startsWith(TOKEN_PREFIX)) return json({ error: 'Token management requires a Supabase user session, not an MCP key' }, 401, headers);
+  const user = await authenticateUser(url, publishableKey, userToken);
+  if (!user) return json({ error: 'Supabase access token is invalid or expired' }, 401, headers);
+
+  if (request.method === 'GET') {
+    const { data, error } = await serviceClient.from('rim_mcp_tokens')
+      .select('id,label,created_at,last_used_at,revoked_at')
+      .eq('owner_id', user.id).order('created_at', { ascending: false }).limit(20);
+    if (error) return json({ error: 'MCP token listing failed' }, 500, headers);
+    return json({ tokens: data ?? [] }, 200, headers);
+  }
+
+  if (request.method === 'POST' && /\/tokens\/?$/.test(pathname)) {
+    const body = await readJsonLimited(request) as Record<string, unknown>;
+    const label = typeof body?.label === 'string' ? body.label.trim().slice(0, 80) : 'Grok';
+    if (!label) return json({ error: 'Token label must not be empty' }, 400, headers);
+    const { count, error: countError } = await serviceClient.from('rim_mcp_tokens')
+      .select('id', { count: 'exact', head: true }).eq('owner_id', user.id).is('revoked_at', null);
+    if (countError) return json({ error: 'MCP token quota check failed' }, 500, headers);
+    if ((count ?? 0) >= 5) return json({ error: 'Maximum of five active MCP keys per account. Revoke an old key first.' }, 409, headers);
+    const token = createPersonalToken();
+    const tokenHash = await hashToken(token);
+    const { data, error } = await serviceClient.from('rim_mcp_tokens')
+      .insert({ owner_id: user.id, token_hash: tokenHash, label })
+      .select('id,label,created_at').single();
+    if (error || !data) return json({ error: 'Could not create personal MCP key' }, 500, headers);
+    return json({ token, credential: data, warning: 'Copy this key now. It cannot be retrieved again.' }, 201, headers);
+  }
+
+  const match = pathname.match(/\/tokens\/([^/]+)\/?$/);
+  if (request.method === 'DELETE' && match) {
+    const id = match[1];
+    if (!UUID.test(id)) return json({ error: 'Invalid MCP token ID' }, 400, headers);
+    const { data, error } = await serviceClient.from('rim_mcp_tokens')
+      .update({ revoked_at: new Date().toISOString() })
+      .eq('id', id).eq('owner_id', user.id).is('revoked_at', null)
+      .select('id').maybeSingle();
+    if (error) return json({ error: 'MCP token revocation failed' }, 500, headers);
+    if (!data) return json({ error: 'Active MCP key not found for this account' }, 404, headers);
+    return json({ revoked: true, id }, 200, headers);
+  }
+
+  return json({ error: 'Unsupported token management method' }, 405, headers);
+}
+
 Deno.serve(async (request: Request) => {
   const headers = originHeaders(request);
   if (!headers) return new Response(JSON.stringify({ error: 'Origin is not allowed' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
-  if (request.method !== 'POST') return new Response(JSON.stringify({ error: 'POST only' }), { status: 405, headers });
-  const authorization = request.headers.get('authorization') ?? '';
-  if (!authorization.startsWith('Bearer ')) return new Response(JSON.stringify({ error: 'A Supabase access token is required' }), { status: 401, headers });
+
   try {
     const url = Deno.env.get('SUPABASE_URL');
-    const key = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY');
-    if (!url || !key) throw new Error('Supabase URL or publishable key is not configured');
-    const token = authorization.slice(7).trim();
-    if (!token) return new Response(JSON.stringify({ error: 'A non-empty Supabase access token is required' }), { status: 401, headers });
-    const client = createClient(url, key, {
-      global: { headers: { Authorization: authorization } },
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
-    const { data: authData, error: authError } = await client.auth.getUser(token);
-    if (authError || !authData.user) return new Response(JSON.stringify({ error: 'Supabase access token is invalid or expired' }), { status: 401, headers });
+    const publishableKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY');
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!url || !publishableKey || !serviceRoleKey) throw new Error('Supabase URL, publishable key or server service-role key is not configured');
+    const serviceClient = createServiceClient(url, serviceRoleKey);
+    const pathname = new URL(request.url).pathname;
+    if (pathname.endsWith('/tokens') || /\/tokens\/[^/]+\/?$/.test(pathname)) {
+      return await handleTokenRoute(request, pathname, headers, url, publishableKey, serviceClient);
+    }
+    if (request.method !== 'POST') return json({ error: 'POST only' }, 405, headers);
+
+    const authorization = request.headers.get('authorization') ?? '';
+    if (!authorization.startsWith('Bearer ')) return json({ error: 'A personal MCP key or Supabase access token is required' }, 401, headers);
+    const bearer = authorization.slice(7).trim();
+    if (!bearer) return json({ error: 'Bearer token must not be empty' }, 401, headers);
+
+    let userId: string;
+    if (bearer.startsWith(TOKEN_PREFIX)) {
+      const tokenHash = await hashToken(bearer);
+      if (!TOKEN_HASH.test(tokenHash)) return json({ error: 'Invalid personal MCP key' }, 401, headers);
+      const { data: credential, error } = await serviceClient.from('rim_mcp_tokens')
+        .select('id,owner_id').eq('token_hash', tokenHash).is('revoked_at', null).maybeSingle();
+      if (error || !credential) return json({ error: 'Personal MCP key is invalid or revoked' }, 401, headers);
+      userId = credential.owner_id;
+      await serviceClient.from('rim_mcp_tokens').update({ last_used_at: new Date().toISOString() })
+        .eq('id', credential.id).eq('owner_id', userId).is('revoked_at', null);
+    } else {
+      const user = await authenticateUser(url, publishableKey, bearer);
+      if (!user) return json({ error: 'Supabase access token is invalid or expired' }, 401, headers);
+      userId = user.id;
+    }
+
     const message = await readJsonLimited(request);
-    const response = await handleMcpMessage(client, authData.user.id, message);
+    const response = await handleMcpMessage(serviceClient, userId, message);
     if (response === null) return new Response(null, { status: 202, headers });
     const responseBody = JSON.stringify(response);
-    if (encoder.encode(responseBody).byteLength > MAX_REQUEST_BYTES) return new Response(JSON.stringify({ error: 'MCP response exceeds the 5 MiB endpoint limit' }), { status: 413, headers });
+    if (encoder.encode(responseBody).byteLength > MAX_REQUEST_BYTES) return json({ error: 'MCP response exceeds the 5 MiB endpoint limit' }, 413, headers);
     return new Response(responseBody, { status: 200, headers });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const status = message.includes('5 MiB') ? 413 : message.includes('Unexpected end') || message.includes('JSON') ? 400 : 500;
-    return new Response(JSON.stringify({ error: message }), { status, headers });
+    const status = message.includes('5 MiB') ? 413 : message.includes('JSON') || message.includes('Unexpected end') ? 400 : 500;
+    return json({ error: message }, status, headers);
   }
 });
