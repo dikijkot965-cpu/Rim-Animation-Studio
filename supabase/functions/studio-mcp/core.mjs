@@ -20,6 +20,14 @@ export const MCP_TOOLS = [
   { name: 'studio_remove_character_instance', description: 'Remove a scene instance without deleting the Character DNA record.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','instanceId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_upsert_character_pose_keyframe', description: 'Create or replace a skeleton pose keyframe, validating bone IDs and per-bone rotation limits. Character DNA Lock does not freeze animation.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, pose: { type: 'object' }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','frame','pose'], additionalProperties: false } },
   { name: 'studio_upsert_character_transform_keyframe', description: 'Create or replace a character instance transform keyframe while preserving Character DNA Lock.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','frame','x','y','rotation','scaleX','scaleY'], additionalProperties: false } },
+
+  { name: 'studio_create_layer', description: 'Create a new editable layer in an owned scene.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerName: { type: 'string', minLength: 1, maxLength: 120 }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','layerName','expectedSha256'], additionalProperties: false } },
+  { name: 'studio_create_drawing_object', description: 'Create a validated rectangle, ellipse or path in an unlocked layer.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, kind: { type: 'string', enum: ['rect','ellipse','path'] }, x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 0, maximum: 100000 }, height: { type: 'number', minimum: 0, maximum: 100000 }, stroke: { type: 'string', maxLength: 64 }, fill: { type: 'string', maxLength: 64 }, strokeWidth: { type: 'number', minimum: 0, maximum: 1000 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } } }, required: ['name','sceneId','layerId','expectedSha256','kind','x','y','width','height'], additionalProperties: false } },
+  { name: 'studio_update_drawing_object', description: 'Update geometry and style of one object in an unlocked layer.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, patch: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 0, maximum: 100000 }, height: { type: 'number', minimum: 0, maximum: 100000 }, stroke: { type: 'string', maxLength: 64 }, fill: { type: 'string', maxLength: 64 }, strokeWidth: { type: 'number', minimum: 0, maximum: 1000 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } } }, additionalProperties: false } }, required: ['name','sceneId','layerId','objectId','expectedSha256','patch'], additionalProperties: false } },
+  { name: 'studio_upsert_object_keyframe', description: 'Create or replace one object transform keyframe with frame bounds and optimistic revision control.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','expectedSha256','frame','x','y','rotation','scaleX','scaleY','opacity'], additionalProperties: false } },
+  { name: 'studio_update_layer', description: 'Update layer name, visibility, lock state, opacity and z-order.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, patch: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 120 }, visible: { type: 'boolean' }, locked: { type: 'boolean' }, opacity: { type: 'number', minimum: 0, maximum: 1 }, zIndex: { type: 'number', minimum: -100000, maximum: 100000 } }, additionalProperties: false } }, required: ['name','sceneId','layerId','expectedSha256','patch'], additionalProperties: false } },
+  { name: 'studio_upsert_camera_keyframe', description: 'Create or replace one camera keyframe without disturbing neighboring keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','frame','x','y','zoom','rotation'], additionalProperties: false } },
+  { name: 'studio_delete_drawing_object', description: 'Delete one drawing object from an unlocked layer.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','layerId','objectId','expectedSha256'], additionalProperties: false } },
 ];
 
 export function validateProjectName(name) {
@@ -305,6 +313,123 @@ async function callTool(client, userId, name, args) {
         if (index >= 0) keys[index] = keyframe; else keys.push(keyframe);
         instance.keyframes = keys.sort((a, b) => a.frame - b.frame);
         return { keyframe };
+      });
+
+    case 'studio_create_layer':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        if (!scene) throw new Error('Scene not found');
+        if (scene.layers.length >= 100) throw new Error('Scene exceeds the 100-layer limit');
+        const layerName = args.layerName.trim();
+        if (!layerName || scene.layers.some(layer => layer.name === layerName)) throw new Error('Layer name must be unique and non-empty');
+        const zIndex = scene.layers.reduce((max, layer, index) => Math.max(max, layer.zIndex ?? index), -1) + 1;
+        const layer = { id: crypto.randomUUID(), name: layerName, visible: true, locked: false, opacity: 1, objects: [], zIndex };
+        scene.layers.push(layer); projectSchema.parse(project);
+        return { sceneId: scene.id, layer };
+      });
+    case 'studio_create_drawing_object':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        if (!scene) throw new Error('Scene not found');
+        const layer = scene.layers.find(item => item.id === args.layerId);
+        if (!layer) throw new Error('Layer not found');
+        if (layer.locked) throw new Error('Target layer is locked');
+        const count = scene.layers.reduce((sum, item) => sum + item.objects.length, 0);
+        if (count >= 5000 || layer.objects.length >= 1000) throw new Error('Drawing-object limit reached');
+        if (args.kind === 'path') {
+          if (!Array.isArray(args.points) || args.points.length < 2 || args.points.length > 10000) throw new Error('Path objects require 2 to 10,000 points');
+          for (const point of args.points) { finite(point.x, 'Path point x'); finite(point.y, 'Path point y'); }
+        } else if (args.points !== undefined) throw new Error('Only path objects may contain points');
+        const object = { id: crypto.randomUUID(), kind: args.kind, x: finite(args.x, 'Object x'), y: finite(args.y, 'Object y'), width: finite(args.width, 'Object width', 0, 100000), height: finite(args.height, 'Object height', 0, 100000), stroke: safeColor(args.stroke ?? '#222222', 'Object stroke'), fill: safeColor(args.fill ?? 'transparent', 'Object fill'), strokeWidth: finite(args.strokeWidth ?? 2, 'Object stroke width', 0, 1000), opacity: finite(args.opacity ?? 1, 'Object opacity', 0, 1), ...(args.kind === 'path' ? { points: args.points.map(point => ({ x: point.x, y: point.y })) } : {}) };
+        layer.objects.push(object); projectSchema.parse(project);
+        return { sceneId: scene.id, layerId: layer.id, object };
+      });
+    case 'studio_update_drawing_object':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        const layer = scene?.layers.find(item => item.id === args.layerId);
+        if (!scene || !layer) throw new Error('Scene or layer not found');
+        if (layer.locked) throw new Error('Target layer is locked');
+        const object = layer.objects.find(item => item.id === args.objectId);
+        if (!object) throw new Error('Drawing object not found');
+        const patch = args.patch;
+        const allowed = new Set(['x','y','width','height','stroke','fill','strokeWidth','opacity','points']);
+        if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !allowed.has(key))) throw new Error('Object patch contains unsupported fields');
+        const next = { ...object };
+        for (const key of ['x','y','width','height','strokeWidth','opacity']) if (patch[key] !== undefined) {
+          const limits = key === 'width' || key === 'height' ? [0,100000] : key === 'strokeWidth' ? [0,1000] : key === 'opacity' ? [0,1] : [-100000,100000];
+          next[key] = finite(patch[key], 'Object ' + key, limits[0], limits[1]);
+        }
+        if (patch.stroke !== undefined) next.stroke = safeColor(patch.stroke, 'Object stroke');
+        if (patch.fill !== undefined) next.fill = safeColor(patch.fill, 'Object fill');
+        if (patch.points !== undefined) {
+          if (object.kind !== 'path' || !Array.isArray(patch.points) || patch.points.length < 2 || patch.points.length > 10000) throw new Error('Only path objects accept 2 to 10,000 points');
+          next.points = patch.points.map(point => ({ x: finite(point.x, 'Path point x'), y: finite(point.y, 'Path point y') }));
+        }
+        layer.objects[layer.objects.findIndex(item => item.id === object.id)] = next; projectSchema.parse(project);
+        return { sceneId: scene.id, layerId: layer.id, object: next };
+      });
+    case 'studio_upsert_object_keyframe':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        if (!scene || args.frame > scene.durationFrames) throw new Error('Scene not found or keyframe exceeds scene duration');
+        const layer = scene.layers.find(item => item.id === args.layerId);
+        if (!layer || layer.locked) throw new Error('Layer not found or is locked');
+        const object = layer.objects.find(item => item.id === args.objectId);
+        if (!object) throw new Error('Drawing object not found');
+        const keys = object.keyframes ?? [];
+        if (keys.length >= 1000 && !keys.some(key => key.frame === args.frame)) throw new Error('Object keyframe limit reached');
+        if (new Set(keys.map(key => key.frame)).size !== keys.length) throw new Error('Existing object keyframes contain duplicate frame positions');
+        const index = keys.findIndex(key => key.frame === args.frame);
+        if (index >= 0 && args.replaceExisting !== true) throw new Error('Keyframe exists; set replaceExisting=true to replace it');
+        const previous = index >= 0 ? keys[index] : null;
+        const keyframe = { id: previous?.id ?? crypto.randomUUID(), frame: args.frame, x: finite(args.x,'x'), y: finite(args.y,'y'), rotation: finite(args.rotation,'rotation',-360000,360000), scaleX: finite(args.scaleX,'scaleX',0.01,100), scaleY: finite(args.scaleY,'scaleY',0.01,100), opacity: finite(args.opacity,'opacity',0,1), ...((args.easing ?? previous?.easing) ? { easing: args.easing ?? previous.easing } : {}) };
+        object.keyframes = [...keys.filter(key => key.frame !== args.frame), keyframe].sort((a,b) => a.frame-b.frame);
+        projectSchema.parse(project); return { sceneId: scene.id, layerId: layer.id, objectId: object.id, keyframe };
+      });
+    case 'studio_update_layer':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        const layer = scene?.layers.find(item => item.id === args.layerId);
+        if (!scene || !layer) throw new Error('Scene or layer not found');
+        const patch = args.patch;
+        const allowed = new Set(['name','visible','locked','opacity','zIndex']);
+        if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !allowed.has(key))) throw new Error('Layer patch contains unsupported fields');
+        if (layer.locked && !(Object.keys(patch).length === 1 && patch.locked === false)) throw new Error('A locked layer must be explicitly unlocked before editing metadata');
+        const next = { ...layer };
+        if (patch.name !== undefined) { const name = patch.name.trim(); if (!name || scene.layers.some(item => item.id !== layer.id && item.name === name)) throw new Error('Layer name must be unique and non-empty'); next.name = name; }
+        if (patch.visible !== undefined) next.visible = patch.visible;
+        if (patch.locked !== undefined) next.locked = patch.locked;
+        if (patch.opacity !== undefined) next.opacity = finite(patch.opacity,'Layer opacity',0,1);
+        if (patch.zIndex !== undefined) next.zIndex = finite(patch.zIndex,'Layer zIndex',-100000,100000);
+        scene.layers[scene.layers.findIndex(item => item.id === layer.id)] = next; projectSchema.parse(project);
+        return { sceneId: scene.id, layer: next };
+      });
+    case 'studio_upsert_camera_keyframe':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        if (!scene || args.frame > scene.durationFrames) throw new Error('Scene not found or camera keyframe exceeds scene duration');
+        const camera = scene.camera ?? { x: project.settings.width / 2, y: project.settings.height / 2, zoom: 1, rotation: 0 };
+        const keys = camera.keyframes ?? [];
+        if (keys.length >= 1000 && !keys.some(key => key.frame === args.frame)) throw new Error('Camera keyframe limit reached');
+        if (new Set(keys.map(key => key.frame)).size !== keys.length) throw new Error('Existing camera keyframes contain duplicate frame positions');
+        const index = keys.findIndex(key => key.frame === args.frame);
+        if (index >= 0 && args.replaceExisting !== true) throw new Error('Camera keyframe exists; set replaceExisting=true to replace it');
+        const previous = index >= 0 ? keys[index] : null;
+        const keyframe = { id: previous?.id ?? crypto.randomUUID(), frame: args.frame, x: finite(args.x,'Camera x'), y: finite(args.y,'Camera y'), zoom: finite(args.zoom,'Camera zoom',0.1,8), rotation: finite(args.rotation,'Camera rotation',-360,360), ...((args.easing ?? previous?.easing) ? { easing: args.easing ?? previous.easing } : {}) };
+        scene.camera = { ...camera, keyframes: [...keys.filter(key => key.frame !== args.frame), keyframe].sort((a,b) => a.frame-b.frame) };
+        projectSchema.parse(project); return { sceneId: scene.id, keyframe };
+      });
+    case 'studio_delete_drawing_object':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        const layer = scene?.layers.find(item => item.id === args.layerId);
+        if (!scene || !layer) throw new Error('Scene or layer not found');
+        if (layer.locked) throw new Error('Target layer is locked');
+        const index = layer.objects.findIndex(item => item.id === args.objectId);
+        if (index < 0) throw new Error('Drawing object not found');
+        const [deleted] = layer.objects.splice(index, 1); projectSchema.parse(project);
+        return { sceneId: scene.id, layerId: layer.id, deletedObjectId: deleted.id };
       });
     default:
       throw new Error('Tool is not implemented by the remote Studio MCP endpoint: ' + name);
