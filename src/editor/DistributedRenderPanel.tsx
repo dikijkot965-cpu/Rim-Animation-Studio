@@ -140,9 +140,9 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
 
   const cancel = async () => {
     const controller = controllerRef.current;
-    if (!controller) return;
     const currentTransport = transportRef.current;
-    controller.abort();
+    if (!controller && !(currentTransport && jobId)) return;
+    controller?.abort();
     if (currentTransport && jobId) {
       try {
         const result = await currentTransport.cancel(jobId);
@@ -150,7 +150,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
       } catch (error) {
         setStatus('Не удалось подтвердить отмену задания: ' + (error instanceof Error ? error.message : String(error)));
       }
-    } else {
+    } else if (controller) {
       setStatus('Останавливается подготовка кадров…');
     }
   };
@@ -167,6 +167,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
     </label>
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}>
       <button style={action} onClick={busy ? cancel : start} disabled={!busy && (!configured || !scene || !transport)}>{busy ? 'Остановить подготовку / отменить' : 'Сформировать кадры и поставить в очередь'}</button>
+      {!busy && jobId && transport && <button style={action} onClick={cancel}>Отменить активное задание</button>}
       {outputUrl && <a href={outputUrl} target="_blank" rel="noreferrer" style={{ ...action, textDecoration: 'none' }}>Открыть MP4</a>}
     </div>
     <div role="status" aria-live="polite" style={{ fontSize: 12, color: '#c3cec5', marginTop: 9 }}>{status}</div>
