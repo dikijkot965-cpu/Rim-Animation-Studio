@@ -1,9 +1,9 @@
 # RIM Animation Studio — актуальный технический статус
 
-**Срез:** 2026-12-08  
+**Срез:** 2026-12-08 · incremental AI drawing MCP milestone  
 **Версия:** 0.9.0 development snapshot  
 **Основная ветка:** `main`  
-**Срез HEAD при подготовке документа:** `dad5ca14d72aa62861ff8afe6f6fc5f552ea1a5e`
+**Срез HEAD при подготовке документа:** `1a4ddb01286b163a73476d5cc0a1a5653d9dcbfb`
 
 > Документ заменяет устаревший срез от 2026-12-06. Наличие UI или исходного кода не считается доказательством производственной готовности: статус каждой подсистемы ниже отделяет реализованный код, автоматические проверки и непроверенные внешние зависимости.
 
@@ -73,11 +73,11 @@ RIM Animation Studio уже является работающим 2D-редак�
 
 ### Полный Node.js MCP server
 
-`services/mcp-server/server.mjs` предоставляет 28 инструментов, локальный stdio и stateless Streamable HTTP:
+`services/mcp-server/server.mjs` предоставляет 36 инструментов, локальный stdio и stateless Streamable HTTP:
 - чтение проектов, сцен, Character DNA и ревизий;
 - запись проекта с полной Zod-проверкой, SHA-256 optimistic concurrency и snapshot до изменения;
 - восстановление предыдущей ревизии;
-- создание сцены из AI Director plan;
+- создание сцены из AI Director plan;\n- создание слоёв и векторных объектов в существующих сценах;\n- точечное изменение геометрии/стиля объекта и отдельного ключевого кадра без перезаписи соседних кадров;
 - headless SVG и MP4 rendering;
 - управление render jobs;
 - AI Director analysis, QC repair proposals и durable multi-stage task orchestration;
@@ -97,7 +97,7 @@ HTTP transport поддерживает раздельные Bearer credentials:
 - `studio_ai_director_plan`;
 - `studio_quality_repair_plan`.
 
-Это **analysis-only endpoint**: он не сохраняет проекты, не изменяет сцены, не запускает FFmpeg и не предоставляет все 28 инструментов Node MCP.
+Это **analysis-only endpoint**: он не сохраняет проекты, не изменяет сцены, не запускает FFmpeg и не предоставляет все 36 инструментов Node MCP.
 
 ### Что это означает на практике
 
