@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
+
+test('Studio revision ownership is enforced by a composite foreign key', async () => {
+  const sql = await read('supabase/migrations/20261208141507_studio_queue_revision_integrity.sql');
+  assert.match(sql, /unique\s*\(owner_id,\s*name,\s*id\)/i);
+  assert.match(sql, /foreign key\s*\(owner_id,\s*name,\s*revision_id\)/i);
+  assert.match(sql, /references\s+public\.rim_project_revisions\s*\(owner_id,\s*name,\s*id\)/i);
+});
+
+test('render queue SQL bounds payloads and preserves terminal timestamp invariants', async () => {
+  const sql = await read('supabase/migrations/20261208141507_studio_queue_revision_integrity.sql');
+  assert.match(sql, /octet_length\(payload::text\)\s*<=\s*65536/i);
+  assert.match(sql, /octet_length\(result::text\)\s*<=\s*16384/i);
+  assert.match(sql, /status in \('succeeded','failed','cancelled'\) and completed_at is not null/i);
+  assert.match(sql, /status in \('queued','leased','running'\) and completed_at is null/i);
+  assert.match(sql, /progress = case when attempts < max_attempts then 0 else progress end/i);
+  assert.match(sql, /completed_at = case when attempts < max_attempts then null else now\(\) end/i);
+});
+
+test('filename correction uses an explicit literal dot and hardened invoker RPC', async () => {
+  const sql = await read('supabase/migrations/20261208141532_studio_filename_regex_correction.sql');
+  assert.match(sql, /\[\.\]rimanim\$/);
+  assert.match(sql, /security invoker/i);
+  assert.match(sql, /p_storage_path is distinct from v_user::text/i);
+  assert.doesNotMatch(sql, /\\\\\.rimanim/);
+});
+
+test('deployed render API requires verified user identity and scopes all jobs', async () => {
+  const source = await read('supabase/functions/studio-render/index.ts');
+  assert.match(source, /auth\.getUser\(\)/);
+  assert.match(source, /verify_jwt=true|verify_jwt/i);
+  assert.match(source, /ownerId: user\.id/);
+  assert.match(source, /payload->>ownerId/);
+  assert.match(source, /render_paths_must_be_inside_user_project_namespace/);
+  assert.match(source, /user\.id \+ ":" \+ idempotencyKey/);
+  assert.match(source, /SUPABASE_SERVICE_ROLE_KEY/);
+});
