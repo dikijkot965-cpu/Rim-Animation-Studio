@@ -137,6 +137,8 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', () => {
   const names = mcpTools.map(tool => tool.name);
+  assert.equal(names.length, 39, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_read_project'));
   assert.ok(names.includes('studio_project_summary'));
