@@ -140,6 +140,9 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_project_summary'));
   assert.ok(names.includes('studio_read_scene'));
   assert.ok(names.includes('studio_read_character'));
+  assert.ok(names.includes('studio_update_character_dna'));
+  assert.ok(names.includes('studio_set_character_lock'));
+  assert.ok(names.includes('studio_upsert_character_pose_keyframe'));
   assert.ok(names.includes('studio_list_project_revisions'));
   assert.ok(names.includes('studio_restore_project_revision'));
   assert.ok(names.includes('studio_write_project'));
@@ -297,6 +300,110 @@ test('MCP project updates create immutable snapshots and restore with optimistic
   assert.ok(restored.sha256);
   assert.equal(invoke('studio_read_project', { name: 'test.rimanim' }).project.name, 'original');
   assert.equal(invoke('studio_list_project_revisions', { name: 'test.rimanim' }).revisions.length, 2);
+});
+
+test('MCP edits Character DNA and pose keyframes with Character Lock and revision protection', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'rim-mcp-character-edit-'));
+  t.after(async () => { await rm(root, { recursive: true, force: true }); });
+  const script = resolve('services/mcp-server/server.mjs');
+  const invoke = (name, args) => {
+    const input = [
+      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }),
+    ].join('\n') + '\n';
+    const child = spawnSync(process.execPath, [script], {
+      input, encoding: 'utf8', timeout: 5000,
+      env: { ...process.env, RIM_PROJECT_DIR: root },
+    });
+    assert.equal(child.status, 0, child.stderr);
+    return JSON.parse(child.stdout.trim().split('\n')[1]).result;
+  };
+  const value = (name, args) => {
+    const result = invoke(name, args);
+    assert.equal(result.isError, false, result.content?.[0]?.text);
+    return JSON.parse(result.content[0].text);
+  };
+  const character = {
+    id: 'character-kot', name: 'Кот', description: 'Original DNA', palette: ['#202020'],
+    locked: true, referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: 'dark', eyes: 'green', clothing: 'hoodie', accessories: [] },
+    skeleton: { rootBoneId: 'root', bones: [
+      { id: 'root', name: 'Root', parentId: null, length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
+    ] },
+  };
+  const project = validProject({
+    id: 'character-project',
+    characters: [character],
+    scenes: [{
+      id: 'scene-character', name: 'Character scene', durationFrames: 24, background: '#ffffff',
+      layers: [], characters: [{
+        id: 'instance-kot', characterId: character.id, name: 'Кот',
+        keyframes: [{ id: 'transform-1', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }],
+        poseKeyframes: [],
+      }],
+    }],
+  });
+  value('studio_write_project', { name: 'character.rimanim', content: JSON.stringify(project) });
+  let read = value('studio_read_project', { name: 'character.rimanim' });
+  const lockedDna = invoke('studio_update_character_dna', {
+    name: 'character.rimanim', characterId: character.id, expectedSha256: read.sha256,
+    character: { ...character, name: 'Tampered' },
+  });
+  assert.equal(lockedDna.isError, true);
+  assert.match(lockedDna.content[0].text, /Character is locked/);
+  const bypass = invoke('studio_write_project', {
+    name: 'character.rimanim', expectedSha256: read.sha256,
+    content: JSON.stringify({ ...project, characters: [{ ...character, name: 'Tampered' }] }),
+  });
+  assert.equal(bypass.isError, true);
+  assert.match(bypass.content[0].text, /locked Character DNA/);
+
+  let saved = value('studio_set_character_lock', {
+    name: 'character.rimanim', characterId: character.id, expectedSha256: read.sha256,
+    expectedLocked: true, locked: false,
+  });
+  const unlocked = { ...character, locked: false, name: 'Кот — revised', description: 'Updated by MCP' };
+  saved = value('studio_update_character_dna', {
+    name: 'character.rimanim', characterId: character.id, expectedSha256: saved.sha256, character: unlocked,
+  });
+  assert.equal(saved.snapshotCreated, true);
+  let pose = value('studio_upsert_character_pose_keyframe', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: saved.sha256, frame: 12, pose: { root: 45 }, easing: 'ease-in-out',
+  });
+  assert.equal(pose.keyframe.pose.root, 45);
+  const duplicate = invoke('studio_upsert_character_pose_keyframe', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: pose.sha256, frame: 12, pose: { root: 20 },
+  });
+  assert.equal(duplicate.isError, true);
+  assert.match(duplicate.content[0].text, /already exists/);
+  pose = value('studio_upsert_character_pose_keyframe', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: pose.sha256, frame: 12, pose: { root: -30 }, replaceExisting: true,
+  });
+  assert.equal(pose.keyframe.pose.root, -30);
+  const invalidBone = invoke('studio_upsert_character_pose_keyframe', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: pose.sha256, frame: 18, pose: { missing: 10 },
+  });
+  assert.equal(invalidBone.isError, true);
+  assert.match(invalidBone.content[0].text, /unknown skeleton bone/);
+  saved = value('studio_set_character_lock', {
+    name: 'character.rimanim', characterId: character.id, expectedSha256: pose.sha256,
+    expectedLocked: false, locked: true,
+  });
+  const lockedPose = invoke('studio_upsert_character_pose_keyframe', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: saved.sha256, frame: 18, pose: { root: 10 },
+  });
+  assert.equal(lockedPose.isError, true);
+  assert.match(lockedPose.content[0].text, /Character is locked/);
+  read = value('studio_read_project', { name: 'character.rimanim' });
+  assert.equal(read.project.characters[0].name, 'Кот — revised');
+  assert.equal(read.project.characters[0].locked, true);
+  assert.equal(read.project.scenes[0].characters[0].poseKeyframes[0].pose.root, -30);
 });
 
 test('AI Director creates a versioned scene plan and headless SVG renderer evaluates exact keyframes', async t => {
@@ -767,6 +874,8 @@ test('MCP HTTP supports distinct read-only and write-capable credentials', async
 
   const readAllowed = await call(readToken, 'studio_list_projects');
   assert.equal(readAllowed.status, 200, 'read-only credentials can invoke project listing');
+  const characterWriteDenied = await call(readToken, 'studio_set_character_lock', { name: 'blocked.rimanim', characterId: 'character-1', expectedSha256: 'a'.repeat(64), expectedLocked: true, locked: false });
+  assert.equal(characterWriteDenied.status, 403, 'read-only credentials cannot change Character Lock');
   const writeDenied = await call(readToken, 'studio_write_project', { name: 'blocked.rimanim', content: '{}' });
   assert.equal(writeDenied.status, 403, 'read-only credentials cannot invoke project mutation tools');
   assert.match((await writeDenied.json()).error, /read-only/);
