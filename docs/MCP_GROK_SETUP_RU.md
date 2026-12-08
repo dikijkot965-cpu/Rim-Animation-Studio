@@ -1,25 +1,67 @@
-# RIM Animation Studio MCP — Grok connection
+# RIM Studio — подключение Grok через персональный MCP
 
-Public analysis-only MCP endpoint:
+## Что пользователь получает
 
-`https://rim-animation-mcp.dikijkot965.workers.dev/mcp`
+RIM Studio использует один Supabase Auth аккаунт для облачного хранения и внешнего AI-доступа. MCP endpoint принимает только действующий пользовательский access token. Вызовы выполняются от имени этого пользователя через Supabase Auth; RLS ограничивает доступ его собственными проектами.
 
-Health check:
+**Endpoint**
 
-`https://rim-animation-mcp.dikijkot965.workers.dev/healthz`
+`https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp`
 
-Transport: stateless Streamable HTTP, JSON-RPC 2.0, MCP protocol version `2025-03-26`. No authentication is required because this edge endpoint has no project database, no write operations and no persistent storage.
+Транспорт: stateless MCP over HTTP, JSON-RPC 2.0. Endpoint не является публичным анонимным инструментом: каждый запрос требует `apikey` и пользовательский `Authorization: Bearer <access-token>`.
 
-## Tools
+## Регистрация в Studio
 
-- `studio_capabilities` — returns the endpoint's capabilities and explicit deployment boundaries.
-- `studio_ai_director_plan` — accepts a schema-v1 `.rimanim` project object and a scene ID, then creates a deterministic production plan covering Character Studio, Scene Studio, Animation, Quality Control, Render and Delivery.
-- `studio_quality_repair_plan` — accepts a QC report and scene revision, then returns minimal repair proposals. It never mutates a scene.
+1. Откройте RIM Studio.
+2. Нажмите **«Аккаунт · AI»** в правой части верхней панели.
+3. Откройте вкладку **«Регистрация»**.
+4. Введите email и пароль и нажмите **«Создать аккаунт»**.
+5. Если включено подтверждение email, подтвердите адрес по письму и вернитесь во вкладку **«Вход»**.
+6. Войдите. Сессия сохраняется в локальном хранилище браузера и автоматически обновляется через refresh token.
+7. В блоке **«Подключить Grok через MCP»** нажмите **«Скопировать конфигурацию MCP»**.
 
-## Grok
+URL проекта и publishable key уже встроены в сборку Studio. Пользователю не нужно создавать или вводить отдельный Supabase проект.
 
-Add a custom MCP server using the Streamable HTTP transport and the URL above. No bearer token is required for this analysis-only endpoint.
+## Grok CLI
 
-## Important boundaries
+Вставьте скопированную конфигурацию в совместимый MCP config Grok либо используйте команду, заменив `<ACCESS_TOKEN>` на текущий access token из конфигурации:
 
-This endpoint is a real, publicly deployed MCP service for testing protocol connectivity and the AI Director/QC analysis tools. It processes only the project/report payload explicitly sent with a tool call and does not persist it. It does not yet expose the full Node.js filesystem project tools, Supabase cloud storage, durable task store, distributed render queue or FFmpeg execution. Those require the separate Node.js MCP/worker services and a dedicated RIM Animation Studio Supabase project.
+```bash
+grok mcp add --transport http rim-studio https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp --header "apikey: sb_publishable_SedZKtuQpklpAAYanh_1HA_HN-JgVQc" --header "Authorization: Bearer <ACCESS_TOKEN>"
+```
+
+## Grok app / Remote MCP connector
+
+В интерфейсе Grok добавьте Custom/Remote MCP connector:
+
+- Server URL: endpoint выше.
+- Authentication: Bearer token / API key — значение текущего Supabase access token.
+- Дополнительный HTTP header: `apikey` со значением publishable key выше.
+
+После подключения попросите Grok вызвать `studio_list_projects`. Это проверяет реальную авторизацию и список проектов текущего аккаунта.
+
+## Доступные remote tools
+
+Текущий Supabase Edge MCP публикует 14 инструментов для чтения/записи проектов и работы с Character DNA и анимационными трансформациями. Главный инструмент полного изменения документа — `studio_write_project`: он валидирует .rimanim и использует optimistic concurrency; существующий проект нельзя перезаписать без актуального SHA-256. Остальные инструменты позволяют читать сцены и персонажей, создавать/обновлять Character DNA, управлять блокировкой и ключевыми кадрами персонажей.
+
+Полный Node.js MCP в `services/mcp-server/server.mjs` имеет более широкий набор локальных инструментов, включая операции с векторными объектами, motion clips, durable tasks и рендеринг. Он **не должен считаться удалённым аккаунтным MCP** до отдельного развёртывания с проверкой JWT и привязкой всех операций к `auth.uid()`. Нельзя подключать к Grok текущий локальный MCP через общий статический административный токен.
+
+## Срок действия и безопасность
+
+- Access token ограничен сроком действия (обычно около часа); Studio обновляет сессию автоматически, но Grok CLI с уже скопированным статическим заголовком не получает новый токен автоматически. После истечения нужно обновить конфигурацию Grok.
+- Не отправляйте скопированную конфигурацию в публичные чаты, GitHub или сторонние сайты: она содержит bearer credential.
+- Не используйте service-role key. Он не нужен клиенту и никогда не должен попадать в браузер или Grok.
+- RLS и проверка владельца проекта остаются обязательными для каждой операции.
+- Выход из Studio очищает локальную сессию и отзывает refresh session; уже выданный JWT может оставаться валидным до истечения срока действия.
+
+## Production rendering — отдельная граница
+
+Удалённый Edge MCP пока не выполняет Node.js/FFmpeg внутри себя. Распределённая очередь Supabase и Render Worker существуют отдельно. Сквозной удалённый цикл Grok → проект → PNG frames → очередь → FFmpeg → MP4 нельзя объявлять завершённым, пока не развёрнут постоянно доступный Node renderer/worker и не пройден тест реального MP4 по пользовательскому JWT. Текущий GitHub Actions worker — временный запуск, а не постоянно работающий сервис.
+
+## Проверки
+
+- Edge Function `studio-mcp`: ACTIVE; JWT gateway verification включён.
+- Authenticated request: требуется пользовательский JWT, проверяемый через Supabase Auth.
+- Project access: выполняется через user-scoped Supabase client и RLS.
+- Изоляция: запросы не могут указать другого владельца и получить чужие project heads/revisions.
+- Реальный тест Grok требует зарегистрировать пользователя и выполнить первый вход.
