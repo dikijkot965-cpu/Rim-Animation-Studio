@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { RimProject } from '../core/types';
 import { renderSceneFrame } from '../animation/videoExport';
@@ -10,7 +10,12 @@ const action: CSSProperties = { padding: '8px 12px', borderRadius: 6, border: '1
 const SEGMENT = /^[A-Za-z0-9._-]{1,120}$/;
 const MAX_FRAME_BYTES = 12 * 1024 * 1024;
 const MAX_JOB_BYTES = 2 * 1024 * 1024 * 1024;
-const delay = (ms: number) => new Promise(resolve => window.setTimeout(resolve, ms));
+const delay = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal.aborted) { reject(new DOMException('Рендер отменён.', 'AbortError')); return; }
+  const timer = window.setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, ms);
+  const abort = () => { window.clearTimeout(timer); signal.removeEventListener('abort', abort); reject(new DOMException('Рендер отменён.', 'AbortError')); };
+  signal.addEventListener('abort', abort, { once: true });
+});
 const pngBlob = (canvas: HTMLCanvasElement) => new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Не удалось закодировать PNG-кадр.')), 'image/png'));
 
 export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessToken }: Props) {
@@ -20,6 +25,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState('Распределённый рендер использует приватное хранилище и очередь Supabase. Для выполнения нужен запущенный worker.');
   const [outputUrl, setOutputUrl] = useState<string | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
   const scene = useMemo(() => project.scenes.find(item => item.id === sceneId) ?? project.scenes[0], [project.scenes, sceneId]);
   const configured = /^https:\/\//i.test(supabaseUrl) && anonKey.length >= 20 && accessToken.length > 0;
   const transport = useMemo(() => {
@@ -28,7 +34,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
     catch { return null; }
   }, [configured, supabaseUrl, anonKey, accessToken]);
 
-  const uploadFrame = async (prefix: string, frame: number, blob: Blob) => {
+  const uploadFrame = async (prefix: string, frame: number, blob: Blob, signal: AbortSignal) => {
     if (blob.size < 24 || blob.size > MAX_FRAME_BYTES) throw new Error(`PNG кадра ${frame} имеет недопустимый размер.`);
     const name = 'frame-' + String(frame).padStart(6, '0') + '.png';
     const path = prefix + '/' + name;
@@ -37,7 +43,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
     const response = await fetch(base + '/storage/v1/object/rim-render-artifacts/' + encoded, {
       method: 'POST',
       headers: { apikey: anonKey, authorization: 'Bearer ' + accessToken, 'content-type': 'image/png', 'cache-control': '3600' },
-      body: blob,
+      body: blob, signal,
     });
     if (!response.ok) throw new Error(`Загрузка кадра ${frame} отклонена хранилищем (HTTP ${response.status}).`);
   };
@@ -56,6 +62,8 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
       setStatus('Параметры рендера выходят за пределы очереди: 2–3840×2–2160 (чётные размеры), 1–60 FPS, до 10 800 кадров.'); return;
     }
     setBusy(true); setJobId(null); setOutputUrl(null); setProgress(0);
+    const controller = new AbortController();
+    controllerRef.current = controller;
     try {
       const userId = transport.userId;
       const runId = crypto.randomUUID();
@@ -66,14 +74,16 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
       if (!context) throw new Error('Браузер не создал Canvas 2D context.');
       let totalBytes = 0;
       for (let frame = 1; frame <= frameCount; frame += 1) {
+        if (controller.signal.aborted) throw new DOMException('Рендер отменён.', 'AbortError');
         renderSceneFrame(context, scene, width, height, frame, project.characters);
         const blob = await pngBlob(canvas);
         totalBytes += blob.size;
         if (totalBytes > MAX_JOB_BYTES) throw new Error('Последовательность PNG превысила лимит 2 GiB.');
-        await uploadFrame(prefix, frame, blob);
+        await uploadFrame(prefix, frame, blob, controller.signal);
         setProgress(Math.round(frame / frameCount * 45));
         setStatus(`Подготовка кадров: ${frame}/${frameCount} загружено в приватное хранилище.`);
       }
+      if (controller.signal.aborted) throw new DOMException('Рендер отменён.', 'AbortError');
       const queued = await transport.enqueue({
         projectId: project.id, sceneId: scene.id, idempotencyKey: 'render-' + runId,
         payload: { width, height, fps, frameCount, inputPrefix: prefix, outputPrefix: prefix + '/output', maxOutputBytes: MAX_JOB_BYTES },
@@ -105,20 +115,32 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
           setProgress(100); setStatus('Рендер завершён. MP4 сохранён в приватном bucket; ссылка действует 1 час.');
           return;
         }
-        await delay(2500);
+        await delay(2500, controller.signal);
       }
       throw new Error('Ожидание worker превысило 30 минут. Задание осталось в очереди; обновите статус позже.');
     } catch (error) {
-      setStatus('Распределённый рендер: ' + (error instanceof Error ? error.message : String(error)));
-    } finally { setBusy(false); }
+      if (error instanceof DOMException && error.name === 'AbortError') setStatus('Подготовка или ожидание распределённого рендера остановлены.');
+      else setStatus('Распределённый рендер: ' + (error instanceof Error ? error.message : String(error)));
+    } finally {
+      if (controllerRef.current === controller) controllerRef.current = null;
+      setBusy(false);
+    }
   };
 
   const cancel = async () => {
-    if (!transport || !jobId) return;
-    try {
-      const result = await transport.cancel(jobId);
-      setStatus('Запрос отмены принят: ' + result.job.status + '.');
-    } catch (error) { setStatus('Отмена не выполнена: ' + (error instanceof Error ? error.message : String(error))); }
+    const controller = controllerRef.current;
+    if (!controller) return;
+    if (transport && jobId) {
+      try {
+        const result = await transport.cancel(jobId);
+        setStatus('Запрос отмены задания принят: ' + result.job.status + '. Остановка локальной подготовки…');
+      } catch (error) {
+        setStatus('Не удалось подтвердить отмену задания: ' + (error instanceof Error ? error.message : String(error)));
+      }
+    } else {
+      setStatus('Останавливается подготовка кадров…');
+    }
+    controller.abort();
   };
 
   return <section style={panel} aria-label="Распределённый рендер Supabase">
@@ -132,8 +154,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
       </select>
     </label>
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 9 }}>
-      <button style={action} onClick={start} disabled={busy || !configured || !scene || !transport}>Сформировать кадры и поставить в очередь</button>
-      <button style={action} onClick={cancel} disabled={!jobId || !transport}>Отменить задание</button>
+      <button style={action} onClick={busy ? cancel : start} disabled={!busy && (!configured || !scene || !transport)}>{busy ? 'Остановить подготовку / отменить' : 'Сформировать кадры и поставить в очередь'}</button>
       {outputUrl && <a href={outputUrl} target="_blank" rel="noreferrer" style={{ ...action, textDecoration: 'none' }}>Открыть MP4</a>}
     </div>
     <div role="status" aria-live="polite" style={{ fontSize: 12, color: '#c3cec5', marginTop: 9 }}>{status}</div>
