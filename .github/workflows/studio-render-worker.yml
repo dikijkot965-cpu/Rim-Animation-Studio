@@ -1,6 +1,6 @@
 name: RIM Studio Distributed Render Worker
 
-on: workflow_dispatch
+'on': workflow_dispatch
 
 permissions:
   contents: read
