@@ -175,7 +175,7 @@ export async function runDistributedRenderPool({ queue, handler, concurrency = 1
         try { await runClaimedJob(queue, job, handler, poolSignal, async (finishedJob, result) => {
           try { await onFinished(finishedJob, result); }
           catch (error) { try { onError(error); } catch { /* Cleanup errors must not undo a completed render. */ } }
-        }, async (failedJob, failure) => {
+        }, async (failedJob, failure, result) => {
           try { await onFailed(failedJob, failure, result); }
           catch (error) { try { onError(error); } catch { /* Cleanup errors must not hide the original render failure. */ } }
         }); }
