@@ -38,7 +38,7 @@ Workers use a Supabase service-role credential. It must remain in the worker's s
 
 The FFmpeg child receives `SIGTERM` first. If it does not exit within the configured grace period, the worker escalates to `SIGKILL`. The escalation timer is cleared when the child closes or the caller releases the handler; a naturally exited child is not signalled again.
 
-Every distributed attempt writes its MP4 to a path containing both the job ID and lease token. A stale worker therefore cannot overwrite the output of a newer attempt. If the final lease heartbeat or lease-fenced queue completion rejects publication, the worker removes the uncommitted attempt artifact where possible. If cleanup itself fails, the artifact path is carried into the failure hook for a second cleanup attempt. A result is retained when the queue confirms that the job already succeeded.
+Every distributed attempt writes to a private temporary workspace and an object-storage MP4 path containing both the job ID and lease token. Concurrent or stale workers therefore cannot collide in local frame files or overwrite the output of a newer attempt. If the final lease heartbeat or lease-fenced queue completion rejects publication, the worker removes the uncommitted attempt artifact where possible. If cleanup itself fails, the artifact path is carried into the failure hook for a second cleanup attempt. A result is retained when the queue confirms that the job already succeeded.
 
 ### Source-frame cleanup and recovery
 
