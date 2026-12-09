@@ -280,7 +280,7 @@ async function callTool(client, userId, name, args) {
       const maxAttempts = args.maxAttempts ?? 3;
       if (!Number.isInteger(priority) || priority < -1000 || priority > 1000 || !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw new Error('Invalid render queue priority or retry limit');
       const payload = { renderMode: 'project', ownerId: userId, projectId: project.id, sceneId: scene.id, projectSha256: current.revision.sha256, sourceProject: project, outputPrefix, width, height, fps, frameCount, maxOutputBytes: 2 * 1024 * 1024 * 1024 };
-      if (encoder.encode(JSON.stringify(payload)).byteLength > 5 * 1024 * 1024) throw new Error('Immutable project render snapshot exceeds the 5 MiB queue limit');
+      if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > 5 * 1024 * 1024) throw new Error('Immutable project render snapshot exceeds the 5 MiB queue limit');
       const scopedKey = userId + ':' + args.idempotencyKey;
       const fields = 'id,project_id,scene_id,status,priority,attempts,max_attempts,progress,result,error_code,error_message,created_at,updated_at,completed_at';
       const inserted = await client.from('rim_render_jobs').insert({ project_id: project.id, scene_id: scene.id, idempotency_key: scopedKey, payload, priority, max_attempts: maxAttempts }).select(fields).single();

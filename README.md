@@ -72,7 +72,7 @@ The production-quality and cloud/distributed-execution milestone is documented i
 
 ## Production deployment status (2026-12-09)
 
-- Supabase `studio-mcp`: ACTIVE, version 7; 25 remote MCP tools, authenticated internally using a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
+- Supabase `studio-mcp`: ACTIVE, version 7; 26 remote MCP tools, authenticated internally using a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
 - Supabase `studio-render`: ACTIVE, version 6; gateway JWT verification enabled, user ownership checked inside the function.
 - Supabase production migration history: 12 migrations, including source-frame cleanup tracking, owner-scoped artifact deletion and a private render-bucket MIME allowlist (`image/png`, `video/mp4`).
 - Latest full GitHub Actions validation before this documentation update: [workflow #681](https://github.com/dikijkot965-cpu/Rim-Animation-Studio/actions/runs/48250979021), success on `c90779c256a0e721b6980ca21f4cfd7e79034b91`.

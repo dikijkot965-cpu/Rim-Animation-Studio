@@ -156,9 +156,9 @@ export async function cleanupStoredFrames(payload,storage) {
   if(!payload||typeof payload!=='object'||!UUID.test(payload.ownerId??'')) throw new TypeError('Source-frame cleanup requires a valid ownerId');
   const safeSegment=value=>typeof value==='string'&&/^[A-Za-z0-9._-]{1,120}$/.test(value)&&!value.includes('..');
   if(!safeSegment(payload.projectId)||!safeSegment(payload.sceneId)) throw new TypeError('Source-frame cleanup requires valid project and scene identifiers');
-  if(!storage||typeof storage.deleteObjects!=='function') throw new TypeError('Storage adapter does not support safe object deletion');
   const render=validateRenderJob(payload,DEFAULT_LIMITS);
   if(payload.renderMode==='project') return {deleted:0,skipped:true,reason:'Project snapshot renders do not create source-frame storage objects'};
+  if(!storage||typeof storage.deleteObjects!=='function') throw new TypeError('Storage adapter does not support safe object deletion');
   const inputPrefix=safePrefix(payload.inputPrefix,payload.ownerId,'inputPrefix');
   const expectedPrefix=payload.ownerId+'/'+payload.projectId+'/'+payload.sceneId+'/';
   if(!inputPrefix.startsWith(expectedPrefix)) throw new TypeError('Source-frame cleanup path does not belong to the declared project and scene');
