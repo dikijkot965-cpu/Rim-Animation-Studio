@@ -44,6 +44,7 @@ test('deployed render API requires verified user identity and scopes all jobs', 
   assert.match(source, /render_paths_must_be_inside_user_project_namespace/);
   assert.match(source, /user\.id \+ ":" \+ idempotencyKey/);
   assert.match(source, /SUPABASE_SERVICE_ROLE_KEY/);
+  assert.match(source, /payload\.projectId !== row\.project_id \|\| payload\.sceneId !== row\.scene_id/);
 });
 
 
