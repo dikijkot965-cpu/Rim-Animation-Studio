@@ -1,6 +1,9 @@
 name: RIM Studio Distributed Render Worker
 
-'on': workflow_dispatch
+'on':
+  workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *'
 
 permissions:
   contents: read
@@ -13,19 +16,24 @@ jobs:
   render-worker:
     name: Run one ephemeral FFmpeg worker
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       SUPABASE_URL: ${{ secrets.RIM_STUDIO_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY }}
       RIM_DISTRIBUTED_WORKER_ID: studio-gh-${{ github.run_id }}-${{ github.run_attempt }}
       RIM_DISTRIBUTED_CONCURRENCY: "1"
       RIM_RENDER_LEASE_SECONDS: "90"
-      RIM_DISTRIBUTED_MAX_RUNTIME_MS: "1200000"
+      RIM_DISTRIBUTED_MAX_RUNTIME_MS: "3300000"
+      RIM_DISTRIBUTED_IDLE_TIMEOUT_MS: "90000"
     steps:
       - name: Validate server-side credentials
         shell: bash
         run: |
           if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_SERVICE_ROLE_KEY" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+              echo "::notice::Scheduled worker skipped: configure RIM_STUDIO_SUPABASE_URL and RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY in repository Actions secrets."
+              exit 0
+            fi
             echo "::error::Configure RIM_STUDIO_SUPABASE_URL and RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY in repository Actions secrets."
             exit 1
           fi
