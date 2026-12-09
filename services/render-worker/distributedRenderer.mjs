@@ -94,9 +94,12 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
   const render=validateRenderJob(payload,config);
   let sourceProject=null,sourceScene=null;
   if(renderMode==='project') {
-    if(!payload.sourceProject||typeof payload.sourceProject!=='object'||Array.isArray(payload.sourceProject)
-      ||Buffer.byteLength(JSON.stringify(payload.sourceProject))>5*1024*1024) throw new TypeError('Project render requires a bounded immutable source project snapshot');
-    const parsed=projectSchema.safeParse(payload.sourceProject);
+    if(typeof payload.sourceProjectRaw!=='string'||Buffer.byteLength(payload.sourceProjectRaw,'utf8')>5*1024*1024) throw new TypeError('Project render requires a bounded immutable source project snapshot');
+    const sourceDigest=createHash('sha256').update(payload.sourceProjectRaw,'utf8').digest('hex');
+    if(sourceDigest!==payload.projectSha256) throw new TypeError('Immutable source project SHA-256 does not match the queued revision');
+    let sourceValue;
+    try { sourceValue=JSON.parse(payload.sourceProjectRaw); } catch { throw new TypeError('Immutable source project snapshot is not valid JSON'); }
+    const parsed=projectSchema.safeParse(sourceValue);
     if(!parsed.success) throw new TypeError('Source project failed schema validation: '+parsed.error.issues.slice(0,5).map(issue=>issue.path.join('.')+': '+issue.message).join('; '));
     sourceProject=parsed.data;
     sourceScene=sourceProject.scenes.find(item=>item.id===payload.sceneId);

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import assert from 'node:assert/strict';
@@ -334,10 +335,12 @@ test('distributed worker rasterizes an immutable cloud project snapshot into PNG
       ]},
     ]}],
   };
+  const sourceProjectRaw=JSON.stringify(project);
+  const projectSha256=createHash('sha256').update(sourceProjectRaw,'utf8').digest('hex');
   const uploaded=[],progress=[];
   const storage={bucket:'rim-render-artifacts',downloadObject:async()=>{throw new Error('project render must not download browser frames');},uploadFile:async(path,filePath)=>uploaded.push({path,bytes:await readFile(filePath)})};
   const result=await renderStoredFrames({
-    renderMode:'project',ownerId,projectId:'project-1',sceneId:'scene-1',projectSha256:'a'.repeat(64),sourceProject:project,
+    renderMode:'project',ownerId,projectId:'project-1',sceneId:'scene-1',projectSha256,sourceProjectRaw,
     outputPrefix:ownerId+'/project-1/scene-1/renders',width:320,height:180,fps:24,frameCount:2,
   },{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async p=>progress.push(p),signal:new AbortController().signal},{
     storage,ffmpegPath:ffmpeg,tempRoot:root,
@@ -354,9 +357,22 @@ test('distributed worker rasterizes an immutable cloud project snapshot into PNG
 
 test('project renderer rejects a source revision with mismatched project identity or render profile',async()=>{
   const ownerId='11111111-1111-4111-8111-111111111111';
-  const project={format:'rimanim',schemaVersion:1,id:'different-project',name:'Bad',createdAt:'2026-12-08T00:00:00.000Z',updatedAt:'2026-12-08T00:00:00.000Z',settings:{width:320,height:180,fps:24},characters:[],scenes:[{id:'scene-1',name:'Scene',durationFrames:1,background:'#fff',layers:[],characters:[]}]};
+  const project={format:'rimanim',schemaVersion:1,id:'different-project',name:'Bad',createdAt:'2026-12-08T00:00:00.000Z',updatedAt:'2026-12-08T00:00:00.000Z',settings:{width:320,height:180,fps:24},characters:[],scenes:[{id:'scene-1',name:'Scene',durationFrames:1,background:'#ffffff',layers:[],characters:[]}]};
+  const sourceProjectRaw=JSON.stringify(project);
+  const projectSha256=createHash('sha256').update(sourceProjectRaw,'utf8').digest('hex');
   await assert.rejects(renderStoredFrames({
-    renderMode:'project',ownerId,projectId:'project-1',sceneId:'scene-1',projectSha256:'a'.repeat(64),sourceProject:project,
+    renderMode:'project',ownerId,projectId:'project-1',sceneId:'scene-1',projectSha256,sourceProjectRaw,
     outputPrefix:ownerId+'/project-1/scene-1/renders',width:320,height:180,fps:24,frameCount:1,
   },{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async()=>{},signal:new AbortController().signal},{storage:{bucket:'rim-render-artifacts'},ffmpegPath:'ffmpeg'}),/identity does not match/);
+});
+
+test('project renderer rejects a tampered snapshot even when its project identity remains valid',async()=>{
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const project={format:'rimanim',schemaVersion:1,id:'project-1',name:'Integrity test',createdAt:'2026-12-08T00:00:00.000Z',updatedAt:'2026-12-08T00:00:00.000Z',settings:{width:320,height:180,fps:24},characters:[],scenes:[{id:'scene-1',name:'Scene',durationFrames:1,background:'#ffffff',layers:[],characters:[]}]};
+  const sourceProjectRaw=JSON.stringify(project);
+  const tampered=sourceProjectRaw.replace('Integrity test','Changed after queue');
+  await assert.rejects(renderStoredFrames({
+    renderMode:'project',ownerId,projectId:'project-1',sceneId:'scene-1',projectSha256:createHash('sha256').update(sourceProjectRaw,'utf8').digest('hex'),sourceProjectRaw:tampered,
+    outputPrefix:ownerId+'/project-1/scene-1/renders',width:320,height:180,fps:24,frameCount:1,
+  },{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async()=>{},signal:new AbortController().signal},{storage:{bucket:'rim-render-artifacts'},ffmpegPath:'ffmpeg'}),/SHA-256 does not match/);
 });
