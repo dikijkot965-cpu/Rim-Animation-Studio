@@ -134,18 +134,25 @@ test('FFmpeg abort escalation validates its child and grace period',()=>{
 
 
 test('FFmpeg cancellation force-kills a real child process that ignores SIGTERM',async t=>{
-  const child=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"],{stdio:'ignore'});
+  const child=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});process.stdout.write('ready\\n');setInterval(()=>{},1000)"],{stdio:['ignore','pipe','ignore']});
   const closed=new Promise((resolve,reject)=>{
     child.once('error',reject);
     child.once('close',(code,signal)=>resolve({code,signal}));
   });
+  const ready=new Promise((resolve,reject)=>{
+    let output='';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data',chunk=>{
+      output+=chunk;
+      if(output.includes('ready\\n')) resolve();
+    });
+    child.once('error',reject);
+    child.once('close',(code,signal)=>reject(new Error('child exited before installing its SIGTERM handler: '+(signal??code))));
+  });
   t.after(()=>{
     if(child.exitCode===null&&child.signalCode===null) child.kill('SIGKILL');
   });
-  await new Promise((resolve,reject)=>{
-    child.once('spawn',resolve);
-    child.once('error',reject);
-  });
+  await ready;
   const controller=new AbortController();
   const release=attachAbortEscalation(child,controller.signal,150);
   const startedAt=Date.now();
