@@ -45,3 +45,11 @@ test('deployed render API requires verified user identity and scopes all jobs', 
   assert.match(source, /user\.id \+ ":" \+ idempotencyKey/);
   assert.match(source, /SUPABASE_SERVICE_ROLE_KEY/);
 });
+
+
+test('terminal render cleanup tracking is additive and indexed for bounded recovery scans', async () => {
+  const sql = await read('supabase/migrations/20261209100000_render_source_cleanup_tracking.sql');
+  assert.match(sql, /add column if not exists source_frames_cleaned_at timestamptz/i);
+  assert.match(sql, /where status in \('succeeded','failed','cancelled'\)\s+and source_frames_cleaned_at is null/i);
+  assert.match(sql, /create index if not exists rim_render_jobs_source_cleanup_idx/i);
+});
