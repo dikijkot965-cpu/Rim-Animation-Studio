@@ -81,7 +81,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
-  assert.equal(MCP_TOOLS.length, 25);
+  assert.equal(MCP_TOOLS.length, 24);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
 });
 
@@ -104,8 +104,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   const initialized = await handleMcpMessage(client, userId, request('initialize', { protocolVersion: '2025-03-26' }));
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 25);
-  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
+  assert.equal(listed.result.tools.length, 24);
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_render_job'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_cancel_render_job'));
@@ -122,7 +121,6 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   let read = await call('studio_read_project', { name: 'episode.rimanim' });
   assert.equal(read.sha256, created.sha256);
   assert.equal(read.project.scenes[0].id, 'scene-1');
-  await fail('studio_validate_video_export', { name: 'episode.rimanim', sceneId: 'scene-1' }, /Scene is empty/);
 
   const layerResult = await call('studio_create_layer', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerName: 'Background', expectedSha256: read.sha256,
@@ -148,16 +146,6 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     frame: 12, x: 960, y: 540, zoom: 1.2, rotation: 0,
   });
   assert.equal(cameraKey.keyframe.zoom, 1.2);
-  const preflight = await call('studio_validate_video_export', { name: 'episode.rimanim', sceneId: 'scene-1' });
-  assert.equal(preflight.ready, true);
-  assert.equal(preflight.profile.frameCount, 24);
-  assert.equal(preflight.profile.fps, 24);
-  assert.equal(preflight.content.visibleDrawingObjects, 1);
-  assert.equal(preflight.content.objectKeyframes, 1);
-  assert.equal(preflight.content.cameraKeyframes, 1);
-  assert.equal(preflight.scene.durationSeconds, 1);
-  assert.match(preflight.exportPath, /Distributed Render/);
-  assert.ok(preflight.limitations.some(item => /does not render frames/.test(item)));
   const layerUpdate = await call('studio_update_layer', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
     expectedSha256: cameraKey.sha256, patch: { opacity: 0.8 },
