@@ -66,3 +66,14 @@ Project revision metadata is owner-scoped by RLS; the revision writer is `SECURI
 - Verify worker claim, FFmpeg execution, artifact upload and MP4 retrieval end to end.
 - Global Storage upload limit and TUS settings have not yet been verified against the Free-plan ceiling.
 - Public MCP currently remains the lightweight Cloudflare analysis endpoint; this database deployment does not by itself deploy the full Node.js MCP or FFmpeg workers.
+
+
+## Постоянный distributed MP4 worker
+
+Docker image `services/render-worker/Dockerfile` теперь содержит оба режима:
+- HTTP frame-ingest worker: стандартная команда `node services/render-worker/server.mjs`, порт 8788.
+- Постоянный очередь-worker: команда `node services/render-worker/distributedRenderer.mjs` (или `npm run worker:distributed`), health endpoint на порту 8789.
+
+Для постоянного режима в настройках контейнера задайте команду `node services/render-worker/distributedRenderer.mjs`, отключать healthcheck не нужно. Нужны переменные `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `RIM_RENDER_ARTIFACT_BUCKET=rim-render-artifacts`, `RIM_DISTRIBUTED_WORKER_ID`, `RIM_DISTRIBUTED_CONCURRENCY=1`, `RIM_RENDER_LEASE_SECONDS=90`. Секрет service-role key хранится только в secret manager хостинга. Контейнер должен работать постоянно, иметь restart-on-failure и outbound HTTPS; публичный ingress не требуется.
+
+Образ и код worker можно проверить CI, но постоянный хостинг не создаётся GitHub runner-ом. После фактического запуска проверьте `GET /healthz` внутри контейнера, затем проведите реальное задание через MCP и убедитесь в `succeeded` и наличии MP4 в приватном bucket.
