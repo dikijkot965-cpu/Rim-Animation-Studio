@@ -45,7 +45,7 @@ export function attachAbortEscalation(child,signal,graceMs=10_000) {
     child.kill('SIGTERM');
     if(killTimer===null) killTimer=setTimeout(()=>{
       killTimer=null;
-      if(!disposed&&child.exitCode===null&&child.signalCode===null) child.kill('SIGKILL');
+      if(!disposed&&(child.exitCode??null)===null&&(child.signalCode??null)===null) child.kill('SIGKILL');
     },graceMs);
   };
   child.once?.('close',onClose);
