@@ -27,11 +27,13 @@ jobs:
       RIM_DISTRIBUTED_IDLE_TIMEOUT_MS: "90000"
     steps:
       - name: Validate server-side credentials
+        id: credentials
         shell: bash
         run: |
           if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_SERVICE_ROLE_KEY" ]]; then
             if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
               echo "::notice::Scheduled worker skipped: configure RIM_STUDIO_SUPABASE_URL and RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY in repository Actions secrets."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             echo "::error::Configure RIM_STUDIO_SUPABASE_URL and RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY in repository Actions secrets."
@@ -46,22 +48,28 @@ jobs:
             exit 1
           fi
       - name: Check out main
+        if: steps.credentials.outputs.skip != 'true'
         uses: actions/checkout@v4
         with:
           ref: main
       - name: Set up Node.js
+        if: steps.credentials.outputs.skip != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: "20"
           cache: npm
       - name: Install locked dependencies
+        if: steps.credentials.outputs.skip != 'true'
         run: npm ci
       - name: Install FFmpeg
+        if: steps.credentials.outputs.skip != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg
           ffmpeg -version | head -n 1
       - name: Verify distributed queue and storage contracts
+        if: steps.credentials.outputs.skip != 'true'
         run: npm run test:distributed-queue
       - name: Start distributed worker
+        if: steps.credentials.outputs.skip != 'true'
         run: node services/render-worker/distributedRenderer.mjs
