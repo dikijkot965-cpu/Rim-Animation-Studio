@@ -87,3 +87,22 @@ test('worker pool abort propagates to an active render and releases its lease', 
   assert.equal(calls[0][0], 'fail');
   assert.match(calls[0][1], /test shutdown/);
 });
+
+
+test('owner-scoped reads and cancellation never return another account render job', async () => {
+  const ownerA='11111111-1111-4111-8111-111111111111';
+  const ownerB='22222222-2222-4222-8222-222222222222';
+  const jobId='33333333-3333-4333-8333-333333333333';
+  const calls=[];
+  const fetchImpl=async(url,options)=>{
+    calls.push({url,options});
+    if(options.method==='PATCH') return {ok:true,status:200,json:async()=>[],text:async()=>''};
+    return {ok:true,status:200,json:async()=>[],text:async()=>''};
+  };
+  const queue=new SupabaseRenderQueue({url:'https://example.supabase.co',serviceRoleKey:'s'.repeat(40),fetchImpl});
+  await assert.rejects(queue.get(jobId,ownerA),/not found/);
+  await assert.rejects(queue.cancel(jobId,ownerA),/not found/);
+  assert.ok(calls.every(call=>call.url.includes('payload->>ownerId=eq.'+ownerA)));
+  assert.equal(calls.some(call=>call.url.includes('payload->>ownerId=eq.'+ownerB)),false);
+  assert.equal(calls.some(call=>call.options.method==='PATCH'),true);
+});
