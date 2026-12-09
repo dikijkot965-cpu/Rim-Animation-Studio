@@ -35,7 +35,7 @@ The database migration history was initially empty. The following migrations are
 
 The queue table is protected by RLS and has no anon/authenticated table grants. Queue RPCs are executable by `service_role` only. The queue now has bounded identifiers and JSON payload/result sizes, constrained priority/error fields, and a terminal-state/completion-timestamp invariant. Retryable failures reset progress and return to `queued`; exhausted failures become terminal with `completed_at`.
 
-Project revision metadata is owner-scoped by RLS; the revision writer is `SECURITY INVOKER`, with authenticated execution and no anon/public execution. A composite foreign key now ensures a project head can reference only a revision with the same owner and filename. Revision rows cannot be updated or deleted by authenticated clients. Filename validation uses a literal-dot pattern and rejects traversal-like double dots. Queue identifiers reject dot-only segments; idempotency keys are restricted to a bounded safe character set. Private buckets: `rim-projects` (64 MiB per object) and `rim-render-artifacts` (2 GiB per object).
+Project revision metadata is owner-scoped by RLS; the revision writer is `SECURITY INVOKER`, with authenticated execution and no anon/public execution. A composite foreign key now ensures a project head can reference only a revision with the same owner and filename. Revision rows cannot be updated or deleted by authenticated clients. Filename validation uses a literal-dot pattern and rejects traversal-like double dots. Queue identifiers reject dot-only segments; idempotency keys are restricted to a bounded safe character set. Private buckets: `rim-projects` (64 MiB per object) and `rim-render-artifacts` (2 GiB per object). The render bucket MIME allowlist is restricted to `image/png` and `video/mp4`.
 
 ## Verification
 
@@ -93,4 +93,9 @@ Worker cleanup policy: after the queue confirms `succeeded`, the worker deletes 
 
 ## Восстановление очистки кадров после сбоя
 
-Миграция `20261209100000_render_source_cleanup_tracking.sql` добавляет nullable-маркер `rim_render_jobs.source_frames_cleaned_at` и частичный индекс по терминальным заданиям без маркера. Worker при старте проверяет до 50 заданий `succeeded` / `failed` / `cancelled`, повторно удаляет только точную последовательность кадров из проверенного owner/project/scene namespace и записывает маркер. Если worker завершился после `rim_finish_render_job`, но до очистки, следующий запуск восстановит удаление. Ошибка Storage не меняет уже подтверждённый результат MP4 и не выставляет маркер, поэтому очистка может быть повторена. Ошибка записи маркера также безопасна: повторное удаление тех же путей идемпотентно.
+Миграция `20261209070535_render_source_cleanup_tracking.sql` добавляет nullable-маркер `rim_render_jobs.source_frames_cleaned_at` и частичный индекс по терминальным заданиям без маркера. Worker при старте проверяет до 50 заданий `succeeded` / `failed` / `cancelled`, повторно удаляет только точную последовательность кадров из проверенного owner/project/scene namespace и записывает маркер. Если worker завершился после `rim_finish_render_job`, но до очистки, следующий запуск восстановит удаление. Ошибка Storage не меняет уже подтверждённый результат MP4 и не выставляет маркер, поэтому очистка может быть повторена. Ошибка записи маркера также безопасна: повторное удаление тех же путей идемпотентно.
+
+
+## Ограничение MIME типов render bucket
+
+Миграция `20261209100352_render_bucket_mime_restrictions.sql` ограничивает приватный `rim-render-artifacts` двумя типами, используемыми конвейером: `image/png` для исходных кадров Canvas и `video/mp4` для готовых FFmpeg-артефактов. Bucket остаётся приватным; лимит объекта — 2 GiB. Ограничение MIME дополняет, но не заменяет проверку PNG signature/dimensions на worker и не делает содержимое доверенным только на основании заголовка.
