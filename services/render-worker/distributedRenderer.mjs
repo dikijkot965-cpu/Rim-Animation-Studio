@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { buildFfmpegArgs, validateRenderJob } from './server.mjs';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const DEFAULT_LIMITS={maxWidth:3840,maxHeight:2160,maxFps:60,maxFrames:10800,maxFrameBytes:12*1024*1024,maxJobBytes:2*1024*1024*1024,maxOutputBytes:2*1024*1024*1024,renderTimeoutMs:30*60*1000};
+const DEFAULT_LIMITS={maxWidth:3840,maxHeight:2160,maxFps:60,maxFrames:10800,maxFrameBytes:12*1024*1024,maxJobBytes:2*1024*1024*1024,maxOutputBytes:2*1024*1024*1024,renderTimeoutMs:30*60*1000,abortGraceMs:10_000};
 function safePrefix(value,ownerId,label) {
   if(typeof value!=='string'||value.length>700||!value.startsWith(ownerId+'/')||value.includes('\\')||value.split('/').some(part=>!part||part==='.'||part==='..'||!/^[A-Za-z0-9._-]{1,120}$/.test(part))) throw new TypeError(label+" must be a normalized path inside the owner's storage namespace");
   return value;
@@ -24,14 +24,19 @@ async function hashFile(path) {
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest('hex');
 }
-async function encode(ffmpegPath,job,inputPattern,outputPath,signal,timeoutMs) {
+async function encode(ffmpegPath,job,inputPattern,outputPath,signal,timeoutMs,abortGraceMs=10_000) {
   if(signal?.aborted) throw signal.reason??new Error('Distributed render was cancelled');
   const child=spawn(ffmpegPath,buildFfmpegArgs(job,inputPattern,outputPath),{stdio:['ignore','ignore','pipe']});
   let stderr='';
   child.stderr.setEncoding('utf8');
   child.stderr.on('data',chunk=>{stderr=(stderr+chunk).slice(-6000);});
-  const abort=()=>child.kill('SIGTERM');
+  let abortKillTimer=null;
+  const abort=()=>{
+    child.kill('SIGTERM');
+    if(abortKillTimer===null) abortKillTimer=setTimeout(()=>child.kill('SIGKILL'),abortGraceMs);
+  };
   signal?.addEventListener('abort',abort,{once:true});
+  if(signal?.aborted) abort();
   const timeout=setTimeout(()=>child.kill('SIGKILL'),timeoutMs);
   try {
     const result=await new Promise((resolvePromise,reject)=> {
@@ -42,6 +47,7 @@ async function encode(ffmpegPath,job,inputPattern,outputPath,signal,timeoutMs) {
     if(result.code!==0) throw new Error(stderr.trim()||'FFmpeg exited with code '+result.code+(result.signalName?' ('+result.signalName+')':''));
   } finally {
     clearTimeout(timeout);
+    if(abortKillTimer!==null) clearTimeout(abortKillTimer);
     signal?.removeEventListener('abort',abort);
   }
 }
@@ -79,7 +85,8 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
       if(frame%4===0||frame===render.frameCount) await heartbeat(Math.min(55,Math.round(frame/render.frameCount*55)));
     }
     const jobConfig={...render,maxOutputBytes};
-    await encode(ffmpegPath,jobConfig,inputPattern,outputTemp,signal,config.renderTimeoutMs);
+    if(!Number.isInteger(config.abortGraceMs)||config.abortGraceMs<100||config.abortGraceMs>60_000) throw new RangeError('abortGraceMs must be 100..60000 ms');
+    await encode(ffmpegPath,jobConfig,inputPattern,outputTemp,signal,config.renderTimeoutMs,config.abortGraceMs);
     await rename(outputTemp,outputPath);
     const outputInfo=await stat(outputPath);
     if(outputInfo.size<1||outputInfo.size>maxOutputBytes) throw new Error('Encoded MP4 exceeds the configured output size limit');
