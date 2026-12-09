@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
@@ -61,4 +61,16 @@ test('render artifact deletion policy is restricted to the authenticated owner n
   assert.match(sql, /on storage\.objects\s+for delete\s+to authenticated/i);
   assert.match(sql, /bucket_id = 'rim-render-artifacts'/i);
   assert.match(sql, /storage\.foldername\(name\)\)\[1\] = \(auth\.uid\(\)\)::text/i);
+});
+
+
+test('Supabase migration filenames use unique canonical 14-digit versions in sorted order', async () => {
+  const files = (await readdir(new URL('../supabase/migrations/', import.meta.url)))
+    .filter(name => name.endsWith('.sql')).sort();
+  const versions = files.map(name => {
+    assert.match(name, /^\\d{14}_[a-z0-9_]+\\.sql$/);
+    return name.slice(0, 14);
+  });
+  assert.equal(new Set(versions).size, versions.length, 'migration version prefixes must be unique');
+  assert.deepEqual(versions, [...versions].sort(), 'migration files must remain lexically ordered by version');
 });
