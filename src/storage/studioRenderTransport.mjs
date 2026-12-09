@@ -82,7 +82,7 @@ export function createStudioRenderTransport({ supabaseUrl, anonKey, accessToken,
       safePrefix(prefix, userId, projectId, sceneId, 'source-frame prefix');
       if (!Number.isInteger(frameCount) || frameCount < 1 || frameCount > 10800) throw new TypeError('Invalid source-frame cleanup count');
       const paths = Array.from({ length: frameCount }, (_, index) => prefix + '/frame-' + String(index + 1).padStart(6, '0') + '.png');
-      const response = await fetchImpl(supabaseUrl.replace(/\\/$/, '') + '/storage/v1/object/rim-render-artifacts', {
+      const response = await fetchImpl(supabaseUrl.replace(/\/$/, '') + '/storage/v1/object/rim-render-artifacts', {
         method: 'DELETE', signal,
         headers: { apikey: anonKey, authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
         body: JSON.stringify({ prefixes: paths }),
