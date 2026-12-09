@@ -4,16 +4,17 @@ import { readFile } from 'node:fs/promises';
 import { MCP_TOOLS, handleMcpMessage } from '../supabase/functions/studio-mcp/core.mjs';
 
 class Query {
-  constructor(client, table) { this.client = client; this.table = table; this.filters = []; this.sort = null; this.max = null; }
+  constructor(client, table) { this.client = client; this.table = table; this.filters = []; this.sort = null; this.max = null; this.insertValue = null; }
   select() { return this; }
+  insert(value) { this.insertValue = value; return this; }
   eq(key, value) { this.filters.push([key, value]); return this; }
   order(key, options = {}) { this.sort = [key, options.ascending !== false]; return this; }
   limit(value) { this.max = value; return this; }
   rows() {
-    const source = this.table === 'rim_project_heads'
-      ? [...this.client.state.heads.values()]
-      : [...this.client.state.revisions.values()];
-    let rows = source.filter(row => this.filters.every(([key, value]) => row[key] === value));
+    const source = this.table === 'rim_project_heads' ? [...this.client.state.heads.values()]
+      : this.table === 'rim_project_revisions' ? [...this.client.state.revisions.values()]
+      : this.table === 'rim_render_jobs' ? [...(this.client.state.renderJobs ?? [])] : [];
+    let rows = source.filter(row => this.filters.every(([key, value]) => key === 'payload->>ownerId' ? row.payload?.ownerId === value : row[key] === value));
     if (this.sort) rows.sort((a, b) => (a[this.sort[0]] < b[this.sort[0]] ? -1 : a[this.sort[0]] > b[this.sort[0]] ? 1 : 0) * (this.sort[1] ? 1 : -1));
     if (this.max !== null) rows = rows.slice(0, this.max);
     return rows;
@@ -23,6 +24,13 @@ class Query {
     return rows.length > 1 ? { data: null, error: { message: 'multiple rows' } } : { data: rows[0] ?? null, error: null };
   }
   async single() {
+    if (this.insertValue) {
+      this.client.state.renderJobs ??= [];
+      if (this.client.state.renderJobs.some(row => row.idempotency_key === this.insertValue.idempotency_key)) return { data: null, error: { code: '23505', message: 'duplicate idempotency key' } };
+      const row = { id: '33333333-3333-4333-8333-333333333333', ...this.insertValue, status: 'queued', progress: 0, attempts: 0, max_attempts: this.insertValue.max_attempts };
+      this.client.state.renderJobs.push(row);
+      return { data: row, error: null };
+    }
     const rows = this.rows();
     return rows.length === 1 ? { data: rows[0], error: null } : { data: null, error: { message: 'expected one row' } };
   }
@@ -81,12 +89,12 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
-  assert.equal(MCP_TOOLS.length, 25);
+  assert.equal(MCP_TOOLS.length, 26);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
 });
 
 test('remote MCP provides authenticated project revisions and a complete Character DNA/animation lifecycle', async () => {
-  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), sequence: 0 };
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
   const userId = 'user-11111111-1111-4111-8111-111111111111';
   const client = new MemorySupabase(state, userId);
   const request = (method, params = {}) => ({ jsonrpc: '2.0', id: 1, method, params });
@@ -104,8 +112,9 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   const initialized = await handleMcpMessage(client, userId, request('initialize', { protocolVersion: '2025-03-26' }));
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 25);
+  assert.equal(listed.result.tools.length, 26);
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_scene_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_render_job'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_cancel_render_job'));
@@ -157,7 +166,21 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(preflight.content.cameraKeyframes, 1);
   assert.equal(preflight.scene.durationSeconds, 1);
   assert.match(preflight.exportPath, /Distributed Render/);
-  assert.ok(preflight.limitations.some(item => /does not render frames/.test(item)));
+  assert.ok(preflight.limitations.some(item => /studio_enqueue_scene_render/.test(item)));
+  const queuedRender = await call('studio_enqueue_scene_render', {
+    name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: cameraKey.sha256,
+    idempotencyKey: 'first-video-1', outputPrefix: userId + '/edge-mcp-project/scene-1/renders',
+  });
+  assert.equal(queuedRender.renderMode, 'server-project');
+  assert.equal(queuedRender.job.status, 'queued');
+  assert.equal(state.renderJobs[0].payload.renderMode, 'project');
+  assert.equal(state.renderJobs[0].payload.projectSha256, cameraKey.sha256);
+  assert.equal(state.renderJobs[0].payload.sourceProject.id, 'edge-mcp-project');
+  const idempotentRender = await call('studio_enqueue_scene_render', {
+    name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: cameraKey.sha256,
+    idempotencyKey: 'first-video-1', outputPrefix: userId + '/edge-mcp-project/scene-1/renders',
+  });
+  assert.equal(idempotentRender.idempotent, true);
   const layerUpdate = await call('studio_update_layer', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
     expectedSha256: cameraKey.sha256, patch: { opacity: 0.8 },

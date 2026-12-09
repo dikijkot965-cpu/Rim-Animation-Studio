@@ -144,3 +144,17 @@ Cloudflare Containers для подключённого аккаунта нед�
 - Применены актуальные Supabase migrations, приватный bucket `rim-render-artifacts` существует и его лимиты допускают выбранный профиль.
 
 **Граница автоматизации:** удалённый Edge MCP может подготовить и проверить анимационный проект, а также управлять очередью только для уже загруженных PNG. Сам Edge MCP не рендерит `.rimanim` в PNG и не запускает FFmpeg. Поэтому рабочий путь до MP4 пока включает одно действие пользователя в Studio — загрузить последнюю облачную ревизию и запустить рендер. Называть цикл полностью автономным Grok→MP4 до появления серверного frame producer нельзя.
+
+
+## Автономный серверный MP4 без браузера
+
+Новая команда `studio_enqueue_scene_render` устраняет прежнюю ручную стадию подготовки PNG в редакторе. Grok передаёт имя проекта, сцену, ожидаемый SHA-256, ключ идемпотентности и outputPrefix. MCP перечитывает текущую облачную ревизию, проверяет SHA-256, схему, размеры, FPS и длительность, затем помещает неизменяемый снимок проекта в очередь. Worker повторно валидирует снимок и рендерит PNG-кадры через общий headless rasterizer RIM Studio, после чего FFmpeg кодирует MP4/H.264 и загружает его в приватный bucket.
+
+Пример последовательности:
+1. `studio_read_project({name})` — получить `project.id`, `sha256` и сцену.
+2. `studio_validate_video_export({name, sceneId})` — проверить готовность.
+3. `studio_enqueue_scene_render({name, sceneId, expectedSha256, idempotencyKey, outputPrefix})` — поставить серверный рендер. `outputPrefix` должен начинаться с `{authenticatedUserId}/{projectId}/{sceneId}/...`.
+4. `studio_get_render_job({jobId})` — опрашивать до `succeeded`; успешный ответ содержит временный `download.url`.
+5. Если статус `queued` долго не меняется, проверьте запуск GitHub Actions worker и наличие серверных secrets.
+
+Worker повторно проверяет project schema, совпадение ID проекта/сцены, SHA-256-формат, render profile и ограничение 5 MiB для snapshot. Рендер идёт в отдельный lease workspace; исходные PNG не требуются, а cleanup не пытается удалять несуществующие frame uploads. MP4 создаётся только доверенным worker с серверным service-role secret; Grok не получает этот секрет.

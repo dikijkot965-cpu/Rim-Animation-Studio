@@ -313,3 +313,50 @@ test('FFmpeg cancellation force-kills a real child process that acknowledges and
   assert.equal(result.signal,'SIGKILL');
   assert.ok(Date.now()-startedAt<2000,'uncooperative child must be terminated within the bounded grace period');
 });
+
+test('distributed worker rasterizes an immutable cloud project snapshot into PNG frames before FFmpeg',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'rim-distributed-project-render-test-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const ffmpeg=join(root,'fake-ffmpeg.sh');
+  await writeFile(ffmpeg,'#!/bin/sh\\nfor arg do output="$arg"; done\\nprintf "mp4-project-fixture" > "$output"\\n');
+  await chmod(ffmpeg,0o700);
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const project={
+    format:'rimanim',schemaVersion:1,id:'project-1',name:'Server rendered scene',
+    createdAt:'2026-12-08T00:00:00.000Z',updatedAt:'2026-12-08T00:00:00.000Z',
+    settings:{width:320,height:180,fps:24},characters:[],
+    scenes:[{id:'scene-1',name:'First scene',durationFrames:2,background:'#ffffff',characters:[],layers:[
+      {id:'layer-1',name:'Foreground',visible:true,locked:false,opacity:1,objects:[
+        {id:'rect-1',kind:'rect',x:20,y:30,width:80,height:50,stroke:'#111111',fill:'#ff0000',strokeWidth:2,opacity:1,keyframes:[
+          {id:'kf-1',frame:1,x:20,y:30,rotation:0,scaleX:1,scaleY:1,opacity:1},
+          {id:'kf-2',frame:2,x:120,y:30,rotation:0,scaleX:1,scaleY:1,opacity:1},
+        ]},
+      ]},
+    ]}],
+  };
+  const uploaded=[],progress=[];
+  const storage={bucket:'rim-render-artifacts',downloadObject:async()=>{throw new Error('project render must not download browser frames');},uploadFile:async(path,filePath)=>uploaded.push({path,bytes:await readFile(filePath)})};
+  const result=await renderStoredFrames({
+    renderMode:'project',ownerId,projectId:'project-1',sceneId:'scene-1',projectSha256:'a'.repeat(64),sourceProject:project,
+    outputPrefix:ownerId+'/project-1/scene-1/renders',width:320,height:180,fps:24,frameCount:2,
+  },{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async p=>progress.push(p),signal:new AbortController().signal},{
+    storage,ffmpegPath:ffmpeg,tempRoot:root,
+  });
+  assert.equal(result.frameCount,2);
+  assert.equal(result.width,320);
+  assert.equal(uploaded.length,1);
+  assert.equal(uploaded[0].bytes.toString(),'mp4-project-fixture');
+  assert.ok(progress.includes(55));
+  assert.ok(progress.includes(99));
+  const cleanup=await cleanupStoredFrames({renderMode:'project',ownerId,projectId:'project-1',sceneId:'scene-1',width:320,height:180,fps:24,frameCount:2},storage);
+  assert.deepEqual(cleanup,{deleted:0,skipped:true,reason:'Project snapshot renders do not create source-frame storage objects'});
+});
+
+test('project renderer rejects a source revision with mismatched project identity or render profile',async()=>{
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const project={format:'rimanim',schemaVersion:1,id:'different-project',name:'Bad',createdAt:'2026-12-08T00:00:00.000Z',updatedAt:'2026-12-08T00:00:00.000Z',settings:{width:320,height:180,fps:24},characters:[],scenes:[{id:'scene-1',name:'Scene',durationFrames:1,background:'#fff',layers:[],characters:[]}]};
+  await assert.rejects(renderStoredFrames({
+    renderMode:'project',ownerId,projectId:'project-1',sceneId:'scene-1',projectSha256:'a'.repeat(64),sourceProject:project,
+    outputPrefix:ownerId+'/project-1/scene-1/renders',width:320,height:180,fps:24,frameCount:1,
+  },{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async()=>{},signal:new AbortController().signal},{storage:{bucket:'rim-render-artifacts'},ffmpegPath:'ffmpeg'}),/identity does not match/);
+});

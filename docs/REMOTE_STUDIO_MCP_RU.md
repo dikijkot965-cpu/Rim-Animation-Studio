@@ -20,10 +20,11 @@ Transport: stateless MCP over HTTP POST / JSON-RPC 2.0. The endpoint supports \`
 
 ## Remote tool scope
 
-The production remote endpoint exposes 25 tools, including:
+The production remote endpoint exposes 26 tools, including:
 
 - Project list/read/write and immutable revision list/restore.
 - Read-only video-export preflight (`studio_validate_video_export`) for resolution/FPS/duration, visible content, animation tracks, Character DNA references and export blockers.
+- Direct server-side scene rendering (`studio_enqueue_scene_render`): the trusted worker rasterizes the immutable cloud `.rimanim` snapshot and encodes MP4; no browser frame upload is required.
 - Scene and Character DNA read.
 - Character DNA create/update and explicit lock/unlock.
 - Add/remove character instances in scenes.

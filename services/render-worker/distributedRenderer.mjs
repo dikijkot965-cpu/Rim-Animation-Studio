@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { buildFfmpegArgs, validateRenderJob } from './server.mjs';
+import { renderSceneFramePng } from '../mcp-server/headlessRenderer.mjs';
+import { projectSchema } from '../../src/core/projectSchema.mjs';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DEFAULT_LIMITS={maxWidth:3840,maxHeight:2160,maxFps:60,maxFrames:10800,maxFrameBytes:12*1024*1024,maxJobBytes:2*1024*1024*1024,maxOutputBytes:2*1024*1024*1024,renderTimeoutMs:30*60*1000,abortGraceMs:10_000};
@@ -80,15 +82,28 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
   const config={...DEFAULT_LIMITS,...limits};
   if(!payload||typeof payload!=='object'||!UUID.test(payload.ownerId??'')) throw new TypeError('Distributed render payload requires a valid ownerId');
   if(typeof payload.projectId!=='string'||!payload.projectId||payload.projectId.length>120||typeof payload.sceneId!=='string'||!payload.sceneId||payload.sceneId.length>120) throw new TypeError('Invalid project or scene identifier');
-  const inputPrefix=safePrefix(payload.inputPrefix,payload.ownerId,'inputPrefix');
+  const renderMode=payload.renderMode??'frames';
+  if(!['frames','project'].includes(renderMode)) throw new TypeError('Unsupported distributed render mode');
+  const inputPrefix=renderMode==='frames'?safePrefix(payload.inputPrefix,payload.ownerId,'inputPrefix'):null;
   const outputPrefix=safePrefix(payload.outputPrefix,payload.ownerId,'outputPrefix');
-  if(inputPrefix===outputPrefix) throw new TypeError('Render input and output prefixes must be different');
+  if(inputPrefix&&inputPrefix===outputPrefix) throw new TypeError('Render input and output prefixes must be different');
   const expectedPrefix=payload.ownerId+'/'+payload.projectId+'/'+payload.sceneId+'/';
-  if(!inputPrefix.startsWith(expectedPrefix)||!outputPrefix.startsWith(expectedPrefix)) throw new TypeError('Render input and output prefixes must belong to the declared project and scene');
+  if((inputPrefix&&!inputPrefix.startsWith(expectedPrefix))||!outputPrefix.startsWith(expectedPrefix)) throw new TypeError('Render paths must belong to the declared project and scene');
   const safeSegment=value=>typeof value==='string'&&/^[A-Za-z0-9._-]{1,120}$/.test(value)&&!value.includes('..');
   if(!safeSegment(payload.projectId)||!safeSegment(payload.sceneId)||!job||!UUID.test(job.id??'')) throw new TypeError('Invalid project, scene or render job identity');
   const render=validateRenderJob(payload,config);
-  const maxOutputBytes=Number.isInteger(payload.maxOutputBytes)?Math.min(payload.maxOutputBytes,config.maxOutputBytes):config.maxOutputBytes;
+  let sourceProject=null,sourceScene=null;
+  if(renderMode==='project') {
+    if(!payload.sourceProject||typeof payload.sourceProject!=='object'||Array.isArray(payload.sourceProject)
+      ||Buffer.byteLength(JSON.stringify(payload.sourceProject))>5*1024*1024) throw new TypeError('Project render requires a bounded immutable source project snapshot');
+    const parsed=projectSchema.safeParse(payload.sourceProject);
+    if(!parsed.success) throw new TypeError('Source project failed schema validation: '+parsed.error.issues.slice(0,5).map(issue=>issue.path.join('.')+': '+issue.message).join('; '));
+    sourceProject=parsed.data;
+    sourceScene=sourceProject.scenes.find(item=>item.id===payload.sceneId);
+    if(sourceProject.id!==payload.projectId||!sourceScene) throw new TypeError('Source project or scene identity does not match the render job');
+    if(sourceProject.settings.width!==render.width||sourceProject.settings.height!==render.height||sourceProject.settings.fps!==render.fps||sourceScene.durationFrames!==render.frameCount) throw new TypeError('Render profile does not match the immutable source project snapshot');
+    if(typeof payload.projectSha256!=='string'||!/^[0-9a-f]{64}$/.test(payload.projectSha256)) throw new TypeError('Project render requires a verified source revision SHA-256');
+  }
   if(maxOutputBytes<1) throw new TypeError('Invalid output byte limit');
   if(job.lease_token!==undefined&&!UUID.test(job.lease_token)) throw new TypeError('Invalid render lease token');
   const attemptToken=job.lease_token??job.id;
@@ -100,8 +115,10 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
     for(let frame=1;frame<=render.frameCount;frame++) {
       if(signal?.aborted) throw signal.reason??new Error('Distributed render was cancelled');
       const name='frame-'+String(frame).padStart(6,'0')+'.png';
-      const bytes=await storage.downloadObject(inputPrefix+'/'+name,{signal,maxBytes:config.maxFrameBytes});
-      if(!(bytes instanceof Uint8Array)||bytes.byteLength<24||bytes.byteLength>config.maxFrameBytes) throw new Error('Source frame '+frame+' is missing or exceeds its byte limit');
+      const bytes=renderMode==='project'
+        ? renderSceneFramePng(sourceProject,sourceScene,frame).png
+        : await storage.downloadObject(inputPrefix+'/'+name,{signal,maxBytes:config.maxFrameBytes});
+      if(!(bytes instanceof Uint8Array)||bytes.byteLength<24||bytes.byteLength>config.maxFrameBytes) throw new Error('Rendered/source frame '+frame+' is missing or exceeds its byte limit');
       const dimensions=pngDimensions(bytes);
       if(!dimensions||dimensions.width!==render.width||dimensions.height!==render.height) throw new Error('Source frame '+frame+' has an invalid PNG header or dimensions');
       totalBytes+=bytes.byteLength;
@@ -144,6 +161,7 @@ export async function cleanupStoredFrames(payload,storage) {
   const inputPrefix=safePrefix(payload.inputPrefix,payload.ownerId,'inputPrefix');
   const expectedPrefix=payload.ownerId+'/'+payload.projectId+'/'+payload.sceneId+'/';
   if(!inputPrefix.startsWith(expectedPrefix)) throw new TypeError('Source-frame cleanup path does not belong to the declared project and scene');
+  if(payload.renderMode==='project') return {deleted:0,skipped:true,reason:'Project snapshot renders do not create source-frame storage objects'};
   const paths=Array.from({length:render.frameCount},(_,index)=>inputPrefix+'/frame-'+String(index+1).padStart(6,'0')+'.png');
   return storage.deleteObjects(paths);
 }
