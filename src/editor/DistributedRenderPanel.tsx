@@ -104,10 +104,20 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
       const queued = await currentTransport.enqueue({
         projectId: project.id, sceneId: scene.id, idempotencyKey: 'render-' + runId,
         payload: { width, height, fps, frameCount, inputPrefix: prefix, outputPrefix: prefix + '/output', maxOutputBytes: MAX_JOB_BYTES },
-        priority: 0, maxAttempts: 3, signal: controller.signal,
+        priority: 0, maxAttempts: 3,
       });
       const queuedId = queued.job.id;
       setJobId(queuedId);
+      if (controller.signal.aborted) {
+        try {
+          await currentTransport.cancel(queuedId);
+          setJobTerminal(true);
+          throw new DOMException('Рендер отменён.', 'AbortError');
+        } catch (cancelError) {
+          if (cancelError instanceof DOMException && cancelError.name === 'AbortError') throw cancelError;
+          throw new Error('Задание ' + queuedId + ' принято, но отмену не удалось подтвердить: ' + (cancelError instanceof Error ? cancelError.message : String(cancelError)));
+        }
+      }
       setStatus('Задание принято очередью. Ожидание распределённого worker…');
       for (let attempt = 0; attempt < 720; attempt += 1) {
         const current = (await (transportRef.current ?? currentTransport).get(queuedId, { signal: controller.signal })).job;
