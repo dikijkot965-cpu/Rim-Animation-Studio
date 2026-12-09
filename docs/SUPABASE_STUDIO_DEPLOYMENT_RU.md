@@ -87,6 +87,10 @@ Docker image `services/render-worker/Dockerfile` теперь содержит �
 Worker cleanup policy: after the queue confirms `succeeded`, the worker deletes the exact source PNG sequence; retryable failures retain frames. When a job is cancelled through the authenticated `studio-render` endpoint, the Edge Function removes that owner's source frames. Terminal failures and active-job cancellations are also cleaned up by the worker when it can observe the terminal state. If Storage deletion fails, the MP4/job state is not rolled back; the worker logs that private frames were retained.
 
 
+## Политика удаления временных кадров
+
+Миграция `20261209070945_render_artifacts_owner_delete_policy.sql` добавляет Storage DELETE policy только для `authenticated` и только для bucket `rim-render-artifacts`, когда первый сегмент пути равен `auth.uid()`. Она нужна браузеру для очистки частично загруженных PNG до создания render job. Политика не даёт пользователю удалять чужие файлы и не предоставляет доступ к service-role.
+
 ## Восстановление очистки кадров после сбоя
 
 Миграция `20261209100000_render_source_cleanup_tracking.sql` добавляет nullable-маркер `rim_render_jobs.source_frames_cleaned_at` и частичный индекс по терминальным заданиям без маркера. Worker при старте проверяет до 50 заданий `succeeded` / `failed` / `cancelled`, повторно удаляет только точную последовательность кадров из проверенного owner/project/scene namespace и записывает маркер. Если worker завершился после `rim_finish_render_job`, но до очистки, следующий запуск восстановит удаление. Ошибка Storage не меняет уже подтверждённый результат MP4 и не выставляет маркер, поэтому очистка может быть повторена. Ошибка записи маркера также безопасна: повторное удаление тех же путей идемпотентно.
