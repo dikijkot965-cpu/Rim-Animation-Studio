@@ -49,6 +49,8 @@ Worker должен работать за HTTPS reverse proxy. Не открыв
 
 Для очереди Supabase используется отдельный процесс:
 
+Политика `rim_render_artifacts_delete_own` разрешает `DELETE` в bucket `rim-render-artifacts` только для объектов, первый сегмент пути которых равен `auth.uid()`. Браузер не получает service-role key. Если подготовка кадров прерывается до отправки задания в очередь, Studio удаляет ожидаемую последовательность PNG через пользовательскую Storage-сессию. После попытки enqueue браузер не удаляет кадры автоматически: из-за потери сетевого ответа задание могло уже сохраниться, а повторная отправка использует тот же idempotency key.
+
 ```sh
 SUPABASE_URL='https://<project>.supabase.co' \
 SUPABASE_SERVICE_ROLE_KEY='<server-only-secret>' \
