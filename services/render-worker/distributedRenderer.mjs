@@ -123,7 +123,25 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   process.stdout.write('RIM distributed render worker '+queue.workerId+' starting with concurrency '+concurrency+(maxRuntimeMs?' for '+Math.round(maxRuntimeMs/60000)+' minutes':'')+(idleTimeoutMs?' with '+Math.round(idleTimeoutMs/1000)+'s idle shutdown':'')+'\\n');
   const runtimeTimer=maxRuntimeMs?setTimeout(()=>controller.abort(new Error('Configured worker runtime reached; active job will be released for lease recovery')),maxRuntimeMs):null;
   try {
-    await runDistributedRenderPool({queue,concurrency,idleTimeoutMs,signal:controller.signal,handler:(payload,context)=>renderStoredFrames(payload,context,{storage,ffmpegPath:process.env.FFMPEG_PATH??'ffmpeg',tempRoot:process.env.RIM_DISTRIBUTED_TMP??join(tmpdir(),'rim-distributed-render') }),onError:error=>process.stderr.write('distributed worker: '+(error instanceof Error?error.message:String(error))+'\\n')});
+    const onError=error=>process.stderr.write('distributed worker: '+(error instanceof Error?error.message:String(error))+'\\n');
+    await runDistributedRenderPool({
+      queue,concurrency,idleTimeoutMs,signal:controller.signal,
+      handler:(payload,context)=>renderStoredFrames(payload,context,{storage,ffmpegPath:process.env.FFMPEG_PATH??'ffmpeg',tempRoot:process.env.RIM_DISTRIBUTED_TMP??join(tmpdir(),'rim-distributed-render')}),
+      onError,
+      onFinished:async job=>{
+        try {
+          const payload=job.payload;
+          if(!payload||!UUID.test(payload.ownerId??'')) throw new TypeError('Cannot clean source frames without a verified owner namespace');
+          const render=validateRenderJob(payload,DEFAULT_LIMITS);
+          const inputPrefix=safePrefix(payload.inputPrefix,payload.ownerId,'inputPrefix');
+          const paths=Array.from({length:render.frameCount},(_,index)=>inputPrefix+'/frame-'+String(index+1).padStart(6,'0')+'.png');
+          const cleanup=await storage.deleteObjects(paths);
+          process.stdout.write('render '+job.id+' succeeded; deleted '+cleanup.deleted+' temporary source frames\\n');
+        } catch(error) {
+          process.stderr.write('render '+job.id+' succeeded but source-frame cleanup failed; private source frames were retained: '+(error instanceof Error?error.message:String(error))+'\\n');
+        }
+      },
+    });
   } finally {
     if(runtimeTimer) clearTimeout(runtimeTimer);
     await new Promise(resolveClose=>healthServer.close(resolveClose));
