@@ -68,7 +68,8 @@ type StorageAdminClient = {
 async function cleanupCancelledSourceFrames(admin: StorageAdminClient, row: Record<string, unknown>, ownerId: string) {
   const payload = row.payload as Record<string, unknown> | undefined;
   const frameCount = payload?.frameCount;
-  if (!payload || !validOwnedPrefix(payload.inputPrefix, ownerId, String(row.project_id), String(row.scene_id))
+  if (!payload || payload.projectId !== row.project_id || payload.sceneId !== row.scene_id
+    || !validOwnedPrefix(payload.inputPrefix, ownerId, String(row.project_id), String(row.scene_id))
     || !Number.isInteger(frameCount) || (frameCount as number) < 1 || (frameCount as number) > 10800) {
     return { complete: false, deleted: 0 };
   }
