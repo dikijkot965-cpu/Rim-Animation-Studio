@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -129,4 +130,31 @@ test('FFmpeg abort escalation validates its child and grace period',()=>{
   assert.throws(()=>attachAbortEscalation({},controller.signal,100),/kill/);
   const child={kill:()=>true};
   assert.throws(()=>attachAbortEscalation(child,controller.signal,50),/graceMs/);
+});
+
+
+test('FFmpeg cancellation force-kills a real child process that ignores SIGTERM',async t=>{
+  const child=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"],{stdio:'ignore'});
+  const closed=new Promise((resolve,reject)=>{
+    child.once('error',reject);
+    child.once('close',(code,signal)=>resolve({code,signal}));
+  });
+  t.after(()=>{
+    if(child.exitCode===null&&child.signalCode===null) child.kill('SIGKILL');
+  });
+  await new Promise((resolve,reject)=>{
+    child.once('spawn',resolve);
+    child.once('error',reject);
+  });
+  const controller=new AbortController();
+  const release=attachAbortEscalation(child,controller.signal,150);
+  const startedAt=Date.now();
+  controller.abort(new Error('integration cancellation'));
+  const result=await Promise.race([
+    closed,
+    new Promise((_,reject)=>setTimeout(()=>reject(new Error('child process did not exit after abort escalation')),2500)),
+  ]);
+  release();
+  assert.equal(result.signal,'SIGKILL');
+  assert.ok(Date.now()-startedAt<2000,'uncooperative child must be terminated within the bounded grace period');
 });
