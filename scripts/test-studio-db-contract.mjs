@@ -64,6 +64,13 @@ test('render artifact deletion policy is restricted to the authenticated owner n
 });
 
 
+test('render artifact bucket accepts only the PNG source frames and MP4 outputs used by the pipeline', async () => {
+  const sql = await read('supabase/migrations/20261209100000_render_bucket_mime_restrictions.sql');
+  assert.match(sql, /allowed_mime_types\s*=\s*array\['image\/png',\s*'video\/mp4'\]/i);
+  assert.match(sql, /where id = 'rim-render-artifacts'/i);
+  assert.match(sql, /if not exists\s*\(select 1 from storage\.buckets where id = 'rim-render-artifacts'\)/i);
+});
+
 test('Supabase migration filenames use unique canonical 14-digit versions', async () => {
   const files = (await readdir(new URL('../supabase/migrations/', import.meta.url)))
     .filter(name => name.endsWith('.sql'));
