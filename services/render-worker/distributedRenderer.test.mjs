@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { renderStoredFrames } from './distributedRenderer.mjs';
+import { renderStoredFrames, cleanupStoredFrames } from './distributedRenderer.mjs';
 
 function png(width,height) {
   const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.writeUInt32BE(13,8);b.write('IHDR',12,'ascii');b.writeUInt32BE(width,16);b.writeUInt32BE(height,20);return b;
@@ -47,4 +47,20 @@ test('distributed renderer rejects control characters in storage path segments',
     outputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/output',
     width:320,height:180,fps:24,frameCount:1,
   },{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async()=>{},signal:new AbortController().signal},{storage}),/normalized path/);
+});
+
+
+test('post-success cleanup deletes only the exact owner/project/scene frame sequence',async()=>{
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const prefix=ownerId+'/project-1/scene-1/run-123';
+  let deleted=[];
+  const result=await cleanupStoredFrames({ownerId,projectId:'project-1',sceneId:'scene-1',inputPrefix:prefix,outputPrefix:prefix+'/output',width:320,height:180,fps:24,frameCount:2},{deleteObjects:async paths=>{deleted=paths;return {deleted:paths.length};}});
+  assert.deepEqual(result,{deleted:2});
+  assert.deepEqual(deleted,[prefix+'/frame-000001.png',prefix+'/frame-000002.png']);
+});
+
+test('post-success cleanup rejects a path from another project before storage deletion',async()=>{
+  let touched=false;
+  await assert.rejects(cleanupStoredFrames({ownerId:'11111111-1111-4111-8111-111111111111',projectId:'project-1',sceneId:'scene-1',inputPrefix:'11111111-1111-4111-8111-111111111111/project-2/scene-1/run',outputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/out',width:320,height:180,fps:24,frameCount:1},{deleteObjects:async()=>{touched=true;}}),/declared project and scene/);
+  assert.equal(touched,false);
 });
