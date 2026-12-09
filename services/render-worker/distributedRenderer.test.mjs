@@ -2,7 +2,7 @@ import test from 'node:test';
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile, chmod } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderStoredFrames, cleanupStoredFrames, cleanupTerminalSourceFrames, attachAbortEscalation } from './distributedRenderer.mjs';
@@ -165,6 +165,42 @@ test('FFmpeg abort escalation is idempotent and removes its abort listener on re
   assert.deepEqual(calls,[]);
 });
 
+
+test('distributed render cancellation kills an unresponsive encoder and removes its private workspace',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'rim-distributed-cancel-test-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const marker=join(root,'encoder-ready');
+  const ffmpeg=join(root,'unresponsive-ffmpeg.mjs');
+  await writeFile(ffmpeg,"#!/usr/bin/env node\\nimport {writeFileSync} from 'node:fs';\\nprocess.on('SIGTERM',()=>{});\\nwriteFileSync("+JSON.stringify(marker)+",'ready');\\nsetInterval(()=>{},1000);\\n");
+  await chmod(ffmpeg,0o700);
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const jobId='33333333-3333-4333-8333-333333333333';
+  const controller=new AbortController();
+  let uploads=0;
+  const storage={
+    bucket:'rim-render-artifacts',
+    downloadObject:async()=>png(320,180),
+    uploadFile:async()=>{uploads+=1;},
+  };
+  const pending=renderStoredFrames({
+    ownerId,projectId:'project-1',sceneId:'scene-1',
+    inputPrefix:ownerId+'/project-1/scene-1/frames',
+    outputPrefix:ownerId+'/project-1/scene-1/renders',
+    width:320,height:180,fps:24,frameCount:1,
+  },{job:{id:jobId},heartbeat:async()=>{},signal:controller.signal},{
+    storage,ffmpegPath:ffmpeg,tempRoot:root,limits:{abortGraceMs:150},
+  });
+  let ready=false;
+  for(let attempt=0;attempt<200;attempt+=1){
+    try{await readFile(marker);ready=true;break;}
+    catch{await new Promise(resolve=>setTimeout(resolve,10));}
+  }
+  assert.equal(ready,true,'encoder must start before cancellation is requested');
+  controller.abort(new Error('render cancellation integration'));
+  await assert.rejects(pending,/render cancellation integration/);
+  assert.equal(uploads,0,'cancelled renders must never publish an output artifact');
+  await assert.rejects(readdir(join(root,jobId)),/ENOENT/,'cancelled render workspace must be removed');
+});
 
 test('FFmpeg cancellation force-kills a real child process that acknowledges and ignores SIGTERM',async t=>{
   const child=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>process.stdout.write('ignored\\n'));setImmediate(()=>{process.stdout.write('ready\\n');setInterval(()=>{},1000)})"],{stdio:['ignore','pipe','ignore']});
