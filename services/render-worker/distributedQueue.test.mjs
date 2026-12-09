@@ -210,3 +210,19 @@ test('queue lists terminal jobs awaiting source cleanup and persists a cleanup m
   assert.ok(JSON.parse(calls[1].options.body).source_frames_cleaned_at);
   await assert.rejects(queue.markSourceFramesCleaned('not-a-uuid'),/job ID/);
 });
+
+
+test('cleanup marker treats a concurrently persisted marker as idempotent success',async()=>{
+  const jobId='33333333-3333-4333-8333-333333333333';
+  const calls=[];
+  const fetchImpl=async(url,options)=>{
+    calls.push({url,options});
+    if(options.method==='PATCH') return {ok:true,status:200,json:async()=>[],text:async()=>''};
+    return {ok:true,status:200,json:async()=>[{source_frames_cleaned_at:'2026-12-09T07:00:00.000Z'}],text:async()=>''};
+  };
+  const queue=new SupabaseRenderQueue({url:'https://example.supabase.co',serviceRoleKey:'s'.repeat(40),fetchImpl});
+  assert.equal(await queue.markSourceFramesCleaned(jobId),true);
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].options.method,undefined);
+  assert.match(calls[1].url,/select=source_frames_cleaned_at/);
+});
