@@ -81,7 +81,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
-  assert.equal(MCP_TOOLS.length, 24);
+  assert.equal(MCP_TOOLS.length, 21);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
 });
 
@@ -104,7 +104,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   const initialized = await handleMcpMessage(client, userId, request('initialize', { protocolVersion: '2025-03-26' }));
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 24);
+  assert.equal(listed.result.tools.length, 21);
 
   const created = await call('studio_write_project', { name: 'episode.rimanim', project: validProject() });
   assert.equal(created.unchanged, false);
