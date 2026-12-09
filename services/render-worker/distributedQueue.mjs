@@ -78,7 +78,7 @@ export class SupabaseRenderQueue {
 }
 
 /** Run one claimed job. A stale/expired lease cannot complete a job because every mutation is token-fenced. */
-export async function runClaimedJob(queue, job, handler, parentSignal) {
+export async function runClaimedJob(queue, job, handler, parentSignal, onFinished) {
   if (!job || !job.id || !job.lease_token || typeof handler !== 'function') throw new TypeError('A leased job and handler are required');
   const controller = new AbortController();
   const abortFromParent = () => controller.abort(parentSignal?.reason ?? new Error('Worker shutdown requested'));
@@ -98,6 +98,7 @@ export async function runClaimedJob(queue, job, handler, parentSignal) {
     if (controller.signal.aborted) throw controller.signal.reason ?? new Error('Render job lease was lost');
     const accepted = await queue.finish(job, result);
     if (accepted === false || (Array.isArray(accepted) && accepted[0] === false)) throw new Error('Render job lease expired before completion');
+    if (typeof onFinished === 'function') await onFinished(job, result);
     return { status: 'succeeded', result };
   } catch (error) {
     await queue.fail(job, error).catch(() => {});
@@ -117,7 +118,7 @@ function waitForWork(ms, signal) {
   });
 }
 
-export async function runDistributedRenderPool({ queue, handler, concurrency = 1, pollIntervalMs = 1500, idleTimeoutMs = 0, signal, onError = () => {} }) {
+export async function runDistributedRenderPool({ queue, handler, concurrency = 1, pollIntervalMs = 1500, idleTimeoutMs = 0, signal, onError = () => {}, onFinished = async () => {} }) {
   if (!queue || typeof queue.claim !== 'function' || typeof handler !== 'function') throw new TypeError('A queue and render handler are required');
   if (!signal || typeof signal.addEventListener !== 'function') throw new TypeError('An AbortSignal is required to stop the worker pool safely');
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 32) throw new TypeError('concurrency must be from 1 to 32');
@@ -148,7 +149,10 @@ export async function runDistributedRenderPool({ queue, handler, concurrency = 1
         }
         activeJobs += 1;
         lastWorkAt = Date.now();
-        try { await runClaimedJob(queue, job, handler, poolSignal); }
+        try { await runClaimedJob(queue, job, handler, poolSignal, async (finishedJob, result) => {
+          try { await onFinished(finishedJob, result); }
+          catch (error) { try { onError(error); } catch { /* Cleanup errors must not undo a completed render. */ } }
+        }); }
         finally { activeJobs -= 1; lastWorkAt = Date.now(); }
       } catch (error) {
         if (poolSignal.aborted) break;
