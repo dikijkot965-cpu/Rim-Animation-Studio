@@ -24,19 +24,31 @@ async function hashFile(path) {
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest('hex');
 }
+export function attachAbortEscalation(child,signal,graceMs=10_000) {
+  if(!child||typeof child.kill!=='function') throw new TypeError('A child process with kill() is required');
+  if(!Number.isInteger(graceMs)||graceMs<100||graceMs>60_000) throw new RangeError('graceMs must be 100..60000 ms');
+  let killTimer=null,disposed=false;
+  const abort=()=>{
+    if(disposed) return;
+    child.kill('SIGTERM');
+    if(killTimer===null) killTimer=setTimeout(()=>{if(!disposed) child.kill('SIGKILL');},graceMs);
+  };
+  if(signal?.aborted) abort();
+  else signal?.addEventListener('abort',abort,{once:true});
+  return ()=>{
+    disposed=true;
+    if(killTimer!==null) clearTimeout(killTimer);
+    signal?.removeEventListener('abort',abort);
+  };
+}
+
 async function encode(ffmpegPath,job,inputPattern,outputPath,signal,timeoutMs,abortGraceMs=10_000) {
   if(signal?.aborted) throw signal.reason??new Error('Distributed render was cancelled');
   const child=spawn(ffmpegPath,buildFfmpegArgs(job,inputPattern,outputPath),{stdio:['ignore','ignore','pipe']});
   let stderr='';
   child.stderr.setEncoding('utf8');
   child.stderr.on('data',chunk=>{stderr=(stderr+chunk).slice(-6000);});
-  let abortKillTimer=null;
-  const abort=()=>{
-    child.kill('SIGTERM');
-    if(abortKillTimer===null) abortKillTimer=setTimeout(()=>child.kill('SIGKILL'),abortGraceMs);
-  };
-  signal?.addEventListener('abort',abort,{once:true});
-  if(signal?.aborted) abort();
+  const releaseAbort=attachAbortEscalation(child,signal,abortGraceMs);
   const timeout=setTimeout(()=>child.kill('SIGKILL'),timeoutMs);
   try {
     const result=await new Promise((resolvePromise,reject)=> {
@@ -47,8 +59,7 @@ async function encode(ffmpegPath,job,inputPattern,outputPath,signal,timeoutMs,ab
     if(result.code!==0) throw new Error(stderr.trim()||'FFmpeg exited with code '+result.code+(result.signalName?' ('+result.signalName+')':''));
   } finally {
     clearTimeout(timeout);
-    if(abortKillTimer!==null) clearTimeout(abortKillTimer);
-    signal?.removeEventListener('abort',abort);
+    releaseAbort();
   }
 }
 
