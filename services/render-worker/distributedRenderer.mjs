@@ -28,18 +28,30 @@ export function attachAbortEscalation(child,signal,graceMs=10_000) {
   if(!child||typeof child.kill!=='function') throw new TypeError('A child process with kill() is required');
   if(!Number.isInteger(graceMs)||graceMs<100||graceMs>60_000) throw new RangeError('graceMs must be 100..60000 ms');
   let killTimer=null,disposed=false;
+  const clearEscalation=()=>{
+    if(killTimer!==null) clearTimeout(killTimer);
+    killTimer=null;
+  };
+  const dispose=()=>{
+    if(disposed) return;
+    disposed=true;
+    clearEscalation();
+    signal?.removeEventListener('abort',abort);
+    child.removeListener?.('close',onClose);
+  };
+  const onClose=()=>dispose();
   const abort=()=>{
     if(disposed) return;
     child.kill('SIGTERM');
-    if(killTimer===null) killTimer=setTimeout(()=>{if(!disposed) child.kill('SIGKILL');},graceMs);
+    if(killTimer===null) killTimer=setTimeout(()=>{
+      killTimer=null;
+      if(!disposed&&child.exitCode===null&&child.signalCode===null) child.kill('SIGKILL');
+    },graceMs);
   };
+  child.once?.('close',onClose);
   if(signal?.aborted) abort();
   else signal?.addEventListener('abort',abort,{once:true});
-  return ()=>{
-    disposed=true;
-    if(killTimer!==null) clearTimeout(killTimer);
-    signal?.removeEventListener('abort',abort);
-  };
+  return dispose;
 }
 
 async function encode(ffmpegPath,job,inputPattern,outputPath,signal,timeoutMs,abortGraceMs=10_000) {
