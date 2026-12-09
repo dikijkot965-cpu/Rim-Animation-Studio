@@ -169,7 +169,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.ok(preflight.limitations.some(item => /studio_enqueue_scene_render/.test(item)));
   const queuedRender = await call('studio_enqueue_scene_render', {
     name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: cameraKey.sha256,
-    idempotencyKey: 'first-video-1', outputPrefix: userId + '/edge-mcp-project/scene-1/renders',
+    idempotencyKey: 'first-video-1',
   });
   assert.equal(queuedRender.renderMode, 'server-project');
   assert.equal(queuedRender.job.status, 'queued');
