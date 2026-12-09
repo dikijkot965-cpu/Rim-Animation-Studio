@@ -57,6 +57,28 @@ function safeJob(row: Record<string, unknown>) {
   };
 }
 
+async function cleanupCancelledSourceFrames(admin: ReturnType<typeof createClient>, row: Record<string, unknown>, ownerId: string) {
+  const payload = row.payload as Record<string, unknown> | undefined;
+  const frameCount = payload?.frameCount;
+  if (!payload || !validOwnedPrefix(payload.inputPrefix, ownerId, String(row.project_id), String(row.scene_id))
+    || !Number.isInteger(frameCount) || (frameCount as number) < 1 || (frameCount as number) > 10800) {
+    return { complete: false, deleted: 0 };
+  }
+  let deleted = 0;
+  for (let offset = 1; offset <= (frameCount as number); offset += 1000) {
+    const end = Math.min(frameCount as number, offset + 999);
+    const paths = Array.from({ length: end - offset + 1 }, (_, index) =>
+      String(payload.inputPrefix) + "/frame-" + String(offset + index).padStart(6, "0") + ".png");
+    const { data, error } = await admin.storage.from("rim-render-artifacts").remove(paths);
+    if (error) {
+      console.warn("studio-render source-frame cleanup deferred", error.name ?? "storage_error");
+      return { complete: false, deleted };
+    }
+    deleted += Array.isArray(data) ? data.length : paths.length;
+  }
+  return { complete: true, deleted };
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request) });
   if (!["GET", "POST"].includes(request.method)) return reply(request, 405, { error: "method_not_allowed" });
@@ -163,15 +185,21 @@ Deno.serve(async (request: Request) => {
         status: "cancelled", completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
         lease_token: null, lease_expires_at: null, worker_id: null,
       }).eq("id", jobId).eq("payload->>ownerId", user.id)
-        .in("status", ["queued", "leased", "running"]).select(fields).maybeSingle();
+        .in("status", ["queued", "leased", "running"]).select(fields + ",payload").maybeSingle();
       if (cancelled.error) return reply(request, 500, { error: "render_cancel_failed" });
-      if (cancelled.data) return reply(request, 200, { job: safeJob(cancelled.data), idempotent: false });
-      const current = await admin.from("rim_render_jobs").select(fields)
-        .eq("id", jobId).eq("payload->>ownerId", user.id).maybeSingle();
-      if (current.error) return reply(request, 500, { error: "render_cancel_lookup_failed" });
-      if (!current.data) return reply(request, 404, { error: "render_job_not_found" });
-      if (current.data.status === "cancelled") return reply(request, 200, { job: safeJob(current.data), idempotent: true });
-      return reply(request, 409, { error: "render_job_already_terminal", job: safeJob(current.data) });
+      let target = cancelled.data;
+      let idempotent = false;
+      if (!target) {
+        const current = await admin.from("rim_render_jobs").select(fields + ",payload")
+          .eq("id", jobId).eq("payload->>ownerId", user.id).maybeSingle();
+        if (current.error) return reply(request, 500, { error: "render_cancel_lookup_failed" });
+        if (!current.data) return reply(request, 404, { error: "render_job_not_found" });
+        if (current.data.status !== "cancelled") return reply(request, 409, { error: "render_job_already_terminal", job: safeJob(current.data) });
+        target = current.data;
+        idempotent = true;
+      }
+      const cleanup = await cleanupCancelledSourceFrames(admin, target, user.id);
+      return reply(request, 200, { job: safeJob(target), idempotent, sourceFramesCleanup: cleanup.complete ? "complete" : "deferred" });
     }
   }
 
