@@ -318,7 +318,7 @@ test('distributed worker rasterizes an immutable cloud project snapshot into PNG
   const root=await mkdtemp(join(tmpdir(),'rim-distributed-project-render-test-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const ffmpeg=join(root,'fake-ffmpeg.sh');
-  await writeFile(ffmpeg,'#!/bin/sh\\nfor arg do output="$arg"; done\\nprintf "mp4-project-fixture" > "$output"\\n');
+  await writeFile(ffmpeg,'#!/bin/sh\nfor arg do output="$arg"; done\nprintf "mp4-project-fixture" > "$output"\n');
   await chmod(ffmpeg,0o700);
   const ownerId='11111111-1111-4111-8111-111111111111';
   const project={

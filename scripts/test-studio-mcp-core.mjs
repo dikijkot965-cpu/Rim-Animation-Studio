@@ -165,7 +165,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(preflight.content.objectKeyframes, 1);
   assert.equal(preflight.content.cameraKeyframes, 1);
   assert.equal(preflight.scene.durationSeconds, 1);
-  assert.match(preflight.exportPath, /Distributed Render/);
+  assert.match(preflight.exportPath, /studio_enqueue_scene_render/);
   assert.ok(preflight.limitations.some(item => /studio_enqueue_scene_render/.test(item)));
   const queuedRender = await call('studio_enqueue_scene_render', {
     name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: cameraKey.sha256,
