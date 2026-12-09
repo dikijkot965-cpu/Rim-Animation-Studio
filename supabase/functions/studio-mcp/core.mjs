@@ -455,12 +455,15 @@ async function callTool(client, userId, name, args) {
         || !Number.isInteger(height) || height < 16 || height > 2160 || height % 2 !== 0
         || !Number.isInteger(fps) || fps < 1 || fps > 60
         || !Number.isInteger(frameCount) || frameCount < 1 || frameCount > 10800) throw new Error('Invalid render profile');
+      const priority = args.priority ?? 0;
+      const maxAttempts = args.maxAttempts ?? 3;
+      if (!Number.isInteger(priority) || priority < -1000 || priority > 1000 || !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw new Error('Invalid render queue priority or retry limit');
       const payload = { ownerId: userId, projectId, sceneId, inputPrefix, outputPrefix, width, height, fps, frameCount };
       const scopedKey = userId + ':' + args.idempotencyKey;
       const fields = 'id,project_id,scene_id,status,priority,attempts,max_attempts,progress,result,error_code,error_message,created_at,updated_at,completed_at';
       const inserted = await client.from('rim_render_jobs').insert({
         project_id: projectId, scene_id: sceneId, idempotency_key: scopedKey, payload,
-        priority: args.priority ?? 0, max_attempts: args.maxAttempts ?? 3,
+        priority, max_attempts: maxAttempts,
       }).select(fields).single();
       if (!inserted.error && inserted.data) return { job: inserted.data, idempotent: false };
       if (inserted.error?.code !== '23505') throw new Error('Render enqueue failed: ' + (inserted.error?.message ?? 'database error'));
@@ -475,6 +478,12 @@ async function callTool(client, userId, name, args) {
         .select('id,project_id,scene_id,status,priority,attempts,max_attempts,progress,result,error_code,error_message,created_at,updated_at,completed_at')
         .eq('id', args.jobId).eq('payload->>ownerId', userId).maybeSingle();
       if (error || !data) throw new Error('Render job not found for this account');
+      if (data.status === 'succeeded' && data.result?.bucket === 'rim-render-artifacts'
+        && typeof data.result.path === 'string' && data.result.path.startsWith(userId + '/')) {
+        const signed = await client.storage.from('rim-render-artifacts').createSignedUrl(data.result.path, 3600);
+        if (signed.error || !signed.data?.signedUrl) throw new Error('Could not create an account-scoped MP4 download URL');
+        return { ...data, download: { url: signed.data.signedUrl, expiresInSeconds: 3600 } };
+      }
       return data;
     }
     case 'studio_cancel_render_job': {
