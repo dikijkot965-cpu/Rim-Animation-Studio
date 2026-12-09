@@ -117,6 +117,7 @@ export async function cleanupTerminalSourceFrames(queue,storage,{limit=50,onErro
   for(const row of rows) {
     try {
       if(!row||!UUID.test(row.id??'')||!['succeeded','failed','cancelled'].includes(row.status)) throw new TypeError('Invalid terminal cleanup candidate');
+      if(!row.payload||row.project_id!==row.payload.projectId||row.scene_id!==row.payload.sceneId) throw new TypeError('Terminal cleanup row and payload project/scene identities do not match');
       const result=await cleanupStoredFrames(row.payload,storage);
       const marked=await queue.markSourceFramesCleaned(row.id);
       if(!marked) throw new Error('Cleanup succeeded but terminal job marker was not persisted; safe retry is required');
