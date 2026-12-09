@@ -117,11 +117,13 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   process.once('SIGTERM',()=>controller.abort(new Error('SIGTERM')));
   const concurrency=Number(process.env.RIM_DISTRIBUTED_CONCURRENCY??1);
   const maxRuntimeMs=Number(process.env.RIM_DISTRIBUTED_MAX_RUNTIME_MS??0);
-  if(maxRuntimeMs!==0&&(!Number.isSafeInteger(maxRuntimeMs)||maxRuntimeMs<60_000||maxRuntimeMs>30*60_000)) throw new RangeError('RIM_DISTRIBUTED_MAX_RUNTIME_MS must be 60,000..1,800,000 ms');
-  process.stdout.write('RIM distributed render worker '+queue.workerId+' starting with concurrency '+concurrency+(maxRuntimeMs?' for '+Math.round(maxRuntimeMs/60000)+' minutes':'')+'\\n');
+  if(maxRuntimeMs!==0&&(!Number.isSafeInteger(maxRuntimeMs)||maxRuntimeMs<60_000||maxRuntimeMs>55*60_000)) throw new RangeError('RIM_DISTRIBUTED_MAX_RUNTIME_MS must be 60,000..3,300,000 ms');
+  const idleTimeoutMs=Number(process.env.RIM_DISTRIBUTED_IDLE_TIMEOUT_MS??0);
+  if(!Number.isSafeInteger(idleTimeoutMs)||idleTimeoutMs<0||idleTimeoutMs>3600000||(idleTimeoutMs>0&&idleTimeoutMs<1000)) throw new RangeError('RIM_DISTRIBUTED_IDLE_TIMEOUT_MS must be 0 (disabled) or 1,000..3,600,000 ms');
+  process.stdout.write('RIM distributed render worker '+queue.workerId+' starting with concurrency '+concurrency+(maxRuntimeMs?' for '+Math.round(maxRuntimeMs/60000)+' minutes':'')+(idleTimeoutMs?' with '+Math.round(idleTimeoutMs/1000)+'s idle shutdown':'')+'\\n');
   const runtimeTimer=maxRuntimeMs?setTimeout(()=>controller.abort(new Error('Configured worker runtime reached; active job will be released for lease recovery')),maxRuntimeMs):null;
   try {
-    await runDistributedRenderPool({queue,concurrency,signal:controller.signal,handler:(payload,context)=>renderStoredFrames(payload,context,{storage,ffmpegPath:process.env.FFMPEG_PATH??'ffmpeg',tempRoot:process.env.RIM_DISTRIBUTED_TMP??join(tmpdir(),'rim-distributed-render') }),onError:error=>process.stderr.write('distributed worker: '+(error instanceof Error?error.message:String(error))+'\\n')});
+    await runDistributedRenderPool({queue,concurrency,idleTimeoutMs,signal:controller.signal,handler:(payload,context)=>renderStoredFrames(payload,context,{storage,ffmpegPath:process.env.FFMPEG_PATH??'ffmpeg',tempRoot:process.env.RIM_DISTRIBUTED_TMP??join(tmpdir(),'rim-distributed-render') }),onError:error=>process.stderr.write('distributed worker: '+(error instanceof Error?error.message:String(error))+'\\n')});
   } finally {
     if(runtimeTimer) clearTimeout(runtimeTimer);
     await new Promise(resolveClose=>healthServer.close(resolveClose));
