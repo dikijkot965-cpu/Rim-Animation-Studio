@@ -64,6 +64,19 @@ export class SupabaseRenderQueue {
     if (Array.isArray(rows) && rows[0]) return rows[0];
     return this.get(jobId, ownerId);
   }
+  async listPendingSourceFrameCleanup({ limit = 50 } = {}) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new TypeError('cleanup limit must be 1..200');
+    return this.tableRequest('rim_render_jobs?select=id,project_id,scene_id,status,payload,completed_at&status=in.(succeeded,failed,cancelled)&source_frames_cleaned_at=is.null&order=completed_at.asc&limit=' + limit);
+  }
+  async markSourceFramesCleaned(jobId) {
+    if (typeof jobId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) throw new TypeError('Invalid distributed render job ID');
+    const rows = await this.tableRequest('rim_render_jobs?id=eq.' + encodeURIComponent(jobId) + '&status=in.(succeeded,failed,cancelled)&source_frames_cleaned_at=is.null', {
+      method: 'PATCH',
+      headers: { prefer: 'return=representation' },
+      body: JSON.stringify({ source_frames_cleaned_at: new Date().toISOString(), updated_at: new Date().toISOString() }),
+    });
+    return Array.isArray(rows) && rows.length === 1;
+  }
   async heartbeat(job, progress) {
     const accepted = await this.rpc('rim_heartbeat_render_job', { p_job_id: job.id, p_lease_token: job.lease_token, p_progress: progress ?? null, p_lease_seconds: this.leaseSeconds });
     if (accepted !== true) throw new Error('Render worker lease was lost; stop processing this job');
