@@ -101,6 +101,7 @@ export async function runClaimedJob(queue, job, handler, parentSignal, onFinishe
   else parentSignal?.addEventListener('abort', abortFromParent, { once: true });
   let heartbeatBusy = false;
   const intervalMs = Math.max(5000, Math.floor((queue.leaseSeconds ?? 90) * 1000 / 3));
+  let result;
   const timer = setInterval(async () => {
     if (heartbeatBusy || controller.signal.aborted) return;
     heartbeatBusy = true;
@@ -109,7 +110,7 @@ export async function runClaimedJob(queue, job, handler, parentSignal, onFinishe
     finally { heartbeatBusy = false; }
   }, intervalMs);
   try {
-    const result = await handler(job.payload, { job, signal: controller.signal, heartbeat: progress => queue.heartbeat(job, progress) });
+    result = await handler(job.payload, { job, signal: controller.signal, heartbeat: progress => queue.heartbeat(job, progress) });
     if (controller.signal.aborted) throw controller.signal.reason ?? new Error('Render job lease was lost');
     const accepted = await queue.finish(job, result);
     if (accepted === false || (Array.isArray(accepted) && accepted[0] === false)) throw new Error('Render job lease expired before completion');
@@ -121,7 +122,7 @@ export async function runClaimedJob(queue, job, handler, parentSignal, onFinishe
   } catch (error) {
     await queue.fail(job, error).catch(() => {});
     if (typeof onFailed === 'function') {
-      try { await onFailed(job, error); }
+      try { await onFailed(job, error, result); }
       catch { /* Terminal cleanup must not hide the original render failure. */ }
     }
     throw error;
@@ -175,7 +176,7 @@ export async function runDistributedRenderPool({ queue, handler, concurrency = 1
           try { await onFinished(finishedJob, result); }
           catch (error) { try { onError(error); } catch { /* Cleanup errors must not undo a completed render. */ } }
         }, async (failedJob, failure) => {
-          try { await onFailed(failedJob, failure); }
+          try { await onFailed(failedJob, failure, result); }
           catch (error) { try { onError(error); } catch { /* Cleanup errors must not hide the original render failure. */ } }
         }); }
         finally { activeJobs -= 1; lastWorkAt = Date.now(); }
