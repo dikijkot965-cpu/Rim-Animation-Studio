@@ -111,3 +111,35 @@ test('terminal cleanup recovery never marks rows whose source paths fail validat
   assert.equal(marked,false);
   assert.equal(touched,false);
 });
+
+
+test('distributed renderer force-kills an FFmpeg child that ignores SIGTERM after cancellation',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'rim-distributed-abort-test-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const ffmpeg=join(root,'ignore-term.mjs');
+  const marker=join(root,'ffmpeg-started');
+  await writeFile(ffmpeg,'#!/usr/bin/env node\\nimport { writeFileSync } from "node:fs";\\nwriteFileSync('+JSON.stringify(marker)+',"started");\\nprocess.on("SIGTERM",()=>{});\\nsetInterval(()=>{},1000);\\n');
+  await chmod(ffmpeg,0o700);
+  const controller=new AbortController();
+  const prefix='11111111-1111-4111-8111-111111111111/project-1/scene-1/frames';
+  const rendering=renderStoredFrames({
+    ownerId:'11111111-1111-4111-8111-111111111111',projectId:'project-1',sceneId:'scene-1',
+    inputPrefix:prefix,outputPrefix:prefix+'/out',width:320,height:180,fps:24,frameCount:1,
+  },{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async()=>{},signal:controller.signal},{
+    storage:{bucket:'rim-render-artifacts',downloadObject:async()=>png(320,180)},
+    ffmpegPath:ffmpeg,tempRoot:root,limits:{renderTimeoutMs:5000,abortGraceMs:100},
+  });
+  const waitStarted=async()=>{
+    const deadline=Date.now()+2000;
+    while(Date.now()<deadline){
+      try{await stat(marker);return;}catch{}
+      await new Promise(resolve=>setTimeout(resolve,10));
+    }
+    throw new Error('fake FFmpeg process did not start');
+  };
+  await waitStarted();
+  const abortedAt=Date.now();
+  controller.abort(new Error('test cancellation'));
+  await assert.rejects(rendering,/test cancellation/);
+  assert.ok(Date.now()-abortedAt<2500,'uncooperative FFmpeg child should be force-killed promptly');
+});
