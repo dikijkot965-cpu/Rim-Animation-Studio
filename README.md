@@ -56,7 +56,7 @@ The editor stores projects and imported media in the current browser profile's I
 
 This is not background or automatic synchronization. Unreferenced items in the general media library, arbitrary video sources, and unrelated local assets are not included in the cloud manifest. Clearing browser site data can still remove local copies. Keep `.rimanim` exports and independent backups of important source media. A real authenticated cross-device round trip has not yet been verified; see `docs/SUPABASE_STUDIO_DEPLOYMENT_RU.md`.
 
-The Render Worker requires a separately deployed Node.js + FFmpeg environment with persistent disk, HTTPS, and a strong bearer token. The original local HTTP render worker remains single-instance; the separate Supabase-backed distributed queue and FFmpeg worker deployment are documented in the production orchestration milestone below. MCP HTTP requires a separate HTTPS deployment, strong distinct Bearer credentials (`RIM_MCP_READ_TOKEN`, `RIM_MCP_WRITE_TOKEN`, and optionally `RIM_MCP_TOKEN` for admin), and an exact-origin allowlist. Never put service tokens into project files or client bundles.
+The local HTTP Render Worker remains single-instance. The Supabase-backed distributed queue and Node.js + FFmpeg worker are implemented with lease/heartbeat, bounded retries, owner/project/scene path validation, immutable MP4 artifacts, cancellation, terminal source-frame cleanup and crash-recovery cleanup. A free GitHub Actions worker workflow runs every 15 minutes on the public repository and can also be started manually; it exits after 90 seconds of idle time and is capped at 55 minutes per run. It is batch processing, not a continuously running server or real-time SLA. To activate it, configure the repository Actions secrets `RIM_STUDIO_SUPABASE_URL` and `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`; without them scheduled runs safely skip. Keep the service-role key exclusively in server-side secret storage. MCP HTTP requires a separate HTTPS deployment, strong distinct Bearer credentials (`RIM_MCP_READ_TOKEN`, `RIM_MCP_WRITE_TOKEN`, and optionally `RIM_MCP_TOKEN` for admin), and an exact-origin allowlist. Never put service tokens into project files or client bundles.
 
 ## Remaining product milestones
 
@@ -65,3 +65,12 @@ The current implementation is not yet RIM Animation Studio 1.0. Remaining work i
 ## Production quality and orchestration
 
 The production-quality and cloud/distributed-execution milestone is documented in [`docs/PRODUCTION_QUALITY_AND_CLOUD_RU.md`](docs/PRODUCTION_QUALITY_AND_CLOUD_RU.md). It adds pixel-region and signature continuity checks, revision-bound repair proposals, SHA-256 backup manifests, authenticated Supabase project revision sync with history/restore, immutable frame uploads, a lease-fenced multi-replica FFmpeg render queue, and durable multi-stage MCP task controls. Production activation still requires Supabase migrations, server-only credentials, worker deployment, owner binding and ChatGPT MCP endpoint registration. External Supabase/storage deployment and credentials remain explicit operator prerequisites.
+
+
+## Production deployment status (2026-12-09)
+
+- Supabase `studio-mcp`: ACTIVE, version 7; 24 remote MCP tools, authenticated internally using a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
+- Supabase `studio-render`: ACTIVE, version 6; gateway JWT verification enabled, user ownership checked inside the function.
+- Supabase production migration history: 11 migrations, including source-frame cleanup tracking and owner-scoped artifact deletion.
+- Latest full GitHub Actions validation before this documentation update: [workflow #681](https://github.com/dikijkot965-cpu/Rim-Animation-Studio/actions/runs/48250979021), success on `c90779c256a0e721b6980ca21f4cfd7e79034b91`.
+- A successful CI FFmpeg fixture render is not evidence that a real signed-in user's cloud render has been completed. That live end-to-end test still requires an account and the two server-only GitHub Actions secrets.
