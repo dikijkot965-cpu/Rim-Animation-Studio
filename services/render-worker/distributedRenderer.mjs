@@ -11,7 +11,7 @@ import { buildFfmpegArgs, validateRenderJob } from './server.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DEFAULT_LIMITS={maxWidth:3840,maxHeight:2160,maxFps:60,maxFrames:10800,maxFrameBytes:12*1024*1024,maxJobBytes:2*1024*1024*1024,maxOutputBytes:2*1024*1024*1024,renderTimeoutMs:30*60*1000};
 function safePrefix(value,ownerId,label) {
-  if(typeof value!=='string'||value.length>700||!value.startsWith(ownerId+'/')||value.includes('\\')||value.split('/').some(part=>!part||part==='.'||part==='..')) throw new TypeError(label+" must be a normalized path inside the owner's storage namespace");
+  if(typeof value!=='string'||value.length>700||!value.startsWith(ownerId+'/')||value.includes('\\')||value.split('/').some(part=>!part||part==='.'||part==='..'||!/^[A-Za-z0-9._-]{1,120}$/.test(part))) throw new TypeError(label+" must be a normalized path inside the owner's storage namespace");
   return value;
 }
 function pngDimensions(bytes) {
@@ -53,6 +53,7 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
   if(typeof payload.projectId!=='string'||!payload.projectId||payload.projectId.length>120||typeof payload.sceneId!=='string'||!payload.sceneId||payload.sceneId.length>120) throw new TypeError('Invalid project or scene identifier');
   const inputPrefix=safePrefix(payload.inputPrefix,payload.ownerId,'inputPrefix');
   const outputPrefix=safePrefix(payload.outputPrefix,payload.ownerId,'outputPrefix');
+  if(inputPrefix===outputPrefix) throw new TypeError('Render input and output prefixes must be different');
   const expectedPrefix=payload.ownerId+'/'+payload.projectId+'/'+payload.sceneId+'/';
   if(!inputPrefix.startsWith(expectedPrefix)||!outputPrefix.startsWith(expectedPrefix)) throw new TypeError('Render input and output prefixes must belong to the declared project and scene');
   const safeSegment=value=>typeof value==='string'&&/^[A-Za-z0-9._-]{1,120}$/.test(value)&&!value.includes('..');
