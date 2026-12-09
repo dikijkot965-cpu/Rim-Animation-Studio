@@ -105,6 +105,16 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
   assert.equal(listed.result.tools.length, 24);
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_render'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_render_job'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_cancel_render_job'));
+
+  await fail('studio_enqueue_render', {
+    projectId: 'project-1', sceneId: 'scene-1', idempotencyKey: 'guard-test',
+    inputPrefix: 'another-owner/project-1/scene-1/frames',
+    outputPrefix: userId + '/project-1/scene-1/output',
+    width: 1920, height: 1080, fps: 24, frameCount: 24,
+  }, /authenticated account\/project\/scene namespace/);
 
   const created = await call('studio_write_project', { name: 'episode.rimanim', project: validProject() });
   assert.equal(created.unchanged, false);
