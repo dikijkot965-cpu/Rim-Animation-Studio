@@ -26,6 +26,33 @@ test('distributed renderer downloads bounded frames, encodes and uploads an immu
   assert.match(uploaded[0].path,/33333333-3333-4333-8333-333333333333-55555555-5555-4555-8555-555555555555\.mp4$/);
   assert.ok(progress.includes(99));
 });
+test('overlapping lease attempts for one job use isolated workspaces and immutable artifact paths',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'rim-distributed-overlap-test-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const ffmpeg=join(root,'fake-ffmpeg.sh');
+  await writeFile(ffmpeg,'#!/bin/sh\\nfor arg do output="$arg"; done\\nprintf "mp4-fixture" > "$output"\\n');
+  await chmod(ffmpeg,0o700);
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const jobId='33333333-3333-4333-8333-333333333333';
+  const leaseTokens=['55555555-5555-4555-8555-555555555555','66666666-6666-4666-8666-666666666666'];
+  const uploaded=[];
+  const storage={bucket:'rim-render-artifacts',downloadObject:async()=>png(320,180),uploadFile:async path=>uploaded.push(path)};
+  const render=leaseToken=>renderStoredFrames({
+    ownerId,projectId:'project-1',sceneId:'scene-1',
+    inputPrefix:ownerId+'/project-1/scene-1/frames',
+    outputPrefix:ownerId+'/project-1/scene-1/renders',
+    width:320,height:180,fps:24,frameCount:1,
+  },{job:{id:jobId,lease_token:leaseToken},heartbeat:async()=>{},signal:new AbortController().signal},{
+    storage,ffmpegPath:ffmpeg,tempRoot:root,
+  });
+  const results=await Promise.all(leaseTokens.map(render));
+  assert.equal(new Set(results.map(result=>result.path)).size,2);
+  assert.equal(new Set(uploaded).size,2);
+  for(const leaseToken of leaseTokens) {
+    await assert.rejects(readdir(join(root,jobId+'-'+leaseToken)),/ENOENT/);
+  }
+});
+
 test('distributed renderer removes an uploaded artifact when its final lease heartbeat is rejected',async t=>{
   const root=await mkdtemp(join(tmpdir(),'rim-distributed-orphan-test-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
