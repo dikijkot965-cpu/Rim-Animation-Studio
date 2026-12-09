@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { renderStoredFrames, cleanupStoredFrames } from './distributedRenderer.mjs';
+import { renderStoredFrames, cleanupStoredFrames, cleanupTerminalSourceFrames } from './distributedRenderer.mjs';
 
 function png(width,height) {
   const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.writeUInt32BE(13,8);b.write('IHDR',12,'ascii');b.writeUInt32BE(width,16);b.writeUInt32BE(height,20);return b;
@@ -62,5 +62,39 @@ test('post-success cleanup deletes only the exact owner/project/scene frame sequ
 test('post-success cleanup rejects a path from another project before storage deletion',async()=>{
   let touched=false;
   await assert.rejects(cleanupStoredFrames({ownerId:'11111111-1111-4111-8111-111111111111',projectId:'project-1',sceneId:'scene-1',inputPrefix:'11111111-1111-4111-8111-111111111111/project-2/scene-1/run',outputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/out',width:320,height:180,fps:24,frameCount:1},{deleteObjects:async()=>{touched=true;}}),/declared project and scene/);
+  assert.equal(touched,false);
+});
+
+
+test('terminal cleanup recovery retries unmarked terminal jobs and persists the marker after deletion',async()=>{
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const prefix=ownerId+'/project-1/scene-1/run-recovery';
+  const marked=[];
+  const deleted=[];
+  const rows=[
+    {id:'33333333-3333-4333-8333-333333333333',status:'succeeded',payload:{ownerId,projectId:'project-1',sceneId:'scene-1',inputPrefix:prefix,outputPrefix:prefix+'/output',width:320,height:180,fps:24,frameCount:2}},
+    {id:'44444444-4444-4444-8444-444444444444',status:'failed',payload:{ownerId,projectId:'project-1',sceneId:'scene-1',inputPrefix:prefix,outputPrefix:prefix+'/output',width:320,height:180,fps:24,frameCount:1}},
+  ];
+  const queue={
+    listPendingSourceFrameCleanup:async({limit})=>{assert.equal(limit,50);return rows;},
+    markSourceFramesCleaned:async id=>{marked.push(id);return true;},
+  };
+  const storage={deleteObjects:async paths=>{deleted.push(paths);return {deleted:paths.length};}};
+  const result=await cleanupTerminalSourceFrames(queue,storage);
+  assert.deepEqual(result,{candidates:2,cleanedFrames:3,deferred:0});
+  assert.deepEqual(marked,rows.map(row=>row.id));
+  assert.equal(deleted.length,2);
+});
+
+test('terminal cleanup recovery never marks rows whose source paths fail validation',async()=>{
+  let marked=false,touched=false;
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const queue={
+    listPendingSourceFrameCleanup:async()=>[{id:'33333333-3333-4333-8333-333333333333',status:'cancelled',payload:{ownerId,projectId:'project-1',sceneId:'scene-1',inputPrefix:ownerId+'/project-2/scene-1/frames',outputPrefix:ownerId+'/project-1/scene-1/output',width:320,height:180,fps:24,frameCount:1}}],
+    markSourceFramesCleaned:async()=>{marked=true;return true;},
+  };
+  const result=await cleanupTerminalSourceFrames(queue,{deleteObjects:async()=>{touched=true;return {deleted:1};}},{onError:()=>{}});
+  assert.deepEqual(result,{candidates:1,cleanedFrames:0,deferred:1});
+  assert.equal(marked,false);
   assert.equal(touched,false);
 });
