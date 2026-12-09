@@ -189,3 +189,24 @@ test('terminal failure hook runs after queue failure handling and cannot mask th
   ), /render failed/);
   assert.deepEqual(calls, ['fail', 'cleanup:render failed']);
 });
+
+
+test('queue lists terminal jobs awaiting source cleanup and persists a cleanup marker',async()=>{
+  const jobId='33333333-3333-4333-8333-333333333333';
+  const calls=[];
+  const fetchImpl=async(url,options)=>{
+    calls.push({url,options});
+    return {ok:true,status:200,json:async()=>options.method==='PATCH'?[{id:jobId}]:[{id:jobId,status:'failed',payload:{frameCount:1}}],text:async()=>''};
+  };
+  const queue=new SupabaseRenderQueue({url:'https://example.supabase.co',serviceRoleKey:'s'.repeat(40),fetchImpl});
+  const rows=await queue.listPendingSourceFrameCleanup({limit:25});
+  assert.equal(rows[0].id,jobId);
+  assert.match(calls[0].url,/status=in\.\(succeeded,failed,cancelled\)/);
+  assert.match(calls[0].url,/source_frames_cleaned_at=is\.null/);
+  assert.match(calls[0].url,/limit=25/);
+  assert.equal(await queue.markSourceFramesCleaned(jobId),true);
+  assert.equal(calls[1].options.method,'PATCH');
+  assert.match(calls[1].url,/source_frames_cleaned_at=is\.null/);
+  assert.ok(JSON.parse(calls[1].options.body).source_frames_cleaned_at);
+  await assert.rejects(queue.markSourceFramesCleaned('not-a-uuid'),/job ID/);
+});
