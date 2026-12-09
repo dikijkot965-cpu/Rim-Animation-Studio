@@ -57,7 +57,15 @@ function safeJob(row: Record<string, unknown>) {
   };
 }
 
-async function cleanupCancelledSourceFrames(admin: ReturnType<typeof createClient>, row: Record<string, unknown>, ownerId: string) {
+type StorageAdminClient = {
+  storage: {
+    from(bucket: string): {
+      remove(paths: string[]): Promise<{ data: unknown[] | null; error: { name?: string } | null }>;
+    };
+  };
+};
+
+async function cleanupCancelledSourceFrames(admin: StorageAdminClient, row: Record<string, unknown>, ownerId: string) {
   const payload = row.payload as Record<string, unknown> | undefined;
   const frameCount = payload?.frameCount;
   if (!payload || !validOwnedPrefix(payload.inputPrefix, ownerId, String(row.project_id), String(row.scene_id))
@@ -123,7 +131,7 @@ Deno.serve(async (request: Request) => {
       return reply(request, 400, { error: "invalid_render_request" });
     }
 
-    const payload = { ...(sourcePayload as Record<string, unknown>), ownerId: user.id, projectId, sceneId };
+    const payload: Record<string, unknown> = { ...(sourcePayload as Record<string, unknown>), ownerId: user.id, projectId, sceneId };
     if (!validOwnedPrefix(payload.inputPrefix, user.id, projectId, sceneId)
       || !validOwnedPrefix(payload.outputPrefix, user.id, projectId, sceneId)
       || payload.inputPrefix === payload.outputPrefix) {
@@ -162,11 +170,12 @@ Deno.serve(async (request: Request) => {
     const existing = await admin.from("rim_render_jobs").select(fields + ",payload")
       .eq("idempotency_key", scopedKey).maybeSingle();
     if (existing.error || !existing.data) return reply(request, 500, { error: "render_idempotency_lookup_failed" });
-    if (stableJson(existing.data.payload) !== stableJson(payload)
-      || existing.data.project_id !== projectId || existing.data.scene_id !== sceneId) {
+    const existingRow = existing.data as unknown as Record<string, unknown>;
+    if (stableJson(existingRow.payload) !== stableJson(payload)
+      || existingRow.project_id !== projectId || existingRow.scene_id !== sceneId) {
       return reply(request, 409, { error: "idempotency_key_payload_conflict" });
     }
-    return reply(request, 200, { job: safeJob(existing.data), idempotent: true });
+    return reply(request, 200, { job: safeJob(existingRow), idempotent: true });
   }
 
   const jobMatch = route.match(/^\/jobs\/([0-9a-f-]{36})(?:\/(cancel))?$/i);
@@ -187,15 +196,16 @@ Deno.serve(async (request: Request) => {
       }).eq("id", jobId).eq("payload->>ownerId", user.id)
         .in("status", ["queued", "leased", "running"]).select(fields + ",payload").maybeSingle();
       if (cancelled.error) return reply(request, 500, { error: "render_cancel_failed" });
-      let target = cancelled.data;
+      let target = cancelled.data as unknown as Record<string, unknown> | null;
       let idempotent = false;
       if (!target) {
         const current = await admin.from("rim_render_jobs").select(fields + ",payload")
           .eq("id", jobId).eq("payload->>ownerId", user.id).maybeSingle();
         if (current.error) return reply(request, 500, { error: "render_cancel_lookup_failed" });
         if (!current.data) return reply(request, 404, { error: "render_job_not_found" });
-        if (current.data.status !== "cancelled") return reply(request, 409, { error: "render_job_already_terminal", job: safeJob(current.data) });
-        target = current.data;
+        const currentRow = current.data as unknown as Record<string, unknown>;
+        if (currentRow.status !== "cancelled") return reply(request, 409, { error: "render_job_already_terminal", job: safeJob(currentRow) });
+        target = currentRow;
         idempotent = true;
       }
       const cleanup = await cleanupCancelledSourceFrames(admin, target, user.id);
