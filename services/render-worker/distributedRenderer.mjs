@@ -93,6 +93,20 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
   }
 }
 
+/** Remove the exact source-frame objects only after the queue has durably accepted success. */
+export async function cleanupStoredFrames(payload,storage) {
+  if(!payload||typeof payload!=='object'||!UUID.test(payload.ownerId??'')) throw new TypeError('Source-frame cleanup requires a valid ownerId');
+  const safeSegment=value=>typeof value==='string'&&/^[A-Za-z0-9._-]{1,120}$/.test(value)&&!value.includes('..');
+  if(!safeSegment(payload.projectId)||!safeSegment(payload.sceneId)) throw new TypeError('Source-frame cleanup requires valid project and scene identifiers');
+  if(!storage||typeof storage.deleteObjects!=='function') throw new TypeError('Storage adapter does not support safe object deletion');
+  const render=validateRenderJob(payload,DEFAULT_LIMITS);
+  const inputPrefix=safePrefix(payload.inputPrefix,payload.ownerId,'inputPrefix');
+  const expectedPrefix=payload.ownerId+'/'+payload.projectId+'/'+payload.sceneId+'/';
+  if(!inputPrefix.startsWith(expectedPrefix)) throw new TypeError('Source-frame cleanup path does not belong to the declared project and scene');
+  const paths=Array.from({length:render.frameCount},(_,index)=>inputPrefix+'/frame-'+String(index+1).padStart(6,'0')+'.png');
+  return storage.deleteObjects(paths);
+}
+
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
   const supabaseUrl=process.env.SUPABASE_URL, serviceRoleKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
   if(!supabaseUrl||!serviceRoleKey||serviceRoleKey.length<32) {
@@ -130,12 +144,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
       onError,
       onFinished:async job=>{
         try {
-          const payload=job.payload;
-          if(!payload||!UUID.test(payload.ownerId??'')) throw new TypeError('Cannot clean source frames without a verified owner namespace');
-          const render=validateRenderJob(payload,DEFAULT_LIMITS);
-          const inputPrefix=safePrefix(payload.inputPrefix,payload.ownerId,'inputPrefix');
-          const paths=Array.from({length:render.frameCount},(_,index)=>inputPrefix+'/frame-'+String(index+1).padStart(6,'0')+'.png');
-          const cleanup=await storage.deleteObjects(paths);
+          const cleanup=await cleanupStoredFrames(job.payload,storage);
           process.stdout.write('render '+job.id+' succeeded; deleted '+cleanup.deleted+' temporary source frames\\n');
         } catch(error) {
           process.stderr.write('render '+job.id+' succeeded but source-frame cleanup failed; private source frames were retained: '+(error instanceof Error?error.message:String(error))+'\\n');
