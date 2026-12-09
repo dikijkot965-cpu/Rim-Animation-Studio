@@ -18,7 +18,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: rim-animation-studio-ci
+  # Keep each commit's full validation run; GitHub otherwise replaces older pending runs in a shared group.
+  group: rim-animation-studio-ci-${{ github.run_id }}-${{ github.run_attempt }}
   cancel-in-progress: false
 
 jobs:
