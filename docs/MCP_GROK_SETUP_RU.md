@@ -65,7 +65,7 @@ grok mcp add --transport http rim-studio https://rmfjdzlybnuxywnqhcaj.supabase.c
 
 ## Доступные remote tools
 
-Supabase Edge MCP публикует 24 инструмента для чтения/записи проектов, Character DNA, слоёв, векторных объектов и ключевых кадров объектов/камеры. Полное изменение документа доступно через `studio_write_project`; точечные операции имеют отдельные схемы и проверки. Все записи используют актуальный SHA-256 и optimistic concurrency.
+Supabase Edge MCP публикует 26 инструментов для чтения/записи проектов, Character DNA, слоёв, векторных объектов и ключевых кадров объектов/камеры. Два ключевых инструмента production video workflow — `studio_validate_video_export` и `studio_enqueue_scene_render`. Полное изменение документа доступно через `studio_write_project`; точечные операции имеют отдельные схемы и проверки. Все записи используют актуальный SHA-256 и optimistic concurrency.
 
 Полный локальный Node.js MCP в `services/mcp-server/server.mjs` имеет более широкий набор инструментов, включая motion clips, durable tasks и рендеринг. Он не подключается к Grok напрямую: для этого потребуется отдельное развёртывание Node MCP и проверка полного production pipeline.
 
