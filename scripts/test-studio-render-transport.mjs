@@ -61,3 +61,48 @@ test('surfaces server-side idempotency conflicts with HTTP status and stable cod
   });
   await assert.rejects(transport.enqueue({ projectId: 'project-1', sceneId: 'scene-1', idempotencyKey: 'x', payload }), error => error.status === 409 && error.code === 'idempotency_key_payload_conflict');
 });
+
+
+test('ambiguous enqueue network failure retries with the same idempotency key', async () => {
+  const calls = [];
+  let attempt = 0;
+  const transport = createStudioRenderTransport({
+    supabaseUrl: 'https://project.supabase.co', anonKey: 'p'.repeat(24), accessToken: token(),
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      attempt += 1;
+      if (attempt === 1) throw new TypeError('connection reset after request dispatch');
+      return response(202, { job: { id: jobId, status: 'queued' }, idempotent: true });
+    },
+  });
+  const result = await transport.enqueue({ projectId: 'project-1', sceneId: 'scene-1', idempotencyKey: 'same-run-id', payload });
+  assert.equal(result.job.id, jobId);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].init.body, calls[1].init.body);
+});
+
+test('partial source-frame cleanup uses exact owner/project/scene frame paths and user credentials', async () => {
+  const calls = [];
+  const transport = createStudioRenderTransport({
+    supabaseUrl: 'https://project.supabase.co', anonKey: 'p'.repeat(24), accessToken: token(),
+    fetchImpl: async (url, init) => { calls.push({ url, init }); return response(200, [{ name: 'frame-000001.png' }, { name: 'frame-000002.png' }]); },
+  });
+  const prefix = userId + '/project-1/scene-1/run-1';
+  const result = await transport.removeSourceFrames({ projectId: 'project-1', sceneId: 'scene-1', prefix, frameCount: 2 });
+  assert.deepEqual(result, { deleted: 2 });
+  assert.equal(calls[0].url, 'https://project.supabase.co/storage/v1/object/rim-render-artifacts');
+  assert.equal(calls[0].init.method, 'DELETE');
+  assert.equal(calls[0].init.headers.authorization, 'Bearer ' + token());
+  assert.deepEqual(JSON.parse(calls[0].init.body).prefixes, [prefix + '/frame-000001.png', prefix + '/frame-000002.png']);
+});
+
+test('partial source-frame cleanup rejects another account namespace before network access', async () => {
+  const transport = createStudioRenderTransport({
+    supabaseUrl: 'https://project.supabase.co', anonKey: 'p'.repeat(24), accessToken: token(),
+    fetchImpl: async () => { throw new Error('network must not be called'); },
+  });
+  await assert.rejects(transport.removeSourceFrames({
+    projectId: 'project-1', sceneId: 'scene-1',
+    prefix: '22222222-2222-4222-8222-222222222222/project-1/scene-1/run-1', frameCount: 2,
+  }), /authenticated project namespace/);
+});
