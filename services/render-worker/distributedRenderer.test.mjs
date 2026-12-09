@@ -133,26 +133,26 @@ test('FFmpeg abort escalation validates its child and grace period',()=>{
 });
 
 
-test('FFmpeg cancellation force-kills a real child process that ignores SIGTERM',async t=>{
-  const child=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>{});process.stdout.write('ready\\n');setInterval(()=>{},1000)"],{stdio:['ignore','pipe','ignore']});
+test('FFmpeg cancellation force-kills a real child process that acknowledges and ignores SIGTERM',async t=>{
+  const child=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>process.stdout.write('ignored\\n'));setImmediate(()=>{process.stdout.write('ready\\n');setInterval(()=>{},1000)})"],{stdio:['ignore','pipe','ignore']});
   const closed=new Promise((resolve,reject)=>{
     child.once('error',reject);
     child.once('close',(code,signal)=>resolve({code,signal}));
   });
-  const ready=new Promise((resolve,reject)=>{
-    let output='';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data',chunk=>{
-      output+=chunk;
-      if(output.includes('ready\\n')) resolve();
-    });
+  let output='';
+  const waitForLine=(line)=>new Promise((resolve,reject)=>{
+    const check=()=>{if(output.includes(line)) resolve();};
+    child.stdout.on('data',check);
     child.once('error',reject);
-    child.once('close',(code,signal)=>reject(new Error('child exited before installing its SIGTERM handler: '+(signal??code))));
+    child.once('close',(code,signal)=>reject(new Error('child exited before emitting '+line.trim()+': '+(signal??code))));
+    check();
   });
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data',chunk=>{output+=chunk;});
   t.after(()=>{
     if(child.exitCode===null&&child.signalCode===null) child.kill('SIGKILL');
   });
-  await ready;
+  await waitForLine('ready\\n');
   const controller=new AbortController();
   const release=attachAbortEscalation(child,controller.signal,150);
   const startedAt=Date.now();
@@ -160,6 +160,11 @@ test('FFmpeg cancellation force-kills a real child process that ignores SIGTERM'
   let timeout;
   let result;
   try {
+    await Promise.race([
+      waitForLine('ignored\\n'),
+      closed.then(value=>{throw new Error('child exited after SIGTERM instead of ignoring it: '+(value.signal??value.code));}),
+      new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('child did not acknowledge SIGTERM')),1000);}),
+    ]);
     result=await Promise.race([
       closed,
       new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('child process did not exit after abort escalation')),2500);}),
