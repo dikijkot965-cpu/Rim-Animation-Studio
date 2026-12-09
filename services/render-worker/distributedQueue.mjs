@@ -78,7 +78,7 @@ export class SupabaseRenderQueue {
 }
 
 /** Run one claimed job. A stale/expired lease cannot complete a job because every mutation is token-fenced. */
-export async function runClaimedJob(queue, job, handler, parentSignal, onFinished) {
+export async function runClaimedJob(queue, job, handler, parentSignal, onFinished, onFailed) {
   if (!job || !job.id || !job.lease_token || typeof handler !== 'function') throw new TypeError('A leased job and handler are required');
   const controller = new AbortController();
   const abortFromParent = () => controller.abort(parentSignal?.reason ?? new Error('Worker shutdown requested'));
@@ -105,6 +105,10 @@ export async function runClaimedJob(queue, job, handler, parentSignal, onFinishe
     return { status: 'succeeded', result };
   } catch (error) {
     await queue.fail(job, error).catch(() => {});
+    if (typeof onFailed === 'function') {
+      try { await onFailed(job, error); }
+      catch { /* Terminal cleanup must not hide the original render failure. */ }
+    }
     throw error;
   } finally {
     clearInterval(timer);
@@ -121,7 +125,7 @@ function waitForWork(ms, signal) {
   });
 }
 
-export async function runDistributedRenderPool({ queue, handler, concurrency = 1, pollIntervalMs = 1500, idleTimeoutMs = 0, signal, onError = () => {}, onFinished = async () => {} }) {
+export async function runDistributedRenderPool({ queue, handler, concurrency = 1, pollIntervalMs = 1500, idleTimeoutMs = 0, signal, onError = () => {}, onFinished = async () => {}, onFailed = async () => {} }) {
   if (!queue || typeof queue.claim !== 'function' || typeof handler !== 'function') throw new TypeError('A queue and render handler are required');
   if (!signal || typeof signal.addEventListener !== 'function') throw new TypeError('An AbortSignal is required to stop the worker pool safely');
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 32) throw new TypeError('concurrency must be from 1 to 32');
@@ -155,6 +159,9 @@ export async function runDistributedRenderPool({ queue, handler, concurrency = 1
         try { await runClaimedJob(queue, job, handler, poolSignal, async (finishedJob, result) => {
           try { await onFinished(finishedJob, result); }
           catch (error) { try { onError(error); } catch { /* Cleanup errors must not undo a completed render. */ } }
+        }, async (failedJob, failure) => {
+          try { await onFailed(failedJob, failure); }
+          catch (error) { try { onError(error); } catch { /* Cleanup errors must not hide the original render failure. */ } }
         }); }
         finally { activeJobs -= 1; lastWorkAt = Date.now(); }
       } catch (error) {
