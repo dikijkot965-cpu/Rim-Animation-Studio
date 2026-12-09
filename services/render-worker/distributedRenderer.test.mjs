@@ -150,11 +150,17 @@ test('FFmpeg cancellation force-kills a real child process that ignores SIGTERM'
   const release=attachAbortEscalation(child,controller.signal,150);
   const startedAt=Date.now();
   controller.abort(new Error('integration cancellation'));
-  const result=await Promise.race([
-    closed,
-    new Promise((_,reject)=>setTimeout(()=>reject(new Error('child process did not exit after abort escalation')),2500)),
-  ]);
-  release();
+  let timeout;
+  let result;
+  try {
+    result=await Promise.race([
+      closed,
+      new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('child process did not exit after abort escalation')),2500);}),
+    ]);
+  } finally {
+    clearTimeout(timeout);
+    release();
+  }
   assert.equal(result.signal,'SIGKILL');
   assert.ok(Date.now()-startedAt<2000,'uncooperative child must be terminated within the bounded grace period');
 });
