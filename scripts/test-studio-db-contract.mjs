@@ -82,7 +82,7 @@ test('Supabase migration filenames use unique canonical 14-digit versions', asyn
 });
 
 test('server-side project snapshot migration widens the render payload bound without changing result bounds', async () => {
-  const sql = await read('supabase/migrations/20261210000500_render_project_snapshot_payload_limit.sql');
+  const sql = await read('supabase/migrations/20261209192825_render_project_snapshot_payload_limit.sql');
   assert.match(sql, /drop constraint if exists rim_render_jobs_payload_object_check/i);
   assert.match(sql, /octet_length\(payload::text\)\s*<=\s*12582912/i);
   assert.match(sql, /jsonb_typeof\(payload\) = 'object'/i);
