@@ -107,6 +107,28 @@ export async function cleanupStoredFrames(payload,storage) {
   return storage.deleteObjects(paths);
 }
 
+/** Recover terminal jobs whose source frames survived a worker crash or a failed cleanup request. */
+export async function cleanupTerminalSourceFrames(queue,storage,{limit=50,onError=()=>{}}={}) {
+  if(!queue||typeof queue.listPendingSourceFrameCleanup!=='function'||typeof queue.markSourceFramesCleaned!=='function') throw new TypeError('Queue does not support terminal cleanup recovery');
+  if(!Number.isInteger(limit)||limit<1||limit>200) throw new TypeError('Cleanup recovery limit must be 1..200');
+  const rows=await queue.listPendingSourceFrameCleanup({limit});
+  if(!Array.isArray(rows)) throw new TypeError('Queue returned an invalid cleanup candidate list');
+  let cleaned=0,deferred=0;
+  for(const row of rows) {
+    try {
+      if(!row||!UUID.test(row.id??'')||!['succeeded','failed','cancelled'].includes(row.status)) throw new TypeError('Invalid terminal cleanup candidate');
+      const result=await cleanupStoredFrames(row.payload,storage);
+      const marked=await queue.markSourceFramesCleaned(row.id);
+      if(!marked) throw new Error('Cleanup succeeded but terminal job marker was not persisted; safe retry is required');
+      cleaned+=result.deleted;
+    } catch(error) {
+      deferred+=1;
+      try { onError(error,row); } catch { /* Diagnostics cannot stop cleanup of other terminal jobs. */ }
+    }
+  }
+  return {candidates:rows.length,cleanedFrames:cleaned,deferred};
+}
+
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
   const supabaseUrl=process.env.SUPABASE_URL, serviceRoleKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
   if(!supabaseUrl||!serviceRoleKey||serviceRoleKey.length<32) {
@@ -138,13 +160,20 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   const runtimeTimer=maxRuntimeMs?setTimeout(()=>controller.abort(new Error('Configured worker runtime reached; active job will be released for lease recovery')),maxRuntimeMs):null;
   try {
     const onError=error=>process.stderr.write('distributed worker: '+(error instanceof Error?error.message:String(error))+'\\n');
+    const cleanupAndMark=async job=>{
+      const cleanup=await cleanupStoredFrames(job.payload,storage);
+      if(!await queue.markSourceFramesCleaned(job.id)) throw new Error('Source frames were removed but cleanup marker could not be persisted');
+      return cleanup;
+    };
+    const recovery=await cleanupTerminalSourceFrames(queue,storage,{limit:50,onError:error=>onError(new Error('terminal source-frame cleanup deferred: '+(error instanceof Error?error.message:String(error))))});
+    process.stdout.write('terminal source-frame recovery: '+recovery.candidates+' candidates, '+recovery.cleanedFrames+' deleted, '+recovery.deferred+' deferred\\n');
     await runDistributedRenderPool({
       queue,concurrency,idleTimeoutMs,signal:controller.signal,
       handler:(payload,context)=>renderStoredFrames(payload,context,{storage,ffmpegPath:process.env.FFMPEG_PATH??'ffmpeg',tempRoot:process.env.RIM_DISTRIBUTED_TMP??join(tmpdir(),'rim-distributed-render')}),
       onError,
       onFinished:async job=>{
         try {
-          const cleanup=await cleanupStoredFrames(job.payload,storage);
+          const cleanup=await cleanupAndMark(job);
           process.stdout.write('render '+job.id+' succeeded; deleted '+cleanup.deleted+' temporary source frames\\n');
         } catch(error) {
           process.stderr.write('render '+job.id+' succeeded but source-frame cleanup failed; private source frames were retained: '+(error instanceof Error?error.message:String(error))+'\\n');
@@ -156,7 +185,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
           if(!UUID.test(ownerId??'')) return;
           const current=await queue.get(job.id,ownerId);
           if(!['failed','cancelled'].includes(current.status)) return;
-          const cleanup=await cleanupStoredFrames(job.payload,storage);
+          const cleanup=await cleanupAndMark(job);
           process.stdout.write('render '+job.id+' became '+current.status+'; deleted '+cleanup.deleted+' source frames\\n');
         } catch(error) {
           process.stderr.write('render '+job.id+' terminal cleanup deferred; source frames retained: '+(error instanceof Error?error.message:String(error))+'\\n');
