@@ -45,7 +45,7 @@ Project revision metadata is owner-scoped by RLS; the revision writer is `SECURI
 - Database transaction smoke test: retryable failure returned the job to `queued` with progress reset; exhausted retry became `failed` with a completion timestamp; invalid project identifiers were rejected.
 - Revision integrity: composite owner/name/revision foreign key is active.
 - Worker failure RPC: anon/authenticated execution denied; service_role execution granted.
-- Edge Function `studio-render`: deployed and ACTIVE, version 3, JWT verification enabled.
+- Edge Function `studio-render`: deployed and ACTIVE, version 4, JWT verification enabled. Cancellation now removes only the authenticated owner's validated source-frame sequence from private Storage in batches of at most 1,000 objects; repeated cancellation retries cleanup idempotently.
 - Tables: `rim_render_jobs`, `rim_project_revisions`, `rim_project_heads` exist with RLS enabled.
 - Queue transactional smoke test: claim → heartbeat → finish succeeded inside a rolled-back transaction; null lease duration was rejected.
 - Revision RPC: verified `SECURITY INVOKER`, fixed `search_path`, anon execution denied, authenticated execution granted.
@@ -62,7 +62,7 @@ Project revision metadata is owner-scoped by RLS; the revision writer is `SECURI
 - Complete the first Grok custom connector handshake and perform a real project read/write round trip.
 - Real authenticated Cloud Sync push/pull and cross-session revision-conflict tests. Automated transport tests now cover revision-bound asset upload/download and corrupted-asset rejection; the real user-account round trip remains pending.
 - Render frame upload and enqueue through `studio-render` with a real user JWT.
-- Start at least one distributed worker with server-side service-role credentials; no worker replica is currently running. A scheduled GitHub Actions worker workflow now exists (15-minute cadence), but it remains inactive until the two repository secrets `RIM_STUDIO_SUPABASE_URL` and `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY` are configured.
+- Start at least one distributed worker with server-side service-role credentials; no worker replica is currently running. A scheduled GitHub Actions worker workflow now exists (15-minute cadence, 90-second idle shutdown, 55-minute process cap, 60-minute job cap). It skips scheduled runs cleanly until the two repository secrets `RIM_STUDIO_SUPABASE_URL` and `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY` are configured. The secrets' presence is not visible through the connected GitHub API.
 - Verify worker claim, FFmpeg execution, artifact upload and MP4 retrieval end to end.
 - Global Storage upload limit and TUS settings have not yet been verified against the Free-plan ceiling.
 - Public MCP currently remains the lightweight Cloudflare analysis endpoint; this database deployment does not by itself deploy the full Node.js MCP or FFmpeg workers.
@@ -82,3 +82,6 @@ Docker image `services/render-worker/Dockerfile` теперь содержит �
 ## Бесплатная автоматическая обработка очереди
 
 Репозиторий `dikijkot965-cpu/Rim-Animation-Studio` публичный. Workflow `.github/workflows/studio-render-worker.yml` использует стандартный GitHub-hosted runner, запускается каждые 15 минут и поддерживает ручной запуск. В нём нет платного внешнего хостинга. Для активации владелец должен добавить repository Actions secrets `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`; секрет service-role используется только в runner. Пустая очередь приводит к остановке через 90 секунд, максимальная длительность одного процесса — 55 минут, GitHub job ограничен 60 минутами. Concurrency не допускает параллельного запуска нескольких плановых worker workflow. Планировщик GitHub может задерживать scheduled events, поэтому режим бесплатный и автоматический, но не гарантирует немедленный запуск или круглосуточную доступность.
+
+
+Worker cleanup policy: after the queue confirms `succeeded`, the worker deletes the exact source PNG sequence; retryable failures retain frames. When a job is cancelled through the authenticated `studio-render` endpoint, the Edge Function removes that owner's source frames. Terminal failures and active-job cancellations are also cleaned up by the worker when it can observe the terminal state. If Storage deletion fails, the MP4/job state is not rolled back; the worker logs that private frames were retained.
