@@ -73,10 +73,15 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
     setBusy(true); setJobId(null); setJobTerminal(false); setOutputUrl(null); setProgress(0);
     const controller = new AbortController();
     controllerRef.current = controller;
+    let uploadPrefix: string | null = null;
+    let expectedFrameCount = 0;
+    let enqueueAttempted = false;
     try {
       const userId = initialTransport.userId;
       const runId = crypto.randomUUID();
       const prefix = userId + '/' + project.id + '/' + scene.id + '/' + runId;
+      uploadPrefix = prefix;
+      expectedFrameCount = frameCount;
       const canvas = document.createElement('canvas');
       canvas.width = width; canvas.height = height;
       const context = canvas.getContext('2d', { alpha: false });
@@ -95,6 +100,7 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
       if (controller.signal.aborted) throw new DOMException('Рендер отменён.', 'AbortError');
       const currentTransport = transportRef.current;
       if (!currentTransport) throw new Error('Supabase-сессия завершена. Войдите повторно.');
+      enqueueAttempted = true;
       const queued = await currentTransport.enqueue({
         projectId: project.id, sceneId: scene.id, idempotencyKey: 'render-' + runId,
         payload: { width, height, fps, frameCount, inputPrefix: prefix, outputPrefix: prefix + '/output', maxOutputBytes: MAX_JOB_BYTES },
@@ -132,8 +138,20 @@ export function DistributedRenderPanel({ project, supabaseUrl, anonKey, accessTo
       }
       throw new Error('Ожидание worker превысило 30 минут. Задание осталось в очереди; обновите статус позже.');
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') setStatus('Подготовка или ожидание распределённого рендера остановлены.');
-      else setStatus('Распределённый рендер: ' + (error instanceof Error ? error.message : String(error)));
+      const message = error instanceof DOMException && error.name === 'AbortError'
+        ? 'Подготовка или ожидание распределённого рендера остановлены.'
+        : 'Распределённый рендер: ' + (error instanceof Error ? error.message : String(error));
+      if (!enqueueAttempted && uploadPrefix && expectedFrameCount > 0) {
+        try {
+          const cleanupTransport = transportRef.current ?? initialTransport;
+          await cleanupTransport.removeSourceFrames({ projectId: project.id, sceneId: scene.id, prefix: uploadPrefix, frameCount: expectedFrameCount });
+          setStatus(message + ' Частично загруженные PNG удалены из приватного Storage.');
+        } catch (cleanupError) {
+          setStatus(message + ' Не удалось удалить все частичные PNG: ' + (cleanupError instanceof Error ? cleanupError.message : String(cleanupError)) + '. Файлы остались в приватном Storage.');
+        }
+      } else {
+        setStatus(message);
+      }
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null;
       setBusy(false);
