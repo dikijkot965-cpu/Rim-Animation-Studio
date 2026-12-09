@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createStudioRenderTransport } from '../src/storage/studioRenderTransport.mjs';
 
 const userId = '11111111-1111-4111-8111-111111111111';
@@ -105,4 +106,13 @@ test('partial source-frame cleanup rejects another account namespace before netw
     projectId: 'project-1', sceneId: 'scene-1',
     prefix: '22222222-2222-4222-8222-222222222222/project-1/scene-1/run-1', frameCount: 2,
   }), /authenticated project namespace/);
+});
+
+
+test('render panel removes partial uploads only before the enqueue request is attempted', async () => {
+  const panel = await readFile(new URL('../src/editor/DistributedRenderPanel.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /let enqueueAttempted = false/);
+  assert.match(panel, /enqueueAttempted = true;\s*const queued = await currentTransport\.enqueue/);
+  assert.match(panel, /if \(!enqueueAttempted && uploadPrefix && expectedFrameCount > 0\)/);
+  assert.match(panel, /await cleanupTransport\.removeSourceFrames/);
 });
