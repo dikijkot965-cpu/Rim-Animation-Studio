@@ -150,6 +150,18 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
           process.stderr.write('render '+job.id+' succeeded but source-frame cleanup failed; private source frames were retained: '+(error instanceof Error?error.message:String(error))+'\\n');
         }
       },
+      onFailed:async job=>{
+        try {
+          const ownerId=job.payload?.ownerId;
+          if(!UUID.test(ownerId??'')) return;
+          const current=await queue.get(job.id,ownerId);
+          if(!['failed','cancelled'].includes(current.status)) return;
+          const cleanup=await cleanupStoredFrames(job.payload,storage);
+          process.stdout.write('render '+job.id+' became '+current.status+'; deleted '+cleanup.deleted+' source frames\\n');
+        } catch(error) {
+          process.stderr.write('render '+job.id+' terminal cleanup deferred; source frames retained: '+(error instanceof Error?error.message:String(error))+'\\n');
+        }
+      },
     });
   } finally {
     if(runtimeTimer) clearTimeout(runtimeTimer);
