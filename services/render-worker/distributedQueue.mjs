@@ -117,22 +117,46 @@ function waitForWork(ms, signal) {
   });
 }
 
-export async function runDistributedRenderPool({ queue, handler, concurrency = 1, pollIntervalMs = 1500, signal, onError = () => {} }) {
+export async function runDistributedRenderPool({ queue, handler, concurrency = 1, pollIntervalMs = 1500, idleTimeoutMs = 0, signal, onError = () => {} }) {
   if (!queue || typeof queue.claim !== 'function' || typeof handler !== 'function') throw new TypeError('A queue and render handler are required');
   if (!signal || typeof signal.addEventListener !== 'function') throw new TypeError('An AbortSignal is required to stop the worker pool safely');
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 32) throw new TypeError('concurrency must be from 1 to 32');
   if (!Number.isInteger(pollIntervalMs) || pollIntervalMs < 100 || pollIntervalMs > 60000) throw new TypeError('pollIntervalMs must be from 100 to 60000');
+  if (!Number.isInteger(idleTimeoutMs) || idleTimeoutMs < 0 || idleTimeoutMs > 3600000 || (idleTimeoutMs > 0 && idleTimeoutMs < 1000)) throw new TypeError('idleTimeoutMs must be 0 (disabled) or 1000..3600000');
+  const controller = new AbortController();
+  const abortFromParent = () => controller.abort(signal.reason ?? new Error('Worker shutdown requested'));
+  if (signal.aborted) abortFromParent();
+  else signal.addEventListener('abort', abortFromParent, { once: true });
+  const poolSignal = controller.signal;
+  let lastWorkAt = Date.now();
+  let activeJobs = 0;
+  let pendingClaims = 0;
   const loop = async () => {
-    while (!signal?.aborted) {
+    while (!poolSignal.aborted) {
       try {
-        const job = await queue.claim();
-        if (!job) { await waitForWork(pollIntervalMs, signal); continue; }
-        await runClaimedJob(queue, job, handler, signal);
+        pendingClaims += 1;
+        let job;
+        try { job = await queue.claim(); }
+        finally { pendingClaims -= 1; }
+        if (!job) {
+          if (idleTimeoutMs > 0 && activeJobs === 0 && pendingClaims === 0 && Date.now() - lastWorkAt >= idleTimeoutMs) {
+            controller.abort(new Error('Worker idle timeout reached; no queued render jobs remain'));
+            break;
+          }
+          await waitForWork(pollIntervalMs, poolSignal);
+          continue;
+        }
+        activeJobs += 1;
+        lastWorkAt = Date.now();
+        try { await runClaimedJob(queue, job, handler, poolSignal); }
+        finally { activeJobs -= 1; lastWorkAt = Date.now(); }
       } catch (error) {
+        if (poolSignal.aborted) break;
         try { onError(error); } catch { /* Logging callbacks must not terminate the worker loop. */ }
-        await waitForWork(pollIntervalMs, signal);
+        await waitForWork(pollIntervalMs, poolSignal);
       }
     }
   };
-  await Promise.all(Array.from({ length: concurrency }, loop));
+  try { await Promise.all(Array.from({ length: concurrency }, loop)); }
+  finally { signal.removeEventListener('abort', abortFromParent); }
 }
