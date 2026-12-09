@@ -53,3 +53,11 @@ test('terminal render cleanup tracking is additive and indexed for bounded recov
   assert.match(sql, /where status in \('succeeded','failed','cancelled'\)\s+and source_frames_cleaned_at is null/i);
   assert.match(sql, /create index if not exists rim_render_jobs_source_cleanup_idx/i);
 });
+
+
+test('render artifact deletion policy is restricted to the authenticated owner namespace', async () => {
+  const sql = await read('supabase/migrations/20261209070945_render_artifacts_owner_delete_policy.sql');
+  assert.match(sql, /on storage\.objects\s+for delete\s+to authenticated/i);
+  assert.match(sql, /bucket_id = 'rim-render-artifacts'/i);
+  assert.match(sql, /storage\.foldername\(name\)\)\[1\] = \(auth\.uid\(\)\)::text/i);
+});
