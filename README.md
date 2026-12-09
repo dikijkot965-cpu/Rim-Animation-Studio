@@ -32,6 +32,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Project-to-video pipeline: render one frame at a time, upload PNGs to the separate worker, encode MP4/H.264 with FFmpeg, then retrieve the result
 - Durable single-worker render jobs with on-disk manifests, restart reconciliation, retry, cancellation, quotas and retention
 - Full Node MCP server with 43 tools, local stdio and stateless Streamable HTTP transports
+- Remote Grok MCP video-export preflight (`studio_validate_video_export`) for render profile, visible content, Character DNA references and animation-track checks
 - MCP project read/write with the same full Zod schema as the editor, SHA-256 optimistic concurrency, per-project serialized mutations, immutable revisions and restore
 - AI Director scene-plan creation; MCP Character DNA creation and scene instancing, layer/vector-object creation, layer metadata controls, object geometry/style patches, isolated object and camera keyframes, and scoped object/instance deletion, SVG/MP4 rendering and render-job lifecycle
 - Browser Canvas vs Node PNG pixel-diff regression using real Chromium, canonical `.rimanim` fixtures, animated Character DNA/weighted mesh and native 1920×1080 weighted-mesh/camera frames (33 frame comparisons; see `docs/PIXEL-DIFF.md`)
@@ -60,6 +61,8 @@ The local HTTP Render Worker remains single-instance. The Supabase-backed distri
 
 ## Remaining product milestones
 
+For the Grok-first-video workflow, follow [`docs/MCP_GROK_SETUP_RU.md`](docs/MCP_GROK_SETUP_RU.md): Grok authors and validates the cloud `.rimanim`; the Studio editor produces/uploads PNG frames and the trusted FFmpeg worker encodes MP4. The remote Edge MCP does not independently rasterize a `.rimanim` into MP4.
+
 The current implementation is not yet RIM Animation Studio 1.0. Remaining work includes a full professional Character Studio (multi-view model sheets, face/part editing and facial rigging), advanced drawing tools (Bezier editing, masks and raster brushes), a complete Scene/Camera Studio, browser E2E on mobile input, character/mesh visual-regression fixtures, tighter cross-renderer pixel parity, background/automatic cloud synchronization and complete media-library sync, plus production deployment of multi-worker orchestration. Audio and lip sync remain outside the current milestone.
 
 ## Production quality and orchestration
@@ -69,7 +72,7 @@ The production-quality and cloud/distributed-execution milestone is documented i
 
 ## Production deployment status (2026-12-09)
 
-- Supabase `studio-mcp`: ACTIVE, version 7; 24 remote MCP tools, authenticated internally using a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
+- Supabase `studio-mcp`: ACTIVE, version 7; 25 remote MCP tools, authenticated internally using a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
 - Supabase `studio-render`: ACTIVE, version 6; gateway JWT verification enabled, user ownership checked inside the function.
 - Supabase production migration history: 12 migrations, including source-frame cleanup tracking, owner-scoped artifact deletion and a private render-bucket MIME allowlist (`image/png`, `video/mp4`).
 - Latest full GitHub Actions validation before this documentation update: [workflow #681](https://github.com/dikijkot965-cpu/Rim-Animation-Studio/actions/runs/48250979021), success on `c90779c256a0e721b6980ca21f4cfd7e79034b91`.

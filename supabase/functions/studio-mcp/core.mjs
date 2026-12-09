@@ -12,6 +12,7 @@ export const MCP_TOOLS = [
   { name: 'studio_list_project_revisions', description: 'List immutable revisions for one owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_restore_project_revision', description: 'Restore an immutable revision as the current project head, guarded by the current SHA-256.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, revisionId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','revisionId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_read_scene', description: 'Read one scene from an owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name','sceneId'], additionalProperties: false } },
+  { name: 'studio_validate_video_export', description: 'Read-only preflight for a Grok-authored scene before MP4 export. Reports profile, visible content, animation tracks, blockers and next action; it does not render or enqueue frames.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_read_character', description: 'Read one Character DNA record from an owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name','characterId'], additionalProperties: false } },
   { name: 'studio_create_character_dna', description: 'Create an unlocked Character DNA record in an existing project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, character: { type: 'object' } }, required: ['name','expectedSha256','character'], additionalProperties: false } },
   { name: 'studio_update_character_dna', description: 'Replace one unlocked Character DNA record while preserving its ID and lock state.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, character: { type: 'object' } }, required: ['name','characterId','expectedSha256','character'], additionalProperties: false } },
@@ -215,6 +216,45 @@ async function callTool(client, userId, name, args) {
       const scene = current.project.scenes.find(item => item.id === args.sceneId);
       if (!scene) throw new Error('Scene not found');
       return { sha256: current.revision.sha256, scene };
+    }
+    case 'studio_validate_video_export': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      const project = current.project;
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const { width, height, fps } = project.settings;
+      const frameCount = scene.durationFrames;
+      const blockers = [];
+      const warnings = [];
+      if (!Number.isInteger(width) || width < 16 || width > 3840 || width % 2 !== 0) blockers.push('Project width must be an even integer from 16 to 3840 pixels.');
+      if (!Number.isInteger(height) || height < 16 || height > 2160 || height % 2 !== 0) blockers.push('Project height must be an even integer from 16 to 2160 pixels.');
+      if (!Number.isInteger(fps) || fps < 1 || fps > 60) blockers.push('Project FPS must be an integer from 1 to 60.');
+      if (!Number.isInteger(frameCount) || frameCount < 1 || frameCount > 10800) blockers.push('Scene duration must be from 1 to 10,800 frames.');
+      const visibleLayers = scene.layers.filter(layer => layer.visible && layer.opacity > 0);
+      const visibleObjects = visibleLayers.flatMap(layer => layer.objects);
+      const instances = scene.characters ?? [];
+      const characterIds = new Set(project.characters.map(character => character.id));
+      const missingCharacters = instances.filter(instance => !characterIds.has(instance.characterId));
+      if (!visibleObjects.length && !instances.length) blockers.push('Scene is empty: add at least one visible drawing object or a Character DNA instance.');
+      if (missingCharacters.length) blockers.push('Scene contains character instances whose Character DNA record is missing.');
+      const objectKeyframes = visibleObjects.reduce((sum, object) => sum + (object.keyframes?.length ?? 0), 0);
+      const characterKeyframes = instances.reduce((sum, instance) => sum + (instance.keyframes?.length ?? 0) + (instance.poseKeyframes?.length ?? 0), 0);
+      const cameraKeyframes = scene.camera?.keyframes?.length ?? 0;
+      const totalKeyframes = objectKeyframes + characterKeyframes + cameraKeyframes;
+      if (totalKeyframes === 0 && frameCount > 1) warnings.push('No animation keyframes were found; the export will be a still image repeated for the full scene duration.');
+      if (visibleObjects.length > 5000) blockers.push('Scene exceeds the recommended 5,000 visible drawing-object export limit.');
+      if (frameCount * width * height > 1_000_000_000) warnings.push('Large render workload: use a short test range or lower resolution before a full export.');
+      return {
+        ready: blockers.length === 0,
+        project: { name: args.name, sha256: current.revision.sha256, id: project.id },
+        scene: { id: scene.id, name: scene.name, durationFrames: frameCount, durationSeconds: Number.isFinite(fps) && fps > 0 ? Math.round(frameCount / fps * 1000) / 1000 : null },
+        profile: { width, height, fps, frameCount, format: 'MP4 / H.264' },
+        content: { visibleLayers: visibleLayers.length, visibleDrawingObjects: visibleObjects.length, characterInstances: instances.length, objectKeyframes, characterKeyframes, cameraKeyframes, totalKeyframes },
+        blockers, warnings,
+        exportPath: 'Open this project in RIM Animation Studio, load the latest cloud revision, open Account · AI → Distributed Render, and start the MP4 render. The editor renders and uploads PNG frames; the trusted worker encodes MP4.',
+        limitations: ['This preflight does not render frames, upload PNGs, enqueue a job or start FFmpeg.', 'The remote Grok MCP endpoint cannot directly produce MP4 until a browser/editor frame producer and a trusted render worker are both available.'],
+      };
     }
     case 'studio_read_character': {
       const current = await currentProject(client, userId, args.name);
