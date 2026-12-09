@@ -64,13 +64,12 @@ test('render artifact deletion policy is restricted to the authenticated owner n
 });
 
 
-test('Supabase migration filenames use unique canonical 14-digit versions in sorted order', async () => {
+test('Supabase migration filenames use unique canonical 14-digit versions', async () => {
   const files = (await readdir(new URL('../supabase/migrations/', import.meta.url)))
-    .filter(name => name.endsWith('.sql')).sort();
+    .filter(name => name.endsWith('.sql'));
   const versions = files.map(name => {
     assert.match(name, /^\d{14}_[a-z0-9_]+\.sql$/);
     return name.slice(0, 14);
   });
   assert.equal(new Set(versions).size, versions.length, 'migration version prefixes must be unique');
-  assert.deepEqual(versions, [...versions].sort(), 'migration files must remain lexically ordered by version');
 });
