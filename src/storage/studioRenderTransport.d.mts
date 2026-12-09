@@ -30,6 +30,13 @@ export function createStudioRenderTransport(options: {
     maxAttempts?: number;
     signal?: AbortSignal;
   }): Promise<{ job: StudioRenderJob; idempotent: boolean }>;
+  removeSourceFrames(input: {
+    projectId: string;
+    sceneId: string;
+    prefix: string;
+    frameCount: number;
+    signal?: AbortSignal;
+  }): Promise<{ deleted: number }>;
   get(jobId: string, options?: { signal?: AbortSignal }): Promise<{ job: StudioRenderJob }>;
   cancel(jobId: string, options?: { signal?: AbortSignal }): Promise<{ job: StudioRenderJob; idempotent: boolean }>;
 };
