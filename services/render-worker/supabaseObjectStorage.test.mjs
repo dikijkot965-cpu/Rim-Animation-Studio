@@ -37,3 +37,21 @@ test('object storage rejects path traversal and oversized downloads',async()=>{
   await assert.rejects(storage.downloadObject('../private/file.png'),/path/);
   await assert.rejects(storage.downloadObject('owner/frame.png',{maxBytes:10}),/byte limit/);
 });
+
+
+test('temporary render frames are deleted in bounded authenticated Storage batches',async()=>{
+  const requests=[];
+  const storage=createSupabaseObjectStorage({supabaseUrl:'https://example.supabase.co',serviceRoleKey:'s'.repeat(40),fetchImpl:async(url,init)=>{
+    requests.push({url,init});
+    return {ok:true,status:200,headers:{get:()=>null},text:async()=>''};
+  }});
+  const paths=['owner/project/scene/frame-000001.png','owner/project/scene/frame-000002.png','owner/project/scene/frame-000003.png'];
+  const result=await storage.deleteObjects(paths,{batchSize:2});
+  assert.deepEqual(result,{deleted:3});
+  assert.equal(requests.length,2);
+  assert.deepEqual(JSON.parse(requests[0].init.body).prefixes,paths.slice(0,2));
+  assert.deepEqual(JSON.parse(requests[1].init.body).prefixes,paths.slice(2));
+  assert.equal(requests[0].init.method,'DELETE');
+  assert.match(requests[0].init.headers.authorization,/^Bearer /);
+  await assert.rejects(storage.deleteObjects(['owner/../private']),/path/);
+});
