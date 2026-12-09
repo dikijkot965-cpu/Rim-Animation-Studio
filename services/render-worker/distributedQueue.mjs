@@ -48,9 +48,11 @@ export class SupabaseRenderQueue {
     }
     throw new Error('Render job enqueue returned no row');
   }
-  async get(jobId) {
+  async get(jobId, ownerId) {
     if (typeof jobId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) throw new TypeError('Invalid distributed render job ID');
-    const rows = await this.tableRequest('rim_render_jobs?select=id,project_id,scene_id,payload,status,priority,attempts,max_attempts,worker_id,lease_expires_at,progress,result,error_code,error_message,created_at,updated_at,completed_at&id=eq.' + encodeURIComponent(jobId) + '&limit=1');
+    if (ownerId !== undefined && (typeof ownerId !== 'string' || !/^[0-9a-f-]{36}$/i.test(ownerId))) throw new TypeError('Invalid render owner ID');
+    const ownerFilter = ownerId ? '&payload->>ownerId=eq.' + encodeURIComponent(ownerId) : '';
+    const rows = await this.tableRequest('rim_render_jobs?select=id,project_id,scene_id,payload,status,priority,attempts,max_attempts,worker_id,lease_expires_at,progress,result,error_code,error_message,created_at,updated_at,completed_at&id=eq.' + encodeURIComponent(jobId) + ownerFilter + '&limit=1');
     if (!Array.isArray(rows) || !rows[0]) throw new Error('Distributed render job not found');
     return rows[0];
   }
@@ -60,7 +62,7 @@ export class SupabaseRenderQueue {
     const ownerFilter = ownerId ? '&payload->>ownerId=eq.' + encodeURIComponent(ownerId) : '';
     const rows = await this.tableRequest('rim_render_jobs?id=eq.' + encodeURIComponent(jobId) + '&status=in.(queued,leased,running)' + ownerFilter, { method: 'PATCH', headers: { prefer: 'return=representation' }, body: JSON.stringify({ status: 'cancelled', updated_at: new Date().toISOString(), completed_at: new Date().toISOString(), lease_token: null, lease_expires_at: null }) });
     if (Array.isArray(rows) && rows[0]) return rows[0];
-    return this.get(jobId);
+    return this.get(jobId, ownerId);
   }
   async heartbeat(job, progress) {
     const accepted = await this.rpc('rim_heartbeat_render_job', { p_job_id: job.id, p_lease_token: job.lease_token, p_progress: progress ?? null, p_lease_seconds: this.leaseSeconds });
