@@ -19,16 +19,55 @@ test('distributed renderer downloads bounded frames, encodes and uploads an immu
   const uploaded=[];
   const storage={bucket:'rim-render-artifacts',async downloadObject(path){assert.match(path,/frames\/frame-00000[12]\.png$/);return png(320,180);},async uploadFile(path,filePath){uploaded.push({path,bytes:await readFile(filePath)});}};
   const progress=[];
-  const result=await renderStoredFrames({ownerId:'11111111-1111-4111-8111-111111111111',projectId:'project-1',sceneId:'scene-1',inputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/frames',outputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/renders',width:320,height:180,fps:24,frameCount:2},{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async p=>progress.push(p),signal:new AbortController().signal},{storage,ffmpegPath:ffmpeg,tempRoot:root});
+  const result=await renderStoredFrames({ownerId:'11111111-1111-4111-8111-111111111111',projectId:'project-1',sceneId:'scene-1',inputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/frames',outputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/renders',width:320,height:180,fps:24,frameCount:2},{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async p=>progress.push(p),signal:new AbortController().signal},{storage,ffmpegPath:ffmpeg,tempRoot:root});
   assert.equal(result.frameCount,2);
   assert.equal(result.bytes,11);
   assert.equal(uploaded.length,1);
   assert.match(uploaded[0].path,/33333333-3333-4333-8333-333333333333\.mp4$/);
   assert.ok(progress.includes(99));
 });
+test('distributed renderer removes an uploaded artifact when its final lease heartbeat is rejected',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'rim-distributed-orphan-test-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const ffmpeg=join(root,'fake-ffmpeg.sh');
+  await writeFile(ffmpeg,'#!/bin/sh\\nfor arg do output="$arg"; done\\nprintf "mp4-fixture" > "$output"\\n');
+  await chmod(ffmpeg,0o700);
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const uploaded=[],deleted=[];
+  const storage={
+    bucket:'rim-render-artifacts',
+    downloadObject:async()=>png(320,180),
+    uploadFile:async(path)=>{uploaded.push(path);},
+    deleteObjects:async paths=>{deleted.push(...paths);return {deleted:paths.length};},
+  };
+  await assert.rejects(renderStoredFrames({
+    ownerId,projectId:'project-1',sceneId:'scene-1',
+    inputPrefix:ownerId+'/project-1/scene-1/frames',
+    outputPrefix:ownerId+'/project-1/scene-1/renders',
+    width:320,height:180,fps:24,frameCount:1,
+  },{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async progress=>{if(progress===99)throw new Error('lease lost');},signal:new AbortController().signal},{
+    storage,ffmpegPath:ffmpeg,tempRoot:root,
+  }),/lease lost/);
+  assert.equal(uploaded.length,1);
+  assert.deepEqual(deleted,uploaded,'an artifact must be removed if the final lease check rejects publication');
+});
+
+test('distributed renderer rejects malformed lease tokens before touching storage',async()=>{
+  let touched=false;
+  await assert.rejects(renderStoredFrames({
+    ownerId:'11111111-1111-4111-8111-111111111111',projectId:'project-1',sceneId:'scene-1',
+    inputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/frames',
+    outputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/renders',
+    width:320,height:180,fps:24,frameCount:1,
+  },{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'not-a-lease'},heartbeat:async()=>{},signal:new AbortController().signal},{
+    storage:{downloadObject:async()=>{touched=true;return png(320,180);}},
+  }),/lease token/);
+  assert.equal(touched,false);
+});
+
 test('distributed renderer rejects storage paths outside the owner namespace',async()=>{
   const storage={bucket:'x'};
-  await assert.rejects(renderStoredFrames({ownerId:'11111111-1111-4111-8111-111111111111',projectId:'p',sceneId:'s',inputPrefix:'other-user/frames',outputPrefix:'11111111-1111-4111-8111-111111111111/p/s/out',width:320,height:180,fps:24,frameCount:1},{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async()=>{},signal:new AbortController().signal},{storage}),/owner's storage namespace/);
+  await assert.rejects(renderStoredFrames({ownerId:'11111111-1111-4111-8111-111111111111',projectId:'p',sceneId:'s',inputPrefix:'other-user/frames',outputPrefix:'11111111-1111-4111-8111-111111111111/p/s/out',width:320,height:180,fps:24,frameCount:1},{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async()=>{},signal:new AbortController().signal},{storage}),/owner's storage namespace/);
 });
 
 
@@ -38,7 +77,7 @@ test('distributed renderer rejects identical input/output prefixes before touchi
   await assert.rejects(renderStoredFrames({
     ownerId:'11111111-1111-4111-8111-111111111111',projectId:'project-1',sceneId:'scene-1',
     inputPrefix:prefix,outputPrefix:prefix,width:320,height:180,fps:24,frameCount:1,
-  },{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async()=>{},signal:new AbortController().signal},{storage}),/must be different/);
+  },{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async()=>{},signal:new AbortController().signal},{storage}),/must be different/);
 });
 
 test('distributed renderer rejects control characters in storage path segments',async()=>{
@@ -48,7 +87,7 @@ test('distributed renderer rejects control characters in storage path segments',
     inputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/frame\nset',
     outputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/output',
     width:320,height:180,fps:24,frameCount:1,
-  },{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async()=>{},signal:new AbortController().signal},{storage}),/normalized path/);
+  },{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async()=>{},signal:new AbortController().signal},{storage}),/normalized path/);
 });
 
 
@@ -187,7 +226,7 @@ test('distributed render cancellation kills an unresponsive encoder and removes 
     inputPrefix:ownerId+'/project-1/scene-1/frames',
     outputPrefix:ownerId+'/project-1/scene-1/renders',
     width:320,height:180,fps:24,frameCount:1,
-  },{job:{id:jobId},heartbeat:async()=>{},signal:controller.signal},{
+  },{job:{id:jobId,lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async()=>{},signal:controller.signal},{
     storage,ffmpegPath:ffmpeg,tempRoot:root,limits:{abortGraceMs:150},
   });
   let ready=false;
