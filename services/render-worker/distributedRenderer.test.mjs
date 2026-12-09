@@ -1,5 +1,6 @@
 import test from 'node:test';
 import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -132,6 +133,38 @@ test('FFmpeg abort escalation validates its child and grace period',()=>{
   assert.throws(()=>attachAbortEscalation(child,controller.signal,50),/graceMs/);
 });
 
+test('FFmpeg abort escalation stops its timer when the child closes naturally',async()=>{
+  const child=new EventEmitter();
+  child.exitCode=null;
+  child.signalCode=null;
+  const calls=[];
+  child.kill=signal=>{calls.push(signal);return true;};
+  const controller=new AbortController();
+  const release=attachAbortEscalation(child,controller.signal,100);
+  controller.abort(new Error('cancel render'));
+  assert.deepEqual(calls,['SIGTERM']);
+  child.exitCode=0;
+  child.emit('close',0,null);
+  await new Promise(resolve=>setTimeout(resolve,150));
+  release();
+  assert.deepEqual(calls,['SIGTERM']);
+});
+
+test('FFmpeg abort escalation is idempotent and removes its abort listener on release',async()=>{
+  const child=new EventEmitter();
+  child.exitCode=null;
+  child.signalCode=null;
+  const calls=[];
+  child.kill=signal=>{calls.push(signal);return true;};
+  const controller=new AbortController();
+  const release=attachAbortEscalation(child,controller.signal,100);
+  release();
+  release();
+  controller.abort(new Error('late cancellation'));
+  await new Promise(resolve=>setTimeout(resolve,120));
+  assert.deepEqual(calls,[]);
+});
+
 
 test('FFmpeg cancellation force-kills a real child process that acknowledges and ignores SIGTERM',async t=>{
   const child=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>process.stdout.write('ignored\\n'));setImmediate(()=>{process.stdout.write('ready\\n');setInterval(()=>{},1000)})"],{stdio:['ignore','pipe','ignore']});
@@ -165,6 +198,8 @@ test('FFmpeg cancellation force-kills a real child process that acknowledges and
       closed.then(value=>{throw new Error('child exited after SIGTERM instead of ignoring it: '+(value.signal??value.code));}),
       new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('child did not acknowledge SIGTERM')),1000);}),
     ]);
+    clearTimeout(timeout);
+    timeout=undefined;
     result=await Promise.race([
       closed,
       new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('child process did not exit after abort escalation')),2500);}),
