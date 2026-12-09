@@ -7,7 +7,7 @@ const dockerfile = await readFile(new URL('../services/render-worker/Dockerfile.
 
 test('free distributed worker is scheduled on the public repository cadence and keeps manual dispatch', () => {
   assert.match(workflow, /workflow_dispatch:/);
-  assert.match(workflow, /schedule:\s*\n\s*- cron: ['"]\*\/15 \* \* \* \*['"]/);
+  assert.match(workflow, /schedule:\s*\n\s*- cron: ['"]\*\/5 \* \* \* \*['"]/);
   assert.match(workflow, /cancel-in-progress:\s*false/);
 });
 
