@@ -221,14 +221,24 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
           process.stderr.write('render '+job.id+' succeeded but source-frame cleanup failed; private source frames were retained: '+(error instanceof Error?error.message:String(error))+'\\n');
         }
       },
-      onFailed:async job=>{
+      onFailed:async (job,error,result)=>{
         try {
           const ownerId=job.payload?.ownerId;
           if(!UUID.test(ownerId??'')) return;
           const current=await queue.get(job.id,ownerId);
+          const orphanPath=result?.path??error?.artifactPath;
+          const expectedOutputPrefix=job.payload?.outputPrefix+'/';
+          if(current.status!=='succeeded'&&typeof orphanPath==='string'&&typeof job.payload?.outputPrefix==='string'&&orphanPath.startsWith(expectedOutputPrefix)) {
+            try {
+              const removed=await storage.deleteObjects([orphanPath]);
+              process.stdout.write('render '+job.id+' discarded uncommitted attempt artifact ('+removed.deleted+' object)\\n');
+            } catch(cleanupError) {
+              process.stderr.write('render '+job.id+' orphan artifact cleanup deferred: '+(cleanupError instanceof Error?cleanupError.message:String(cleanupError))+'\\n');
+            }
+          }
           if(!['failed','cancelled'].includes(current.status)) return;
           const cleanup=await cleanupAndMark(job);
-          process.stdout.write('render '+job.id+' became '+current.status+'; deleted '+cleanup.deleted+' source frames\\n');
+          process.stdout.write('render '+job.id+' became '+current.status+'; deleted '+cleanup.deleted+' temporary source frames\\n');
         } catch(error) {
           process.stderr.write('render '+job.id+' terminal cleanup deferred; source frames retained: '+(error instanceof Error?error.message:String(error))+'\\n');
         }
