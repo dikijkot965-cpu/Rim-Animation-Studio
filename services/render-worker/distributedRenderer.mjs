@@ -158,10 +158,10 @@ export async function cleanupStoredFrames(payload,storage) {
   if(!safeSegment(payload.projectId)||!safeSegment(payload.sceneId)) throw new TypeError('Source-frame cleanup requires valid project and scene identifiers');
   if(!storage||typeof storage.deleteObjects!=='function') throw new TypeError('Storage adapter does not support safe object deletion');
   const render=validateRenderJob(payload,DEFAULT_LIMITS);
+  if(payload.renderMode==='project') return {deleted:0,skipped:true,reason:'Project snapshot renders do not create source-frame storage objects'};
   const inputPrefix=safePrefix(payload.inputPrefix,payload.ownerId,'inputPrefix');
   const expectedPrefix=payload.ownerId+'/'+payload.projectId+'/'+payload.sceneId+'/';
   if(!inputPrefix.startsWith(expectedPrefix)) throw new TypeError('Source-frame cleanup path does not belong to the declared project and scene');
-  if(payload.renderMode==='project') return {deleted:0,skipped:true,reason:'Project snapshot renders do not create source-frame storage objects'};
   const paths=Array.from({length:render.frameCount},(_,index)=>inputPrefix+'/frame-'+String(index+1).padStart(6,'0')+'.png');
   return storage.deleteObjects(paths);
 }
