@@ -124,7 +124,7 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
       totalBytes+=bytes.byteLength;
       if(totalBytes>config.maxJobBytes) throw new Error('Distributed render source frames exceed the job byte limit');
       await writeFile(join(directory,name),bytes,{flag:'wx',mode:0o600});
-      if(frame%4===0||frame===render.frameCount) await heartbeat(Math.min(55,Math.round(frame/render.frameCount*55)));
+      if(renderMode==='project'||frame%4===0||frame===render.frameCount) await heartbeat(Math.min(55,Math.round(frame/render.frameCount*55)));
     }
     const jobConfig={...render,maxOutputBytes};
     if(!Number.isInteger(config.abortGraceMs)||config.abortGraceMs<100||config.abortGraceMs>60_000) throw new RangeError('abortGraceMs must be 100..60000 ms');
