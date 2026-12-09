@@ -118,7 +118,7 @@ test('distributed renderer force-kills an FFmpeg child that ignores SIGTERM afte
   t.after(()=>rm(root,{recursive:true,force:true}));
   const ffmpeg=join(root,'ignore-term.mjs');
   const marker=join(root,'ffmpeg-started');
-  await writeFile(ffmpeg,'#!/usr/bin/env node\\nimport { writeFileSync } from "node:fs";\\nwriteFileSync('+JSON.stringify(marker)+',"started");\\nprocess.on("SIGTERM",()=>{});\\nsetInterval(()=>{},1000);\\n');
+  await writeFile(ffmpeg,'#!'+process.execPath+'\\nimport { writeFileSync } from "node:fs";\\nwriteFileSync('+JSON.stringify(marker)+',"started");\\nprocess.on("SIGTERM",()=>{});\\nsetInterval(()=>{},1000);\\n');
   await chmod(ffmpeg,0o700);
   const controller=new AbortController();
   const prefix='11111111-1111-4111-8111-111111111111/project-1/scene-1/frames';
