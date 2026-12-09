@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -101,6 +102,15 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   const {createSupabaseObjectStorage}=await import('./supabaseObjectStorage.mjs');
   const queue=new SupabaseRenderQueue({url:supabaseUrl,serviceRoleKey,workerId:process.env.RIM_DISTRIBUTED_WORKER_ID,leaseSeconds:Number(process.env.RIM_RENDER_LEASE_SECONDS??90)});
   const storage=createSupabaseObjectStorage({supabaseUrl,serviceRoleKey,bucket:process.env.RIM_RENDER_ARTIFACT_BUCKET??'rim-render-artifacts'});
+  const healthPort=Number(process.env.RIM_WORKER_HEALTH_PORT??8789);
+  if(!Number.isInteger(healthPort)||healthPort<1024||healthPort>65535) throw new RangeError('RIM_WORKER_HEALTH_PORT must be 1024..65535');
+  const healthServer=createServer((request,response)=>{
+    if(request.method!=='GET'||request.url!=='/healthz') { response.writeHead(404,{'cache-control':'no-store'}); return response.end(); }
+    const body=JSON.stringify({status:'ok',service:'rim-distributed-render-worker',workerId:queue.workerId});
+    response.writeHead(200,{'content-type':'application/json; charset=utf-8','content-length':Buffer.byteLength(body),'cache-control':'no-store'});
+    response.end(body);
+  });
+  await new Promise((resolveListen,rejectListen)=>{ healthServer.once('error',rejectListen); healthServer.listen(healthPort,'0.0.0.0',resolveListen); });
   const controller=new AbortController();
   process.once('SIGINT',()=>controller.abort(new Error('SIGINT')));
   process.once('SIGTERM',()=>controller.abort(new Error('SIGTERM')));
@@ -113,5 +123,6 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
     await runDistributedRenderPool({queue,concurrency,signal:controller.signal,handler:(payload,context)=>renderStoredFrames(payload,context,{storage,ffmpegPath:process.env.FFMPEG_PATH??'ffmpeg',tempRoot:process.env.RIM_DISTRIBUTED_TMP??join(tmpdir(),'rim-distributed-render') }),onError:error=>process.stderr.write('distributed worker: '+(error instanceof Error?error.message:String(error))+'\\n')});
   } finally {
     if(runtimeTimer) clearTimeout(runtimeTimer);
+    await new Promise(resolveClose=>healthServer.close(resolveClose));
   }
 }
