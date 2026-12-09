@@ -238,7 +238,7 @@ test('distributed render cancellation kills an unresponsive encoder and removes 
   controller.abort(new Error('render cancellation integration'));
   await assert.rejects(pending,/render cancellation integration/);
   assert.equal(uploads,0,'cancelled renders must never publish an output artifact');
-  await assert.rejects(readdir(join(root,jobId)),/ENOENT/,'cancelled render workspace must be removed');
+  await assert.rejects(readdir(join(root,jobId+'-55555555-5555-4555-8555-555555555555')),/ENOENT/,'cancelled render workspace must be removed');
 });
 
 test('FFmpeg cancellation force-kills a real child process that acknowledges and ignores SIGTERM',async t=>{
