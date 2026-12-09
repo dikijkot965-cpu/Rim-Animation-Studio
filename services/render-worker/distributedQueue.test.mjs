@@ -169,3 +169,23 @@ test('post-success cleanup failure does not retry or fail an already completed r
   assert.equal(result.status, 'succeeded');
   assert.deepEqual(calls, ['finish', 'cleanup']);
 });
+
+
+test('terminal failure hook runs after queue failure handling and cannot mask the original error', async () => {
+  const calls = [];
+  const queue = {
+    leaseSeconds: 15,
+    heartbeat: async () => true,
+    finish: async () => true,
+    fail: async () => { calls.push('fail'); return true; },
+  };
+  await assert.rejects(runClaimedJob(
+    queue,
+    { id: 'job-terminal', lease_token: 'lease-terminal', payload: {} },
+    async () => { throw new Error('render failed'); },
+    undefined,
+    async () => { calls.push('finished'); },
+    async (_job, error) => { calls.push('cleanup:' + error.message); throw new Error('cleanup unavailable'); },
+  ), /render failed/);
+  assert.deepEqual(calls, ['fail', 'cleanup:render failed']);
+});
