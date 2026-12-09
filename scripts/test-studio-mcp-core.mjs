@@ -167,6 +167,10 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(preflight.scene.durationSeconds, 1);
   assert.match(preflight.exportPath, /studio_enqueue_scene_render/);
   assert.ok(preflight.limitations.some(item => /studio_enqueue_scene_render/.test(item)));
+  await fail('studio_enqueue_scene_render', {
+    name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: '0'.repeat(64),
+    idempotencyKey: 'stale-revision',
+  }, /Project revision conflict/);
   const queuedRender = await call('studio_enqueue_scene_render', {
     name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: cameraKey.sha256,
     idempotencyKey: 'first-video-1',
@@ -175,6 +179,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(queuedRender.job.status, 'queued');
   assert.equal(state.renderJobs[0].payload.renderMode, 'project');
   assert.equal(state.renderJobs[0].payload.projectSha256, cameraKey.sha256);
+  assert.equal(state.renderJobs[0].payload.outputPrefix, userId + '/edge-mcp-project/scene-1/renders');
   assert.equal(JSON.parse(state.renderJobs[0].payload.sourceProjectRaw).id, 'edge-mcp-project');
   const idempotentRender = await call('studio_enqueue_scene_render', {
     name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: cameraKey.sha256,
