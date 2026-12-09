@@ -90,10 +90,12 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
   const render=validateRenderJob(payload,config);
   const maxOutputBytes=Number.isInteger(payload.maxOutputBytes)?Math.min(payload.maxOutputBytes,config.maxOutputBytes):config.maxOutputBytes;
   if(maxOutputBytes<1) throw new TypeError('Invalid output byte limit');
+  if(job.lease_token!==undefined&&!UUID.test(job.lease_token)) throw new TypeError('Invalid render lease token');
+  const attemptToken=job.lease_token??job.id;
   const directory=join(resolve(tempRoot),job.id);
   await mkdir(directory,{recursive:true,mode:0o700});
   const inputPattern=join(directory,'frame-%06d.png'), outputTemp=join(directory,'output.tmp.mp4'), outputPath=join(directory,'output.mp4');
-  let totalBytes=0;
+  let totalBytes=0,uploadedObjectPath=null;
   try {
     for(let frame=1;frame<=render.frameCount;frame++) {
       if(signal?.aborted) throw signal.reason??new Error('Distributed render was cancelled');
@@ -114,10 +116,19 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
     const outputInfo=await stat(outputPath);
     if(outputInfo.size<1||outputInfo.size>maxOutputBytes) throw new Error('Encoded MP4 exceeds the configured output size limit');
     const sha256=await hashFile(outputPath);
-    const objectPath=outputPrefix+'/'+job.id+'.mp4';
+    const objectPath=outputPrefix+'/'+job.id+'-'+attemptToken+'.mp4';
     await storage.uploadFile(objectPath,outputPath,{contentType:'video/mp4',signal,maxBytes:maxOutputBytes});
+    uploadedObjectPath=objectPath;
     await heartbeat(99);
     return {bucket:storage.bucket,path:objectPath,bytes:outputInfo.size,sha256,width:render.width,height:render.height,fps:render.fps,frameCount:render.frameCount};
+  } catch(error) {
+    if(uploadedObjectPath&&typeof storage.deleteObjects==='function') {
+      try { await storage.deleteObjects([uploadedObjectPath]); }
+      catch(cleanupError) {
+        if(error&&typeof error==='object') { error.artifactPath=uploadedObjectPath; error.artifactCleanupError=cleanupError instanceof Error?cleanupError.message:String(cleanupError); }
+      }
+    }
+    throw error;
   } finally {
     await rm(directory,{recursive:true,force:true});
   }
