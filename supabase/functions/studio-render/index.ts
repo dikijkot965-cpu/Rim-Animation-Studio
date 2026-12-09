@@ -209,6 +209,14 @@ Deno.serve(async (request: Request) => {
         idempotent = true;
       }
       const cleanup = await cleanupCancelledSourceFrames(admin, target, user.id);
+      if (cleanup.complete) {
+        const marker = await admin.from("rim_render_jobs").update({ source_frames_cleaned_at: new Date().toISOString() })
+          .eq("id", jobId).eq("payload->>ownerId", user.id).eq("status", "cancelled").is("source_frames_cleaned_at", null);
+        if (marker.error) {
+          console.warn("studio-render cleanup marker deferred", marker.error.code ?? "database_error");
+          cleanup.complete = false;
+        }
+      }
       return reply(request, 200, { job: safeJob(target), idempotent, sourceFramesCleanup: cleanup.complete ? "complete" : "deferred" });
     }
   }
