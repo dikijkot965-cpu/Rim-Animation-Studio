@@ -98,7 +98,10 @@ export async function runClaimedJob(queue, job, handler, parentSignal, onFinishe
     if (controller.signal.aborted) throw controller.signal.reason ?? new Error('Render job lease was lost');
     const accepted = await queue.finish(job, result);
     if (accepted === false || (Array.isArray(accepted) && accepted[0] === false)) throw new Error('Render job lease expired before completion');
-    if (typeof onFinished === 'function') await onFinished(job, result);
+    if (typeof onFinished === 'function') {
+      try { await onFinished(job, result); }
+      catch { /* The lease-fenced job is already succeeded; post-success cleanup cannot roll it back. */ }
+    }
     return { status: 'succeeded', result };
   } catch (error) {
     await queue.fail(job, error).catch(() => {});
