@@ -78,7 +78,7 @@ Cloudflare Containers для подключённого аккаунта нед�
 ## Проверки
 
 - Edge Function `studio-mcp`: ACTIVE; endpoint проверяет credentials внутри функции.
-- MCP tools: 24, включая редактирование проекта, Character DNA, слои, keyframes и управление очередью MP4 render (enqueue/status/cancel).
+- MCP tools: 26, включая редактирование проекта, Character DNA, слои, keyframes и управление очередью MP4 render (enqueue/status/cancel).
 - Migration `account_bound_mcp_tokens`: таблица ключей и owner-scoped commit RPC.
 - CI должен подтвердить Deno typecheck, unit/integration tests, build и production image smoke tests.
 - Практический Grok E2E требует создать первый пользовательский аккаунт, выпустить ключ и выполнить тестовое чтение/изменение проекта.
@@ -86,12 +86,12 @@ Cloudflare Containers для подключённого аккаунта нед�
 
 ## MCP → MP4: управление заданием
 
-В удалённый MCP добавлены три owner-scoped инструмента:
+В удалённый MCP добавлены owner-scoped инструменты управления рендером:
 - `studio_enqueue_render` — поставить задание для уже загруженных PNG-кадров. `inputPrefix` и `outputPrefix` обязаны находиться внутри namespace `<ownerId>/<projectId>/<sceneId>/...`.
 - `studio_get_render_job` — получить статус и результат только своего задания; при успешном рендере MCP выдаёт временную signed URL (1 час) только для MP4 в namespace владельца.
 - `studio_cancel_render_job` — отменить queued/leased/running задание только своего аккаунта.
 
-Ключ идемпотентности автоматически привязывается к owner ID. Чужой namespace и повторное использование ключа с другим payload отклоняются. Инструменты управляют очередью; они не создают PNG-кадры и не заменяют запущенный Node.js worker.
+Ключ идемпотентности автоматически привязывается к owner ID. Чужой namespace и повторное использование ключа с другим payload отклоняются. `studio_enqueue_render` — совместимый режим для уже загруженных PNG. Для полного Grok→MP4 используйте `studio_enqueue_scene_render`: он передаёт неизменяемый snapshot `.rimanim` доверенному Node.js worker, который сам создаёт PNG-кадры и запускает FFmpeg.
 
 
 ## Дополнительные гарантии distributed worker
@@ -143,17 +143,17 @@ Cloudflare Containers для подключённого аккаунта нед�
 - В GitHub Actions настроены серверные secrets `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`, либо постоянно работает доверенный distributed worker.
 - Применены актуальные Supabase migrations, приватный bucket `rim-render-artifacts` существует и его лимиты допускают выбранный профиль.
 
-**Граница автоматизации:** удалённый Edge MCP может подготовить и проверить анимационный проект, а также управлять очередью только для уже загруженных PNG. Сам Edge MCP не рендерит `.rimanim` в PNG и не запускает FFmpeg. Поэтому рабочий путь до MP4 пока включает одно действие пользователя в Studio — загрузить последнюю облачную ревизию и запустить рендер. Называть цикл полностью автономным Grok→MP4 до появления серверного frame producer нельзя.
+**Старое ограничение снято:** браузерная загрузка PNG остаётся поддерживаемым резервным режимом через `studio_enqueue_render`, но для первого видео она больше не нужна. Новый `studio_enqueue_scene_render` передаёт актуальный облачный snapshot напрямую worker. Worker сверяет SHA-256 исходного JSON, валидирует схему проекта и профиль, строит кадры headless rasterizer и кодирует MP4 через FFmpeg. Для работы требуется активный distributed worker.
 
 
 ## Автономный серверный MP4 без браузера
 
-Новая команда `studio_enqueue_scene_render` устраняет прежнюю ручную стадию подготовки PNG в редакторе. Grok передаёт имя проекта, сцену, ожидаемый SHA-256, ключ идемпотентности. MCP сам формирует приватный outputPrefix внутри namespace владельца, поэтому Grok не должен знать или передавать ID пользователя. MCP перечитывает текущую облачную ревизию, проверяет SHA-256, схему, размеры, FPS и длительность, затем помещает неизменяемый исходный JSON-снимок проекта с проверкой SHA-256 на worker в очередь. Worker повторно валидирует снимок и рендерит PNG-кадры через общий headless rasterizer RIM Studio, после чего FFmpeg кодирует MP4/H.264 и загружает его в приватный bucket.
+Новая команда `studio_enqueue_scene_render` устраняет прежнюю ручную стадию подготовки PNG в редакторе. Grok передаёт имя проекта, сцену, ожидаемый SHA-256 и ключ идемпотентности. MCP сам формирует приватный outputPrefix внутри namespace владельца, поэтому Grok не должен знать или передавать ID пользователя. MCP перечитывает текущую облачную ревизию, проверяет SHA-256, схему, размеры, FPS и длительность, затем помещает неизменяемый исходный JSON-снимок проекта в очередь. Worker сверяет digest снимка, повторно валидирует схему, рендерит PNG-кадры через общий headless rasterizer RIM Studio, после чего FFmpeg кодирует MP4/H.264 и загружает его в приватный bucket.
 
 Пример последовательности:
 1. `studio_read_project({name})` — получить `project.id`, `sha256` и сцену.
 2. `studio_validate_video_export({name, sceneId})` — проверить готовность.
-3. `studio_enqueue_scene_render({name, sceneId, expectedSha256, idempotencyKey})` — поставить серверный рендер. `outputPrefix` должен начинаться с `{authenticatedUserId}/{projectId}/{sceneId}/...`.
+3. `studio_enqueue_scene_render({name, sceneId, expectedSha256, idempotencyKey})` — поставить серверный рендер. Приватный output path формируется на сервере из authenticated owner ID; Grok не должен передавать ID пользователя или storage path.
 4. `studio_get_render_job({jobId})` — опрашивать до `succeeded`; успешный ответ содержит временный `download.url`.
 5. Если статус `queued` долго не меняется, проверьте запуск GitHub Actions worker и наличие серверных secrets.
 
