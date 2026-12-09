@@ -106,3 +106,26 @@ test('owner-scoped reads and cancellation never return another account render jo
   assert.equal(calls.some(call=>call.url.includes('payload->>ownerId=eq.'+ownerB)),false);
   assert.equal(calls.some(call=>call.options.method==='PATCH'),true);
 });
+
+
+test('scheduled worker exits after the queue stays empty for the configured idle window', async () => {
+  const controller = new AbortController();
+  let claims = 0;
+  const started = Date.now();
+  await runDistributedRenderPool({
+    queue: { claim: async () => { claims += 1; return null; } },
+    handler: async () => {}, concurrency: 1, pollIntervalMs: 100, idleTimeoutMs: 1000,
+    signal: controller.signal,
+  });
+  const elapsed = Date.now() - started;
+  assert.ok(claims >= 2, 'worker should poll the queue before exiting');
+  assert.ok(elapsed >= 900 && elapsed < 3000, 'worker should stop close to the configured idle window');
+  assert.equal(controller.signal.aborted, false, 'idle shutdown must not mutate the caller-owned signal');
+});
+
+test('worker pool rejects invalid idle shutdown values', async () => {
+  const controller = new AbortController();
+  await assert.rejects(runDistributedRenderPool({
+    queue: { claim: async () => null }, handler: async () => {}, signal: controller.signal, idleTimeoutMs: 500,
+  }), /idleTimeoutMs/);
+});
