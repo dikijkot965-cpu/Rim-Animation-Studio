@@ -115,4 +115,6 @@ test('render panel removes partial uploads only before the enqueue request is at
   assert.match(panel, /enqueueAttempted = true;\s*const queued = await currentTransport\.enqueue/);
   assert.match(panel, /if \(!enqueueAttempted && uploadPrefix && expectedFrameCount > 0\)/);
   assert.match(panel, /await cleanupTransport\.removeSourceFrames/);
+  assert.match(panel, /if \(controller\.signal\.aborted\) \{\s*try \{\s*await currentTransport\.cancel\(queuedId\)/);
+  assert.match(panel, /priority: 0, maxAttempts: 3,\s*\}\);/);
 });
