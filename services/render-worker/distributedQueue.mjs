@@ -75,7 +75,9 @@ export class SupabaseRenderQueue {
       headers: { prefer: 'return=representation' },
       body: JSON.stringify({ source_frames_cleaned_at: new Date().toISOString(), updated_at: new Date().toISOString() }),
     });
-    return Array.isArray(rows) && rows.length === 1;
+    if (Array.isArray(rows) && rows.length === 1) return true;
+    const current = await this.tableRequest('rim_render_jobs?select=source_frames_cleaned_at&id=eq.' + encodeURIComponent(jobId) + '&status=in.(succeeded,failed,cancelled)&limit=1');
+    return Array.isArray(current) && Boolean(current[0]?.source_frames_cleaned_at);
   }
   async heartbeat(job, progress) {
     const accepted = await this.rpc('rim_heartbeat_render_job', { p_job_id: job.id, p_lease_token: job.lease_token, p_progress: progress ?? null, p_lease_seconds: this.leaseSeconds });
