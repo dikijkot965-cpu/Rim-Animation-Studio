@@ -27,7 +27,7 @@
     "test:quality": "node --test scripts/test-quality-continuity.mjs",
     "test:cloud": "node --test scripts/test-cloud-storage.mjs scripts/test-supabase-project-transport.mjs",
     "test:tasks": "node --test services/mcp-server/taskOrchestrator.test.mjs services/mcp-server/task-tools.test.mjs",
-    "test:distributed-queue": "node --test services/render-worker/distributedQueue.test.mjs services/render-worker/distributedRenderer.test.mjs services/render-worker/supabaseObjectStorage.test.mjs",
+    "test:distributed-queue": "node --test services/render-worker/distributedQueue.test.mjs services/render-worker/distributedRenderer.test.mjs services/render-worker/supabaseObjectStorage.test.mjs scripts/test-distributed-worker-workflow.mjs",
     "test:director": "node --test scripts/test-director-planner.mjs services/mcp-server/director-tools.test.mjs",
     "test:cloudflare-mcp": "node --test services/mcp-server/cloudflare-worker.test.mjs",
     "test:syntax": "node --check src/animation/motionLibrary.mjs && node --check services/mcp-server/server.mjs && node --check supabase/functions/studio-mcp/core.mjs && node --check services/render-worker/distributedRenderer.mjs && node --check src/production/directorPlanner.mjs && node --check services/mcp-server/director-tools.test.mjs && node --check services/mcp-server/cloudflare-worker.mjs && node --check services/mcp-server/cloudflare-worker.test.mjs",
