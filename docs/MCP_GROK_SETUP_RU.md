@@ -148,12 +148,12 @@ Cloudflare Containers для подключённого аккаунта нед�
 
 ## Автономный серверный MP4 без браузера
 
-Новая команда `studio_enqueue_scene_render` устраняет прежнюю ручную стадию подготовки PNG в редакторе. Grok передаёт имя проекта, сцену, ожидаемый SHA-256, ключ идемпотентности и outputPrefix. MCP перечитывает текущую облачную ревизию, проверяет SHA-256, схему, размеры, FPS и длительность, затем помещает неизменяемый снимок проекта в очередь. Worker повторно валидирует снимок и рендерит PNG-кадры через общий headless rasterizer RIM Studio, после чего FFmpeg кодирует MP4/H.264 и загружает его в приватный bucket.
+Новая команда `studio_enqueue_scene_render` устраняет прежнюю ручную стадию подготовки PNG в редакторе. Grok передаёт имя проекта, сцену, ожидаемый SHA-256, ключ идемпотентности. MCP сам формирует приватный outputPrefix внутри namespace владельца, поэтому Grok не должен знать или передавать ID пользователя. MCP перечитывает текущую облачную ревизию, проверяет SHA-256, схему, размеры, FPS и длительность, затем помещает неизменяемый снимок проекта в очередь. Worker повторно валидирует снимок и рендерит PNG-кадры через общий headless rasterizer RIM Studio, после чего FFmpeg кодирует MP4/H.264 и загружает его в приватный bucket.
 
 Пример последовательности:
 1. `studio_read_project({name})` — получить `project.id`, `sha256` и сцену.
 2. `studio_validate_video_export({name, sceneId})` — проверить готовность.
-3. `studio_enqueue_scene_render({name, sceneId, expectedSha256, idempotencyKey, outputPrefix})` — поставить серверный рендер. `outputPrefix` должен начинаться с `{authenticatedUserId}/{projectId}/{sceneId}/...`.
+3. `studio_enqueue_scene_render({name, sceneId, expectedSha256, idempotencyKey})` — поставить серверный рендер. `outputPrefix` должен начинаться с `{authenticatedUserId}/{projectId}/{sceneId}/...`.
 4. `studio_get_render_job({jobId})` — опрашивать до `succeeded`; успешный ответ содержит временный `download.url`.
 5. Если статус `queued` долго не меняется, проверьте запуск GitHub Actions worker и наличие серверных secrets.
 
