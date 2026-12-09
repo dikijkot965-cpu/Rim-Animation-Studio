@@ -88,7 +88,7 @@ Cloudflare Containers для подключённого аккаунта нед�
 
 В удалённый MCP добавлены три owner-scoped инструмента:
 - `studio_enqueue_render` — поставить задание для уже загруженных PNG-кадров. `inputPrefix` и `outputPrefix` обязаны находиться внутри namespace `<ownerId>/<projectId>/<sceneId>/...`.
-- `studio_get_render_job` — получить статус и результат только своего задания.
+- `studio_get_render_job` — получить статус и результат только своего задания; при успешном рендере MCP выдаёт временную signed URL (1 час) только для MP4 в namespace владельца.
 - `studio_cancel_render_job` — отменить queued/leased/running задание только своего аккаунта.
 
 Ключ идемпотентности автоматически привязывается к owner ID. Чужой namespace и повторное использование ключа с другим payload отклоняются. Инструменты управляют очередью; они не создают PNG-кадры и не заменяют запущенный Node.js worker.
