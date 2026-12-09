@@ -72,8 +72,8 @@ test('terminal cleanup recovery retries unmarked terminal jobs and persists the 
   const marked=[];
   const deleted=[];
   const rows=[
-    {id:'33333333-3333-4333-8333-333333333333',status:'succeeded',payload:{ownerId,projectId:'project-1',sceneId:'scene-1',inputPrefix:prefix,outputPrefix:prefix+'/output',width:320,height:180,fps:24,frameCount:2}},
-    {id:'44444444-4444-4444-8444-444444444444',status:'failed',payload:{ownerId,projectId:'project-1',sceneId:'scene-1',inputPrefix:prefix,outputPrefix:prefix+'/output',width:320,height:180,fps:24,frameCount:1}},
+    {id:'33333333-3333-4333-8333-333333333333',project_id:'project-1',scene_id:'scene-1',status:'succeeded',payload:{ownerId,projectId:'project-1',sceneId:'scene-1',inputPrefix:prefix,outputPrefix:prefix+'/output',width:320,height:180,fps:24,frameCount:2}},
+    {id:'44444444-4444-4444-8444-444444444444',project_id:'project-1',scene_id:'scene-1',status:'failed',payload:{ownerId,projectId:'project-1',sceneId:'scene-1',inputPrefix:prefix,outputPrefix:prefix+'/output',width:320,height:180,fps:24,frameCount:1}},
   ];
   const queue={
     listPendingSourceFrameCleanup:async({limit})=>{assert.equal(limit,50);return rows;},
@@ -86,11 +86,24 @@ test('terminal cleanup recovery retries unmarked terminal jobs and persists the 
   assert.equal(deleted.length,2);
 });
 
+test('terminal cleanup recovery rejects row/payload project or scene identity mismatches',async()=>{
+  let touched=false,marked=false;
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const queue={
+    listPendingSourceFrameCleanup:async()=>[{id:'33333333-3333-4333-8333-333333333333',project_id:'project-2',scene_id:'scene-1',status:'failed',payload:{ownerId,projectId:'project-1',sceneId:'scene-1',inputPrefix:ownerId+'/project-1/scene-1/run',outputPrefix:ownerId+'/project-1/scene-1/out',width:320,height:180,fps:24,frameCount:1}}],
+    markSourceFramesCleaned:async()=>{marked=true;return true;},
+  };
+  const result=await cleanupTerminalSourceFrames(queue,{deleteObjects:async()=>{touched=true;return {deleted:1};}});
+  assert.deepEqual(result,{candidates:1,cleanedFrames:0,deferred:1});
+  assert.equal(touched,false);
+  assert.equal(marked,false);
+});
+
 test('terminal cleanup recovery never marks rows whose source paths fail validation',async()=>{
   let marked=false,touched=false;
   const ownerId='11111111-1111-4111-8111-111111111111';
   const queue={
-    listPendingSourceFrameCleanup:async()=>[{id:'33333333-3333-4333-8333-333333333333',status:'cancelled',payload:{ownerId,projectId:'project-1',sceneId:'scene-1',inputPrefix:ownerId+'/project-2/scene-1/frames',outputPrefix:ownerId+'/project-1/scene-1/output',width:320,height:180,fps:24,frameCount:1}}],
+    listPendingSourceFrameCleanup:async()=>[{id:'33333333-3333-4333-8333-333333333333',project_id:'project-1',scene_id:'scene-1',status:'cancelled',payload:{ownerId,projectId:'project-1',sceneId:'scene-1',inputPrefix:ownerId+'/project-2/scene-1/frames',outputPrefix:ownerId+'/project-1/scene-1/output',width:320,height:180,fps:24,frameCount:1}}],
     markSourceFramesCleaned:async()=>{marked=true;return true;},
   };
   const result=await cleanupTerminalSourceFrames(queue,{deleteObjects:async()=>{touched=true;return {deleted:1};}},{onError:()=>{}});
