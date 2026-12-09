@@ -23,7 +23,7 @@ test('distributed renderer downloads bounded frames, encodes and uploads an immu
   assert.equal(result.frameCount,2);
   assert.equal(result.bytes,11);
   assert.equal(uploaded.length,1);
-  assert.match(uploaded[0].path,/33333333-3333-4333-8333-333333333333\.mp4$/);
+  assert.match(uploaded[0].path,/33333333-3333-4333-8333-333333333333-55555555-5555-4555-8555-555555555555\.mp4$/);
   assert.ok(progress.includes(99));
 });
 test('distributed renderer removes an uploaded artifact when its final lease heartbeat is rejected',async t=>{
