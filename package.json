@@ -18,6 +18,7 @@
     "test:mesh": "node scripts/test-mesh-authoring.mjs",
     "test:render": "node scripts/test-render-pipeline.mjs",
     "mcp": "node services/mcp-server/server.mjs",
+    "worker:distributed": "node services/render-worker/distributedRenderer.mjs",
     "test:mcp": "node --test services/mcp-server/server.test.mjs",
     "test:browser": "node scripts/test-browser-render-parity.mjs",
     "test:camera": "node scripts/test-camera-timeline.mjs",
