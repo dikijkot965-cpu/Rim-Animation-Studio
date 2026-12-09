@@ -92,7 +92,7 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
   if(maxOutputBytes<1) throw new TypeError('Invalid output byte limit');
   if(job.lease_token!==undefined&&!UUID.test(job.lease_token)) throw new TypeError('Invalid render lease token');
   const attemptToken=job.lease_token??job.id;
-  const directory=join(resolve(tempRoot),job.id);
+  const directory=join(resolve(tempRoot),job.id+'-'+attemptToken);
   await mkdir(directory,{recursive:true,mode:0o700});
   const inputPattern=join(directory,'frame-%06d.png'), outputTemp=join(directory,'output.tmp.mp4'), outputPath=join(directory,'output.mp4');
   let totalBytes=0,uploadedObjectPath=null;
