@@ -1,9 +1,9 @@
 # RIM Animation Studio — актуальный технический статус
 
-**Срез:** 2026-12-08 · incremental AI drawing MCP milestone  
+**Срез:** 2026-12-09 · distributed rendering, durable source cleanup and scheduled free worker milestone  
 **Версия:** 0.9.0 development snapshot  
 **Основная ветка:** `main`  
-**Срез HEAD при подготовке документа:** `4b665500914f9a78bc965e72127cd3f221a68da9`
+**Срез HEAD при подготовке документа:** `c90779c256a0e721b6980ca21f4cfd7e79034b91`
 
 > Документ заменяет устаревший срез от 2026-12-06. Наличие UI или исходного кода не считается доказательством производственной готовности: статус каждой подсистемы ниже отделяет реализованный код, автоматические проверки и непроверенные внешние зависимости.
 
@@ -48,8 +48,8 @@ RIM Animation Studio уже является работающим 2D-редак�
 - Локальное сохранение и автосохранение.
 - Supabase Cloud Project Sync: регистрация/вход, ручная отправка и получение проекта, immutable revisions, SHA-256 и optimistic concurrency.
 - JWT и refresh token хранятся в памяти интерфейса; service-role key не передаётся браузеру.
-- Подтверждённая схема Supabase содержит 8 миграций.
-- Edge Function `studio-render` развёрнута, JWT verification включена, версия 3.
+- Подтверждённая схема Supabase содержит 11 миграций; все 11 зарегистрированы в production migration history, включая durable source-frame cleanup tracking и owner-scoped Storage DELETE policy.
+- Edge Function `studio-render` развёрнута, JWT verification включена, версия 6. Она выполняет owner-authenticated enqueue/status/cancel и при отмене пытается удалить только исходные кадры пользователя; результат очистки фиксируется в `source_frames_cleaned_at`.
 
 **Внешняя проверка Auth не завершена:** на момент последней проверки в Supabase не было пользовательских Auth-аккаунтов. Поэтому код регистрации/входа и полный живой цикл облачного рендера нельзя объявлять проверенными на реальном пользовательском аккаунте.
 
@@ -64,9 +64,9 @@ RIM Animation Studio уже является работающим 2D-редак�
 Распределённая очередь использует lease/heartbeat, ограничение попыток, idempotency, проверку namespace путей и worker-side проверку PNG-размеров. Worker умеет загружать результат в приватное хранилище.
 
 **Операционные границы:**
-- GitHub Actions worker запускается вручную и работает ограниченное время; это не постоянно работающий сервер.
-- Для непрерывной обработки очереди нужен отдельный постоянно работающий worker deployment.
-- Наличие workflow не подтверждает наличие секретов `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`; их наличие не было доступно для проверки.
+- GitHub Actions worker запускается по расписанию каждые 15 минут и вручную; он использует бесплатный ephemeral runner публичного репозитория, автоматически останавливается после 90 секунд простоя и ограничен 55 минутами. Это пакетная обработка, не постоянно работающий сервер и не real-time SLA.
+- Для непрерывной обработки очереди нужен отдельный постоянно работающий worker deployment. Бесплатный scheduled workflow обрабатывает очередь только при наличии repository secrets `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`; при их отсутствии cron-run корректно пропускает работу.
+- Наличие workflow не подтверждает наличие секретов `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`; их наличие не было доступно для проверки. Секреты не запрашивались и не выводились в логи.
 - Реальный authenticated Supabase render job ещё не был выполнен с пользовательской сессией.
 
 ## 5. MCP и взаимодействие с нейросетями
@@ -89,11 +89,11 @@ HTTP transport поддерживает раздельные Bearer credentials:
 
 ### Удалённый Supabase MCP endpoint
 
-<badge color="success">ACTIVE · version 2 · JWT required</badge>
+<badge color="success">ACTIVE · version 7 · personal MCP key / user JWT</badge>
 
 `https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp`
 
-Развёрнута Edge Function `studio-mcp`, которая поддерживает MCP JSON-RPC по HTTP POST и предоставляет 14 инструментов:
+Развёрнута Edge Function `studio-mcp`, которая поддерживает MCP JSON-RPC по HTTP POST и предоставляет 24 инструмента:
 - project list/read/write и immutable revision list/restore;
 - чтение сцен и Character DNA;
 - создание/изменение Character DNA и Character Lock;
@@ -117,7 +117,7 @@ HTTP transport поддерживает раздельные Bearer credentials:
 
 ### Что это означает на практике
 
-Нейросеть с поддержкой remote MCP может подключиться к Supabase endpoint после входа в Studio и копирования конфигурации. Она сможет читать и изменять проекты и персонажей в пределах 14 удалённых инструментов. Для headless MP4 и полного набора из 42 инструментов нужен Node MCP host или отдельное завершение remote render pipeline.
+Нейросеть с поддержкой remote MCP может подключиться к Supabase endpoint после входа в Studio и создания персонального MCP key. Она сможет читать и изменять проекты, сцены, персонажей, слои и drawing objects, управлять keyframes и создавать/проверять/отменять задания render queue в пределах 24 удалённых инструментов. Для headless MP4 и полного набора из 42 инструментов нужен Node MCP host или отдельное завершение remote render pipeline.
 
 Аутентифицированный end-to-end тест пока не завершён: на момент последней проверки в Supabase не было Auth-пользователей. Поэтому deployment, JWT gate и код проверены, но реальную пользовательскую сессию необходимо проверить после создания первого аккаунта.
 
@@ -125,8 +125,8 @@ HTTP transport поддерживает раздельные Bearer credentials:
 
 Последний полностью успешный комплексный CI на момент этого среза:
 
-- **Workflow #555:** [успешный запуск](https://github.com/dikijkot965-cpu/Rim-Animation-Studio/actions/runs/48116812910)
-- **Проверенный commit:** `b66fb4f764c144a4f1582392e8734130ff7ba890`
+- **Workflow #681:** [успешный запуск](https://github.com/dikijkot965-cpu/Rim-Animation-Studio/actions/runs/48250979021)
+- **Проверенный commit:** `c90779c256a0e721b6980ca21f4cfd7e79034b91`
 - Deno typecheck для Supabase remote MCP: PASS.
 - Remote MCP core tests: PASS (project schema parity, user scoping, revisions, SHA-256, Character DNA lifecycle, lock and animation).
 - Core/worker/MCP/browser pixel-diff tests: PASS.
@@ -134,7 +134,7 @@ HTTP transport поддерживает раздельные Bearer credentials:
 - TypeScript и production build: PASS.
 - Docker images MCP и render worker: PASS.
 - Контейнерный MCP endpoint: PASS.
-- Реальный FFmpeg MP4 render из тестового проекта: PASS.
+- Реальный FFmpeg MP4 render из тестового проекта: PASS (CI fixture; это не подтверждает пользовательский cloud render).
 - GitHub Pages deployment: PASS.
 
 Созданы пять CI artifacts:
@@ -144,14 +144,14 @@ HTTP transport поддерживает раздельные Bearer credentials:
 - MP4 первого тестового мультфильма;
 - GitHub Pages artifact.
 
-Supabase Edge Function `studio-mcp` развёрнута отдельно, version 2, `verify_jwt=true`. Она не требует новых миграций и не использует service-role key. Аутентифицированный end-to-end smoke test ожидает первого Supabase Auth пользователя.
+Supabase Edge Function `studio-mcp` развёрнута отдельно, version 7, `verify_jwt=false` на gateway, поскольку функция сама проверяет Supabase JWT либо хэш персонального MCP key до обработки запроса. Она использует server-side service role только после определения owner_id из проверенной личности. Таблица `rim_mcp_tokens` закрыта от anon/authenticated grants; service_role-only доступ подтверждён SQL-аудитом.
 
 ## 7. Что остаётся до RIM Animation Studio 1.0
 
 ### P0 — эксплуатационная готовность
 1. Завершить CI на текущем HEAD и исправить возможные регрессии.
 2. Создать тестовый Supabase Auth account и проверить реальный cloud sync + distributed render end-to-end.
-3. Проверить GitHub Actions secrets и провести реальный запуск distributed worker.
+3. Добавить два server-only GitHub Actions secrets и проверить первый scheduled/manual distributed worker запуск на реальном пользовательском render job.
 4. Разместить полный Node MCP server и worker на доступном HTTPS-хосте либо выбрать другой подтверждённый способ постоянного размещения.
 5. Подключить внешнюю нейросеть к полному MCP и пройти полный production smoke test с сохранением/восстановлением проекта.
 
