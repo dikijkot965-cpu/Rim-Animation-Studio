@@ -129,3 +129,23 @@ test('worker pool rejects invalid idle shutdown values', async () => {
     queue: { claim: async () => null }, handler: async () => {}, signal: controller.signal, idleTimeoutMs: 500,
   }), /idleTimeoutMs/);
 });
+
+
+test('post-success cleanup hook runs only after lease-fenced queue completion', async () => {
+  const calls = [];
+  const queue = {
+    leaseSeconds: 15,
+    heartbeat: async () => true,
+    finish: async () => { calls.push('finish'); return true; },
+    fail: async () => { calls.push('fail'); return true; },
+  };
+  const result = await runClaimedJob(
+    queue,
+    { id: 'job-cleanup', lease_token: 'lease-cleanup', payload: {} },
+    async () => ({ artifact: 'private.mp4' }),
+    undefined,
+    async (_job, artifact) => { calls.push('cleanup:' + artifact.artifact); },
+  );
+  assert.equal(result.status, 'succeeded');
+  assert.deepEqual(calls, ['finish', 'cleanup:private.mp4']);
+});
