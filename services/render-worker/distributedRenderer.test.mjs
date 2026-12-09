@@ -28,3 +28,23 @@ test('distributed renderer rejects storage paths outside the owner namespace',as
   const storage={bucket:'x'};
   await assert.rejects(renderStoredFrames({ownerId:'11111111-1111-4111-8111-111111111111',projectId:'p',sceneId:'s',inputPrefix:'other-user/frames',outputPrefix:'11111111-1111-4111-8111-111111111111/p/s/out',width:320,height:180,fps:24,frameCount:1},{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async()=>{},signal:new AbortController().signal},{storage}),/owner's storage namespace/);
 });
+
+
+test('distributed renderer rejects identical input/output prefixes before touching storage',async()=>{
+  const prefix='11111111-1111-4111-8111-111111111111/project-1/scene-1/shared';
+  const storage={bucket:'rim-render-artifacts',downloadObject:async()=>{throw new Error('storage must not be accessed');}};
+  await assert.rejects(renderStoredFrames({
+    ownerId:'11111111-1111-4111-8111-111111111111',projectId:'project-1',sceneId:'scene-1',
+    inputPrefix:prefix,outputPrefix:prefix,width:320,height:180,fps:24,frameCount:1,
+  },{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async()=>{},signal:new AbortController().signal},{storage}),/must be different/);
+});
+
+test('distributed renderer rejects control characters in storage path segments',async()=>{
+  const storage={bucket:'rim-render-artifacts'};
+  await assert.rejects(renderStoredFrames({
+    ownerId:'11111111-1111-4111-8111-111111111111',projectId:'project-1',sceneId:'scene-1',
+    inputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/frame\nset',
+    outputPrefix:'11111111-1111-4111-8111-111111111111/project-1/scene-1/output',
+    width:320,height:180,fps:24,frameCount:1,
+  },{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async()=>{},signal:new AbortController().signal},{storage}),/normalized path/);
+});
