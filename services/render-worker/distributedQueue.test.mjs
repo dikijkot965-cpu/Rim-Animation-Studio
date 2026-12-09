@@ -171,6 +171,49 @@ test('post-success cleanup failure does not retry or fail an already completed r
 });
 
 
+test('lease-fenced completion rejection passes the uncommitted artifact to failure cleanup',async()=>{
+  const calls=[];
+  const artifact={bucket:'rim-render-artifacts',path:'owner/project/scene/renders/job-lease.mp4',sha256:'abc'};
+  const queue={
+    leaseSeconds:15,
+    heartbeat:async()=>true,
+    finish:async()=>{calls.push('finish');return false;},
+    fail:async()=>{calls.push('fail');return false;},
+  };
+  await assert.rejects(runClaimedJob(
+    queue,
+    {id:'job-lease',lease_token:'lease-1',payload:{}},
+    async()=>artifact,
+    undefined,
+    async()=>{calls.push('finished');},
+    async(_job,error,result)=>{calls.push(['cleanup',error.message,result]);},
+  ),/lease expired/);
+  assert.equal(calls[0],'finish');
+  assert.equal(calls[1],'fail');
+  assert.deepEqual(calls[2],['cleanup','Render job lease expired before completion',artifact]);
+});
+
+test('worker pool forwards rejected attempt artifacts to its terminal cleanup callback',async()=>{
+  const controller=new AbortController();
+  const artifact={path:'owner/project/scene/renders/job-attempt.mp4'};
+  const received=[];
+  let claims=0;
+  const queue={
+    leaseSeconds:15,
+    claim:async()=>++claims===1?{id:'job-1',lease_token:'lease-1',payload:{}}:null,
+    heartbeat:async()=>true,
+    finish:async()=>false,
+    fail:async()=>false,
+  };
+  const running=runDistributedRenderPool({
+    queue,concurrency:1,pollIntervalMs:100,signal:controller.signal,
+    handler:async()=>artifact,
+    onFailed:async(_job,error,result)=>{received.push({error:error.message,result});controller.abort(new Error('test complete'));},
+  });
+  await running;
+  assert.deepEqual(received,[{error:'Render job lease expired before completion',result:artifact}]);
+});
+
 test('terminal failure hook runs after queue failure handling and cannot mask the original error', async () => {
   const calls = [];
   const queue = {
