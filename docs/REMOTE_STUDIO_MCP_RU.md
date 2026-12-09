@@ -20,15 +20,16 @@ Transport: stateless MCP over HTTP POST / JSON-RPC 2.0. The endpoint supports \`
 
 ## Remote tool scope
 
-The initial remote endpoint exposes 14 tools:
+The production remote endpoint exposes 25 tools, including:
 
 - Project list/read/write and immutable revision list/restore.
+- Read-only video-export preflight (`studio_validate_video_export`) for resolution/FPS/duration, visible content, animation tracks, Character DNA references and export blockers.
 - Scene and Character DNA read.
 - Character DNA create/update and explicit lock/unlock.
 - Add/remove character instances in scenes.
 - Character pose and transform keyframes.
 
-The full Node MCP server remains the larger 42-tool local/hosted implementation. The remote Edge Function deliberately starts with project and character operations that can run statelessly against the existing Supabase project-sync schema.
+The full Node MCP server remains the larger local/hosted implementation with additional rendering, motion-library and durable-task tools. The remote Edge Function deliberately starts with project and character operations that can run statelessly against the existing Supabase project-sync schema.
 
 ## Payload and integrity limits
 
