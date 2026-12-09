@@ -78,7 +78,17 @@ Cloudflare Containers для подключённого аккаунта нед�
 ## Проверки
 
 - Edge Function `studio-mcp`: ACTIVE; endpoint проверяет credentials внутри функции.
-- MCP tools: 21, включая vector/layer editing и camera keyframes.
+- MCP tools: 24, включая редактирование проекта, Character DNA, слои, keyframes и управление очередью MP4 render (enqueue/status/cancel).
 - Migration `account_bound_mcp_tokens`: таблица ключей и owner-scoped commit RPC.
 - CI должен подтвердить Deno typecheck, unit/integration tests, build и production image smoke tests.
 - Практический Grok E2E требует создать первый пользовательский аккаунт, выпустить ключ и выполнить тестовое чтение/изменение проекта.
+
+
+## MCP → MP4: управление заданием
+
+В удалённый MCP добавлены три owner-scoped инструмента:
+- `studio_enqueue_render` — поставить задание для уже загруженных PNG-кадров. `inputPrefix` и `outputPrefix` обязаны находиться внутри namespace `<ownerId>/<projectId>/<sceneId>/...`.
+- `studio_get_render_job` — получить статус и результат только своего задания.
+- `studio_cancel_render_job` — отменить queued/leased/running задание только своего аккаунта.
+
+Ключ идемпотентности автоматически привязывается к owner ID. Чужой namespace и повторное использование ключа с другим payload отклоняются. Инструменты управляют очередью; они не создают PNG-кадры и не заменяют запущенный Node.js worker.
