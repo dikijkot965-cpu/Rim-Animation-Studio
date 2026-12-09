@@ -27,12 +27,7 @@ Worker должен работать за HTTPS reverse proxy. Не открыв
 
 ## Экспорт из интерфейса
 
-1. Откройте панель **MP4 · FFmpeg**.
-2. Укажите URL worker, например `https://render.example.com`.
-3. Введите Bearer token.
-4. Нажмите **Рендерить MP4**.
-
-Токен хранится только в оперативном состоянии интерфейса и очищается после экспорта/закрытия панели; он не включается в `.rimanim`, IndexedDB или URL. Пользователь вводит его заново после перезагрузки страницы.
+Старый standalone HTTP worker (`server.mjs`) остаётся совместимым API для самостоятельных инсталляций. Однако актуальный account/cloud workflow не должен просить пользователя вручную вводить URL worker, service-role key или постоянный серверный токен. Для аккаунтного MP4 используйте панель **«Аккаунт · AI» → «Производство»**: она работает через авторизованный облачный transport и очередь заданий. Не помещайте серверные секреты в браузер, `.rimanim`, IndexedDB или URL.
 
 ## Ограничения
 
@@ -48,3 +43,24 @@ Worker должен работать за HTTPS reverse proxy. Не открыв
 `npm run test:worker` проверяет API, порядок кадров, ограничения и CORS allowlist.
 
 `npm run test:render` проверяет полный маршрут: Canvas PNG → авторизованный worker → FFmpeg → MP4 download → удаление завершённого задания.
+
+
+## Distributed queue worker (account-bound MP4)
+
+Для очереди Supabase используется отдельный процесс:
+
+```sh
+SUPABASE_URL='https://<project>.supabase.co' \
+SUPABASE_SERVICE_ROLE_KEY='<server-only-secret>' \
+RIM_RENDER_ARTIFACT_BUCKET='rim-render-artifacts' \
+RIM_DISTRIBUTED_WORKER_ID='rim-worker-01' \
+RIM_DISTRIBUTED_CONCURRENCY='1' \
+RIM_RENDER_LEASE_SECONDS='90' \
+node services/render-worker/distributedRenderer.mjs
+```
+
+Процесс забирает задания через service-role-only RPC, проверяет owner/project/scene namespace, загружает PNG из приватного bucket, проверяет IHDR/размеры, кодирует MP4 через FFmpeg, считает SHA-256 и сохраняет артефакт в приватное хранилище. Внешний ingress не нужен; обязательны исходящие HTTPS-запросы к Supabase. Health endpoint по умолчанию доступен на `8789/healthz` и предназначен для внутреннего мониторинга.
+
+**Бесплатный временный режим:** workflow `.github/workflows/studio-render-worker.yml` можно запустить вручную через GitHub Actions. Он запускает одноразовый runner, устанавливает FFmpeg и обрабатывает очередь не более 20 минут. Для него нужны GitHub Actions secrets `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`. После лимита runner завершается, незавершённое задание возвращается в очередь после истечения lease. Это не постоянно работающий сервер и не гарантирует непрерывную обработку. Платный хостинг не создаётся и не подключается автоматически.
+
+Никогда не добавляйте service-role key в исходники, GitHub variables, клиентские настройки или публичные логи; используйте только секреты GitHub Actions либо secret manager выбранного хостинга.
