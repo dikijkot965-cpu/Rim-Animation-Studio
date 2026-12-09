@@ -48,7 +48,7 @@ RIM Animation Studio уже является работающим 2D-редак�
 - Локальное сохранение и автосохранение.
 - Supabase Cloud Project Sync: регистрация/вход, ручная отправка и получение проекта, immutable revisions, SHA-256 и optimistic concurrency.
 - JWT и refresh token хранятся в памяти интерфейса; service-role key не передаётся браузеру.
-- Подтверждённая схема Supabase содержит 11 миграций; все 11 зарегистрированы в production migration history, включая durable source-frame cleanup tracking и owner-scoped Storage DELETE policy.
+- Подтверждённая схема Supabase содержит 12 миграций; все 12 зарегистрированы в production migration history, включая durable source-frame cleanup tracking, owner-scoped Storage DELETE policy и allowlist MIME типов `image/png` / `video/mp4` для приватного render bucket.
 - Edge Function `studio-render` развёрнута, JWT verification включена, версия 6. Она выполняет owner-authenticated enqueue/status/cancel и при отмене пытается удалить только исходные кадры пользователя; результат очистки фиксируется в `source_frames_cleaned_at`.
 
 **Внешняя проверка Auth не завершена:** на момент последней проверки в Supabase не было пользовательских Auth-аккаунтов. Поэтому код регистрации/входа и полный живой цикл облачного рендера нельзя объявлять проверенными на реальном пользовательском аккаунте.
