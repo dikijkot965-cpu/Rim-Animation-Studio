@@ -4,7 +4,7 @@ The deployed Supabase Edge Function is `studio-render`:
 
 `https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-render`
 
-Deployment state: ACTIVE, version 3, `verify_jwt=true`.
+Deployment state: ACTIVE, version 4, `verify_jwt=true`.
 
 ## Authentication
 
@@ -53,7 +53,7 @@ Returns the caller-owned job only. Jobs belonging to other users are indistingui
 
 `POST /jobs/{job-id}/cancel`
 
-Only queued/leased/running jobs owned by the caller can be cancelled. A repeated cancellation is idempotent. A job that has already reached another terminal state returns 409.
+Only queued/leased/running jobs owned by the caller can be cancelled. A repeated cancellation is idempotent. A job that has already reached another terminal state returns 409. After cancellation is confirmed, the Edge Function removes the exact source PNG sequence from the caller's validated input prefix in batches of at most 1,000 objects. The response includes `sourceFramesCleanup: complete|deferred`; a cleanup failure does not undo the cancellation and can be retried by repeating the cancel request.
 
 ## Client transport
 
@@ -65,13 +65,13 @@ The transport validates the JWT role/expiry and storage namespace before making 
 
 This API creates and manages queue records. It does not itself execute FFmpeg. At least one trusted distributed worker must be started with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in its server-side environment. Until then, accepted jobs remain queued.
 
-## On-demand GitHub Actions worker
+## Free scheduled GitHub Actions worker
 
-A free, ephemeral worker workflow is available at `.github/workflows/studio-render-worker.yml`. It is manually started from the GitHub Actions tab and runs one FFmpeg worker on a GitHub-hosted Linux runner. It is not a permanent worker service: it stops after the selected runtime (5, 10, 20 or 25 minutes), then expired leases can be reclaimed by a later worker.
+A free, ephemeral worker workflow is available at `.github/workflows/studio-render-worker.yml`. It runs automatically every 15 minutes and also supports manual dispatch. The public repository uses a standard GitHub-hosted Linux runner, installs FFmpeg, runs the queue/storage contract tests, then processes the queue. An idle worker exits after 90 seconds; one process is bounded to 55 minutes and the GitHub job to 60 minutes. This is scheduled batch processing, not a permanent service or real-time SLA. GitHub may delay scheduled events. Expired leases allow another run to reclaim interrupted work.
 
 Before running it, configure these repository Actions secrets:
 
 - `RIM_STUDIO_SUPABASE_URL` — `https://rmfjdzlybnuxywnqhcaj.supabase.co`
 - `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY` — the project's server-side service-role key
 
-The service-role key must remain in GitHub Actions Secrets and must never be copied into the browser, source code, issue comments or logs. The workflow validates that both secrets exist without printing their values, installs FFmpeg, runs the distributed queue tests, and then starts the worker. The workflow has not yet been manually run in this session. The GitHub connector used here cannot inspect or create repository secret values, so their presence must be checked in repository Settings before dispatch.
+The service-role key must remain in GitHub Actions Secrets and must never be copied into the browser, source code, issue comments or logs. The workflow validates both secrets without printing their values. Scheduled runs skip cleanly if the secrets are absent; manual runs fail with a clear setup error. The GitHub connector used here cannot inspect or create repository secret values, so their presence must be checked in repository Settings. A real user-authenticated render job and the scheduled worker activation remain unverified until the secrets are present and a real job is processed.
