@@ -62,7 +62,7 @@ Project revision metadata is owner-scoped by RLS; the revision writer is `SECURI
 - Complete the first Grok custom connector handshake and perform a real project read/write round trip.
 - Real authenticated Cloud Sync push/pull and cross-session revision-conflict tests. Automated transport tests now cover revision-bound asset upload/download and corrupted-asset rejection; the real user-account round trip remains pending.
 - Render frame upload and enqueue through `studio-render` with a real user JWT.
-- Start at least one distributed worker with server-side service-role credentials; no worker replica is currently running. A manually triggered GitHub Actions worker workflow now exists, but requires the two repository secrets documented in `docs/STUDIO_RENDER_API_RU.md`.
+- Start at least one distributed worker with server-side service-role credentials; no worker replica is currently running. A scheduled GitHub Actions worker workflow now exists (15-minute cadence), but it remains inactive until the two repository secrets `RIM_STUDIO_SUPABASE_URL` and `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY` are configured.
 - Verify worker claim, FFmpeg execution, artifact upload and MP4 retrieval end to end.
 - Global Storage upload limit and TUS settings have not yet been verified against the Free-plan ceiling.
 - Public MCP currently remains the lightweight Cloudflare analysis endpoint; this database deployment does not by itself deploy the full Node.js MCP or FFmpeg workers.
@@ -77,3 +77,8 @@ Docker image `services/render-worker/Dockerfile` теперь содержит �
 Для постоянного режима в настройках контейнера задайте команду `node services/render-worker/distributedRenderer.mjs`, отключать healthcheck не нужно. Нужны переменные `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `RIM_RENDER_ARTIFACT_BUCKET=rim-render-artifacts`, `RIM_DISTRIBUTED_WORKER_ID`, `RIM_DISTRIBUTED_CONCURRENCY=1`, `RIM_RENDER_LEASE_SECONDS=90`. Секрет service-role key хранится только в secret manager хостинга. Контейнер должен работать постоянно, иметь restart-on-failure и outbound HTTPS; публичный ingress не требуется.
 
 Образ и код worker можно проверить CI, но постоянный хостинг не создаётся GitHub runner-ом. После фактического запуска проверьте `GET /healthz` внутри контейнера, затем проведите реальное задание через MCP и убедитесь в `succeeded` и наличии MP4 в приватном bucket.
+
+
+## Бесплатная автоматическая обработка очереди
+
+Репозиторий `dikijkot965-cpu/Rim-Animation-Studio` публичный. Workflow `.github/workflows/studio-render-worker.yml` использует стандартный GitHub-hosted runner, запускается каждые 15 минут и поддерживает ручной запуск. В нём нет платного внешнего хостинга. Для активации владелец должен добавить repository Actions secrets `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`; секрет service-role используется только в runner. Пустая очередь приводит к остановке через 90 секунд, максимальная длительность одного процесса — 55 минут, GitHub job ограничен 60 минутами. Concurrency не допускает параллельного запуска нескольких плановых worker workflow. Планировщик GitHub может задерживать scheduled events, поэтому режим бесплатный и автоматический, но не гарантирует немедленный запуск или круглосуточную доступность.
