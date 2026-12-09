@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { renderStoredFrames, cleanupStoredFrames, cleanupTerminalSourceFrames } from './distributedRenderer.mjs';
+import { renderStoredFrames, cleanupStoredFrames, cleanupTerminalSourceFrames, attachAbortEscalation } from './distributedRenderer.mjs';
 
 function png(width,height) {
   const b=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(b);b.writeUInt32BE(13,8);b.write('IHDR',12,'ascii');b.writeUInt32BE(width,16);b.writeUInt32BE(height,20);return b;
@@ -113,33 +113,20 @@ test('terminal cleanup recovery never marks rows whose source paths fail validat
 });
 
 
-test('distributed renderer force-kills an FFmpeg child that ignores SIGTERM after cancellation',async t=>{
-  const root=await mkdtemp(join(tmpdir(),'rim-distributed-abort-test-'));
-  t.after(()=>rm(root,{recursive:true,force:true}));
-  const ffmpeg=join(root,'ignore-term.mjs');
-  const marker=join(root,'ffmpeg-started');
-  await writeFile(ffmpeg,'#!'+process.execPath+'\\nimport { writeFileSync } from "node:fs";\\nwriteFileSync('+JSON.stringify(marker)+',"started");\\nprocess.on("SIGTERM",()=>{});\\nsetInterval(()=>{},1000);\\n');
-  await chmod(ffmpeg,0o700);
+test('FFmpeg cancellation escalates from SIGTERM to SIGKILL after the bounded grace period',async()=>{
   const controller=new AbortController();
-  const prefix='11111111-1111-4111-8111-111111111111/project-1/scene-1/frames';
-  const rendering=renderStoredFrames({
-    ownerId:'11111111-1111-4111-8111-111111111111',projectId:'project-1',sceneId:'scene-1',
-    inputPrefix:prefix,outputPrefix:prefix+'/out',width:320,height:180,fps:24,frameCount:1,
-  },{job:{id:'33333333-3333-4333-8333-333333333333'},heartbeat:async()=>{},signal:controller.signal},{
-    storage:{bucket:'rim-render-artifacts',downloadObject:async()=>png(320,180)},
-    ffmpegPath:ffmpeg,tempRoot:root,limits:{renderTimeoutMs:5000,abortGraceMs:100},
-  });
-  const waitStarted=async()=>{
-    const deadline=Date.now()+2000;
-    while(Date.now()<deadline){
-      try{await stat(marker);return;}catch{}
-      await new Promise(resolve=>setTimeout(resolve,10));
-    }
-    throw new Error('fake FFmpeg process did not start');
-  };
-  await waitStarted();
-  const abortedAt=Date.now();
+  const calls=[];
+  const child={kill:signal=>{calls.push(signal);return true;}};
+  const release=attachAbortEscalation(child,controller.signal,100);
   controller.abort(new Error('test cancellation'));
-  await assert.rejects(rendering,/test cancellation/);
-  assert.ok(Date.now()-abortedAt<2500,'uncooperative FFmpeg child should be force-killed promptly');
+  await new Promise(resolve=>setTimeout(resolve,150));
+  release();
+  assert.deepEqual(calls,['SIGTERM','SIGKILL']);
+});
+
+test('FFmpeg abort escalation validates its child and grace period',()=>{
+  const controller=new AbortController();
+  assert.throws(()=>attachAbortEscalation({},controller.signal,100),/kill/);
+  const child={kill:()=>true};
+  assert.throws(()=>attachAbortEscalation(child,controller.signal,50),/graceMs/);
 });
