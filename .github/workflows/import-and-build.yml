@@ -36,8 +36,10 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Typecheck authenticated Supabase MCP Edge Function
-        run: deno check --config supabase/functions/studio-mcp/deno.json supabase/functions/studio-mcp/index.ts
+      - name: Typecheck authenticated Supabase Edge Functions
+        run: |
+          deno check --config supabase/functions/studio-mcp/deno.json supabase/functions/studio-mcp/index.ts
+          deno check --config supabase/functions/studio-render/deno.json supabase/functions/studio-render/index.ts
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
