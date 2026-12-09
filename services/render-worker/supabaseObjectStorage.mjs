@@ -44,6 +44,18 @@ export function createSupabaseObjectStorage({ supabaseUrl, serviceRoleKey, bucke
       for(const chunk of chunks) { output.set(chunk,offset); offset+=chunk.byteLength; }
       return output;
     },
+    async deleteObjects(paths,{signal,batchSize=1000}={}) {
+      if(!Array.isArray(paths)||paths.length>10800||!Number.isInteger(batchSize)||batchSize<1||batchSize>1000) throw new TypeError('Storage deletion requires at most 10,800 paths and batches of 1..1,000');
+      const safePaths=paths.map(safeObjectPath);
+      let deleted=0;
+      for(let offset=0;offset<safePaths.length;offset+=batchSize) {
+        if(signal?.aborted) throw signal.reason??new Error('Storage cleanup cancelled');
+        const batch=safePaths.slice(offset,offset+batchSize);
+        await checked(base+'/storage/v1/object/'+encodeURIComponent(bucket),{method:'DELETE',headers:{'content-type':'application/json'},body:JSON.stringify({prefixes:batch}),signal});
+        deleted+=batch.length;
+      }
+      return {deleted};
+    },
     async uploadBytes(path,bytes,{contentType='application/octet-stream',signal}={}) {
       if(!(bytes instanceof Uint8Array)) throw new TypeError('Storage upload bytes must be Uint8Array');
       await checked(base+'/storage/v1/object/'+encodeURIComponent(bucket)+'/'+encodedPath(path),{method:'POST',headers:{'content-type':contentType,'x-upsert':'true'},body:bytes,signal});
