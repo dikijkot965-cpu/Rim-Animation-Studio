@@ -71,7 +71,7 @@ Supabase Edge MCP публикует 26 инструментов для чтен
 
 ## Production rendering — отдельная граница
 
-Удалённый Edge MCP не исполняет Node.js/FFmpeg внутри себя. В Studio уже есть браузерная подготовка PNG-кадров, Supabase render queue и отдельный Render Worker. Сквозной удалённый цикл **Grok → изменение .rimanim → запуск Node renderer → FFmpeg → получение MP4** пока нельзя объявлять завершённым: для него требуется постоянно доступный Node renderer/worker, связанный с персональным MCP-ключом, и реальный E2E-тест.
+Удалённый Edge MCP не исполняет Node.js/FFmpeg внутри себя: он проверяет владение облачным проектом, фиксирует неизменяемый snapshot `.rimanim` в Supabase render queue и возвращает `jobId`. Отдельный доверенный Node.js/FFmpeg worker забирает задание, повторно проверяет SHA-256 и схему, самостоятельно растеризует PNG-кадры и собирает MP4. Для режима `studio_enqueue_scene_render` браузерная подготовка и загрузка PNG не нужны; старый `studio_enqueue_render` остаётся совместимым режимом для уже загруженных кадров. Сквозной путь **Grok → изменение .rimanim → очередь → headless renderer → FFmpeg → signed MP4 URL** реализован в коде и Edge MCP, но его реальный пользовательский E2E считается подтверждённым только после успешного задания с подключённым аккаунтом и работающим worker.
 
 Cloudflare Containers для подключённого аккаунта недоступны без Workers Paid plan; платное развёртывание без согласования не выполнялось. GitHub Actions worker остаётся временным способом запуска и требует серверных repository secrets.
 
