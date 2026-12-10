@@ -171,6 +171,7 @@ function oauthMetadata(base: string) {
     code_challenge_methods_supported: ['S256'],
     scopes_supported: ['studio:read', 'studio:write', 'studio:render'],
     client_id_metadata_document_supported: false,
+    authorization_response_iss_parameter_supported: true,
   };
 }
 function redirectWithError(uri: string, state: string, error: string, description: string) {
@@ -316,6 +317,7 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
     if (error) return oauthError('server_error', 'Could not create the one-time authorization code.', 500, headers);
     const target = new URL(redirectUri);
     target.searchParams.set('code', code);
+    target.searchParams.set('iss', OAUTH_ISSUER);
     if (state) target.searchParams.set('state', state);
     return json({ redirectUrl: target.toString() }, 200, headers);
   }
