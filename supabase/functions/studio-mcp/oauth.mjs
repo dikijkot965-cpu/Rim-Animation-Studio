@@ -39,10 +39,25 @@ export function normalizeScopes(value) {
   return unique;
 }
 
+const READ_TOOLS = new Set([
+  'studio_list_projects',
+  'studio_read_project',
+  'studio_list_project_revisions',
+  'studio_read_scene',
+  'studio_validate_video_export',
+  'studio_read_character',
+  'studio_get_render_job',
+]);
+const RENDER_TOOLS = new Set([
+  'studio_enqueue_scene_render',
+  'studio_enqueue_render',
+  'studio_cancel_render_job',
+]);
+
 export function requiredScopeForTool(name) {
   if (typeof name !== 'string') return 'studio:write';
-  if (/^(studio_list_projects|studio_read_project|studio_list_project_revisions|studio_read_scene|studio_validate_video_export|studio_read_character)$/.test(name)) return 'studio:read';
-  if (/render|video_export/.test(name)) return 'studio:render';
+  if (READ_TOOLS.has(name)) return 'studio:read';
+  if (RENDER_TOOLS.has(name)) return 'studio:render';
   return 'studio:write';
 }
 
@@ -55,7 +70,7 @@ export function buildAuthorizationHtml({ clientName, scopes, params, supabaseUrl
   const scopeLabels = {
     'studio:read': 'Чтение проектов, сцен и персонажей',
     'studio:write': 'Создание и изменение проектов, слоёв и анимации',
-    'studio:render': 'Запуск MP4-рендера и получение результатов',
+    'studio:render': 'Запуск и отмена MP4-рендера',
   };
   const scopeMarkup = scopes.map(scope => '<li><span class="check">✓</span><span>' + escapeHtml(scopeLabels[scope] ?? scope) + '</span></li>').join('');
   const config = safeJson({ params, supabaseUrl, publishableKey, decisionUrl });
