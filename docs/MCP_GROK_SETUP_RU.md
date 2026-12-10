@@ -129,19 +129,19 @@ Cloudflare Containers для подключённого аккаунта нед�
 
 ### Как получить MP4 после работы Grok
 
-1. Откройте RIM Studio в том же браузере и войдите в тот же аккаунт, которому принадлежит MCP-ключ.
-2. Откройте **«Аккаунт · AI» → Cloud Project Sync**, обновите список облачных проектов и загрузите последнюю ревизию `grok-first-video.rimanim` в редактор. Не запускайте экспорт со старой локальной копии.
-3. Откройте **Distributed Render** в панели аккаунта и запустите рендер нужной сцены.
-4. Редактор последовательно вычислит PNG-кадры и загрузит их в приватный Storage. Очередь передаст задание настроенному worker; FFmpeg соберёт MP4/H.264.
-5. Дождитесь статуса `succeeded` и откройте выданную временную ссылку MP4. Статус `queued` сам по себе не означает, что worker запущен или видео готово.
+1. В Grok дождитесь, пока `studio_get_render_job({jobId})` вернёт статус `succeeded`.
+2. Откройте поле `download.url` из ответа MCP — это временная signed URL на готовый MP4/H.264. Grok может передать эту ссылку напрямую; открывать редактор и повторно экспортировать сцену не требуется.
+3. Если задание остаётся `queued`, worker пока не забрал его. Проверьте запуск GitHub Actions workflow **RIM Studio Distributed Render Worker** и наличие двух серверных Actions secrets.
+4. Если вы хотите проверить или доработать результат визуально, откройте RIM Studio, войдите в тот же аккаунт и загрузите последнюю облачную ревизию через **«Аккаунт · AI» → Cloud Project Sync**. Это необязательный этап, а не часть прямого серверного экспорта.
 
 ### Что необходимо для реального экспорта
 
 - В RIM Studio создан аккаунт и выдан персональный Grok MCP key.
-- Grok connector подключён к активному Edge MCP endpoint.
-- В текущем браузере действует пользовательская Supabase-сессия.
-- В GitHub Actions настроены серверные secrets `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`, либо постоянно работает доверенный distributed worker.
+- Grok connector подключён к активному Edge MCP endpoint с publishable key в `apikey` и персональным ключом в Bearer.
+- В том же аккаунте существует облачный `.rimanim` проект с нужной сценой; Grok должен передавать последний SHA-256 ревизии.
+- В GitHub Actions настроены серверные secrets `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`, либо работает доверенный distributed worker.
 - Применены актуальные Supabase migrations, приватный bucket `rim-render-artifacts` существует и его лимиты допускают выбранный профиль.
+- Браузерная Supabase-сессия не нужна для прямого `studio_enqueue_scene_render`; она нужна только для ручной работы в редакторе и совместимого PNG-upload workflow.
 
 **Старое ограничение снято:** браузерная загрузка PNG остаётся поддерживаемым резервным режимом через `studio_enqueue_render`, но для первого видео она больше не нужна. Новый `studio_enqueue_scene_render` передаёт актуальный облачный snapshot напрямую worker. Worker сверяет SHA-256 исходного JSON, валидирует схему проекта и профиль, строит кадры headless rasterizer и кодирует MP4 через FFmpeg. Для работы требуется активный distributed worker.
 
