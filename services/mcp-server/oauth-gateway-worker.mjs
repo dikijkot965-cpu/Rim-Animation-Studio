@@ -8,7 +8,7 @@ function json(value, status = 200) {
   });
 }
 
-function upstreamPath(pathname) {
+export function upstreamPath(pathname) {
   if (pathname === MCP_PREFIX || pathname.startsWith(MCP_PREFIX + '/')) {
     return pathname.slice(MCP_PREFIX.length) || '';
   }
@@ -44,15 +44,10 @@ export default {
     const suffix = upstreamPath(url.pathname);
     if (suffix === null) return json({ error: 'Not found' }, 404);
     const target = new URL(UPSTREAM + suffix + url.search);
-    const headers = new Headers(request.headers);
+    const forwarded = new Request(target.toString(), request);
+    const headers = new Headers(forwarded.headers);
     headers.delete('host');
     headers.set('cache-control', 'no-store');
-    const forwarded = new Request(target.toString(), {
-      method: request.method,
-      headers,
-      body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body,
-      redirect: 'manual',
-    });
-    return await fetch(forwarded);
+    return await fetch(new Request(forwarded, { headers, redirect: 'manual' }));
   },
 };
