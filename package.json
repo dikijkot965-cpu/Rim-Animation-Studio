@@ -14,7 +14,7 @@
     "typecheck": "tsc -b --pretty",
     "test:core": "node scripts/test-core.mjs",
     "test:worker": "node --test services/render-worker/server.test.mjs",
-    "test:all": "npm run test:syntax && npm run test:core && npm run test:mesh && npm run test:mesh-domain && npm run test:camera && npm run test:motion && npm run test:worker && npm run test:distributed-queue && npm run test:tasks && npm run test:quality && npm run test:director && npm run test:cloudflare-mcp && npm run test:cloud && npm run test:studio-render && npm run test:studio-db-contract && npm run test:studio-mcp && npm run test:mcp && npm run test:mcp-deploy && npm run test:mcp-oauth && npm run test:render && npm run test:browser",
+    "test:all": "npm run test:syntax && npm run test:core && npm run test:mesh && npm run test:mesh-domain && npm run test:camera && npm run test:motion && npm run test:worker && npm run test:distributed-queue && npm run test:tasks && npm run test:quality && npm run test:director && npm run test:cloudflare-mcp && npm run test:cloud && npm run test:studio-render && npm run test:studio-db-contract && npm run test:studio-mcp && npm run test:oauth && npm run test:mcp && npm run test:mcp-deploy && npm run test:mcp-oauth && npm run test:render && npm run test:browser",
     "test:mesh": "node scripts/test-mesh-authoring.mjs",
     "test:render": "node scripts/test-render-pipeline.mjs",
     "mcp": "node services/mcp-server/server.mjs",
@@ -35,7 +35,8 @@
     "test:studio-db-contract": "node --test scripts/test-studio-db-contract.mjs",
     "test:mcp-deploy": "node --test scripts/test-mcp-deploy-config.mjs",
     "test:studio-mcp": "node --test scripts/test-studio-mcp-core.mjs",
-    "test:mcp-oauth": "node --test scripts/test-mcp-oauth-contract.mjs"
+    "test:mcp-oauth": "node --test scripts/test-mcp-oauth-contract.mjs",
+    "test:oauth": "node --test scripts/test-studio-mcp-oauth.mjs"
   },
   "dependencies": {
     "idb": "8.0.2",
