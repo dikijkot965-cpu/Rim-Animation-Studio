@@ -7,7 +7,6 @@ import { createCloudProjectSync } from '../storage/cloudProjectSync.mjs';
 import { createSupabaseProjectTransport } from '../storage/supabaseProjectTransport.mjs';
 import { DistributedRenderPanel } from './DistributedRenderPanel';
 
-type McpTokenRecord = { id: string; label: string; created_at: string; last_used_at: string | null; revoked_at: string | null };
 type Props = { project: RimProject; onLoadProject: (project: RimProject) => void; onClose?: () => void };
 const SUPABASE_URL = 'https://rmfjdzlybnuxywnqhcaj.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_SedZKtuQpklpAAYanh_1HA_HN-JgVQc';
@@ -49,16 +48,13 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
   const [accessToken, setAccessToken] = useState(() => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null')?.accessToken ?? ''; } catch { return ''; } });
   const [refreshToken, setRefreshToken] = useState(() => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null')?.refreshToken ?? ''; } catch { return ''; } });
   const [accountEmail, setAccountEmail] = useState(() => { try { return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null')?.email ?? ''; } catch { return ''; } });
-  const [mcpToken, setMcpToken] = useState('');
-  const [mcpTokenId, setMcpTokenId] = useState('');
-  const [mcpTokenRecords, setMcpTokenRecords] = useState<McpTokenRecord[]>([]);
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [remoteRevision, setRemoteRevision] = useState<string | null>(null);
   const [revisionKnown, setRevisionKnown] = useState(false);
-  const [status, setStatus] = useState('Создайте аккаунт RIM Studio или войдите. Затем выпустите персональный ключ для Grok.');
+  const [status, setStatus] = useState('Войдите в RIM Studio. Для Grok будет доступно подключение через OAuth без ручных ключей.');
   const filename = `${project.id}.rimanim`;
   const configured = !!accessToken.trim();
   useEffect(() => {
@@ -124,62 +120,26 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
   }, [supabaseUrl, anonKey, accessToken, configured]);
 
   const mcpEndpoint = (supabaseUrl.endsWith('/') ? supabaseUrl.slice(0, -1) : supabaseUrl) + '/functions/v1/studio-mcp';
-  const loadMcpTokens = async (sessionToken = accessToken) => {
-    if (!sessionToken) { setMcpTokenRecords([]); return; }
-    try {
-      const response = await fetch(mcpEndpoint + '/tokens', { method: 'GET', headers: { apikey: anonKey, authorization: 'Bearer ' + sessionToken } });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || !Array.isArray(result.tokens)) throw new Error(result.error ?? 'Не удалось получить список MCP-ключей.');
-      setMcpTokenRecords(result.tokens as McpTokenRecord[]);
-    } catch (error) {
-      setStatus('Не удалось загрузить список MCP-ключей: ' + (error instanceof Error ? error.message : String(error)));
-    }
+  const copyMcpEndpoint = async () => {
+    try { await navigator.clipboard.writeText(mcpEndpoint); setStatus('Адрес RIM Studio MCP скопирован. Вставьте его в поле Server URL в Grok.'); }
+    catch { setStatus('Не удалось скопировать адрес. Выделите URL сервера и скопируйте вручную.'); }
   };
-  useEffect(() => { if (accessToken) void loadMcpTokens(accessToken); else setMcpTokenRecords([]); }, [accessToken]);
-
-  const createMcpToken = async () => {
-    if (busy || !accessToken) return;
+  const checkMcpOAuth = async () => {
+    if (busy) return;
     setBusy(true);
     try {
-      const response = await fetch(mcpEndpoint + '/tokens', {
-        method: 'POST',
-        headers: { apikey: anonKey, authorization: 'Bearer ' + accessToken, 'content-type': 'application/json' },
-        body: JSON.stringify({ label: 'Grok' }),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || typeof result.token !== 'string' || typeof result.credential?.id !== 'string') throw new Error(result.error ?? 'Не удалось создать MCP-ключ.');
-      setMcpToken(result.token);
-      setMcpTokenId(result.credential.id);
-      setMcpTokenRecords(current => [result.credential as McpTokenRecord, ...current]);
-      setStatus('Создан персональный ключ Grok. Он показан только сейчас; скопируйте его и сохраните в Grok Connectors. В базе хранится только SHA-256 хеш.');
+      const response = await fetch(mcpEndpoint + '/.well-known/oauth-authorization-server', { headers: { accept: 'application/json' } });
+      const metadata = await response.json().catch(() => ({}));
+      if (!response.ok || metadata.code_challenge_methods_supported?.includes('S256') !== true ||
+          typeof metadata.authorization_endpoint !== 'string' || typeof metadata.token_endpoint !== 'string' ||
+          typeof metadata.registration_endpoint !== 'string') {
+        throw new Error('OAuth discovery не опубликован или сервер ещё не обновлён.');
+      }
+      setStatus('OAuth 2.1 обнаружен: PKCE S256, Dynamic Client Registration и refresh tokens доступны. Сервер готов к автоматическому подключению.');
     } catch (error) {
-      setStatus('Создание MCP-ключа не выполнено: ' + (error instanceof Error ? error.message : String(error)));
+      setStatus('Проверка OAuth не пройдена: ' + (error instanceof Error ? error.message : String(error)));
     } finally { setBusy(false); }
   };
-
-  const revokeMcpToken = async (id: string) => {
-    if (busy || !accessToken || !id) return;
-    setBusy(true);
-    try {
-      const response = await fetch(mcpEndpoint + '/tokens/' + encodeURIComponent(id), {
-        method: 'DELETE', headers: { apikey: anonKey, authorization: 'Bearer ' + accessToken },
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok || result.revoked !== true) throw new Error(result.error ?? 'Не удалось отозвать ключ.');
-      setMcpTokenRecords(current => current.filter(item => item.id !== id));
-      if (mcpTokenId === id) { setMcpToken(''); setMcpTokenId(''); }
-      setStatus('MCP-ключ отозван. Grok больше не сможет авторизоваться этим ключом.');
-    } catch (error) {
-      setStatus('Отзыв MCP-ключа не выполнен: ' + (error instanceof Error ? error.message : String(error)));
-    } finally { setBusy(false); }
-  };
-
-  const copyMcpToken = async () => {
-    if (!mcpToken) { setStatus('Сначала создайте новый MCP-ключ. Старые ключи нельзя восстановить — создайте новый.'); return; }
-    try { await navigator.clipboard.writeText(mcpToken); setStatus('Персональный Bearer token скопирован. Вставьте его в Authentication Grok Connector.'); }
-    catch { setStatus('Не удалось скопировать ключ. Проверьте разрешение браузера на буфер обмена.'); }
-  };
-
   const authenticate = async (mode: 'password' | 'signup') => {
     if (busy) return;
     setBusy(true);
@@ -248,29 +208,6 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     finally { setBusy(false); }
   };
 
-  const checkMcp = async () => {
-    if (busy) return;
-    if (!configured) { setStatus('Сначала войдите в аккаунт RIM Studio.'); return; }
-    if (!mcpToken) { setStatus('Сначала создайте персональный ключ Grok — он не истекает и может быть отозван в любой момент.'); return; }
-    setBusy(true);
-    try {
-      const endpoint = mcpEndpoint;
-      const headers = { apikey: anonKey, authorization: 'Bearer ' + mcpToken, 'content-type': 'application/json' };
-      const initializeResponse = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'rim-studio-onboarding', version: '1.0.0' } } }) });
-      const initialized = await initializeResponse.json().catch(() => ({}));
-      if (!initializeResponse.ok || !initialized.result?.serverInfo) throw new Error('MCP initialize отклонён (HTTP ' + initializeResponse.status + '). ' + String(initialized.error?.message ?? initialized.message ?? 'Проверьте сессию и развёртывание endpoint.'));
-      const listResponse = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) });
-      const listed = await listResponse.json().catch(() => ({}));
-      if (!listResponse.ok || !Array.isArray(listed.result?.tools)) throw new Error('MCP tools/list не выполнен (HTTP ' + listResponse.status + ').');
-      const count = listed.result.tools.length;
-      setStatus(count === 21
-        ? 'MCP полностью отвечает: initialize и tools/list успешны, опубликовано 21 инструмент. Аккаунт и права пользователя подтверждены.'
-        : 'MCP доступен, но на сервере опубликовано ' + count + ' из 21 ожидаемого инструмента. Обновление серверной функции ещё не завершено.');
-    } catch (error) {
-      setStatus('Проверка MCP не пройдена: ' + (error instanceof Error ? error.message : String(error)));
-    } finally { setBusy(false); }
-  };
-
   const push = async () => {
     if (busy) return;
     if (!connection || 'error' in connection) { setStatus(connection && 'error' in connection ? String(connection.error ?? 'Ошибка конфигурации Supabase') : 'Заполните поля подключения.'); return; }
@@ -322,28 +259,6 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     finally { setBusy(false); }
   };
 
-  const copyMcpConfig = async () => {
-    if (!configured || !mcpToken.trim()) { setStatus('Сначала создайте персональный MCP-ключ Grok.'); return; }
-    const endpoint = mcpEndpoint;
-    const config = {
-      mcpServers: {
-        'rim-studio': {
-          url: endpoint,
-          headers: {
-            apikey: anonKey.trim(),
-            Authorization: 'Bearer ' + mcpToken.trim(),
-          },
-        },
-      },
-    };
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(config, null, 2));
-      setStatus('Настройки MCP скопированы. Это персональный ключ, который не зависит от срока сессии Studio; отозвать его можно в этом окне.');
-    } catch {
-      setStatus('Не удалось скопировать MCP-конфигурацию. Проверьте разрешение браузера на доступ к буферу обмена.');
-    }
-  };
-
   return <section className="rim-account-card" style={panel} aria-label="Аккаунт RIM Studio и подключение AI">
     <header className="rim-account-head">
       <div className="rim-account-brand"><div className="rim-account-mark">R</div><div><span className="rim-eyebrow">RIM STUDIO · ACCOUNT</span><h2>Аккаунт и AI-подключения</h2><p>Облачные проекты, безопасный доступ Grok и производственный рендеринг</p></div></div>
@@ -363,13 +278,12 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
         <div className="rim-account-user"><div className="rim-user-avatar">{(accountEmail || 'R').slice(0,1).toUpperCase()}</div><div><span className="rim-eyebrow">SIGNED IN</span><b>{accountEmail || 'Аккаунт RIM Studio'}</b><small>Персональная сессия активна · проекты принадлежат этому аккаунту</small></div><button style={action} onClick={signOut} disabled={busy}>Выйти</button></div>
         <div className="rim-section-title"><div><span className="rim-eyebrow">CLOUD WORKSPACE</span><h3>Синхронизация проекта</h3></div><span className="rim-project-chip">{filename}</span></div>
         <div className="rim-action-grid"><button style={action} onClick={check} disabled={busy}>Проверить облако</button><button style={primary} onClick={push} disabled={busy}>Сохранить в облако</button><button style={action} onClick={pull} disabled={busy}>Восстановить из облака</button></div>
-        <div className="rim-mcp-card"><div className="rim-mcp-title"><div className="rim-mcp-icon">✳</div><div><span className="rim-eyebrow">AI CONNECTION</span><h3>Подключить Grok через MCP</h3><p>Персональный ключ привязан к вашей учётной записи; сервер проверяет владельца каждого проекта и хранит только SHA-256 ключа.</p></div><span className="rim-live-pill">SECURE</span></div>
-          <div className="rim-endpoint"><small>MCP SERVER URL</small><code>{mcpEndpoint}</code></div>
-          <div className="rim-mcp-actions"><button style={primary} onClick={createMcpToken} disabled={busy}>Создать персональный ключ Grok</button>{mcpToken && <><button style={action} onClick={copyMcpToken} disabled={busy}>Скопировать Bearer token</button><button style={action} onClick={copyMcpConfig} disabled={busy}>Конфигурация Grok CLI</button><button style={action} onClick={checkMcp} disabled={busy}>Проверить MCP</button><button style={action} onClick={() => revokeMcpToken(mcpTokenId)} disabled={busy}>Отозвать новый ключ</button></>}<a href="https://grok.com/connectors" target="_blank" rel="noreferrer" className="rim-grok-link">Открыть Grok Connectors ↗</a></div>
-          {mcpToken && <div className="rim-key-display"><small>НОВЫЙ КЛЮЧ · ПОКАЗЫВАЕТСЯ ТОЛЬКО ОДИН РАЗ</small><code>{mcpToken}</code><span>Скопируйте сейчас. В базе хранится только SHA-256 хеш, исходный ключ восстановить нельзя.</span></div>}
-          {mcpTokenRecords.filter(item => !item.revoked_at).length > 0 && <div className="rim-token-list"><b>Ключи этого аккаунта</b>{mcpTokenRecords.filter(item => !item.revoked_at).map(item => <div key={item.id}><span><strong>{item.label}</strong><small>Создан {new Date(item.created_at).toLocaleString()} · {item.last_used_at ? 'Использован ' + new Date(item.last_used_at).toLocaleString() : 'Ещё не использовался'}</small></span><button style={action} onClick={() => revokeMcpToken(item.id)} disabled={busy}>Отозвать</button></div>)}</div>}
-          <div className="rim-steps"><div><b>1</b><span>Создайте персональный ключ. Он привязан к аккаунту и не истекает автоматически.</span></div><div><b>2</b><span>Откройте grok.com/connectors → New Connector → Custom. Укажите URL выше, в Authentication выберите Bearer token и вставьте ключ; добавьте HTTP header <code>apikey</code> со значением publishable key.</span></div><div><b>3</b><span>Сохраните подключение и попросите Grok вызвать <code>studio_list_projects</code>. Ключ можно отозвать здесь в любой момент.</span></div></div>
-          <small className="rim-security-note">Персональный ключ позволяет читать и изменять только проекты владельца. Не публикуйте его и не добавляйте в GitHub. Для отключения Grok отзовите ключ в списке выше.</small>
+        <div className="rim-mcp-card">
+          <div className="rim-mcp-title"><div className="rim-mcp-icon">✳</div><div><span className="rim-eyebrow">OAUTH 2.1 · PKCE</span><h3>Подключить Grok автоматически</h3><p>Без персональных Bearer-ключей, ручных HTTP-заголовков и копирования секретов. Grok сам зарегистрирует подключение и откроет безопасный вход в RIM.</p></div><span className="rim-live-pill">OAUTH</span></div>
+          <div className="rim-endpoint"><small>MCP SERVER URL · ВСТАВИТЬ В GROK</small><code>{mcpEndpoint}</code></div>
+          <div className="rim-mcp-actions"><button style={primary} onClick={copyMcpEndpoint}>Скопировать адрес сервера</button><button style={action} onClick={checkMcpOAuth} disabled={busy}>Проверить OAuth</button><a href="https://grok.com/connectors" target="_blank" rel="noreferrer" className="rim-grok-link">Открыть Grok Connectors ↗</a></div>
+          <div className="rim-steps"><div><b>1</b><span>В Grok откройте New Connector → Custom и вставьте URL сервера. Другие заголовки и ключи не добавляйте.</span></div><div><b>2</b><span>Grok автоматически обнаружит OAuth 2.1 и зарегистрирует свой клиент. Откроется защищённая страница входа RIM Studio.</span></div><div><b>3</b><span>Войдите в аккаунт RIM и подтвердите показанные разрешения. После согласия Grok подключится и сможет работать только с вашими проектами.</span></div></div>
+          <small className="rim-security-note">Доступ выдаётся через PKCE S256. Ключи доступа хранятся на сервере в виде хешей; права разделены на чтение, изменение и MP4-рендер. Подключение можно отозвать в Grok.</small>
         </div>
         <div className="rim-render-note"><b>FFmpeg Production</b><span>Очередь и серверный рендер доступны после запуска доверенного Render Worker. Это отдельный серверный процесс, а не функция браузера.</span></div>
         <DistributedRenderPanel project={project} supabaseUrl={supabaseUrl} anonKey={anonKey} accessToken={accessToken}/>
