@@ -304,8 +304,13 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
       ? null
       : redirectWithError(redirectUri, state, 'access_denied', 'The RIM Studio account owner denied access.');
     if (body.approve !== true) return json({ redirectUrl }, 200, headers);
+    let requestedScopes: string[];
     let scopes: string[];
-    try { scopes = normalizeScopes(String(body.scope ?? '')); } catch { return oauthError('invalid_scope', 'Unsupported RIM Studio permissions.', 400, headers); }
+    try {
+      requestedScopes = normalizeScopes(String(body.scope ?? ''));
+      scopes = normalizeScopes(typeof body.approved_scope === 'string' ? body.approved_scope : requestedScopes.join(' '));
+    } catch { return oauthError('invalid_scope', 'Unsupported RIM Studio permissions.', 400, headers); }
+    if (scopes.some(scope => !requestedScopes.includes(scope))) return oauthError('invalid_scope', 'You cannot approve permissions that were not requested.', 400, headers);
     if (body.resource !== base) return oauthError('invalid_target', 'Invalid RIM Studio resource.', 400, headers);
     const code = randomOpaqueToken('rim_code_');
     const { error } = await serviceClient.from('rim_mcp_oauth_codes').insert({
