@@ -30,12 +30,12 @@
     "test:distributed-queue": "node --test services/render-worker/distributedQueue.test.mjs services/render-worker/distributedRenderer.test.mjs services/render-worker/supabaseObjectStorage.test.mjs scripts/test-distributed-worker-workflow.mjs",
     "test:director": "node --test scripts/test-director-planner.mjs services/mcp-server/director-tools.test.mjs",
     "test:cloudflare-mcp": "node --test services/mcp-server/cloudflare-worker.test.mjs",
-    "test:syntax": "node --check src/animation/motionLibrary.mjs && node --check services/mcp-server/server.mjs && node --check supabase/functions/studio-mcp/core.mjs && node --check services/render-worker/distributedRenderer.mjs && node --check src/production/directorPlanner.mjs && node --check services/mcp-server/director-tools.test.mjs && node --check services/mcp-server/cloudflare-worker.mjs && node --check services/mcp-server/cloudflare-worker.test.mjs",
+    "test:syntax": "node --check src/animation/motionLibrary.mjs && node --check services/mcp-server/server.mjs && node --check supabase/functions/studio-mcp/core.mjs && node --check supabase/functions/studio-mcp/oauth.mjs && node --check services/mcp-server/oauth-gateway.mjs && node --check services/render-worker/distributedRenderer.mjs && node --check src/production/directorPlanner.mjs && node --check services/mcp-server/director-tools.test.mjs && node --check services/mcp-server/cloudflare-worker.mjs && node --check services/mcp-server/cloudflare-worker.test.mjs",
     "test:studio-render": "node --test scripts/test-studio-render-transport.mjs",
     "test:studio-db-contract": "node --test scripts/test-studio-db-contract.mjs",
     "test:mcp-deploy": "node --test scripts/test-mcp-deploy-config.mjs",
     "test:studio-mcp": "node --test scripts/test-studio-mcp-core.mjs",
-    "test:mcp-oauth": "node --test scripts/test-mcp-oauth-contract.mjs",
+    "test:mcp-oauth": "node --test scripts/test-mcp-oauth-contract.mjs scripts/test-oauth-gateway.mjs",
     "test:oauth": "node --test scripts/test-studio-mcp-oauth.mjs services/mcp-server/oauth-gateway-worker.test.mjs"
   },
   "dependencies": {
