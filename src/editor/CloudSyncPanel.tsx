@@ -8,7 +8,7 @@ import { createSupabaseProjectTransport } from '../storage/supabaseProjectTransp
 import { DistributedRenderPanel } from './DistributedRenderPanel';
 
 type Props = { project: RimProject; onLoadProject: (project: RimProject) => void; onClose?: () => void };
-type OAuthConnection = { id: string; clientName: string; scope: string; createdAt: string; lastUsedAt: string | null; refreshExpiresAt: string };
+type OAuthConnection = { id: string; clientName: string; scope: string; createdAt: string; lastUsedAt: string | null; accessExpiresAt: string; refreshExpiresAt: string };
 const MCP_ENDPOINT = 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp';
 const SUPABASE_URL = 'https://rmfjdzlybnuxywnqhcaj.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_SedZKtuQpklpAAYanh_1HA_HN-JgVQc';
@@ -343,6 +343,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
                   <b style={{ display: 'block', overflowWrap: 'anywhere' }}>{connection.clientName}</b>
                   <small style={{ display: 'block', color: '#aab4c4', marginTop: 4 }}>Права: {connection.scope.split(' ').map(scope => scope.replace('studio:', '')).join(' · ')}</small>
                   <small style={{ display: 'block', color: '#8793a7', marginTop: 3 }}>Последнее использование: {connection.lastUsedAt ? new Date(connection.lastUsedAt).toLocaleString() : 'ещё не использовалось'}</small>
+                  <small style={{ display: 'block', color: '#8793a7', marginTop: 3 }}>Access token до: {new Date(connection.accessExpiresAt).toLocaleString()}</small>
                 </div>
                 <button style={{ ...action, borderColor: '#80504d', color: '#ffc8c2' }} type="button" onClick={() => void revokeOAuthConnection(connection)} disabled={connectionsBusy}>Отозвать</button>
               </div>)}
