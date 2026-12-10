@@ -259,3 +259,31 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   const otherList = await handleMcpMessage(otherUser, otherUser.userId, request('tools/call', { name: 'studio_list_projects', arguments: {} }));
   assert.equal(JSON.parse(otherList.result.content[0].text).length, 0, 'project listing is scoped to the authenticated user');
 });
+
+
+test('remote MCP refuses to enqueue an empty scene even when preflight is bypassed', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-33333333-3333-4333-8333-333333333333';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text);
+    return JSON.parse(response.result.content[0].text);
+  };
+  const fail = async (name, args = {}, pattern) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, true);
+    if (pattern) assert.match(response.result.content[0].text, pattern);
+  };
+  const project = validProject();
+  project.id = 'empty-render-project';
+  const saved = await call('studio_write_project', { name: 'empty-scene.rimanim', project });
+  const preflight = await call('studio_validate_video_export', { name: 'empty-scene.rimanim', sceneId: 'scene-1' });
+  assert.equal(preflight.ready, false);
+  assert.match(preflight.blockers.join(' '), /Scene is empty/);
+  await fail('studio_enqueue_scene_render', {
+    name: 'empty-scene.rimanim', sceneId: 'scene-1', expectedSha256: saved.sha256, idempotencyKey: 'empty-scene',
+  }, /Scene is empty/);
+  assert.equal(state.renderJobs.length, 0, 'empty projects must never enter the render queue');
+});
