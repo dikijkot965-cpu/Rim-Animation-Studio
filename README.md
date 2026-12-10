@@ -70,10 +70,10 @@ The current implementation is not yet RIM Animation Studio 1.0. Remaining work i
 The production-quality and cloud/distributed-execution milestone is documented in [`docs/PRODUCTION_QUALITY_AND_CLOUD_RU.md`](docs/PRODUCTION_QUALITY_AND_CLOUD_RU.md). It adds pixel-region and signature continuity checks, revision-bound repair proposals, SHA-256 backup manifests, authenticated Supabase project revision sync with history/restore, immutable frame uploads, a lease-fenced multi-replica FFmpeg render queue, and durable multi-stage MCP task controls. Production activation still requires Supabase migrations, server-only credentials, worker deployment, owner binding and ChatGPT MCP endpoint registration. External Supabase/storage deployment and credentials remain explicit operator prerequisites.
 
 
-## Production deployment status (2026-12-09)
+## Production deployment status (2026-12-10)
 
-- Supabase `studio-mcp`: ACTIVE, version 13; 26 remote MCP tools, authenticated internally using a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
+- Supabase `studio-mcp`: ACTIVE, version 15; 26 remote MCP tools, authenticated internally using a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
 - Supabase `studio-render`: ACTIVE, version 6; gateway JWT verification enabled, user ownership checked inside the function.
 - Supabase production migration history: 12 migrations, including source-frame cleanup tracking, owner-scoped artifact deletion and a private render-bucket MIME allowlist (`image/png`, `video/mp4`).
-- The last run for commit `71a160d25784be70e490bc6d90c4fefa24da0680` was cancelled during the test step; it is not counted as a passing validation.
+- Latest validation run for the current `main` batch is pending; no passing CI result is claimed until GitHub Actions completes the test, build and container-render stages.
 - A successful CI FFmpeg fixture render is not evidence that a real signed-in user's cloud render has been completed. A live Grok-to-MP4 test still requires a connected personal MCP key, an owned cloud project and the two server-only GitHub Actions secrets.
