@@ -44,10 +44,6 @@ export default {
     const suffix = upstreamPath(url.pathname);
     if (suffix === null) return json({ error: 'Not found' }, 404);
     const target = new URL(UPSTREAM + suffix + url.search);
-    const forwarded = new Request(target.toString(), request);
-    const headers = new Headers(forwarded.headers);
-    headers.delete('host');
-    headers.set('cache-control', 'no-store');
-    return await fetch(new Request(forwarded, { headers, redirect: 'manual' }));
+    return await fetch(new Request(target.toString(), request));
   },
 };
