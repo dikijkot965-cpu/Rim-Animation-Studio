@@ -463,6 +463,12 @@ Deno.serve(async (request: Request) => {
       }
     }
     const response = await handleMcpMessage(serviceClient, userId, message);
+    if (oauthScopes && message && typeof message === 'object' && (message as Record<string, unknown>).method === 'tools/list' && response && typeof response === 'object') {
+      const result = (response as Record<string, any>).result;
+      if (result && Array.isArray(result.tools)) {
+        result.tools = result.tools.filter((tool: Record<string, unknown>) => oauthScopes!.includes(requiredScopeForTool(String(tool.name ?? ''))));
+      }
+    }
     if (oauthScopes && message && typeof message === 'object' && (message as Record<string, unknown>).method === 'tools/list' && response?.result?.tools) {
       response.result.tools = response.result.tools.filter((tool: { name?: string }) => oauthScopes!.includes(requiredScopeForTool(tool.name ?? '')));
     }
