@@ -166,7 +166,8 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(preflight.content.cameraKeyframes, 1);
   assert.equal(preflight.scene.durationSeconds, 1);
   assert.match(preflight.exportPath, /studio_enqueue_scene_render/);
-  assert.ok(preflight.limitations.some(item => /studio_enqueue_scene_render/.test(item)));
+  assert.ok(preflight.limitations.some(item => /trusted distributed Node\.js\/FFmpeg worker/.test(item)));
+  assert.ok(preflight.limitations.every(item => !/browser\/editor frame producer/.test(item)), 'direct project rendering must not depend on browser-generated frames');
   await fail('studio_enqueue_scene_render', {
     name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: '0'.repeat(64),
     idempotencyKey: 'stale-revision',
