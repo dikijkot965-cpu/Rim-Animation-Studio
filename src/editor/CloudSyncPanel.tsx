@@ -8,6 +8,8 @@ import { createSupabaseProjectTransport } from '../storage/supabaseProjectTransp
 import { DistributedRenderPanel } from './DistributedRenderPanel';
 
 type Props = { project: RimProject; onLoadProject: (project: RimProject) => void; onClose?: () => void };
+type OAuthConnection = { id: string; clientName: string; scope: string; createdAt: string; lastUsedAt: string | null; refreshExpiresAt: string };
+const MCP_ENDPOINT = 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp';
 const SUPABASE_URL = 'https://rmfjdzlybnuxywnqhcaj.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_SedZKtuQpklpAAYanh_1HA_HN-JgVQc';
 const SESSION_KEY = 'rim.studio.auth.session.v1';
@@ -52,6 +54,8 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [oauthConnections, setOAuthConnections] = useState<OAuthConnection[]>([]);
+  const [connectionsBusy, setConnectionsBusy] = useState(false);
   const [remoteRevision, setRemoteRevision] = useState<string | null>(null);
   const [revisionKnown, setRevisionKnown] = useState(false);
   const [status, setStatus] = useState('Войдите в RIM Studio. Для Grok будет доступно подключение через OAuth без ручных ключей.');
@@ -74,6 +78,21 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     // the refresh effect below renews the session instead of dropping it.
   }, []);
   useEffect(() => { setRemoteRevision(null); setRevisionKnown(false); }, [supabaseUrl, anonKey, accessToken]);
+  useEffect(() => {
+    if (!accessToken) { setOAuthConnections([]); return; }
+    const controller = new AbortController();
+    let active = true;
+    setConnectionsBusy(true);
+    void fetch(MCP_ENDPOINT + '/oauth/connections', { headers: { authorization: 'Bearer ' + accessToken, accept: 'application/json' }, signal: controller.signal })
+      .then(async response => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(String(payload.error_description ?? payload.error ?? 'Не удалось получить список подключений.'));
+        if (active) setOAuthConnections(Array.isArray(payload.connections) ? payload.connections : []);
+      })
+      .catch(error => { if (active && !controller.signal.aborted) setStatus('Не удалось загрузить список AI-подключений: ' + (error instanceof Error ? error.message : String(error))); })
+      .finally(() => { if (active) setConnectionsBusy(false); });
+    return () => { active = false; controller.abort(); };
+  }, [accessToken]);
   useEffect(() => {
     if (!accessToken || !refreshToken || !supabaseUrl.trim() || !anonKey.trim()) return;
     const expiresAt = tokenExpiry(accessToken);
@@ -119,11 +138,39 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     } catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
   }, [supabaseUrl, anonKey, accessToken, configured]);
 
-  const mcpEndpoint = 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp';
+  const mcpEndpoint = MCP_ENDPOINT;
   const copyMcpEndpoint = async () => {
     try { await navigator.clipboard.writeText(mcpEndpoint); setStatus('Адрес RIM Studio MCP скопирован. Вставьте его в поле Server URL в Grok.'); }
     catch { setStatus('Не удалось скопировать адрес. Выделите URL сервера и скопируйте вручную.'); }
   };
+  const refreshOAuthConnections = async () => {
+    if (!accessToken || connectionsBusy) return;
+    setConnectionsBusy(true);
+    try {
+      const response = await fetch(mcpEndpoint + '/oauth/connections', { headers: { authorization: 'Bearer ' + accessToken, accept: 'application/json' } });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(String(payload.error_description ?? payload.error ?? 'Не удалось получить список подключений.'));
+      setOAuthConnections(Array.isArray(payload.connections) ? payload.connections : []);
+      setStatus('Список подключённых AI-приложений обновлён.');
+    } catch (error) { setStatus('Не удалось обновить подключения: ' + (error instanceof Error ? error.message : String(error))); }
+    finally { setConnectionsBusy(false); }
+  };
+  const revokeOAuthConnection = async (connection: OAuthConnection) => {
+    if (!accessToken || connectionsBusy) return;
+    if (!window.confirm('Отозвать доступ приложения «' + connection.clientName + '» к аккаунту RIM Studio?')) return;
+    setConnectionsBusy(true);
+    try {
+      const response = await fetch(mcpEndpoint + '/oauth/connections/' + encodeURIComponent(connection.id), {
+        method: 'DELETE', headers: { authorization: 'Bearer ' + accessToken, accept: 'application/json' },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || payload.revoked !== true) throw new Error(String(payload.error_description ?? payload.error ?? 'Сервер не подтвердил отзыв доступа.'));
+      setOAuthConnections(current => current.filter(item => item.id !== connection.id));
+      setStatus('Доступ приложения «' + connection.clientName + '» отозван. Его токены больше не принимаются.');
+    } catch (error) { setStatus('Не удалось отозвать доступ: ' + (error instanceof Error ? error.message : String(error))); }
+    finally { setConnectionsBusy(false); }
+  };
+
   const checkMcpOAuth = async () => {
     if (busy) return;
     setBusy(true);
@@ -186,6 +233,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     } finally {
       setAccessToken('');
       setRefreshToken('');
+      setOAuthConnections([]);
       setAccountEmail('');
       setMcpToken(''); setMcpTokenId(''); setMcpTokenRecords([]);
       setRemoteRevision(null);
@@ -283,7 +331,23 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
           <div className="rim-endpoint"><small>MCP SERVER URL · ВСТАВИТЬ В GROK</small><code>{mcpEndpoint}</code></div>
           <div className="rim-mcp-actions"><button style={primary} onClick={copyMcpEndpoint}>Скопировать адрес сервера</button><button style={action} onClick={checkMcpOAuth} disabled={busy}>Проверить OAuth</button><a href="https://grok.com/connectors" target="_blank" rel="noreferrer" className="rim-grok-link">Открыть Grok Connectors ↗</a></div>
           <div className="rim-steps"><div><b>1</b><span>В Grok откройте New Connector → Custom и вставьте URL сервера. Другие заголовки и ключи не добавляйте.</span></div><div><b>2</b><span>Grok автоматически обнаружит OAuth 2.1 и зарегистрирует свой клиент. Откроется защищённая страница входа RIM Studio.</span></div><div><b>3</b><span>Войдите в аккаунт RIM и подтвердите показанные разрешения. После согласия Grok подключится и сможет работать только с вашими проектами.</span></div></div>
-          <small className="rim-security-note">Доступ выдаётся через PKCE S256. Ключи доступа хранятся на сервере в виде хешей; права разделены на чтение, изменение и MP4-рендер. Подключение можно отозвать в Grok.</small>
+          <div className="rim-connected-apps" style={{ marginTop: 16, padding: 14, border: '1px solid #364153', borderRadius: 12, background: '#0d131e' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <div><span className="rim-eyebrow">ACCESS CONTROL</span><h4 style={{ margin: '4px 0 0' }}>Подключённые AI-приложения</h4></div>
+              <button style={action} type="button" onClick={refreshOAuthConnections} disabled={connectionsBusy}>{connectionsBusy ? 'Обновление…' : 'Обновить список'}</button>
+            </div>
+            {oauthConnections.length === 0 ? <p style={{ color: '#aab4c4', margin: '12px 0 2px', fontSize: 13 }}>{connectionsBusy ? 'Загрузка подключений…' : 'Активных OAuth-подключений пока нет.'}</p> : <div style={{ display: 'grid', gap: 9, marginTop: 12 }}>
+              {oauthConnections.map(connection => <div key={connection.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: 10, border: '1px solid #2d394b', borderRadius: 10 }}>
+                <div style={{ minWidth: 0, flex: '1 1 240px' }}>
+                  <b style={{ display: 'block', overflowWrap: 'anywhere' }}>{connection.clientName}</b>
+                  <small style={{ display: 'block', color: '#aab4c4', marginTop: 4 }}>Права: {connection.scope.split(' ').map(scope => scope.replace('studio:', '')).join(' · ')}</small>
+                  <small style={{ display: 'block', color: '#8793a7', marginTop: 3 }}>Последнее использование: {connection.lastUsedAt ? new Date(connection.lastUsedAt).toLocaleString() : 'ещё не использовалось'}</small>
+                </div>
+                <button style={{ ...action, borderColor: '#80504d', color: '#ffc8c2' }} type="button" onClick={() => void revokeOAuthConnection(connection)} disabled={connectionsBusy}>Отозвать</button>
+              </div>)}
+            </div>}
+          </div>
+          <small className="rim-security-note">Доступ выдаётся через PKCE S256. Ключи доступа хранятся на сервере в виде хешей; права разделены на чтение, изменение и MP4-рендер. Подключение можно отозвать здесь или удалить в Grok.</small>
         </div>
         <div className="rim-render-note"><b>FFmpeg Production</b><span>Очередь и серверный рендер доступны после запуска доверенного Render Worker. Это отдельный серверный процесс, а не функция браузера.</span></div>
         <DistributedRenderPanel project={project} supabaseUrl={supabaseUrl} anonKey={anonKey} accessToken={accessToken}/>
