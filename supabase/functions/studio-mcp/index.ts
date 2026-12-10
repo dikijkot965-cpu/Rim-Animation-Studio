@@ -23,7 +23,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 function originHeaders(request: Request): Headers | null {
   const origin = request.headers.get('origin');
   const configured = (Deno.env.get('STUDIO_MCP_ALLOWED_ORIGINS') ?? '').split(',').map(value => value.trim()).filter(Boolean);
-  const allowed = new Set(['https://dikijkot965-cpu.github.io', 'https://grok.com', 'https://www.grok.com', 'http://localhost:5173', ...configured]);
+  const allowed = new Set(['https://dikijkot965-cpu.github.io', 'https://grok.com', 'https://www.grok.com', 'https://rmfjdzlybnuxywnqhcaj.supabase.co', 'http://localhost:5173', ...configured]);
   if (origin && !allowed.has(origin)) return null;
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
@@ -233,7 +233,7 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
     const client = await readOAuthClient(serviceClient, clientId, redirectUri);
     if (!client) return oauthError('invalid_client', 'Unknown client or unregistered redirect URI.', 400, headers);
     const params = { client_id: clientId, redirect_uri: redirectUri, state, code_challenge: challenge, code_challenge_method: 'S256', scope: scopes.join(' '), resource: base };
-    const html = buildAuthorizationHtml({ clientName: client.client_name, scopes, params, supabaseUrl: url, publishableKey, decisionUrl: base + '/oauth/authorize/decision' });
+    const html = buildAuthorizationHtml({ clientName: client.client_name, scopes, params, supabaseUrl: url, publishableKey, decisionUrl: base + '/oauth/authorize/decision', redirectUri });
     const htmlHeaders = new Headers(headers);
     htmlHeaders.set('Content-Type', 'text/html; charset=utf-8');
     htmlHeaders.set('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://rmfjdzlybnuxywnqhcaj.supabase.co; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
@@ -357,14 +357,6 @@ Deno.serve(async (request: Request) => {
     if (request.method === 'GET' && (pathname === '/functions/v1/studio-mcp' || pathname.endsWith('/studio-mcp'))) {
       return json({ service: 'RIM Animation Studio MCP', transport: 'Streamable HTTP', oauth: true, resource: MCP_RESOURCE_URL, authorization: MCP_RESOURCE_URL + '/.well-known/oauth-authorization-server', protectedResource: MCP_RESOURCE_METADATA_URL }, 200, headers);
     }
-    if (request.method === 'GET' && pathname.endsWith('/.well-known/oauth-protected-resource')) {
-      return json({
-        resource: MCP_RESOURCE_URL,
-        authorization_servers: [OAUTH_AUTHORIZATION_SERVER],
-        scopes_supported: ['openid', 'email', 'profile'],
-        bearer_methods_supported: ['header'],
-      }, 200, headers);
-    }
     if (pathname.endsWith('/tokens') || /\/tokens\/[^/]+\/?$/.test(pathname)) {
       return await handleTokenRoute(request, pathname, headers, url, publishableKey, serviceClient);
     }
@@ -372,7 +364,7 @@ Deno.serve(async (request: Request) => {
 
     const authorization = request.headers.get('authorization') ?? '';
     if (!authorization.startsWith('Bearer ')) {
-      headers.set('WWW-Authenticate', `Bearer resource_metadata="${MCP_RESOURCE_METADATA_URL}", scope="openid"`);
+      headers.set('WWW-Authenticate', `Bearer resource_metadata="${MCP_RESOURCE_METADATA_URL}", scope="studio:read studio:write studio:render"`);
       return json({ error: 'OAuth authorization is required. Discover the RIM Studio sign-in flow from the protected-resource metadata.' }, 401, headers);
     }
     const bearer = authorization.slice(7).trim();
