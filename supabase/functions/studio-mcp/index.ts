@@ -6,7 +6,7 @@ const encoder = new TextEncoder();
 const MAX_REQUEST_BYTES = 5 * 1024 * 1024;
 const TOKEN_PREFIX = 'rim_mcp_';
 const MCP_RESOURCE_URL = 'https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp';
-const MCP_RESOURCE_METADATA_URL = MCP_RESOURCE_URL + '/.well-known/oauth-protected-resource';
+const MCP_RESOURCE_METADATA_URL = 'https://rmfjdzlybnuxywnqhcaj.supabase.co/.well-known/oauth-protected-resource/functions/v1/studio-mcp';
 const OAUTH_ISSUER = MCP_RESOURCE_URL;
 const OAUTH_ACCESS_TTL_SECONDS = 3600;
 const OAUTH_REFRESH_TTL_SECONDS = 60 * 60 * 24 * 30;
@@ -34,7 +34,7 @@ function originHeaders(request: Request): Headers | null {
     headers.set('Access-Control-Allow-Origin', origin);
     headers.set('Vary', 'Origin');
     headers.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-    headers.set('Access-Control-Allow-Headers', 'authorization, apikey, content-type, mcp-protocol-version');
+    headers.set('Access-Control-Allow-Headers', 'authorization, apikey, content-type, accept, mcp-protocol-version');
     headers.set('Access-Control-Expose-Headers', 'MCP-Protocol-Version, WWW-Authenticate');
   }
   return headers;
@@ -345,10 +345,10 @@ Deno.serve(async (request: Request) => {
     if (!url || !publishableKey || !serviceRoleKey) throw new Error('Supabase URL, publishable key or server service-role key is not configured');
     const serviceClient = createServiceClient(url, serviceRoleKey);
     const pathname = new URL(request.url).pathname;
-    if (request.method === 'GET' && pathname.endsWith('/.well-known/oauth-protected-resource')) {
+    if (request.method === 'GET' && (pathname.endsWith('/.well-known/oauth-protected-resource') || pathname === '/.well-known/oauth-protected-resource/functions/v1/studio-mcp')) {
       return json({ resource: MCP_RESOURCE_URL, authorization_servers: [OAUTH_ISSUER], scopes_supported: ['studio:read','studio:write','studio:render'], bearer_methods_supported: ['header'] }, 200, headers);
     }
-    if (request.method === 'GET' && pathname.endsWith('/.well-known/oauth-authorization-server')) {
+    if (request.method === 'GET' && (pathname.endsWith('/.well-known/oauth-authorization-server') || pathname === '/.well-known/oauth-authorization-server/functions/v1/studio-mcp')) {
       return json(oauthMetadata(MCP_RESOURCE_URL), 200, headers);
     }
     if (/\/oauth\/(register|authorize|authorize\/decision|token|revoke)\/?$/.test(pathname)) {
