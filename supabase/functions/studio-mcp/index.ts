@@ -214,8 +214,9 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
     if (!user) return oauthError('invalid_token', 'RIM Studio session is invalid or expired.', 401, headers);
     const now = new Date().toISOString();
     const { data: tokens, error: tokenError } = await serviceClient.from('rim_mcp_oauth_tokens')
-      .select('id,client_id,scope,created_at,last_used_at,refresh_expires_at')
-      .eq('owner_id', user.id).is('revoked_at', null).gt('refresh_expires_at', now)
+      .select('id,client_id,scope,created_at,last_used_at,access_expires_at,refresh_expires_at')
+      .eq('owner_id', user.id).is('revoked_at', null)
+      .or('access_expires_at.gt.' + now + ',refresh_expires_at.gt.' + now)
       .order('created_at', { ascending: false }).limit(100);
     if (tokenError) return oauthError('server_error', 'Could not load connected apps.', 500, headers);
     const clientIds = [...new Set((tokens ?? []).map((row: Record<string, unknown>) => String(row.client_id)))];
@@ -233,6 +234,7 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
         scope: String(row.scope ?? ''),
         createdAt: row.created_at,
         lastUsedAt: row.last_used_at,
+        accessExpiresAt: row.access_expires_at,
         refreshExpiresAt: row.refresh_expires_at,
       })),
     }, 200, headers);
