@@ -41,8 +41,11 @@ test('MCP tool permission classification follows read, write and render boundari
   assert.equal(requiredScopeForTool('studio_write_project'), 'studio:write');
   assert.equal(requiredScopeForTool('studio_create_drawing_object'), 'studio:write');
   assert.equal(requiredScopeForTool('studio_enqueue_scene_render'), 'studio:render');
-  assert.equal(requiredScopeForTool('studio_get_render_job'), 'studio:render');
+  assert.equal(requiredScopeForTool('studio_get_render_job'), 'studio:read');
   assert.equal(requiredScopeForTool('studio_cancel_render_job'), 'studio:render');
+  assert.equal(requiredScopeForTool('studio_enqueue_render'), 'studio:render');
+  assert.equal(requiredScopeForTool('studio_delete_drawing_object'), 'studio:write');
+  assert.equal(requiredScopeForTool('unknown_tool'), 'studio:write');
 });
 
 test('authorization consent page escapes the client label and binds the request to RIM Auth', () => {
