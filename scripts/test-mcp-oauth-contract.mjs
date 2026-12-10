@@ -3,30 +3,45 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const edge = readFileSync(new URL('../supabase/functions/studio-mcp/index.ts', import.meta.url), 'utf8');
-const consent = readFileSync(new URL('../public/oauth.html', import.meta.url), 'utf8');
+const oauth = readFileSync(new URL('../supabase/functions/studio-mcp/oauth.mjs', import.meta.url), 'utf8');
+const gateway = readFileSync(new URL('../services/mcp-server/oauth-gateway.mjs', import.meta.url), 'utf8');
 const guide = readFileSync(new URL('../docs/MCP_GROK_SETUP_RU.md', import.meta.url), 'utf8');
+const panel = readFileSync(new URL('../src/editor/CloudSyncPanel.tsx', import.meta.url), 'utf8');
 
-test('remote MCP advertises Supabase OAuth protected-resource metadata', () => {
-  assert.match(edge, /\.well-known\/oauth-protected-resource/);
-  assert.match(edge, /authorization_servers:\s*\[OAUTH_AUTHORIZATION_SERVER\]/);
+test('MCP server advertises the public Cloudflare resource and OAuth issuer', () => {
+  assert.match(edge, /MCP_RESOURCE_URL = 'https:\/\/rim-studio-mcp-oauth\.dikijkot965\.workers\.dev\/mcp'/);
+  assert.match(edge, /MCP_RESOURCE_METADATA_URL = 'https:\/\/rim-studio-mcp-oauth\.dikijkot965\.workers\.dev\/\.well-known\/oauth-protected-resource\/mcp'/);
+  assert.match(edge, /authorization_servers:\s*\[OAUTH_ISSUER\]/);
   assert.match(edge, /WWW-Authenticate/);
   assert.match(edge, /resource_metadata=/);
-  assert.match(edge, /auth\.getUser\(bearer\)/);
+  assert.match(edge, /oauthScopes\.includes\(required\)/);
 });
 
-test('RIM consent page authenticates and explicitly approves or denies', () => {
-  assert.match(consent, /signInWithPassword/);
-  assert.match(consent, /getAuthorizationDetails/);
-  assert.match(consent, /approveAuthorization/);
-  assert.match(consent, /denyAuthorization/);
-  assert.match(consent, /Пароль и ключи не передаются Grok/);
-  assert.doesNotMatch(consent, /sb_secret_|service_role/i);
+test('RIM consent page is generated server-side and uses explicit PKCE scopes', () => {
+  assert.match(oauth, /buildAuthorizationHtml/);
+  assert.match(oauth, /studio:read/);
+  assert.match(oauth, /studio:write/);
+  assert.match(oauth, /studio:render/);
+  assert.match(oauth, /escapeHtml\(clientName/);
+  assert.match(oauth, /escapeHtml\(redirectUri/);
+  assert.match(oauth, /approve/);
+  assert.match(oauth, /deny/);
+  assert.match(oauth, /code_challenge_method/);
 });
 
-test('Grok setup guide uses one endpoint and removes manual header setup', () => {
-  assert.match(guide, /MCP Server URL/);
+test('Cloudflare gateway proxies MCP and standards-based well-known metadata paths', () => {
+  assert.match(gateway, /UPSTREAM = 'https:\/\/rmfjdzlybnuxywnqhcaj\.supabase\.co\/functions\/v1\/studio-mcp'/);
+  assert.match(gateway, /MCP_PREFIX = '\/mcp'/);
+  assert.match(gateway, /oauth-protected-resource\/mcp/);
+  assert.match(gateway, /oauth-authorization-server\/mcp/);
+  assert.match(gateway, /redirect: 'manual'/);
+});
+
+test('Grok setup and RIM UI expose only the one-click public endpoint', () => {
+  const endpoint = 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp';
+  assert.ok(guide.includes(endpoint));
+  assert.ok(panel.includes(endpoint));
   assert.match(guide, /Dynamic Client Registration/);
-  assert.match(guide, /oauth\.html/);
-  assert.doesNotMatch(guide, /Дополнительный HTTP header: `apikey`/);
-  assert.doesNotMatch(guide, /Authentication: Bearer token/);
+  assert.doesNotMatch(guide, /apikey header/i);
+  assert.doesNotMatch(guide, /paste.*Bearer/i);
 });
