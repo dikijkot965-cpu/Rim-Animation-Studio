@@ -254,7 +254,7 @@ async function callTool(client, userId, name, args) {
         content: { visibleLayers: visibleLayers.length, visibleDrawingObjects: visibleObjects.length, characterInstances: instances.length, objectKeyframes, characterKeyframes, cameraKeyframes, totalKeyframes },
         blockers, warnings,
         exportPath: 'Call studio_enqueue_scene_render with this project name, scene ID, expectedSha256 and a unique idempotencyKey. Then poll studio_get_render_job until succeeded; the result includes a signed MP4 download URL.',
-        limitations: ['This preflight does not render frames, upload PNGs, enqueue a job or start FFmpeg.', 'The remote Grok MCP endpoint cannot directly produce MP4 until a browser/editor frame producer and a trusted render worker are both available.'],
+        limitations: ['This preflight is read-only: it does not enqueue a job or start FFmpeg.', 'A trusted distributed Node.js/FFmpeg worker must be running to claim and process the queued project snapshot; without a worker, the job remains queued.'],
       };
     }
     case 'studio_enqueue_scene_render': {
