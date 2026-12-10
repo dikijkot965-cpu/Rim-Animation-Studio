@@ -4,7 +4,7 @@
 
 **MCP Server URL**
 
-https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp
+https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp
 
 Это единственный адрес, который нужно указать в Grok. Не добавляйте apikey, Bearer token, service-role key или другие HTTP-заголовки.
 
@@ -48,11 +48,11 @@ RIM запрашивает три отдельные области доступ
 
 Эти адреса используются самим Grok автоматически; вручную вводить их не нужно.
 
-- Protected Resource Metadata: https://rmfjdzlybnuxywnqhcaj.supabase.co/.well-known/oauth-protected-resource/functions/v1/studio-mcp
-- Authorization Server Metadata: https://rmfjdzlybnuxywnqhcaj.supabase.co/.well-known/oauth-authorization-server/functions/v1/studio-mcp
-- Authorization: https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp/oauth/authorize
-- Token: https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp/oauth/token
-- Dynamic Client Registration: https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp/oauth/register
+- Protected Resource Metadata: https://rim-studio-mcp-oauth.dikijkot965.workers.dev/.well-known/oauth-protected-resource/mcp
+- Authorization Server Metadata: https://rim-studio-mcp-oauth.dikijkot965.workers.dev/.well-known/oauth-authorization-server/mcp
+- Authorization: https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp/oauth/authorize
+- Token: https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp/oauth/token
+- Dynamic Client Registration: https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp/oauth/register
 
 ## Создание первого видео через Grok
 
