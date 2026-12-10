@@ -36,7 +36,7 @@
     "test:mcp-deploy": "node --test scripts/test-mcp-deploy-config.mjs",
     "test:studio-mcp": "node --test scripts/test-studio-mcp-core.mjs",
     "test:mcp-oauth": "node --test scripts/test-mcp-oauth-contract.mjs",
-    "test:oauth": "node --test scripts/test-studio-mcp-oauth.mjs"
+    "test:oauth": "node --test scripts/test-studio-mcp-oauth.mjs services/mcp-server/oauth-gateway-worker.test.mjs"
   },
   "dependencies": {
     "idb": "8.0.2",
