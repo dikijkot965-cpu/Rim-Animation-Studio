@@ -1,67 +1,55 @@
-# RIM Studio — подключение Grok через персональный MCP
+# RIM Studio — подключение Grok через OAuth 2.1 MCP
 
-## Результат
+## Один адрес. Вход в RIM. Подтверждение доступа.
 
-RIM Studio использует один Supabase Auth аккаунт для облачных проектов и управления персональными MCP-ключами. Для Grok выпускается отдельный долговременный bearer key вида `rim_mcp_…`. Он привязан к конкретному `owner_id`, не зависит от короткого срока жизни пользовательского JWT и может быть отозван в интерфейсе Studio.
-
-**Endpoint**
+**MCP Server URL**
 
 `https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp`
 
-Транспорт: stateless MCP over HTTP, JSON-RPC 2.0. Для каждого запроса нужны `apikey` и `Authorization: Bearer <personal-mcp-key>`.
+Это единственный адрес, который нужно добавить в Grok как удалённый MCP-сервер. Не вводите вручную `apikey`, Bearer, персональный ключ, JSON-конфигурацию или service-role secret.
 
-## Регистрация в Studio
+### Как должно работать подключение
 
-1. Откройте RIM Studio.
-2. Нажмите **«Аккаунт · AI»** в верхней панели.
-3. Откройте вкладку **«Регистрация»**.
-4. Введите email и пароль и нажмите **«Создать аккаунт»**.
-5. Если включено подтверждение email, подтвердите адрес по письму и вернитесь во вкладку **«Вход»**.
-6. Войдите. Сессия сохраняется в локальном хранилище браузера и автоматически обновляется через refresh token.
-7. В блоке **«Подключить Grok через MCP»** нажмите **«Создать персональный ключ Grok»**.
-8. Скопируйте показанный ключ. Он отображается только один раз; сервер сохраняет только SHA-256 хеш.
-9. Если ключ потерян, создайте новый. Старый можно отозвать в списке ключей.
+1. В Grok добавьте Custom Remote MCP Server и вставьте только URL выше.
+2. Выберите OAuth / Sign in, если клиент предлагает способ авторизации.
+3. Grok автоматически обнаруживает OAuth-конфигурацию RIM через MCP Protected Resource Metadata и Supabase OAuth Server metadata.
+4. Откроется страница RIM Studio: `https://dikijkot965-cpu.github.io/Rim-Animation-Studio/oauth.html`.
+5. Войдите в существующий аккаунт RIM Studio. Если сессия уже есть в этом браузере, повторный вход не потребуется.
+6. Проверьте имя AI-клиента и список доступа. Нажмите **«Разрешить доступ и подключить»** или **«Отказать»**.
+7. После подтверждения Supabase Auth выдаёт OAuth access/refresh tokens. Grok сам завершает обмен и подключает инструменты.
 
-URL проекта и publishable key встроены в сборку Studio. Пользователю не нужно создавать или вводить отдельный Supabase проект.
+Пароль вводится только на странице авторизации RIM/Supabase. Grok его не получает. Персональные MCP-ключи больше не нужны для стандартного OAuth-подключения; прежние `rim_mcp_…` остаются только для совместимости со старыми клиентами.
 
-## Grok app / Remote MCP connector
+### Настройка OAuth Server в Supabase — однократно для проекта
 
-В Grok откройте [grok.com/connectors](https://grok.com/connectors) → **New Connector** → **Custom**:
+OAuth 2.1 Server — встроенная функция Supabase Auth. В проекте RIM её нужно включить один раз:
 
-- Server URL: endpoint выше.
-- Authentication: Bearer token — персональный ключ `rim_mcp_…`, созданный в Studio.
-- Дополнительный HTTP header: `apikey` со значением publishable key, встроенным в Studio.
+1. Откройте [Authentication → OAuth Server в Supabase Dashboard](https://supabase.com/dashboard/project/rmfjdzlybnuxywnqhcaj/auth/providers).
+2. Включите **OAuth 2.1 Server**.
+3. Включите **Dynamic Client Registration**, чтобы Grok зарегистрировал OAuth-клиент автоматически.
+4. Authorization URL Path: `/oauth.html`.
+5. В Authentication → URL Configuration установите Site URL:
+   `https://dikijkot965-cpu.github.io/Rim-Animation-Studio`
+6. Сохраните настройки.
 
-Сохраните подключение. После этого попросите Grok вызвать `studio_list_projects`. Затем можно поручать ему читать и изменять проекты этого аккаунта.
+Supabase Auth публикует OAuth metadata по адресу:
+`https://rmfjdzlybnuxywnqhcaj.supabase.co/.well-known/oauth-authorization-server/auth/v1`
 
-## Grok CLI
+Страница согласия уже находится в `public/oauth.html` и использует существующую Supabase-сессию. Она показывает запрашивающее приложение, вход в аккаунт, разрешение/отказ и описание полномочий RIM MCP.
 
-Нажмите **«Конфигурация Grok CLI»** в Studio и вставьте скопированный `mcpServers` JSON в совместимый MCP config Grok. Он содержит endpoint, publishable key и персональный MCP bearer key.
+### Что реализовано на стороне MCP
 
-Либо используйте команду, заменив `<PERSONAL_MCP_KEY>` ключом из Studio:
+- `GET <MCP URL>/.well-known/oauth-protected-resource` возвращает RFC 9728 metadata с адресом Supabase Authorization Server.
+- Неавторизованный MCP-запрос возвращает HTTP 401 и `WWW-Authenticate` с адресом resource metadata.
+- MCP принимает стандартный Supabase OAuth access token как Bearer token и проверяет его через Supabase Auth `getUser`.
+- Внутренний `owner_id` всегда берётся из проверенной пользовательской сессии, не из аргументов модели.
+- OAuth refresh выполняет Supabase Auth; RIM не хранит пароль, client secret или сырой OAuth refresh token.
+- Существующие owner-scoped проверки проектов, ревизий, Character DNA, render queue и MP4-ссылок остаются обязательными.
+- Старые персональные `rim_mcp_…` токены временно поддерживаются для обратной совместимости и могут быть отозваны.
 
-```bash
-grok mcp add --transport http rim-studio https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp --header "apikey: sb_publishable_SedZKtuQpklpAAYanh_1HA_HN-JgVQc" --header "Authorization: Bearer <PERSONAL_MCP_KEY>"
-```
+### Если Grok не запускает окно входа
 
-## Ключи и безопасность
-
-- Ключи создаются только после проверки пользовательской Supabase-сессии.
-- Сырой ключ показывается только при выпуске; в БД находится только SHA-256 хеш.
-- До пяти активных ключей на аккаунт. У каждого есть имя, дата создания и время последнего использования.
-- Ключ можно отозвать из Studio. Отзыв блокирует последующие MCP-запросы с этим ключом.
-- Выход из Studio очищает локальную пользовательскую сессию, но не отзывает отдельный ключ Grok. Это позволяет Grok продолжать работу; при необходимости ключ отзывается отдельно.
-- Не отправляйте ключ в публичные чаты, GitHub или сторонние сайты.
-- Service-role key остаётся только в Edge Function и никогда не передаётся браузеру или Grok.
-
-## Архитектура изоляции
-
-1. Edge Function проверяет пользовательский JWT при выпуске, просмотре и отзыве ключей.
-2. MCP-запрос с `rim_mcp_…` хешируется; запись ключа ищется среди неотозванных credentials.
-3. `owner_id` берётся только из найденной записи БД, а не из аргументов модели.
-4. Внутренние операции используют server-side Supabase client, но каждый запрос к project heads/revisions фильтруется по этому `owner_id`; Storage paths также проверяются на соответствие владельцу и имени проекта.
-5. Запись ревизии выполняется отдельной SECURITY DEFINER RPC, доступной только `service_role`, с явной проверкой owner, filename, SHA-256, размера и optimistic revision.
-6. Таблица MCP-ключей не доступна ролям `anon` и `authenticated`; доступ к ней есть только у серверного `service_role`.
+Проверьте, что OAuth 2.1 Server и Dynamic Client Registration включены, Authorization URL Path равен `/oauth.html`, а Site URL совпадает с GitHub Pages URL выше. Затем удалите старую конфигурацию RIM MCP из Grok и добавьте сервер заново, указав только MCP URL.
 
 ## Доступные remote tools
 
@@ -137,7 +125,7 @@ Cloudflare Containers для подключённого аккаунта нед�
 ### Что необходимо для реального экспорта
 
 - В RIM Studio создан аккаунт и выдан персональный Grok MCP key.
-- Grok connector подключён к активному Edge MCP endpoint с publishable key в `apikey` и персональным ключом в Bearer.
+- Grok connector завершил OAuth 2.1 authorization-code flow с PKCE; MCP запросы используют OAuth access token.
 - В том же аккаунте существует облачный `.rimanim` проект с нужной сценой; Grok должен передавать последний SHA-256 ревизии.
 - В GitHub Actions настроены серверные secrets `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`, либо работает доверенный distributed worker.
 - Применены актуальные Supabase migrations, приватный bucket `rim-render-artifacts` существует и его лимиты допускают выбранный профиль.
