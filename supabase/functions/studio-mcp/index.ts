@@ -5,8 +5,8 @@ import { buildAuthorizationHtml, isAllowedRedirectUri, normalizeScopes, pkceS256
 const encoder = new TextEncoder();
 const MAX_REQUEST_BYTES = 5 * 1024 * 1024;
 const TOKEN_PREFIX = 'rim_mcp_';
-const MCP_RESOURCE_URL = 'https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp';
-const MCP_RESOURCE_METADATA_URL = 'https://rmfjdzlybnuxywnqhcaj.supabase.co/.well-known/oauth-protected-resource/functions/v1/studio-mcp';
+const MCP_RESOURCE_URL = 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp';
+const MCP_RESOURCE_METADATA_URL = 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/.well-known/oauth-protected-resource/mcp';
 const OAUTH_ISSUER = MCP_RESOURCE_URL;
 const OAUTH_ACCESS_TTL_SECONDS = 3600;
 const OAUTH_REFRESH_TTL_SECONDS = 60 * 60 * 24 * 30;
@@ -23,7 +23,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 function originHeaders(request: Request): Headers | null {
   const origin = request.headers.get('origin');
   const configured = (Deno.env.get('STUDIO_MCP_ALLOWED_ORIGINS') ?? '').split(',').map(value => value.trim()).filter(Boolean);
-  const allowed = new Set(['https://dikijkot965-cpu.github.io', 'https://grok.com', 'https://www.grok.com', 'https://rmfjdzlybnuxywnqhcaj.supabase.co', 'http://localhost:5173', ...configured]);
+  const allowed = new Set(['https://dikijkot965-cpu.github.io', 'https://grok.com', 'https://www.grok.com', 'https://rmfjdzlybnuxywnqhcaj.supabase.co', 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev', 'http://localhost:5173', ...configured]);
   if (origin && !allowed.has(origin)) return null;
   const headers = new Headers({
     'Content-Type': 'application/json; charset=utf-8',
@@ -236,7 +236,7 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
     const html = buildAuthorizationHtml({ clientName: client.client_name, scopes, params, supabaseUrl: url, publishableKey, decisionUrl: base + '/oauth/authorize/decision', redirectUri });
     const htmlHeaders = new Headers(headers);
     htmlHeaders.set('Content-Type', 'text/html; charset=utf-8');
-    htmlHeaders.set('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://rmfjdzlybnuxywnqhcaj.supabase.co; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    htmlHeaders.set('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://rmfjdzlybnuxywnqhcaj.supabase.co https://rim-studio-mcp-oauth.dikijkot965.workers.dev; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
     htmlHeaders.set('Referrer-Policy', 'no-referrer');
     return new Response(html, { status: 200, headers: htmlHeaders });
   }
