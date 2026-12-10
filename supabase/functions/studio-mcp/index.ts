@@ -4,6 +4,9 @@ import { handleMcpMessage } from './core.mjs';
 const encoder = new TextEncoder();
 const MAX_REQUEST_BYTES = 5 * 1024 * 1024;
 const TOKEN_PREFIX = 'rim_mcp_';
+const MCP_RESOURCE_URL = 'https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp';
+const MCP_RESOURCE_METADATA_URL = MCP_RESOURCE_URL + '/.well-known/oauth-protected-resource';
+const OAUTH_AUTHORIZATION_SERVER = 'https://rmfjdzlybnuxywnqhcaj.supabase.co/auth/v1';
 const TOKEN_HASH = /^[0-9a-f]{64}$/;
 
 function defaultKeyFromJson(name: string): string {
@@ -29,7 +32,7 @@ function originHeaders(request: Request): Headers | null {
     headers.set('Vary', 'Origin');
     headers.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
     headers.set('Access-Control-Allow-Headers', 'authorization, apikey, content-type, mcp-protocol-version');
-    headers.set('Access-Control-Expose-Headers', 'MCP-Protocol-Version');
+    headers.set('Access-Control-Expose-Headers', 'MCP-Protocol-Version, WWW-Authenticate');
   }
   return headers;
 }
@@ -159,15 +162,29 @@ Deno.serve(async (request: Request) => {
     if (!url || !publishableKey || !serviceRoleKey) throw new Error('Supabase URL, publishable key or server service-role key is not configured');
     const serviceClient = createServiceClient(url, serviceRoleKey);
     const pathname = new URL(request.url).pathname;
+    if (request.method === 'GET' && pathname.endsWith('/.well-known/oauth-protected-resource')) {
+      return json({
+        resource: MCP_RESOURCE_URL,
+        authorization_servers: [OAUTH_AUTHORIZATION_SERVER],
+        scopes_supported: ['openid', 'email', 'profile'],
+        bearer_methods_supported: ['header'],
+      }, 200, headers);
+    }
     if (pathname.endsWith('/tokens') || /\/tokens\/[^/]+\/?$/.test(pathname)) {
       return await handleTokenRoute(request, pathname, headers, url, publishableKey, serviceClient);
     }
     if (request.method !== 'POST') return json({ error: 'POST only' }, 405, headers);
 
     const authorization = request.headers.get('authorization') ?? '';
-    if (!authorization.startsWith('Bearer ')) return json({ error: 'A personal MCP key or Supabase access token is required' }, 401, headers);
+    if (!authorization.startsWith('Bearer ')) {
+      headers.set('WWW-Authenticate', `Bearer resource_metadata="${MCP_RESOURCE_METADATA_URL}", scope="openid"`);
+      return json({ error: 'OAuth authorization is required. Discover the RIM Studio sign-in flow from the protected-resource metadata.' }, 401, headers);
+    }
     const bearer = authorization.slice(7).trim();
-    if (!bearer) return json({ error: 'Bearer token must not be empty' }, 401, headers);
+    if (!bearer) {
+      headers.set('WWW-Authenticate', `Bearer resource_metadata="${MCP_RESOURCE_METADATA_URL}", scope="openid"`);
+      return json({ error: 'Bearer token must not be empty' }, 401, headers);
+    }
 
     let userId: string;
     if (bearer.startsWith(TOKEN_PREFIX)) {
@@ -181,7 +198,10 @@ Deno.serve(async (request: Request) => {
         .eq('id', credential.id).eq('owner_id', userId).is('revoked_at', null);
     } else {
       const user = await authenticateUser(url, publishableKey, bearer);
-      if (!user) return json({ error: 'Supabase access token is invalid or expired' }, 401, headers);
+      if (!user) {
+        headers.set('WWW-Authenticate', `Bearer resource_metadata="${MCP_RESOURCE_METADATA_URL}", scope="openid"`);
+        return json({ error: 'Supabase access token is invalid or expired' }, 401, headers);
+      }
       userId = user.id;
     }
 
