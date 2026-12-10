@@ -23,7 +23,7 @@ test('OAuth redirect URI policy rejects insecure and ambiguous destinations', ()
 
 test('scope normalization allows only explicit RIM permissions', () => {
   assert.deepEqual(normalizeScopes('studio:read studio:render studio:read'), ['studio:read', 'studio:render']);
-  assert.deepEqual(normalizeScopes(''), ['studio:read', 'studio:write', 'studio:render']);
+  assert.deepEqual(normalizeScopes(''), ['studio:read']);
   assert.throws(() => normalizeScopes('admin:all'), /Unsupported OAuth scope/);
 });
 
@@ -56,10 +56,14 @@ test('authorization consent page escapes the client label and binds the request 
     supabaseUrl: 'https://example.supabase.co',
     publishableKey: 'sb_publishable_test',
     decisionUrl: 'https://example.supabase.co/functions/v1/studio-mcp/oauth/authorize/decision',
+    redirectUri: 'https://grok.com/callback?return=<script>',
   });
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.doesNotMatch(html, /<img src=x onerror=alert\(1\)>/);
   assert.match(html, /Разрешить и подключить/);
   assert.match(html, /authorization:"Bearer "/);
   assert.match(html, /studio:read/);
+  assert.match(html, /approved-scope/);
+  assert.match(html, /approved_scope/);
+  assert.match(html, /return=&lt;script&gt;/);
 });
