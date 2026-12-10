@@ -1,12 +1,15 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { handleMcpMessage } from './core.mjs';
+import { buildAuthorizationHtml, isAllowedRedirectUri, normalizeScopes, pkceS256, randomOpaqueToken, requiredScopeForTool, sha256Hex } from './oauth.mjs';
 
 const encoder = new TextEncoder();
 const MAX_REQUEST_BYTES = 5 * 1024 * 1024;
 const TOKEN_PREFIX = 'rim_mcp_';
 const MCP_RESOURCE_URL = 'https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp';
 const MCP_RESOURCE_METADATA_URL = MCP_RESOURCE_URL + '/.well-known/oauth-protected-resource';
-const OAUTH_AUTHORIZATION_SERVER = 'https://rmfjdzlybnuxywnqhcaj.supabase.co/auth/v1';
+const OAUTH_ISSUER = MCP_RESOURCE_URL;
+const OAUTH_ACCESS_TTL_SECONDS = 3600;
+const OAUTH_REFRESH_TTL_SECONDS = 60 * 60 * 24 * 30;
 const TOKEN_HASH = /^[0-9a-f]{64}$/;
 
 function defaultKeyFromJson(name: string): string {
@@ -150,6 +153,186 @@ async function handleTokenRoute(request: Request, pathname: string, headers: Hea
   return json({ error: 'Unsupported token management method' }, 405, headers);
 }
 
+
+function oauthError(error: string, description: string, status = 400, headers?: Headers) {
+  return json({ error, error_description: description }, status, headers ?? new Headers({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }));
+}
+function oauthMetadata(base: string) {
+  return {
+    issuer: OAUTH_ISSUER,
+    authorization_endpoint: base + '/oauth/authorize',
+    token_endpoint: base + '/oauth/token',
+    registration_endpoint: base + '/oauth/register',
+    revocation_endpoint: base + '/oauth/revoke',
+    response_types_supported: ['code'],
+    response_modes_supported: ['query'],
+    grant_types_supported: ['authorization_code', 'refresh_token'],
+    token_endpoint_auth_methods_supported: ['none'],
+    code_challenge_methods_supported: ['S256'],
+    scopes_supported: ['studio:read', 'studio:write', 'studio:render'],
+    client_id_metadata_document_supported: false,
+  };
+}
+function redirectWithError(uri: string, state: string, error: string, description: string) {
+  const target = new URL(uri);
+  target.searchParams.set('error', error);
+  target.searchParams.set('error_description', description.slice(0, 240));
+  if (state) target.searchParams.set('state', state);
+  return target.toString();
+}
+async function readOAuthClient(serviceClient: ReturnType<typeof createServiceClient>, clientId: string, redirectUri: string) {
+  const { data, error } = await serviceClient.from('rim_mcp_oauth_clients')
+    .select('client_id,client_name,redirect_uris').eq('client_id', clientId).maybeSingle();
+  if (error || !data || !Array.isArray(data.redirect_uris) || !data.redirect_uris.includes(redirectUri)) return null;
+  return data;
+}
+async function createOAuthTokens(serviceClient: ReturnType<typeof createServiceClient>, ownerId: string, clientId: string, scopes: string[], resource: string, familyId?: string) {
+  const accessToken = randomOpaqueToken('rim_oat_');
+  const refreshToken = randomOpaqueToken('rim_ort_');
+  const now = new Date();
+  const accessExpiresAt = new Date(now.getTime() + OAUTH_ACCESS_TTL_SECONDS * 1000).toISOString();
+  const refreshExpiresAt = new Date(now.getTime() + OAUTH_REFRESH_TTL_SECONDS * 1000).toISOString();
+  const row = {
+    owner_id: ownerId, client_id: clientId,
+    access_token_hash: await sha256Hex(accessToken),
+    refresh_token_hash: await sha256Hex(refreshToken),
+    scope: scopes.join(' '), resource,
+    access_expires_at: accessExpiresAt, refresh_expires_at: refreshExpiresAt,
+    family_id: familyId ?? crypto.randomUUID(), revoked_at: null, last_used_at: null,
+  };
+  const { error } = await serviceClient.from('rim_mcp_oauth_tokens').insert(row);
+  if (error) throw new Error('OAuth token persistence failed: ' + error.message);
+  return { access_token: accessToken, token_type: 'Bearer', expires_in: OAUTH_ACCESS_TTL_SECONDS, refresh_token: refreshToken, scope: scopes.join(' '), resource };
+}
+async function handleOAuthRoute(request: Request, pathname: string, headers: Headers, url: string, publishableKey: string, serviceClient: ReturnType<typeof createServiceClient>) {
+  const base = MCP_RESOURCE_URL;
+  if (request.method === 'POST' && pathname.endsWith('/oauth/register')) {
+    const body = await readJsonLimited(request) as Record<string, unknown>;
+    const redirectUris = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
+    if (!redirectUris.length || redirectUris.length > 20 || redirectUris.some(uri => !isAllowedRedirectUri(uri))) return oauthError('invalid_redirect_uri', 'Only HTTPS and localhost HTTP redirect URIs are accepted.', 400, headers);
+    const clientId = randomOpaqueToken('rim_client_');
+    const clientName = typeof body.client_name === 'string' ? body.client_name.trim().slice(0, 120) : 'MCP client';
+    const { error } = await serviceClient.from('rim_mcp_oauth_clients').insert({ client_id: clientId, client_name: clientName || 'MCP client', redirect_uris: redirectUris });
+    if (error) return oauthError('server_error', 'Could not register this MCP client.', 500, headers);
+    return json({ client_id: clientId, client_name: clientName || 'MCP client', redirect_uris: redirectUris, grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none' }, 201, headers);
+  }
+
+  if (request.method === 'GET' && pathname.endsWith('/oauth/authorize')) {
+    const query = new URL(request.url).searchParams;
+    const clientId = query.get('client_id') ?? '';
+    const redirectUri = query.get('redirect_uri') ?? '';
+    const state = query.get('state') ?? '';
+    const challenge = query.get('code_challenge') ?? '';
+    const method = query.get('code_challenge_method') ?? '';
+    const responseType = query.get('response_type') ?? '';
+    const resource = query.get('resource') ?? base;
+    let scopes: string[];
+    try { scopes = normalizeScopes(query.get('scope') ?? ''); } catch { return oauthError('invalid_scope', 'Unsupported RIM Studio permissions.', 400, headers); }
+    if (responseType !== 'code' || method !== 'S256' || !/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) return oauthError('invalid_request', 'Authorization code flow requires PKCE S256.', 400, headers);
+    if (resource !== base) return oauthError('invalid_target', 'The requested resource does not match this RIM Studio MCP server.', 400, headers);
+    const client = await readOAuthClient(serviceClient, clientId, redirectUri);
+    if (!client) return oauthError('invalid_client', 'Unknown client or unregistered redirect URI.', 400, headers);
+    const params = { client_id: clientId, redirect_uri: redirectUri, state, code_challenge: challenge, code_challenge_method: 'S256', scope: scopes.join(' '), resource: base };
+    const html = buildAuthorizationHtml({ clientName: client.client_name, scopes, params, supabaseUrl: url, publishableKey, decisionUrl: base + '/oauth/authorize/decision' });
+    const htmlHeaders = new Headers(headers);
+    htmlHeaders.set('Content-Type', 'text/html; charset=utf-8');
+    htmlHeaders.set('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://rmfjdzlybnuxywnqhcaj.supabase.co; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    htmlHeaders.set('Referrer-Policy', 'no-referrer');
+    return new Response(html, { status: 200, headers: htmlHeaders });
+  }
+
+  if (request.method === 'POST' && pathname.endsWith('/oauth/authorize/decision')) {
+    const body = await readJsonLimited(request) as Record<string, unknown>;
+    const auth = request.headers.get('authorization') ?? '';
+    if (!auth.startsWith('Bearer ')) return oauthError('login_required', 'Sign in to your RIM Studio account first.', 401, headers);
+    const userToken = auth.slice(7).trim();
+    const user = await authenticateUser(url, publishableKey, userToken);
+    if (!user) return oauthError('invalid_token', 'RIM Studio session is invalid or expired.', 401, headers);
+    const clientId = String(body.client_id ?? '');
+    const redirectUri = String(body.redirect_uri ?? '');
+    const state = typeof body.state === 'string' ? body.state : '';
+    const client = await readOAuthClient(serviceClient, clientId, redirectUri);
+    if (!client || body.code_challenge_method !== 'S256' || typeof body.code_challenge !== 'string' || !/^[A-Za-z0-9_-]{43,128}$/.test(body.code_challenge)) return oauthError('invalid_request', 'Authorization request is invalid or expired.', 400, headers);
+    const redirectUrl = body.approve === true
+      ? null
+      : redirectWithError(redirectUri, state, 'access_denied', 'The RIM Studio account owner denied access.');
+    if (body.approve !== true) return json({ redirectUrl }, 200, headers);
+    let scopes: string[];
+    try { scopes = normalizeScopes(String(body.scope ?? '')); } catch { return oauthError('invalid_scope', 'Unsupported RIM Studio permissions.', 400, headers); }
+    if (body.resource !== base) return oauthError('invalid_target', 'Invalid RIM Studio resource.', 400, headers);
+    const code = randomOpaqueToken('rim_code_');
+    const { error } = await serviceClient.from('rim_mcp_oauth_codes').insert({
+      code_hash: await sha256Hex(code), client_id: clientId, owner_id: user.id,
+      redirect_uri: redirectUri, code_challenge: body.code_challenge,
+      scope: scopes.join(' '), resource: base,
+      expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+    });
+    if (error) return oauthError('server_error', 'Could not create the one-time authorization code.', 500, headers);
+    const target = new URL(redirectUri);
+    target.searchParams.set('code', code);
+    if (state) target.searchParams.set('state', state);
+    return json({ redirectUrl: target.toString() }, 200, headers);
+  }
+
+  if (request.method === 'POST' && pathname.endsWith('/oauth/token')) {
+    const form = await request.formData();
+    const grantType = String(form.get('grant_type') ?? '');
+    const clientId = String(form.get('client_id') ?? '');
+    const resource = String(form.get('resource') ?? base);
+    if (resource !== base) return oauthError('invalid_target', 'Invalid RIM Studio resource.', 400, headers);
+    const { data: client, error: clientError } = await serviceClient.from('rim_mcp_oauth_clients').select('client_id').eq('client_id', clientId).maybeSingle();
+    if (clientError || !client) return oauthError('invalid_client', 'Unknown public OAuth client.', 401, headers);
+    if (grantType === 'authorization_code') {
+      const code = String(form.get('code') ?? '');
+      const redirectUri = String(form.get('redirect_uri') ?? '');
+      const verifier = String(form.get('code_verifier') ?? '');
+      const hash = await sha256Hex(code);
+      const { data: stored, error } = await serviceClient.from('rim_mcp_oauth_codes').select('*')
+        .eq('code_hash', hash).eq('client_id', clientId).eq('redirect_uri', redirectUri)
+        .is('used_at', null).gt('expires_at', new Date().toISOString()).maybeSingle();
+      if (error || !stored || await pkceS256(verifier) !== stored.code_challenge || stored.resource !== base) return oauthError('invalid_grant', 'Authorization code, redirect URI or PKCE verifier is invalid.', 400, headers);
+      const { data: consumed, error: consumeError } = await serviceClient.from('rim_mcp_oauth_codes').update({ used_at: new Date().toISOString() })
+        .eq('id', stored.id).is('used_at', null).gt('expires_at', new Date().toISOString()).select('id').maybeSingle();
+      if (consumeError || !consumed) return oauthError('invalid_grant', 'Authorization code has already been used or expired.', 400, headers);
+      const scopes = normalizeScopes(stored.scope);
+      try { return json(await createOAuthTokens(serviceClient, stored.owner_id, clientId, scopes, base), 200, headers); }
+      catch { return oauthError('server_error', 'Could not issue OAuth tokens.', 500, headers); }
+    }
+    if (grantType === 'refresh_token') {
+      const refreshToken = String(form.get('refresh_token') ?? '');
+      const tokenHash = await sha256Hex(refreshToken);
+      const { data: stored, error } = await serviceClient.from('rim_mcp_oauth_tokens').select('*')
+        .eq('refresh_token_hash', tokenHash).eq('client_id', clientId).is('revoked_at', null)
+        .gt('refresh_expires_at', new Date().toISOString()).maybeSingle();
+      if (error || !stored || stored.resource !== base) return oauthError('invalid_grant', 'Refresh token is invalid, expired or revoked.', 400, headers);
+      const accessToken = randomOpaqueToken('rim_oat_');
+      const nextRefreshToken = randomOpaqueToken('rim_ort_');
+      const now = new Date();
+      const accessExpiresAt = new Date(now.getTime() + OAUTH_ACCESS_TTL_SECONDS * 1000).toISOString();
+      const refreshExpiresAt = new Date(now.getTime() + OAUTH_REFRESH_TTL_SECONDS * 1000).toISOString();
+      const { data: rotated, error: rotateError } = await serviceClient.from('rim_mcp_oauth_tokens').update({
+        access_token_hash: await sha256Hex(accessToken), refresh_token_hash: await sha256Hex(nextRefreshToken),
+        access_expires_at: accessExpiresAt, refresh_expires_at: refreshExpiresAt, last_used_at: now.toISOString(),
+      }).eq('id', stored.id).eq('refresh_token_hash', tokenHash).is('revoked_at', null).select('id').maybeSingle();
+      if (rotateError || !rotated) return oauthError('invalid_grant', 'Refresh token was already rotated or revoked.', 400, headers);
+      return json({ access_token: accessToken, token_type: 'Bearer', expires_in: OAUTH_ACCESS_TTL_SECONDS, refresh_token: nextRefreshToken, scope: stored.scope, resource: base }, 200, headers);
+    }
+    return oauthError('unsupported_grant_type', 'Only authorization_code and refresh_token grants are supported.', 400, headers);
+  }
+
+  if (request.method === 'POST' && pathname.endsWith('/oauth/revoke')) {
+    const form = await request.formData();
+    const token = String(form.get('token') ?? '');
+    if (token) {
+      const hash = await sha256Hex(token);
+      await serviceClient.from('rim_mcp_oauth_tokens').update({ revoked_at: new Date().toISOString() })
+        .or('access_token_hash.eq.' + hash + ',refresh_token_hash.eq.' + hash).is('revoked_at', null);
+    }
+    return new Response(null, { status: 200, headers });
+  }
+  return oauthError('invalid_request', 'Unsupported OAuth endpoint or HTTP method.', 405, headers);
+}
+
 Deno.serve(async (request: Request) => {
   const headers = originHeaders(request);
   if (!headers) return new Response(JSON.stringify({ error: 'Origin is not allowed' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
@@ -162,6 +345,18 @@ Deno.serve(async (request: Request) => {
     if (!url || !publishableKey || !serviceRoleKey) throw new Error('Supabase URL, publishable key or server service-role key is not configured');
     const serviceClient = createServiceClient(url, serviceRoleKey);
     const pathname = new URL(request.url).pathname;
+    if (request.method === 'GET' && pathname.endsWith('/.well-known/oauth-protected-resource')) {
+      return json({ resource: MCP_RESOURCE_URL, authorization_servers: [OAUTH_ISSUER], scopes_supported: ['studio:read','studio:write','studio:render'], bearer_methods_supported: ['header'] }, 200, headers);
+    }
+    if (request.method === 'GET' && pathname.endsWith('/.well-known/oauth-authorization-server')) {
+      return json(oauthMetadata(MCP_RESOURCE_URL), 200, headers);
+    }
+    if (/\/oauth\/(register|authorize|authorize\/decision|token|revoke)\/?$/.test(pathname)) {
+      return await handleOAuthRoute(request, pathname, headers, url, publishableKey, serviceClient);
+    }
+    if (request.method === 'GET' && (pathname === '/functions/v1/studio-mcp' || pathname.endsWith('/studio-mcp'))) {
+      return json({ service: 'RIM Animation Studio MCP', transport: 'Streamable HTTP', oauth: true, resource: MCP_RESOURCE_URL, authorization: MCP_RESOURCE_URL + '/.well-known/oauth-authorization-server', protectedResource: MCP_RESOURCE_METADATA_URL }, 200, headers);
+    }
     if (request.method === 'GET' && pathname.endsWith('/.well-known/oauth-protected-resource')) {
       return json({
         resource: MCP_RESOURCE_URL,
@@ -187,7 +382,20 @@ Deno.serve(async (request: Request) => {
     }
 
     let userId: string;
-    if (bearer.startsWith(TOKEN_PREFIX)) {
+    let oauthScopes: string[] | null = null;
+    if (bearer.startsWith('rim_oat_')) {
+      const tokenHash = await sha256Hex(bearer);
+      const { data: credential, error } = await serviceClient.from('rim_mcp_oauth_tokens')
+        .select('id,owner_id,scope').eq('access_token_hash', tokenHash).is('revoked_at', null)
+        .gt('access_expires_at', new Date().toISOString()).maybeSingle();
+      if (error || !credential) {
+        headers.set('WWW-Authenticate', 'Bearer error="invalid_token", resource_metadata="' + MCP_RESOURCE_METADATA_URL + '"');
+        return json({ error: 'OAuth access token is invalid, expired or revoked.' }, 401, headers);
+      }
+      userId = credential.owner_id;
+      oauthScopes = String(credential.scope ?? '').split(/\s+/).filter(Boolean);
+      await serviceClient.from('rim_mcp_oauth_tokens').update({ last_used_at: new Date().toISOString() }).eq('id', credential.id);
+    } else if (bearer.startsWith(TOKEN_PREFIX)) {
       const tokenHash = await hashToken(bearer);
       if (!TOKEN_HASH.test(tokenHash)) return json({ error: 'Invalid personal MCP key' }, 401, headers);
       const { data: credential, error } = await serviceClient.from('rim_mcp_tokens')
@@ -206,6 +414,14 @@ Deno.serve(async (request: Request) => {
     }
 
     const message = await readJsonLimited(request);
+    if (oauthScopes && message && typeof message === 'object' && (message as Record<string, unknown>).method === 'tools/call') {
+      const params = (message as Record<string, any>).params ?? {};
+      const required = requiredScopeForTool(params.name);
+      if (!oauthScopes.includes(required)) {
+        const denied = { jsonrpc: '2.0', id: (message as Record<string, any>).id ?? null, result: { content: [{ type: 'text', text: 'This RIM Studio action requires the ' + required + ' permission. Reconnect and approve that permission.' }], isError: true } };
+        return json(denied, 200, headers);
+      }
+    }
     const response = await handleMcpMessage(serviceClient, userId, message);
     if (response === null) return new Response(null, { status: 202, headers });
     const responseBody = JSON.stringify(response);
