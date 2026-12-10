@@ -15,8 +15,7 @@ test('MCP server advertises the public Cloudflare resource and OAuth issuer', ()
   assert.match(edge, /WWW-Authenticate/);
   assert.match(edge, /resource_metadata=/);
   assert.match(edge, /oauthScopes\.includes\(required\)/);
-  assert.match(edge, /method === 'tools\\/list'/);
-  assert.match(edge, /oauth\\/connections/);
+  assert.match(edge, /method === 'tools.list'/);
   assert.match(edge, /oauth\/connections/);
   assert.match(edge, /revoked_at/);
 });
