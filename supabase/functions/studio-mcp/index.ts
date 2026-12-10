@@ -206,6 +206,52 @@ async function createOAuthTokens(serviceClient: ReturnType<typeof createServiceC
 }
 async function handleOAuthRoute(request: Request, pathname: string, headers: Headers, url: string, publishableKey: string, serviceClient: ReturnType<typeof createServiceClient>) {
   const base = MCP_RESOURCE_URL;
+  if (request.method === 'GET' && pathname.endsWith('/oauth/connections')) {
+    const auth = request.headers.get('authorization') ?? '';
+    if (!auth.startsWith('Bearer ')) return oauthError('login_required', 'Sign in to RIM Studio to view connected apps.', 401, headers);
+    const user = await authenticateUser(url, publishableKey, auth.slice(7).trim());
+    if (!user) return oauthError('invalid_token', 'RIM Studio session is invalid or expired.', 401, headers);
+    const now = new Date().toISOString();
+    const { data: tokens, error: tokenError } = await serviceClient.from('rim_mcp_oauth_tokens')
+      .select('id,client_id,scope,created_at,last_used_at,refresh_expires_at')
+      .eq('owner_id', user.id).is('revoked_at', null).gt('refresh_expires_at', now)
+      .order('created_at', { ascending: false }).limit(100);
+    if (tokenError) return oauthError('server_error', 'Could not load connected apps.', 500, headers);
+    const clientIds = [...new Set((tokens ?? []).map((row: Record<string, unknown>) => String(row.client_id)))];
+    let clientNames = new Map<string, string>();
+    if (clientIds.length) {
+      const { data: clients, error: clientError } = await serviceClient.from('rim_mcp_oauth_clients')
+        .select('client_id,client_name').in('client_id', clientIds);
+      if (clientError) return oauthError('server_error', 'Could not load connected app names.', 500, headers);
+      clientNames = new Map((clients ?? []).map((row: Record<string, unknown>) => [String(row.client_id), String(row.client_name ?? 'MCP client')]));
+    }
+    return json({
+      connections: (tokens ?? []).map((row: Record<string, unknown>) => ({
+        id: row.id,
+        clientName: clientNames.get(String(row.client_id)) ?? 'MCP client',
+        scope: String(row.scope ?? ''),
+        createdAt: row.created_at,
+        lastUsedAt: row.last_used_at,
+        refreshExpiresAt: row.refresh_expires_at,
+      })),
+    }, 200, headers);
+  }
+  const connectionMatch = pathname.match(/\/oauth\/connections\/([0-9a-f-]{36})\/?$/i);
+  if (request.method === 'DELETE' && connectionMatch) {
+    const connectionId = connectionMatch[1];
+    if (!UUID.test(connectionId)) return oauthError('invalid_request', 'Invalid connection ID.', 400, headers);
+    const auth = request.headers.get('authorization') ?? '';
+    if (!auth.startsWith('Bearer ')) return oauthError('login_required', 'Sign in to RIM Studio to revoke a connection.', 401, headers);
+    const user = await authenticateUser(url, publishableKey, auth.slice(7).trim());
+    if (!user) return oauthError('invalid_token', 'RIM Studio session is invalid or expired.', 401, headers);
+    const { data: revoked, error } = await serviceClient.from('rim_mcp_oauth_tokens')
+      .update({ revoked_at: new Date().toISOString() })
+      .eq('id', connectionId).eq('owner_id', user.id).is('revoked_at', null)
+      .select('id').maybeSingle();
+    if (error) return oauthError('server_error', 'Could not revoke the connection.', 500, headers);
+    if (!revoked) return oauthError('invalid_request', 'Connection was not found or is already revoked.', 404, headers);
+    return json({ revoked: true, connectionId }, 200, headers);
+  }
   if (request.method === 'POST' && pathname.endsWith('/oauth/register')) {
     const body = await readJsonLimited(request) as Record<string, unknown>;
     const redirectUris = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
@@ -351,7 +397,7 @@ Deno.serve(async (request: Request) => {
     if (request.method === 'GET' && (pathname.endsWith('/.well-known/oauth-authorization-server') || pathname === '/.well-known/oauth-authorization-server/functions/v1/studio-mcp')) {
       return json(oauthMetadata(MCP_RESOURCE_URL), 200, headers);
     }
-    if (/\/oauth\/(register|authorize|authorize\/decision|token|revoke)\/?$/.test(pathname)) {
+    if (/\/oauth\/(register|authorize|authorize\/decision|token|revoke|connections(?:\/[0-9a-f-]+)?)\/?$/.test(pathname)) {
       return await handleOAuthRoute(request, pathname, headers, url, publishableKey, serviceClient);
     }
     if (request.method === 'GET' && (pathname === '/functions/v1/studio-mcp' || pathname.endsWith('/studio-mcp'))) {
