@@ -376,3 +376,32 @@ test('project renderer rejects a tampered snapshot even when its project identit
     outputPrefix:ownerId+'/project-1/scene-1/renders',width:320,height:180,fps:24,frameCount:1,
   },{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async()=>{},signal:new AbortController().signal},{storage:{bucket:'rim-render-artifacts'},ffmpegPath:'ffmpeg'}),/SHA-256 does not match/);
 });
+
+
+test('project renderer rejects invalid output byte limits before creating a workspace',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'rim-distributed-invalid-output-limit-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const project={format:'rimanim',schemaVersion:1,id:'project-1',name:'Limit validation',createdAt:'2026-12-08T00:00:00.000Z',updatedAt:'2026-12-08T00:00:00.000Z',settings:{width:320,height:180,fps:24},characters:[],scenes:[{id:'scene-1',name:'Scene',durationFrames:1,background:'#ffffff',layers:[],characters:[]}]};
+  const sourceProjectRaw=JSON.stringify(project);
+  const payload={renderMode:'project',ownerId,projectId:'project-1',sceneId:'scene-1',projectSha256:createHash('sha256').update(sourceProjectRaw,'utf8').digest('hex'),sourceProjectRaw,outputPrefix:ownerId+'/project-1/scene-1/renders',width:320,height:180,fps:24,frameCount:1};
+  for(const maxOutputBytes of [0,-1,NaN,Infinity,1.5]) {
+    await assert.rejects(renderStoredFrames(payload,{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async()=>{},signal:new AbortController().signal},{storage:{bucket:'rim-render-artifacts'},tempRoot:root,limits:{maxOutputBytes}}),{name:'TypeError',message:'Invalid output byte limit'});
+  }
+  assert.deepEqual(await readdir(root),[],'invalid limits must be rejected before filesystem allocation');
+});
+
+test('project renderer enforces the configured MP4 output byte limit',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'rim-distributed-output-limit-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const ffmpeg=join(root,'fake-ffmpeg.sh');
+  await writeFile(ffmpeg,'#!/bin/sh\\nfor arg do output="$arg"; done\\nprintf "output-is-too-large" > "$output"\\n');
+  await chmod(ffmpeg,0o700);
+  const ownerId='11111111-1111-4111-8111-111111111111';
+  const project={format:'rimanim',schemaVersion:1,id:'project-1',name:'Output cap',createdAt:'2026-12-08T00:00:00.000Z',updatedAt:'2026-12-08T00:00:00.000Z',settings:{width:320,height:180,fps:24},characters:[],scenes:[{id:'scene-1',name:'Scene',durationFrames:1,background:'#ffffff',layers:[],characters:[]}]};
+  const sourceProjectRaw=JSON.stringify(project);
+  const payload={renderMode:'project',ownerId,projectId:'project-1',sceneId:'scene-1',projectSha256:createHash('sha256').update(sourceProjectRaw,'utf8').digest('hex'),sourceProjectRaw,outputPrefix:ownerId+'/project-1/scene-1/renders',width:320,height:180,fps:24,frameCount:1};
+  let uploads=0;
+  await assert.rejects(renderStoredFrames(payload,{job:{id:'33333333-3333-4333-8333-333333333333',lease_token:'55555555-5555-4555-8555-555555555555'},heartbeat:async()=>{},signal:new AbortController().signal},{storage:{bucket:'rim-render-artifacts',uploadFile:async()=>{uploads+=1;}},ffmpegPath:ffmpeg,tempRoot:root,limits:{maxOutputBytes:8}}),/Encoded MP4 exceeds the configured output size limit/);
+  assert.equal(uploads,0,'oversized output must never be published to Storage');
+});
