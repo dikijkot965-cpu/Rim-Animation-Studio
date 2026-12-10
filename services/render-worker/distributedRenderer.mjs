@@ -80,6 +80,8 @@ async function encode(ffmpegPath,job,inputPattern,outputPath,signal,timeoutMs,ab
 /** Download immutable source frames, validate them, encode one MP4 and upload its checksum-addressed result. */
 export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage,ffmpegPath='ffmpeg',tempRoot=join(tmpdir(),'rim-distributed-render'),limits={}}) {
   const config={...DEFAULT_LIMITS,...limits};
+  const maxOutputBytes=config.maxOutputBytes;
+  if(!Number.isSafeInteger(maxOutputBytes)||maxOutputBytes<1) throw new TypeError('Invalid output byte limit');
   if(!payload||typeof payload!=='object'||!UUID.test(payload.ownerId??'')) throw new TypeError('Distributed render payload requires a valid ownerId');
   if(typeof payload.projectId!=='string'||!payload.projectId||payload.projectId.length>120||typeof payload.sceneId!=='string'||!payload.sceneId||payload.sceneId.length>120) throw new TypeError('Invalid project or scene identifier');
   const renderMode=payload.renderMode??'frames';
@@ -107,7 +109,6 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
     if(sourceProject.settings.width!==render.width||sourceProject.settings.height!==render.height||sourceProject.settings.fps!==render.fps||sourceScene.durationFrames!==render.frameCount) throw new TypeError('Render profile does not match the immutable source project snapshot');
     if(typeof payload.projectSha256!=='string'||!/^[0-9a-f]{64}$/.test(payload.projectSha256)) throw new TypeError('Project render requires a verified source revision SHA-256');
   }
-  if(maxOutputBytes<1) throw new TypeError('Invalid output byte limit');
   if(job.lease_token!==undefined&&!UUID.test(job.lease_token)) throw new TypeError('Invalid render lease token');
   const attemptToken=job.lease_token??job.id;
   const directory=join(resolve(tempRoot),job.id+'-'+attemptToken);
