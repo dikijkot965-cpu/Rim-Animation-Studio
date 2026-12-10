@@ -119,7 +119,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     } catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
   }, [supabaseUrl, anonKey, accessToken, configured]);
 
-  const mcpEndpoint = (supabaseUrl.endsWith('/') ? supabaseUrl.slice(0, -1) : supabaseUrl) + '/functions/v1/studio-mcp';
+  const mcpEndpoint = 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp';
   const copyMcpEndpoint = async () => {
     try { await navigator.clipboard.writeText(mcpEndpoint); setStatus('Адрес RIM Studio MCP скопирован. Вставьте его в поле Server URL в Grok.'); }
     catch { setStatus('Не удалось скопировать адрес. Выделите URL сервера и скопируйте вручную.'); }
@@ -128,7 +128,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     if (busy) return;
     setBusy(true);
     try {
-      const response = await fetch(mcpEndpoint + '/.well-known/oauth-authorization-server', { headers: { accept: 'application/json' } });
+      const response = await fetch('https://rim-studio-mcp-oauth.dikijkot965.workers.dev/.well-known/oauth-authorization-server/mcp', { headers: { accept: 'application/json' } });
       const metadata = await response.json().catch(() => ({}));
       if (!response.ok || metadata.code_challenge_methods_supported?.includes('S256') !== true ||
           typeof metadata.authorization_endpoint !== 'string' || typeof metadata.token_endpoint !== 'string' ||
