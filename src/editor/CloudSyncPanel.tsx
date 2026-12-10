@@ -234,6 +234,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
       setAccessToken('');
       setRefreshToken('');
       setOAuthConnections([]);
+      setConnectionsBusy(false);
       setAccountEmail('');
       setMcpToken(''); setMcpTokenId(''); setMcpTokenRecords([]);
       setRemoteRevision(null);
