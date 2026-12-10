@@ -18,6 +18,7 @@ test('MCP server advertises the public Cloudflare resource and OAuth issuer', ()
   assert.match(edge, /method === 'tools.list'/);
   assert.match(edge, /oauth\/connections/);
   assert.match(edge, /revoked_at/);
+  assert.match(edge, /requestedScopes\.includes\(scope\)/);
 });
 
 test('RIM consent page is generated server-side and uses explicit PKCE scopes', () => {
@@ -30,6 +31,8 @@ test('RIM consent page is generated server-side and uses explicit PKCE scopes', 
   assert.match(oauth, /approve/);
   assert.match(oauth, /deny/);
   assert.match(oauth, /code_challenge_method/);
+  assert.match(oauth, /approved-scope/);
+  assert.match(oauth, /approved_scope/);
 });
 
 test('Cloudflare gateway proxies MCP and standards-based well-known metadata paths', () => {
