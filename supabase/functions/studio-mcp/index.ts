@@ -463,6 +463,9 @@ Deno.serve(async (request: Request) => {
       }
     }
     const response = await handleMcpMessage(serviceClient, userId, message);
+    if (oauthScopes && message && typeof message === 'object' && (message as Record<string, unknown>).method === 'tools/list' && response?.result?.tools) {
+      response.result.tools = response.result.tools.filter((tool: { name?: string }) => oauthScopes!.includes(requiredScopeForTool(tool.name ?? '')));
+    }
     if (response === null) return new Response(null, { status: 202, headers });
     const responseBody = JSON.stringify(response);
     if (encoder.encode(responseBody).byteLength > MAX_REQUEST_BYTES) return json({ error: 'MCP response exceeds the 5 MiB endpoint limit' }, 413, headers);
