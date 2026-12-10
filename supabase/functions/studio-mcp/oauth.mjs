@@ -41,7 +41,7 @@ export function normalizeScopes(value) {
 
 export function requiredScopeForTool(name) {
   if (typeof name !== 'string') return 'studio:write';
-  if (/^(studio_list_projects|studio_read_project|studio_list_project_revisions|studio_read_scene|studio_validate_video_export|studio_read_character|studio_get_render_job)$/.test(name)) return 'studio:read';
+  if (/^(studio_list_projects|studio_read_project|studio_list_project_revisions|studio_read_scene|studio_validate_video_export|studio_read_character)$/.test(name)) return 'studio:read';
   if (/render|video_export/.test(name)) return 'studio:render';
   return 'studio:write';
 }
