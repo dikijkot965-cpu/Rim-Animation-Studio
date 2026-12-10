@@ -224,7 +224,7 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
       const { data: clients, error: clientError } = await serviceClient.from('rim_mcp_oauth_clients')
         .select('client_id,client_name').in('client_id', clientIds);
       if (clientError) return oauthError('server_error', 'Could not load connected app names.', 500, headers);
-      clientNames = new Map((clients ?? []).map((row: Record<string, unknown>) => [String(row.client_id), String(row.client_name ?? 'MCP client')]));
+      clientNames = new Map<string, string>((clients ?? []).map((row: Record<string, unknown>) => [String(row.client_id), String(row.client_name ?? 'MCP client')] as [string, string]));
     }
     return json({
       connections: (tokens ?? []).map((row: Record<string, unknown>) => ({
