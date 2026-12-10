@@ -233,7 +233,7 @@ async function callTool(client, userId, name, args) {
       if (!Number.isInteger(fps) || fps < 1 || fps > 60) blockers.push('Project FPS must be an integer from 1 to 60.');
       if (!Number.isInteger(frameCount) || frameCount < 1 || frameCount > 10800) blockers.push('Scene duration must be from 1 to 10,800 frames.');
       const visibleLayers = scene.layers.filter(layer => layer.visible && layer.opacity > 0);
-      const visibleObjects = visibleLayers.flatMap(layer => layer.objects);
+      const visibleObjects = visibleLayers.flatMap(layer => layer.objects).filter(object => object.opacity > 0);
       const instances = scene.characters ?? [];
       const characterIds = new Set(project.characters.map(character => character.id));
       const missingCharacters = instances.filter(instance => !characterIds.has(instance.characterId));
@@ -270,6 +270,11 @@ async function callTool(client, userId, name, args) {
         || !Number.isInteger(height) || height < 16 || height > 2160 || height % 2 !== 0
         || !Number.isInteger(fps) || fps < 1 || fps > 60
         || !Number.isInteger(frameCount) || frameCount < 1 || frameCount > 10800) throw new Error('Project render profile is outside supported limits');
+      const visibleLayers = scene.layers.filter(layer => layer.visible && layer.opacity > 0);
+      const visibleObjects = visibleLayers.flatMap(layer => layer.objects).filter(object => object.opacity > 0);
+      const characterInstances = scene.characters ?? [];
+      if (!visibleObjects.length && !characterInstances.length) throw new Error('Scene is empty: add at least one visible drawing object or a Character DNA instance before rendering');
+      if (visibleObjects.length > 5000) throw new Error('Scene exceeds the recommended 5,000 visible drawing-object export limit');
       if (typeof args.idempotencyKey !== 'string' || !/^[A-Za-z0-9._:-]{1,160}$/.test(args.idempotencyKey)) throw new Error('Invalid render idempotency key');
       const outputPrefix = userId + '/' + project.id + '/' + scene.id + '/renders';
       const priority = args.priority ?? 0;
