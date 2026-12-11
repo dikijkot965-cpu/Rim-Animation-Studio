@@ -14,11 +14,9 @@ export type EvaluatedSceneFrame = { frame: number; items: EvaluatedSceneItem[] }
 
 /** Shared stable painter order for rendering and pointer hit-testing. */
 export function sortCompositorItems<T extends { zIndex: number; sourceOrder: number }>(items: T[]): T[] {
-  return [...items].sort((a, b) => {
-    const depth = (Number.isFinite(a.zIndex) ? a.zIndex : 0) - (Number.isFinite(b.zIndex) ? b.zIndex : 0);
-    if (depth !== 0) return depth;
-    return (Number.isFinite(a.sourceOrder) ? a.sourceOrder : 0) - (Number.isFinite(b.sourceOrder) ? b.sourceOrder : 0);
-  });
+  // Match the Node compositor's comparator exactly, including its source-order
+  // fallback when a malformed z-index subtraction yields NaN.
+  return [...items].sort((a, b) => a.zIndex - b.zIndex || a.sourceOrder - b.sourceOrder);
 }
 
 export function evaluateDrawingObject(object: DrawingObject, frame: number): EvaluatedObject {
