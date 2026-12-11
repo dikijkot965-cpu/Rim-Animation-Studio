@@ -96,6 +96,11 @@ try {
   assert.throws(() => interpolateObjectKeyframes([
     { id: 'invalid-opacity', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 2 },
   ], 1, baseTransform), /invalid or out-of-range transform/);
+  const unsupportedEasingTrack = [
+    { id: 'invalid-easing', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1, easing: 'bounce' },
+  ];
+  assert.throws(() => interpolateObjectKeyframes(unsupportedEasingTrack, 1, baseTransform), /invalid or out-of-range transform/);
+  assert.throws(() => evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: unsupportedEasingTrack }, 1), /Unsupported keyframe easing/);
 
   const objectTrack = [
     { id: 'start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
