@@ -67,6 +67,7 @@ export function evaluateObjectTransform(object, frame) {
   if (keys.length > 1000) throw new Error('Object exceeds the 1,000 keyframe limit');
   const base = { x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity };
   if (!keys.length) return base;
+  if (!Number.isFinite(frame)) frame = keys[0].frame;
   const seen = new Set();
   for (const key of keys) {
     if (!Number.isInteger(key.frame) || key.frame < 1 || seen.has(key.frame)) throw new Error('Object keyframes must use unique positive integer frames');
