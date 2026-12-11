@@ -32,8 +32,10 @@ export function evaluateSceneFrame(scene: Scene, characters: CharacterDNA[], req
   if (!Number.isFinite(requestedFrame)) throw new TypeError('Frame must be finite');
   if (!Number.isFinite(width) || width < 1 || !Number.isFinite(height) || height < 1)
     throw new RangeError('Scene dimensions must be positive finite numbers');
-  const duration = Number.isFinite(scene.durationFrames) ? Math.max(1, Math.floor(scene.durationFrames)) : 1;
-  const frame = Math.max(1, Math.min(duration, Math.round(requestedFrame)));
+  if (!Number.isInteger(scene.durationFrames) || scene.durationFrames < 1 || scene.durationFrames > 10_800) {
+    throw new RangeError('Scene duration must be an integer between 1 and 10,800 frames');
+  }
+  const frame = Math.max(1, Math.min(scene.durationFrames, Math.round(requestedFrame)));
   const characterById = new Map(characters.map(character => [character.id, character]));
   const items: EvaluatedSceneItem[] = [];
   scene.layers.forEach((layer, index) => {
