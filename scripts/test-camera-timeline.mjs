@@ -245,8 +245,9 @@ try {
   }
   const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
   assert.equal(evaluated, 600000);
-  assert.equal(evaluateSceneFrame({ ...scene, durationFrames: 0 }, [character], 99, width, height).frame, 1);
-  assert.equal(evaluateSceneFrame({ ...scene, durationFrames: Number.NaN }, [character], 99, width, height).frame, 1);
+  assert.throws(() => evaluateSceneFrame({ ...scene, durationFrames: 0 }, [character], 99, width, height), /duration must be an integer/);
+  assert.throws(() => evaluateSceneFrame({ ...scene, durationFrames: Number.NaN }, [character], 99, width, height), /duration must be an integer/);
+  assert.throws(() => evaluateSceneFrame({ ...scene, durationFrames: 10_801 }, [character], 99, width, height), /duration must be an integer/);
 
 
   assert.ok(elapsedMs < 15000, `600,000 object evaluations should complete under the 15s CI budget (actual ${elapsedMs.toFixed(1)}ms)`);
