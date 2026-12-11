@@ -85,13 +85,13 @@ try {
     /unique positive integer frames/);
   assert.throws(() => interpolateObjectKeyframes([
     { id: 'invalid', frame: 1, x: Number.NaN, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
-  ], 1, baseTransform), /non-finite transform/);
+  ], 1, baseTransform), /invalid or out-of-range transform/);
   assert.throws(() => interpolateObjectKeyframes([
     { id: 'invalid-frame', frame: 1.5, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
   ], 1, baseTransform), /positive integer frames/);
   assert.throws(() => interpolateObjectKeyframes([
     { id: 'invalid-opacity', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 2 },
-  ], 1, baseTransform), /non-finite transform/);
+  ], 1, baseTransform), /invalid or out-of-range transform/);
 
   const objectTrack = [
     { id: 'start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
