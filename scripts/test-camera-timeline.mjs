@@ -54,37 +54,45 @@ try {
   const duplicateCamera = { x: 0, y: 0, zoom: 1, rotation: 0, keyframes: [
     { id: 'later', frame: 10, x: 100, y: 100, zoom: 2, rotation: 90 },
     { id: 'first', frame: 1, x: 0, y: 0, zoom: 1, rotation: 0 },
-    { id: 'last-wins', frame: 10, x: 200, y: 200, zoom: 3, rotation: 180 },
-    { id: 'invalid', frame: 20, x: Number.NaN, y: 0, zoom: 1, rotation: 0 },
+    { id: 'duplicate', frame: 10, x: 200, y: 200, zoom: 3, rotation: 180 },
   ] };
-  assert.equal(evaluateCamera(duplicateCamera, width, height, 10).x, 200);
-  assert.equal(evaluateCamera(duplicateCamera, width, height, Number.NaN).x, 0);
+  assert.throws(() => evaluateCamera(duplicateCamera, width, height, 10), /unique positive integers/);
+  assert.throws(() => evaluateCamera({ ...duplicateCamera, keyframes: [
+    { id: 'invalid', frame: 1, x: Number.NaN, y: 0, zoom: 1, rotation: 0 },
+  ] }, width, height, 1), /finite/);
+  assert.equal(evaluateCamera(camera, width, height, Number.NaN).x, 100,
+    'a non-finite requested frame resolves to the first valid camera key');
   assert.deepEqual(defaultCamera(Number.NaN, 0), { x: 0.5, y: 0.5, zoom: 1, rotation: 0 });
 
   const baseTransform = { x: 7, y: 8, rotation: 9, scaleX: 1, scaleY: 1, opacity: 1 };
-  const objectTrack = [
-    { id: 'end', frame: 10, x: 100, y: 100, rotation: 180, scaleX: 2, scaleY: 2, opacity: 0.5 },
+  const duplicateObjectTrack = [
     { id: 'start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
-    { id: 'duplicate-last', frame: 10, x: 200, y: 200, rotation: 270, scaleX: 3, scaleY: 3, opacity: 0.25 },
-    { id: 'invalid-frame', frame: Number.NaN, x: 999, y: 999, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
-    { id: 'invalid-value', frame: 20, x: Number.NaN, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+    { id: 'end', frame: 10, x: 100, y: 100, rotation: 180, scaleX: 2, scaleY: 2, opacity: 0.5 },
+    { id: 'duplicate', frame: 10, x: 200, y: 200, rotation: 270, scaleX: 3, scaleY: 3, opacity: 0.25 },
   ];
-  const objectMid = interpolateObjectKeyframes(objectTrack, 5.5, baseTransform);
-  assert.equal(objectMid.x, 100);
-  assert.equal(objectMid.opacity, 0.625);
+  assert.throws(() => interpolateObjectKeyframes(duplicateObjectTrack, 5.5, baseTransform), /Duplicate animation keyframe/);
+  assert.throws(() => interpolateObjectKeyframes([
+    { id: 'invalid', frame: 1, x: Number.NaN, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+  ], 1, baseTransform), /non-finite transform/);
+  const objectTrack = [
+    { id: 'start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+    { id: 'end', frame: 10, x: 100, y: 100, rotation: 180, scaleX: 2, scaleY: 2, opacity: 0.5 },
+  ];
+  assert.equal(interpolateObjectKeyframes(objectTrack, 5.5, baseTransform).x, 50);
   assert.equal(interpolateObjectKeyframes(objectTrack, Number.NaN, baseTransform).x, 0);
-  assert.deepEqual(interpolateObjectKeyframes([{ id: 'bad', frame: 1, x: Number.NaN, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 }], 1, baseTransform), baseTransform);
+  assert.equal(interpolateObjectKeyframes([], 1, baseTransform), baseTransform);
 
   const characterTrack = [
-    { id: 'end', frame: 20, x: 20, y: 40, rotation: 350, scaleX: 2, scaleY: 2 },
     { id: 'start', frame: 1, x: 0, y: 0, rotation: 10, scaleX: 1, scaleY: 1 },
-    { id: 'duplicate-last', frame: 20, x: 40, y: 80, rotation: 10, scaleX: 3, scaleY: 3 },
+    { id: 'end', frame: 20, x: 20, y: 40, rotation: 350, scaleX: 2, scaleY: 2 },
   ];
-  assert.equal(interpolateKeyframes(characterTrack, 20).x, 40);
+  assert.equal(interpolateKeyframes(characterTrack, 20).x, 20);
   assert.equal(interpolateKeyframes(characterTrack, Number.NaN).x, 0);
   assert.equal(interpolateKeyframes([], 1), null);
   assert.equal(applyEasing(Number.NaN), 0);
-
+  assert.throws(() => interpolateKeyframes([
+    ...characterTrack, { ...characterTrack[1], id: 'duplicate' },
+  ], 5), /Duplicate animation keyframe/);
 
   const world = { x: 1234.5, y: 678.25 };
   const screen = { x: 960 + (world.x - middle.x) * middle.zoom, y: 540 + (world.y - middle.y) * middle.zoom };
