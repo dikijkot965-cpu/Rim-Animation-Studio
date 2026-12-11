@@ -1,7 +1,8 @@
-import type { Keyframe } from '../core/types';
-const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+import type { Keyframe, ObjectKeyframe } from '../core/types';
 
+const clamp01 = (value: number): number => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 export type EasingMode = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+
 export function applyEasing(progress: number, mode: EasingMode = 'linear'): number {
   const t = clamp01(progress);
   switch (mode) {
@@ -11,32 +12,61 @@ export function applyEasing(progress: number, mode: EasingMode = 'linear'): numb
     default: return t;
   }
 }
-export function interpolateKeyframes(keys: Keyframe[], frame: number): Omit<Keyframe, 'id'|'frame'> | null {
-  if (!keys.length) return null;
-  const ordered = [...keys].sort((a,b) => a.frame-b.frame);
-  if (frame <= ordered[0].frame) { const {x,y,rotation,scaleX,scaleY}=ordered[0]; return {x,y,rotation,scaleX,scaleY}; }
-  const last = ordered[ordered.length-1];
-  if (frame >= last.frame) { const {x,y,rotation,scaleX,scaleY}=last; return {x,y,rotation,scaleX,scaleY}; }
-  const rightIndex = ordered.findIndex(k => k.frame >= frame); const a = ordered[rightIndex-1]; const b = ordered[rightIndex];
-  const t = clamp01((frame-a.frame)/(b.frame-a.frame));
-  const lerp = (x:number,y:number) => x+(y-x)*t;
-  let rotationDelta = (b.rotation-a.rotation)%360;
-  if(rotationDelta>180)rotationDelta-=360;
-  if(rotationDelta< -180)rotationDelta+=360;
-  return { x:lerp(a.x,b.x), y:lerp(a.y,b.y), rotation:a.rotation+rotationDelta*t, scaleX:lerp(a.scaleX,b.scaleX), scaleY:lerp(a.scaleY,b.scaleY) };
+
+/** Ignore malformed keys; duplicate frame numbers use the last key in document order. */
+function normalizeTrack<T extends { frame: number }>(keys: readonly T[], isValid: (key: T) => boolean): T[] {
+  const byFrame = new Map<number, T>();
+  for (const key of keys) {
+    if (!key || !Number.isInteger(key.frame) || key.frame < 1 || !isValid(key)) continue;
+    byFrame.set(key.frame, key);
+  }
+  return [...byFrame.values()].sort((a, b) => a.frame - b.frame);
 }
 
+const finiteCharacterTransform = (key: Pick<Keyframe, 'x' | 'y' | 'rotation' | 'scaleX' | 'scaleY'>): boolean =>
+  [key.x, key.y, key.rotation, key.scaleX, key.scaleY].every(Number.isFinite);
 
-export type Transform = { x:number; y:number; rotation:number; scaleX:number; scaleY:number; opacity:number };
-export function interpolateObjectKeyframes(keys: import('../core/types').ObjectKeyframe[] | undefined, frame: number, fallback: Transform): Transform {
-  if (!keys?.length) return fallback;
-  const ordered = [...keys].sort((a,b)=>a.frame-b.frame);
+export function interpolateKeyframes(keys: Keyframe[], frame: number): Omit<Keyframe, 'id' | 'frame'> | null {
+  if (!Array.isArray(keys) || keys.length === 0) return null;
+  const ordered = normalizeTrack(keys, finiteCharacterTransform);
+  if (!ordered.length) return null;
+  const at = Number.isFinite(frame) ? frame : ordered[0].frame;
   const first = ordered[0];
-  if (frame <= first.frame) return {x:first.x,y:first.y,rotation:first.rotation,scaleX:first.scaleX,scaleY:first.scaleY,opacity:first.opacity};
-  const last = ordered[ordered.length-1];
-  if (frame >= last.frame) return {x:last.x,y:last.y,rotation:last.rotation,scaleX:last.scaleX,scaleY:last.scaleY,opacity:last.opacity};
-  const right = ordered.findIndex(k=>k.frame>=frame); const a=ordered[right-1], b=ordered[right];
-  const t=applyEasing((frame-a.frame)/(b.frame-a.frame),a.easing ?? 'linear'); const lerp=(x:number,y:number)=>x+(y-x)*t;
-  let delta=(b.rotation-a.rotation)%360; if(delta>180)delta-=360; if(delta< -180)delta+=360;
-  return {x:lerp(a.x,b.x),y:lerp(a.y,b.y),rotation:a.rotation+delta*t,scaleX:lerp(a.scaleX,b.scaleX),scaleY:lerp(a.scaleY,b.scaleY),opacity:lerp(a.opacity,b.opacity)};
+  const last = ordered[ordered.length - 1];
+  if (at <= first.frame) return { x: first.x, y: first.y, rotation: first.rotation, scaleX: first.scaleX, scaleY: first.scaleY };
+  if (at >= last.frame) return { x: last.x, y: last.y, rotation: last.rotation, scaleX: last.scaleX, scaleY: last.scaleY };
+  const right = ordered.findIndex(key => key.frame >= at);
+  const a = ordered[right - 1], b = ordered[right];
+  const t = clamp01((at - a.frame) / (b.frame - a.frame));
+  const lerp = (x: number, y: number) => x + (y - x) * t;
+  let delta = (b.rotation - a.rotation) % 360;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  return { x: lerp(a.x, b.x), y: lerp(a.y, b.y), rotation: a.rotation + delta * t,
+    scaleX: lerp(a.scaleX, b.scaleX), scaleY: lerp(a.scaleY, b.scaleY) };
+}
+
+export type Transform = { x: number; y: number; rotation: number; scaleX: number; scaleY: number; opacity: number };
+const finiteObjectTransform = (key: ObjectKeyframe): boolean =>
+  [key.x, key.y, key.rotation, key.scaleX, key.scaleY, key.opacity].every(Number.isFinite);
+
+export function interpolateObjectKeyframes(keys: ObjectKeyframe[] | undefined, frame: number, fallback: Transform): Transform {
+  if (!Array.isArray(keys) || keys.length === 0) return fallback;
+  const ordered = normalizeTrack(keys, finiteObjectTransform);
+  if (!ordered.length) return fallback;
+  const at = Number.isFinite(frame) ? frame : ordered[0].frame;
+  const toTransform = (key: ObjectKeyframe): Transform => ({ x: key.x, y: key.y, rotation: key.rotation,
+    scaleX: key.scaleX, scaleY: key.scaleY, opacity: key.opacity });
+  const first = ordered[0], last = ordered[ordered.length - 1];
+  if (at <= first.frame) return toTransform(first);
+  if (at >= last.frame) return toTransform(last);
+  const right = ordered.findIndex(key => key.frame >= at);
+  const a = ordered[right - 1], b = ordered[right];
+  const t = applyEasing((at - a.frame) / (b.frame - a.frame), a.easing ?? 'linear');
+  const lerp = (x: number, y: number) => x + (y - x) * t;
+  let delta = (b.rotation - a.rotation) % 360;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  return { x: lerp(a.x, b.x), y: lerp(a.y, b.y), rotation: a.rotation + delta * t,
+    scaleX: lerp(a.scaleX, b.scaleX), scaleY: lerp(a.scaleY, b.scaleY), opacity: lerp(a.opacity, b.opacity) };
 }
