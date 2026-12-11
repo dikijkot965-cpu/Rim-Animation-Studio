@@ -29,8 +29,9 @@ try {
   const { evaluateSceneFrame, sortCompositorItems } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { evaluatePoseKeyframes } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes, applyEasing } = await import(`file://${join(out, 'animation/interpolate.js')}`);
-  const { evaluateCameraSettings, evaluateObjectTransform, evaluateCharacterTransform, evaluateCharacterPose } =
+  const { evaluateCameraSettings, evaluateObjectTransform, evaluateCharacterTransform } =
     await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
+  const { evaluateCharacterPose } = await import(`file://${join(root, 'services/mcp-server/headlessCharacterRenderer.mjs')}`);
   const { moveCameraKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const width = 1920, height = 1080;
