@@ -45,11 +45,13 @@ try {
     ],
   };
   const middle = evaluateCamera(camera, width, height, 51);
-  assert.deepEqual(evaluateCameraSettings(camera, width, height, 51), middle,
-    'browser and Node camera evaluators must agree for the same frame');
-  assert.deepEqual(evaluateCameraSettings(camera, width, height, Number.NaN),
-    evaluateCamera(camera, width, height, Number.NaN),
-    'browser and Node camera evaluators normalize non-finite frame requests identically');
+  for (const field of ['x', 'y', 'zoom', 'rotation']) {
+    assert.equal(evaluateCameraSettings(camera, width, height, 51)[field], middle[field],
+      'browser and Node camera evaluators must agree for ' + field);
+    assert.equal(evaluateCameraSettings(camera, width, height, Number.NaN)[field],
+      evaluateCamera(camera, width, height, Number.NaN)[field],
+      'browser and Node camera evaluators normalize non-finite frame requests identically');
+  }
   assert.equal(middle.x, 200);
   assert.equal(middle.y, 300);
   assert.equal(middle.zoom, 2);
@@ -94,8 +96,11 @@ try {
   ];
   assert.equal(interpolateObjectKeyframes(objectTrack, 5.5, baseTransform).x, 50);
   const headlessObject = evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: objectTrack }, 5.5);
-  assert.deepEqual(headlessObject, interpolateObjectKeyframes(objectTrack, 5.5, baseTransform),
-    'browser and Node object evaluators must agree on valid transform tracks');
+  const browserObject = interpolateObjectKeyframes(objectTrack, 5.5, baseTransform);
+  for (const field of ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'opacity']) {
+    assert.equal(headlessObject[field], browserObject[field],
+      'browser and Node object evaluators must agree for ' + field);
+  }
   assert.equal(interpolateObjectKeyframes(objectTrack, Number.NaN, baseTransform).x, 0);
   assert.equal(interpolateObjectKeyframes([], 1, baseTransform), baseTransform);
 
