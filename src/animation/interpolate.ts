@@ -23,7 +23,7 @@ function normalizeTrack<T extends { frame: number }>(keys: readonly T[], isValid
     }
     if (seen.has(key.frame)) throw new RangeError(`Duplicate animation keyframe at frame ${key.frame}`);
     seen.add(key.frame);
-    if (!isValid(key)) throw new TypeError(`Animation keyframe at frame ${key.frame} contains non-finite transform values`);
+    if (!isValid(key)) throw new TypeError(`Animation keyframe at frame ${key.frame} contains invalid or out-of-range transform values`);
   }
   return [...keys].sort((a, b) => a.frame - b.frame);
 }
