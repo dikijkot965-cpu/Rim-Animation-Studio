@@ -29,7 +29,8 @@ function normalizeTrack<T extends { frame: number }>(keys: readonly T[], isValid
 }
 
 const finiteCharacterTransform = (key: Pick<Keyframe, 'x' | 'y' | 'rotation' | 'scaleX' | 'scaleY'>): boolean =>
-  [key.x, key.y, key.rotation, key.scaleX, key.scaleY].every(Number.isFinite);
+  [key.x, key.y, key.rotation].every(value => Number.isFinite(value) && Math.abs(value) <= 100_000) &&
+  [key.scaleX, key.scaleY].every(value => Number.isFinite(value) && Math.abs(value) <= 100);
 
 export function interpolateKeyframes(keys: Keyframe[], frame: number): Omit<Keyframe, 'id' | 'frame'> | null {
   if (!Array.isArray(keys) || keys.length === 0) return null;
@@ -53,7 +54,9 @@ export function interpolateKeyframes(keys: Keyframe[], frame: number): Omit<Keyf
 
 export type Transform = { x: number; y: number; rotation: number; scaleX: number; scaleY: number; opacity: number };
 const finiteObjectTransform = (key: ObjectKeyframe): boolean =>
-  [key.x, key.y, key.rotation, key.scaleX, key.scaleY, key.opacity].every(Number.isFinite);
+  [key.x, key.y, key.rotation].every(value => Number.isFinite(value) && Math.abs(value) <= 100_000) &&
+  [key.scaleX, key.scaleY].every(value => Number.isFinite(value) && Math.abs(value) <= 100) &&
+  Number.isFinite(key.opacity) && key.opacity >= 0 && key.opacity <= 1;
 
 export function interpolateObjectKeyframes(keys: ObjectKeyframe[] | undefined, frame: number, fallback: Transform): Transform {
   if (!Array.isArray(keys) || keys.length === 0) return fallback;
