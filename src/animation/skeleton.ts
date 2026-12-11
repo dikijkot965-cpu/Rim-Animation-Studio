@@ -373,13 +373,34 @@ export function evaluatePoseKeyframes(
   frame: number,
 ): SkeletonPose {
   if (!Number.isFinite(frame)) throw new TypeError('frame must be finite');
-  if (!keyframes?.length) return {};
-  const ordered = [...keyframes].sort((a, b) => a.frame - b.frame);
-  for (let index = 1; index < ordered.length; index += 1) {
-    if (ordered[index].frame === ordered[index - 1].frame) {
-      throw new RangeError(`Duplicate pose keyframe at frame ${ordered[index].frame}`);
+  if (keyframes === undefined || keyframes.length === 0) return {};
+  if (!Array.isArray(keyframes) || keyframes.length > 1000) {
+    throw new RangeError('Pose keyframes must be an array of at most 1,000 entries');
+  }
+  const seenFrames = new Set<number>();
+  for (const keyframe of keyframes) {
+    if (!keyframe || !Number.isInteger(keyframe.frame) || keyframe.frame < 1 || seenFrames.has(keyframe.frame)) {
+      throw new RangeError('Pose keyframes must use unique positive integer frames');
+    }
+    seenFrames.add(keyframe.frame);
+    if (!keyframe.pose || typeof keyframe.pose !== 'object' || Array.isArray(keyframe.pose)) {
+      throw new TypeError('Pose keyframe pose must be an object');
+    }
+    const entries = Object.entries(keyframe.pose);
+    if (entries.length > SKELETON_LIMITS.poseEntries) {
+      throw new RangeError(`Pose keyframe must not exceed ${SKELETON_LIMITS.poseEntries} bone rotations`);
+    }
+    for (const [boneId, rotation] of entries) {
+      if (!boneId || boneId.length > SKELETON_LIMITS.identifierLength ||
+          !Number.isFinite(rotation) || Math.abs(rotation) > 360_000) {
+        throw new TypeError('Pose keyframe contains an invalid bone identifier or rotation');
+      }
+    }
+    if (keyframe.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(keyframe.easing)) {
+      throw new TypeError('Unsupported pose keyframe easing');
     }
   }
+  const ordered = [...keyframes].sort((a, b) => a.frame - b.frame);
   if (frame <= ordered[0].frame) return { ...ordered[0].pose };
   const last = ordered[ordered.length - 1];
   if (frame >= last.frame) return { ...last.pose };
