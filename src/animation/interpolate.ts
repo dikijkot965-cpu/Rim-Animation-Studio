@@ -13,14 +13,19 @@ export function applyEasing(progress: number, mode: EasingMode = 'linear'): numb
   }
 }
 
-/** Ignore malformed keys; duplicate frame numbers use the last key in document order. */
+/** Enforce the same strict unique-frame contract as the headless renderer. */
 function normalizeTrack<T extends { frame: number }>(keys: readonly T[], isValid: (key: T) => boolean): T[] {
-  const byFrame = new Map<number, T>();
+  if (keys.length > 1000) throw new RangeError('Animation track exceeds the 1,000 keyframe limit');
+  const seen = new Set<number>();
   for (const key of keys) {
-    if (!key || !Number.isInteger(key.frame) || key.frame < 1 || !isValid(key)) continue;
-    byFrame.set(key.frame, key);
+    if (!key || !Number.isInteger(key.frame) || key.frame < 1) {
+      throw new TypeError('Animation keyframes must use positive integer frames');
+    }
+    if (seen.has(key.frame)) throw new RangeError(`Duplicate animation keyframe at frame ${key.frame}`);
+    seen.add(key.frame);
+    if (!isValid(key)) throw new TypeError(`Animation keyframe at frame ${key.frame} contains non-finite transform values`);
   }
-  return [...byFrame.values()].sort((a, b) => a.frame - b.frame);
+  return [...keys].sort((a, b) => a.frame - b.frame);
 }
 
 const finiteCharacterTransform = (key: Pick<Keyframe, 'x' | 'y' | 'rotation' | 'scaleX' | 'scaleY'>): boolean =>
