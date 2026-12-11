@@ -27,8 +27,9 @@ try {
   const { frameFromTimelinePosition, stepTimelineFrame, getTimelineVirtualWindow, getTimelineViewportState } =
     await import(`file://${join(out, 'animation/timeline.js')}`);
   const { evaluateSceneFrame, sortCompositorItems } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
+  const { evaluatePoseKeyframes } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes, applyEasing } = await import(`file://${join(out, 'animation/interpolate.js')}`);
-  const { evaluateCameraSettings, evaluateObjectTransform, evaluateCharacterTransform } =
+  const { evaluateCameraSettings, evaluateObjectTransform, evaluateCharacterTransform, evaluateCharacterPose } =
     await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
   const { moveCameraKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
@@ -146,6 +147,23 @@ try {
     x: 0, y: 0, zoom: 1, rotation: 0,
     keyframes: [{ frame: 1, x: 0, y: 0, zoom: 1, rotation: 0, easing: 'bounce' }],
   }, width, height, 1), /Unsupported camera keyframe easing/);
+
+  const poseTrack = [
+    { id: 'pose-a', frame: 1, pose: { root: 10, arm: 30 }, easing: 'ease-in-out' },
+    { id: 'pose-b', frame: 20, pose: { root: 350, arm: -30 } },
+  ];
+  for (const sampleFrame of [1, 5, 10.5, 20]) {
+    assert.deepEqual(evaluateCharacterPose(poseTrack, sampleFrame), evaluatePoseKeyframes(poseTrack, sampleFrame),
+      'browser and Node pose evaluators agree at frame ' + sampleFrame);
+  }
+  assert.throws(() => evaluatePoseKeyframes([{ id: 'bad', frame: 0, pose: {} }], 1), /unique positive integer frames/);
+  assert.throws(() => evaluatePoseKeyframes([{ id: 'bad', frame: 1, pose: { root: Number.NaN } }], 1), /invalid bone identifier or rotation/);
+  assert.throws(() => evaluatePoseKeyframes([{ id: 'bad', frame: 1, pose: {}, easing: 'bounce' }], 1), /Unsupported pose keyframe easing/);
+  assert.throws(() => evaluateCharacterPose([{ id: 'bad', frame: 1, pose: { root: Number.NaN } }], 1), /invalid bone identifier or rotation/);
+  assert.throws(() => evaluateCharacterPose([{ id: 'bad', frame: 1, pose: {} }], Number.NaN), /frame must be finite/);
+  assert.throws(() => evaluatePoseKeyframes(Array.from({ length: 1001 }, (_, index) => ({
+    id: 'pose-' + index, frame: index + 1, pose: {},
+  })), 1), /1,000 entries/);
 
   const world = { x: 1234.5, y: 678.25 };
   const screen = { x: 960 + (world.x - middle.x) * middle.zoom, y: 540 + (world.y - middle.y) * middle.zoom };
