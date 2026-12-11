@@ -95,6 +95,40 @@ export function evaluateObjectTransform(object, frame) {
     scaleX: lerp('scaleX'), scaleY: lerp('scaleY'), opacity: lerp('opacity'),
   };
 }
+/** Evaluate a character transform track with the same strict numeric contract as the browser evaluator. */
+export function evaluateCharacterTransform(instance, frame, fallback) {
+  const keys = instance?.keyframes ?? [];
+  if (!Array.isArray(keys) || keys.length > 1000) throw new Error('Character transform keyframes must be an array of at most 1,000 entries');
+  const seen = new Set();
+  for (const key of keys) {
+    if (!key || !Number.isInteger(key.frame) || key.frame < 1 || seen.has(key.frame)) {
+      throw new Error('Character transform keyframes must use unique positive integer frames');
+    }
+    seen.add(key.frame);
+    for (const field of ['x', 'y', 'rotation', 'scaleX', 'scaleY']) {
+      const min = field.startsWith('scale') ? -100 : -100000;
+      const max = field.startsWith('scale') ? 100 : 100000;
+      finite(key[field], 'Character keyframe ' + field, min, max);
+    }
+  }
+  if (!keys.length) return fallback;
+  const ordered = [...keys].sort((a, b) => a.frame - b.frame);
+  const at = Number.isFinite(frame) ? frame : ordered[0].frame;
+  const read = key => ({ x: key.x, y: key.y, rotation: key.rotation, scaleX: key.scaleX, scaleY: key.scaleY });
+  const first = ordered[0], last = ordered[ordered.length - 1];
+  if (at <= first.frame) return read(first);
+  if (at >= last.frame) return read(last);
+  const rightIndex = ordered.findIndex(key => key.frame >= at);
+  const left = ordered[rightIndex - 1], right = ordered[rightIndex];
+  const t = (at - left.frame) / (right.frame - left.frame);
+  const lerp = field => left[field] + (right[field] - left[field]) * t;
+  let delta = (right.rotation - left.rotation) % 360;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  return { x: lerp('x'), y: lerp('y'), rotation: left.rotation + delta * t,
+    scaleX: lerp('scaleX'), scaleY: lerp('scaleY') };
+}
+
 function makeTransform(object, transform) {
   const width = finite(object.width, 'Object width', 0, 100000);
   const height = finite(object.height, 'Object height', 0, 100000);
@@ -344,7 +378,11 @@ export function evaluateCameraSettings(camera, width, height, frame = 1) {
   const keys = [...(base.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
   if (!Number.isFinite(frame)) frame = keys[0]?.frame ?? 1;
   const seenFrames = new Set();
-  for (const key of keys) { if (!Number.isInteger(key.frame) || key.frame < 1 || seenFrames.has(key.frame)) throw new Error('Camera keyframe frames must be unique positive integers'); seenFrames.add(key.frame); }
+  for (const key of keys) {
+    if (!Number.isInteger(key.frame) || key.frame < 1 || seenFrames.has(key.frame)) throw new Error('Camera keyframe frames must be unique positive integers');
+    seenFrames.add(key.frame);
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) throw new Error('Unsupported camera keyframe easing');
+  }
   if (!keys.length) return baseSettings;
   const readKey = key => ({
     x: finite(key.x, 'Camera keyframe x', -100000, 100000),
@@ -482,32 +520,8 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
   (scene.characters ?? []).forEach((instance, index) => {
     const character = characterById.get(instance.characterId);
     if (!character?.skeleton) return;
-    const keys = [...(instance.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
-    let transform = {
-      x: width * (0.32 + index * 0.24), y: height * 0.72, rotation: 0, scaleX: 1, scaleY: 1,
-    };
-    if (keys.length) {
-      for (let keyIndex = 1; keyIndex < keys.length; keyIndex += 1) {
-        if (keys[keyIndex].frame === keys[keyIndex - 1].frame) throw new Error('Character transform keyframes must use unique frame numbers');
-      }
-      if (frame <= keys[0].frame) {
-        const { x, y, rotation, scaleX, scaleY } = keys[0];
-        transform = { x, y, rotation, scaleX, scaleY };
-      } else if (frame >= keys[keys.length - 1].frame) {
-        const { x, y, rotation, scaleX, scaleY } = keys[keys.length - 1];
-        transform = { x, y, rotation, scaleX, scaleY };
-      } else {
-        const rightIndex = keys.findIndex(key => key.frame >= frame);
-        const left = keys[rightIndex - 1];
-        const right = keys[rightIndex];
-        const t = (frame - left.frame) / (right.frame - left.frame);
-        const lerp = field => left[field] + (right[field] - left[field]) * t;
-        let delta = (right.rotation - left.rotation) % 360;
-        if (delta > 180) delta -= 360;
-        if (delta < -180) delta += 360;
-        transform = { x: lerp('x'), y: lerp('y'), rotation: left.rotation + delta * t, scaleX: lerp('scaleX'), scaleY: lerp('scaleY') };
-      }
-    }
+    const fallback = { x: width * (0.32 + index * 0.24), y: height * 0.72, rotation: 0, scaleX: 1, scaleY: 1 };
+    const transform = evaluateCharacterTransform(instance, frame, fallback);
     items.push({ kind: 'character', instance, character, transform, pose: evaluateCharacterPose(instance.poseKeyframes, frame),
       z: instance.zIndex ?? (scene.layers?.length ?? 0) + index, order: (scene.layers?.length ?? 0) + index });
   });
