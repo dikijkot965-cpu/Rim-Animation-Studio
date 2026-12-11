@@ -26,7 +26,7 @@ try {
     await import(`file://${join(out, 'animation/camera.js')}`);
   const { frameFromTimelinePosition, stepTimelineFrame, getTimelineVirtualWindow, getTimelineViewportState } =
     await import(`file://${join(out, 'animation/timeline.js')}`);
-  const { evaluateSceneFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
+  const { evaluateSceneFrame, sortCompositorItems } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes, applyEasing } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { evaluateCameraSettings, evaluateObjectTransform } =
     await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
@@ -157,6 +157,13 @@ try {
   assert.equal(stepTimelineFrame(240, 1, 240), 240);
   assert.equal(stepTimelineFrame(100, 10, 240), 110);
   assert.equal(stepTimelineFrame(Number.NaN, 1, Number.NaN), 1);
+  assert.deepEqual(sortCompositorItems([
+    { id: 'later', zIndex: 2, sourceOrder: 0 },
+    { id: 'nan-depth', zIndex: Number.NaN, sourceOrder: 2 },
+    { id: 'zero-depth', zIndex: 0, sourceOrder: 1 },
+  ]).map(item => item.id), ['zero-depth', 'nan-depth', 'later'],
+    'non-finite compositor depths use a stable zero-depth fallback');
+
   const virtualWindow = getTimelineVirtualWindow(1000, 2500, 250, 25, 4);
   assert.deepEqual(virtualWindow, { start: 96, end: 114, topSpacer: 2400, bottomSpacer: 22150 });
   assert.ok(virtualWindow.end - virtualWindow.start < 25, 'a 1,000-track timeline mounts only the visible window plus overscan');
@@ -239,6 +246,8 @@ try {
   const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
   assert.equal(evaluated, 600000);
   assert.equal(evaluateSceneFrame({ ...scene, durationFrames: 0 }, [character], 99, width, height).frame, 1);
+  assert.equal(evaluateSceneFrame({ ...scene, durationFrames: Number.NaN }, [character], 99, width, height).frame, 1);
+
 
   assert.ok(elapsedMs < 15000, `600,000 object evaluations should complete under the 15s CI budget (actual ${elapsedMs.toFixed(1)}ms)`);
   console.log(`PASS: camera/keyframe inversion, timeline bounds and 600,000 large-scene object evaluations (${elapsedMs.toFixed(1)}ms)`);
