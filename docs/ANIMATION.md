@@ -24,7 +24,7 @@ RIM Studio uses one-based integer scene frames. The editor and offline renderer 
 
 ## Scene evaluation
 
-The scene evaluator clamps valid requested frames to the scene duration. Malformed zero, negative or non-finite durations are normalized to a one-frame scene so an imported document cannot produce frame zero or a negative timeline position. Scene dimensions must remain positive finite values.
+The scene evaluator clamps valid requested frames to the scene duration. Scene duration must be an integer from 1 through 10,800 frames; malformed durations are rejected consistently by browser and Node renderers rather than silently repaired. Scene dimensions must remain positive finite values.
 
 Compositor ordering is ascending z-index, then ascending source order. Non-finite ordering metadata is treated as zero for deterministic fallback ordering.
 
