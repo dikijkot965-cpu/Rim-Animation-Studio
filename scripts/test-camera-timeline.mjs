@@ -28,6 +28,8 @@ try {
     await import(`file://${join(out, 'animation/timeline.js')}`);
   const { evaluateSceneFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes, applyEasing } = await import(`file://${join(out, 'animation/interpolate.js')}`);
+  const { evaluateCameraSettings, evaluateObjectTransform } =
+    await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
   const { moveCameraKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const width = 1920, height = 1080;
@@ -43,6 +45,11 @@ try {
     ],
   };
   const middle = evaluateCamera(camera, width, height, 51);
+  assert.deepEqual(evaluateCameraSettings(camera, width, height, 51), middle,
+    'browser and Node camera evaluators must agree for the same frame');
+  assert.deepEqual(evaluateCameraSettings(camera, width, height, Number.NaN),
+    evaluateCamera(camera, width, height, Number.NaN),
+    'browser and Node camera evaluators normalize non-finite frame requests identically');
   assert.equal(middle.x, 200);
   assert.equal(middle.y, 300);
   assert.equal(middle.zoom, 2);
@@ -86,6 +93,9 @@ try {
     { id: 'end', frame: 10, x: 100, y: 100, rotation: 180, scaleX: 2, scaleY: 2, opacity: 0.5 },
   ];
   assert.equal(interpolateObjectKeyframes(objectTrack, 5.5, baseTransform).x, 50);
+  const headlessObject = evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: objectTrack }, 5.5);
+  assert.deepEqual(headlessObject, interpolateObjectKeyframes(objectTrack, 5.5, baseTransform),
+    'browser and Node object evaluators must agree on valid transform tracks');
   assert.equal(interpolateObjectKeyframes(objectTrack, Number.NaN, baseTransform).x, 0);
   assert.equal(interpolateObjectKeyframes([], 1, baseTransform), baseTransform);
 
