@@ -29,14 +29,22 @@ function ease(progress: number, easing: CameraEasing): number {
   return t;
 }
 
-/** Invalid keys are skipped; duplicate frames resolve to the last key in source order. */
+/** Match the headless renderer: camera keys require unique positive integer frames. */
 function normalizeCameraKeys(camera: CameraSettings | undefined): NonNullable<CameraSettings['keyframes']> {
-  const byFrame = new Map<number, NonNullable<CameraSettings['keyframes']>[number]>();
-  for (const key of camera?.keyframes ?? []) {
-    if (!key || !Number.isInteger(key.frame) || key.frame < 1) continue;
-    byFrame.set(key.frame, key);
+  const keys = camera?.keyframes ?? [];
+  if (!Array.isArray(keys) || keys.length > 1000) throw new RangeError('Camera keyframes must contain at most 1,000 entries');
+  const seen = new Set<number>();
+  for (const key of keys) {
+    if (!key || !Number.isInteger(key.frame) || key.frame < 1) {
+      throw new TypeError('Camera keyframe frames must be positive integers');
+    }
+    if (seen.has(key.frame)) throw new RangeError('Camera keyframe frames must be unique positive integers');
+    seen.add(key.frame);
+    for (const value of [key.x, key.y, key.zoom, key.rotation]) {
+      if (!Number.isFinite(value)) throw new TypeError('Camera keyframe values must be finite');
+    }
   }
-  return [...byFrame.values()].sort((a, b) => a.frame - b.frame);
+  return [...keys].sort((a, b) => a.frame - b.frame);
 }
 
 /** Evaluate a camera track at an exact 1-based frame using shortest-path rotation. */
@@ -45,10 +53,10 @@ export function evaluateCamera(camera: CameraSettings | undefined, width: number
   const keys = normalizeCameraKeys(camera);
   if (!keys.length) return base;
   const safeKey = (key: typeof keys[number]) => ({
-    x: clamp(Number.isFinite(key.x) ? key.x : base.x, -100_000, 100_000),
-    y: clamp(Number.isFinite(key.y) ? key.y : base.y, -100_000, 100_000),
-    zoom: clamp(Number.isFinite(key.zoom) ? key.zoom : 1, MIN_ZOOM, MAX_ZOOM),
-    rotation: clamp(Number.isFinite(key.rotation) ? key.rotation : 0, -360, 360) });
+    x: clamp(key.x, -100_000, 100_000),
+    y: clamp(key.y, -100_000, 100_000),
+    zoom: clamp(key.zoom, MIN_ZOOM, MAX_ZOOM),
+    rotation: clamp(key.rotation, -360, 360) });
   const at = Number.isFinite(frame) ? frame : keys[0].frame;
   const first = keys[0], last = keys[keys.length - 1];
   if (at <= first.frame) return { ...base, ...safeKey(first) };
