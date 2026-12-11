@@ -66,5 +66,5 @@ test('authorization consent page escapes the client label and binds the request 
   assert.match(html, /Telegram/);
   assert.match(html, /секретную фразу/);
   assert.doesNotMatch(html, /type="password"/);
-  assert.doesNotMatch(html, /auth\\/v1\\/token/);
+  assert.equal(html.includes('/auth/v1/token'), false);
 });
