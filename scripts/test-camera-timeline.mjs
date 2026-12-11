@@ -27,6 +27,7 @@ try {
   const { frameFromTimelinePosition, stepTimelineFrame, getTimelineVirtualWindow, getTimelineViewportState } =
     await import(`file://${join(out, 'animation/timeline.js')}`);
   const { evaluateSceneFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
+  const { interpolateKeyframes, interpolateObjectKeyframes, applyEasing } = await import(`file://${join(out, 'animation/interpolate.js')}`);
   const { moveCameraKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const width = 1920, height = 1080;
@@ -49,6 +50,41 @@ try {
   assert.deepEqual(evaluateCamera(camera, width, height, 1), { x: 100, y: 200, zoom: 1, rotation: 350, keyframes: camera.keyframes });
   assert.equal(evaluateCamera(camera, width, height, 101).rotation, 10);
   assert.equal(evaluateCamera(camera, width, height, 1000).zoom, 3);
+
+  const duplicateCamera = { x: 0, y: 0, zoom: 1, rotation: 0, keyframes: [
+    { id: 'later', frame: 10, x: 100, y: 100, zoom: 2, rotation: 90 },
+    { id: 'first', frame: 1, x: 0, y: 0, zoom: 1, rotation: 0 },
+    { id: 'last-wins', frame: 10, x: 200, y: 200, zoom: 3, rotation: 180 },
+    { id: 'invalid', frame: 20, x: Number.NaN, y: 0, zoom: 1, rotation: 0 },
+  ] };
+  assert.equal(evaluateCamera(duplicateCamera, width, height, 10).x, 200);
+  assert.equal(evaluateCamera(duplicateCamera, width, height, Number.NaN).x, 0);
+  assert.deepEqual(defaultCamera(Number.NaN, 0), { x: 0.5, y: 0.5, zoom: 1, rotation: 0 });
+
+  const baseTransform = { x: 7, y: 8, rotation: 9, scaleX: 1, scaleY: 1, opacity: 1 };
+  const objectTrack = [
+    { id: 'end', frame: 10, x: 100, y: 100, rotation: 180, scaleX: 2, scaleY: 2, opacity: 0.5 },
+    { id: 'start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+    { id: 'duplicate-last', frame: 10, x: 200, y: 200, rotation: 270, scaleX: 3, scaleY: 3, opacity: 0.25 },
+    { id: 'invalid-frame', frame: Number.NaN, x: 999, y: 999, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+    { id: 'invalid-value', frame: 20, x: Number.NaN, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+  ];
+  const objectMid = interpolateObjectKeyframes(objectTrack, 5.5, baseTransform);
+  assert.equal(objectMid.x, 100);
+  assert.equal(objectMid.opacity, 0.625);
+  assert.equal(interpolateObjectKeyframes(objectTrack, Number.NaN, baseTransform).x, 0);
+  assert.deepEqual(interpolateObjectKeyframes([{ id: 'bad', frame: 1, x: Number.NaN, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 }], 1, baseTransform), baseTransform);
+
+  const characterTrack = [
+    { id: 'end', frame: 20, x: 20, y: 40, rotation: 350, scaleX: 2, scaleY: 2 },
+    { id: 'start', frame: 1, x: 0, y: 0, rotation: 10, scaleX: 1, scaleY: 1 },
+    { id: 'duplicate-last', frame: 20, x: 40, y: 80, rotation: 10, scaleX: 3, scaleY: 3 },
+  ];
+  assert.equal(interpolateKeyframes(characterTrack, 20).x, 40);
+  assert.equal(interpolateKeyframes(characterTrack, Number.NaN).x, 0);
+  assert.equal(interpolateKeyframes([], 1), null);
+  assert.equal(applyEasing(Number.NaN), 0);
+
 
   const world = { x: 1234.5, y: 678.25 };
   const screen = { x: 960 + (world.x - middle.x) * middle.zoom, y: 540 + (world.y - middle.y) * middle.zoom };
@@ -167,6 +203,8 @@ try {
   }
   const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
   assert.equal(evaluated, 600000);
+  assert.equal(evaluateSceneFrame({ ...scene, durationFrames: 0 }, [character], 99, width, height).frame, 1);
+
   assert.ok(elapsedMs < 15000, `600,000 object evaluations should complete under the 15s CI budget (actual ${elapsedMs.toFixed(1)}ms)`);
   console.log(`PASS: camera/keyframe inversion, timeline bounds and 600,000 large-scene object evaluations (${elapsedMs.toFixed(1)}ms)`);
 } finally {
