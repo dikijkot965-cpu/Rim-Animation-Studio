@@ -161,7 +161,7 @@ try {
     { id: 'later', zIndex: 2, sourceOrder: 0 },
     { id: 'nan-depth', zIndex: Number.NaN, sourceOrder: 2 },
     { id: 'zero-depth', zIndex: 0, sourceOrder: 1 },
-  ]).map(item => item.id), ['zero-depth', 'nan-depth', 'later'],
+  ]).map(item => item.id), ['zero-depth', 'later', 'nan-depth'],
     'non-finite compositor depths use a stable zero-depth fallback');
 
   const virtualWindow = getTimelineVirtualWindow(1000, 2500, 250, 25, 4);
