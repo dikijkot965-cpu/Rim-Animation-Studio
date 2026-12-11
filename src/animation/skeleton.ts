@@ -373,10 +373,11 @@ export function evaluatePoseKeyframes(
   frame: number,
 ): SkeletonPose {
   if (!Number.isFinite(frame)) throw new TypeError('frame must be finite');
-  if (keyframes === undefined || keyframes.length === 0) return {};
+  if (keyframes === undefined) return {};
   if (!Array.isArray(keyframes) || keyframes.length > 1000) {
     throw new RangeError('Pose keyframes must be an array of at most 1,000 entries');
   }
+  if (keyframes.length === 0) return {};
   const seenFrames = new Set<number>();
   for (const keyframe of keyframes) {
     if (!keyframe || !Number.isInteger(keyframe.frame) || keyframe.frame < 1 || seenFrames.has(keyframe.frame)) {
