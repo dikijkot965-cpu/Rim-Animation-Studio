@@ -20,7 +20,7 @@ RIM Studio uses one-based integer scene frames. The editor and offline renderer 
 - Supported easing curves: linear, ease-in, ease-out and ease-in-out.
 - Rotation follows the shortest angular path.
 - Values before the first key and after the last key hold the endpoint value.
-- A non-finite requested frame is normalized to the first valid frame by the camera evaluator; scene evaluation rejects non-finite requested frames.
+- A non-finite requested frame is normalized to the first valid key by the camera and object transform evaluators; scene evaluation rejects non-finite requested frames.
 
 ## Scene evaluation
 
