@@ -40,8 +40,11 @@ function normalizeCameraKeys(camera: CameraSettings | undefined): NonNullable<Ca
     }
     if (seen.has(key.frame)) throw new RangeError('Camera keyframe frames must be unique positive integers');
     seen.add(key.frame);
-    for (const value of [key.x, key.y, key.zoom, key.rotation]) {
-      if (!Number.isFinite(value)) throw new TypeError('Camera keyframe values must be finite');
+    if (![key.x, key.y, key.zoom, key.rotation].every(Number.isFinite) ||
+        Math.abs(key.x) > 100_000 || Math.abs(key.y) > 100_000 ||
+        key.zoom < MIN_ZOOM || key.zoom > MAX_ZOOM ||
+        key.rotation < -360 || key.rotation > 360) {
+      throw new RangeError('Camera keyframe values are outside the supported numeric range');
     }
   }
   return [...keys].sort((a, b) => a.frame - b.frame);
