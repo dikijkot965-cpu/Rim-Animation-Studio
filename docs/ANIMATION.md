@@ -26,7 +26,7 @@ RIM Studio uses one-based integer scene frames. The editor and offline renderer 
 
 The scene evaluator clamps valid requested frames to the scene duration. Scene duration must be an integer from 1 through 10,800 frames; malformed durations are rejected consistently by browser and Node renderers rather than silently repaired. Scene dimensions must remain positive finite values.
 
-Compositor ordering is ascending z-index, then ascending source order. Non-finite ordering metadata is treated as zero for deterministic fallback ordering.
+Compositor ordering is ascending z-index, then ascending source order. When z-index comparison is non-finite, source order provides the deterministic fallback, matching the Node compositor.
 
 ## Regression coverage
 
