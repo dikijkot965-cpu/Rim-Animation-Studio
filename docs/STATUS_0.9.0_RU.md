@@ -1,9 +1,9 @@
 # RIM Animation Studio — актуальный технический статус
 
-**Срез:** 2026-12-09 · distributed rendering, durable source cleanup and scheduled free worker milestone  
+**Срез:** 2026-12-11 · repository audit, OAuth permission hardening and distributed render status reconciliation  
 **Версия:** 0.9.0 development snapshot  
 **Основная ветка:** `main`  
-**Срез HEAD при подготовке документа:** `c90779c256a0e721b6980ca21f4cfd7e79034b91`
+**Срез HEAD при подготовке документа:** `84721c20a3c4ad3987b723bfd8c149ae5d1ad510`
 
 > Документ заменяет устаревший срез от 2026-12-06. Наличие UI или исходного кода не считается доказательством производственной готовности: статус каждой подсистемы ниже отделяет реализованный код, автоматические проверки и непроверенные внешние зависимости.
 
@@ -64,7 +64,7 @@ RIM Animation Studio уже является работающим 2D-редак�
 Распределённая очередь использует lease/heartbeat, ограничение попыток, idempotency, проверку namespace путей и worker-side проверку PNG-размеров. Worker умеет загружать результат в приватное хранилище.
 
 **Операционные границы:**
-- GitHub Actions worker запускается по расписанию каждые 15 минут и вручную; он использует бесплатный ephemeral runner публичного репозитория, автоматически останавливается после 90 секунд простоя и ограничен 55 минутами. Это пакетная обработка, не постоянно работающий сервер и не real-time SLA.
+- GitHub Actions worker запускается по расписанию каждые 5 минут и вручную; он использует бесплатный ephemeral runner публичного репозитория, автоматически останавливается после 90 секунд простоя и ограничен 55 минутами. Это пакетная обработка, не постоянно работающий сервер и не real-time SLA.
 - Для непрерывной обработки очереди нужен отдельный постоянно работающий worker deployment. Бесплатный scheduled workflow обрабатывает очередь только при наличии repository secrets `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`; при их отсутствии cron-run корректно пропускает работу.
 - Наличие workflow не подтверждает наличие секретов `RIM_STUDIO_SUPABASE_URL` и `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`; их наличие не было доступно для проверки. Секреты не запрашивались и не выводились в логи.
 - Реальный authenticated Supabase render job ещё не был выполнен с пользовательской сессией.
@@ -73,7 +73,7 @@ RIM Animation Studio уже является работающим 2D-редак�
 
 ### Полный Node.js MCP server
 
-`services/mcp-server/server.mjs` предоставляет **42 уникальных инструмента**, локальный stdio и stateless Streamable HTTP:
+`services/mcp-server/server.mjs` предоставляет **43 уникальных инструмента**, локальный stdio и stateless Streamable HTTP:
 - чтение проектов, сцен, Character DNA и ревизий;
 - создание и изменение Character DNA, явный Character Lock;
 - создание/удаление экземпляров персонажей в сценах;
@@ -89,11 +89,11 @@ HTTP transport поддерживает раздельные Bearer credentials:
 
 ### Удалённый Supabase MCP endpoint
 
-<badge color="success">ACTIVE · version 7 · personal MCP key / user JWT</badge>
+<badge color="success">ACTIVE · version 15 · personal MCP key / user JWT</badge>
 
 `https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp`
 
-Развёрнута Edge Function `studio-mcp`, которая поддерживает MCP JSON-RPC по HTTP POST и предоставляет 24 инструмента:
+Развёрнута Edge Function `studio-mcp`, которая поддерживает MCP JSON-RPC по HTTP POST и предоставляет 26 инструментов:
 - project list/read/write и immutable revision list/restore;
 - чтение сцен и Character DNA;
 - создание/изменение Character DNA и Character Lock;
@@ -123,10 +123,11 @@ HTTP transport поддерживает раздельные Bearer credentials:
 
 ## 6. Проверки и подтверждённые результаты
 
-Последний полностью успешный комплексный CI на момент этого среза:
+Последний ранее подтверждённый полностью успешный комплексный CI:
 
 - **Workflow #681:** [успешный запуск](https://github.com/dikijkot965-cpu/Rim-Animation-Studio/actions/runs/48250979021)
 - **Проверенный commit:** `c90779c256a0e721b6980ca21f4cfd7e79034b91`
+- **Текущий HEAD:** `84721c20a3c4ad3987b723bfd8c149ae5d1ad510`; проверка push workflow для этого SHA завершилась со статусом `cancelled`. Поэтому CI #681 не считается подтверждением текущего HEAD. Требуется новый полный запуск.
 - Deno typecheck для Supabase remote MCP: PASS.
 - Remote MCP core tests: PASS (project schema parity, user scoping, revisions, SHA-256, Character DNA lifecycle, lock and animation).
 - Core/worker/MCP/browser pixel-diff tests: PASS.
