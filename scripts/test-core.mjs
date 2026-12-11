@@ -712,7 +712,7 @@ try {
     'project import rejects character transform tracks exceeding 1,000 keyframes');
   const oversizedPoseProject = { ...rigProject, scenes: [{ ...rigScene, durationFrames: 2000,
     characters: [{ ...rigScene.characters[0], poseKeyframes: Array.from({ length: 1001 }, (_, index) => ({
-      id: 'pose-key-' + index, frame: index + 1, pose: { pelvis: 0 },
+      id: 'pose-key-' + index, frame: index + 1, pose: {},
     })) }] }] };
   assert.equal(projectSchema.safeParse(oversizedPoseProject).success, false,
     'project import rejects character pose tracks exceeding 1,000 keyframes');
@@ -720,8 +720,12 @@ try {
     ...rigScene.characters[0], poseKeyframes: [{ id: 'too-many-bones', frame: 1,
       pose: Object.fromEntries(Array.from({ length: 257 }, (_, index) => ['bone-' + index, 0])) }],
   }] }] };
-  assert.equal(projectSchema.safeParse(oversizedPoseMap).success, false,
+  const oversizedPoseMapResult = projectSchema.safeParse(oversizedPoseMap);
+  assert.equal(oversizedPoseMapResult.success, false,
     'project import rejects pose maps exceeding 256 bone rotations');
+  assert.ok(!oversizedPoseMapResult.success && oversizedPoseMapResult.error.issues.some(issue =>
+    issue.message === 'A pose keyframe cannot exceed 256 bone rotations'),
+  'pose map rejection must come from the explicit 256-entry bound');
   const outOfRangeCharacterKeys = { ...rigProject, scenes: [{ ...rigScene, characters: [{ ...rigScene.characters[0], keyframes: [{ id: 'a', frame: rigScene.durationFrames + 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }] }] }] };
   assert.equal(projectSchema.safeParse(outOfRangeCharacterKeys).success, false, 'project import rejects character transform keys beyond scene duration');
   assert.equal(projectSchema.safeParse(createProject('Legacy schema-v1 project')).success, true, 'older projects without skeleton fields remain valid');
