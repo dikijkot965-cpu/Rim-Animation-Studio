@@ -66,6 +66,11 @@ export default {
       });
       const response = await fetch(forwarded);
       const responseHeaders = new Headers(response.headers);
+      // The OAuth authorize route is an HTML document. Enforce UTF-8 at the public edge
+      // even if an upstream deployment accidentally labels the body as JSON or text.
+      if (request.method === 'GET' && url.pathname === MCP_PREFIX + '/oauth/authorize' && response.status === 200) {
+        responseHeaders.set('content-type', 'text/html; charset=utf-8');
+      }
       responseHeaders.set('cache-control', 'no-store');
       responseHeaders.set('x-content-type-options', 'nosniff');
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers: responseHeaders });
