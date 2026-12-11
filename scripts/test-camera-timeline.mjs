@@ -35,6 +35,9 @@ try {
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const width = 1920, height = 1080;
   assert.deepEqual(defaultCamera(width, height), { x: 960, y: 540, zoom: 1, rotation: 0 });
+  assert.throws(() => evaluateCamera({ x: 0, y: 0, zoom: 1, rotation: 0,
+    keyframes: [{ frame: 1, x: 0, y: 0, zoom: 1, rotation: 0, easing: 'bounce' }] }, width, height, 1),
+  /Unsupported camera keyframe easing/);
   assert.deepEqual(resolveCamera({ x: Infinity, y: NaN, zoom: 99, rotation: -999 }, width, height),
     { x: 960, y: 540, zoom: 8, rotation: -360 });
 
