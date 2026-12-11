@@ -74,6 +74,13 @@ try {
   assert.throws(() => interpolateObjectKeyframes([
     { id: 'invalid', frame: 1, x: Number.NaN, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
   ], 1, baseTransform), /non-finite transform/);
+  assert.throws(() => interpolateObjectKeyframes([
+    { id: 'invalid-frame', frame: 1.5, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+  ], 1, baseTransform), /positive integer frames/);
+  assert.throws(() => interpolateObjectKeyframes([
+    { id: 'invalid-opacity', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 2 },
+  ], 1, baseTransform), /non-finite transform/);
+
   const objectTrack = [
     { id: 'start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
     { id: 'end', frame: 10, x: 100, y: 100, rotation: 180, scaleX: 2, scaleY: 2, opacity: 0.5 },
