@@ -341,6 +341,7 @@ export function evaluateCameraSettings(camera, width, height, frame = 1) {
   };
   if (base.keyframes !== undefined && (!Array.isArray(base.keyframes) || base.keyframes.length > 1000)) throw new Error('Camera keyframes must be an array of at most 1,000 entries');
   const keys = [...(base.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
+  if (!Number.isFinite(frame)) frame = keys[0]?.frame ?? 1;
   const seenFrames = new Set();
   for (const key of keys) { if (!Number.isInteger(key.frame) || key.frame < 1 || seenFrames.has(key.frame)) throw new Error('Camera keyframe frames must be unique positive integers'); seenFrames.add(key.frame); }
   if (!keys.length) return baseSettings;
