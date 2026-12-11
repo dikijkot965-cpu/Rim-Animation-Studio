@@ -4,6 +4,10 @@
 
 A modular 2D animation production environment built with React, TypeScript, Canvas 2D, SVG geometry and independent Node.js rendering services.
 
+## Documentation
+
+- [Animation evaluation contract](docs/ANIMATION.md)
+
 ## Live application
 
 https://dikijkot965-cpu.github.io/Rim-Animation-Studio/
