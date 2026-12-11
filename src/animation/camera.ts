@@ -31,7 +31,8 @@ function ease(progress: number, easing: CameraEasing): number {
 
 /** Match the headless renderer: camera keys require unique positive integer frames. */
 function normalizeCameraKeys(camera: CameraSettings | undefined): NonNullable<CameraSettings['keyframes']> {
-  const keys = camera?.keyframes ?? [];
+  const keys = camera?.keyframes;
+  if (keys === undefined) return [];
   if (!Array.isArray(keys) || keys.length > 1000) throw new RangeError('Camera keyframes must contain at most 1,000 entries');
   const seen = new Set<number>();
   for (const key of keys) {
@@ -40,6 +41,9 @@ function normalizeCameraKeys(camera: CameraSettings | undefined): NonNullable<Ca
     }
     if (seen.has(key.frame)) throw new RangeError('Camera keyframe frames must be unique positive integers');
     seen.add(key.frame);
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) {
+      throw new TypeError('Unsupported camera keyframe easing');
+    }
     if (![key.x, key.y, key.zoom, key.rotation].every(Number.isFinite) ||
         Math.abs(key.x) > 100_000 || Math.abs(key.y) > 100_000 ||
         key.zoom < MIN_ZOOM || key.zoom > MAX_ZOOM ||
