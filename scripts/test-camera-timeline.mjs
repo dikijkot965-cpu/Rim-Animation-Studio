@@ -28,7 +28,7 @@ try {
     await import(`file://${join(out, 'animation/timeline.js')}`);
   const { evaluateSceneFrame, sortCompositorItems } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { interpolateKeyframes, interpolateObjectKeyframes, applyEasing } = await import(`file://${join(out, 'animation/interpolate.js')}`);
-  const { evaluateCameraSettings, evaluateObjectTransform } =
+  const { evaluateCameraSettings, evaluateObjectTransform, evaluateCharacterTransform } =
     await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
   const { moveCameraKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
@@ -120,6 +120,32 @@ try {
   assert.throws(() => interpolateKeyframes([
     ...characterTrack, { ...characterTrack[1], id: 'duplicate' },
   ], 5), /Duplicate animation keyframe/);
+
+  const characterFallback = { x: 8, y: 9, rotation: 0, scaleX: 1, scaleY: 1 };
+  const characterInstance = { keyframes: characterTrack };
+  for (const sampleFrame of [1, 5, 10.5, 20, Number.NaN]) {
+    const browserTransform = interpolateKeyframes(characterTrack, sampleFrame);
+    const nodeTransform = evaluateCharacterTransform(characterInstance, sampleFrame, characterFallback);
+    assert.deepEqual(nodeTransform, browserTransform,
+      'browser and Node character transform evaluators agree at frame ' + sampleFrame);
+  }
+  assert.deepEqual(evaluateCharacterTransform({ keyframes: [] }, 8, characterFallback), characterFallback);
+  assert.throws(() => evaluateCharacterTransform({ keyframes: [
+    ...characterTrack, { ...characterTrack[1], id: 'duplicate' },
+  ] }, 5, characterFallback), /unique positive integer frames/);
+  assert.throws(() => evaluateCharacterTransform({ keyframes: [
+    { ...characterTrack[0], frame: 0 },
+  ] }, 5, characterFallback), /unique positive integer frames/);
+  assert.throws(() => evaluateCharacterTransform({ keyframes: [
+    { ...characterTrack[0], x: Number.NaN },
+  ] }, 5, characterFallback), /outside the rasterizer limits/);
+  assert.throws(() => evaluateCharacterTransform({ keyframes: Array.from({ length: 1001 }, (_, index) => ({
+    ...characterTrack[0], id: 'key-' + index, frame: index + 1,
+  })) }, 5, characterFallback), /1,000 entries/);
+  assert.throws(() => evaluateCameraSettings({
+    x: 0, y: 0, zoom: 1, rotation: 0,
+    keyframes: [{ frame: 1, x: 0, y: 0, zoom: 1, rotation: 0, easing: 'bounce' }],
+  }, width, height, 1), /Unsupported camera keyframe easing/);
 
   const world = { x: 1234.5, y: 678.25 };
   const screen = { x: 960 + (world.x - middle.x) * middle.zoom, y: 540 + (world.y - middle.y) * middle.zoom };
