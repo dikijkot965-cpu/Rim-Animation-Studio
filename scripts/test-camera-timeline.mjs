@@ -66,6 +66,7 @@ try {
     { id: 'duplicate', frame: 10, x: 200, y: 200, zoom: 3, rotation: 180 },
   ] };
   assert.throws(() => evaluateCamera(duplicateCamera, width, height, 10), /unique positive integers/);
+  assert.throws(() => evaluateCameraSettings(duplicateCamera, width, height, 10), /unique positive integers/);
   assert.throws(() => evaluateCamera({ ...duplicateCamera, keyframes: [
     { id: 'invalid', frame: 1, x: Number.NaN, y: 0, zoom: 1, rotation: 0 },
   ] }, width, height, 1), /finite/);
@@ -80,6 +81,8 @@ try {
     { id: 'duplicate', frame: 10, x: 200, y: 200, rotation: 270, scaleX: 3, scaleY: 3, opacity: 0.25 },
   ];
   assert.throws(() => interpolateObjectKeyframes(duplicateObjectTrack, 5.5, baseTransform), /Duplicate animation keyframe/);
+  assert.throws(() => evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: duplicateObjectTrack }, 5.5),
+    /unique positive integer frames/);
   assert.throws(() => interpolateObjectKeyframes([
     { id: 'invalid', frame: 1, x: Number.NaN, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
   ], 1, baseTransform), /non-finite transform/);
@@ -102,6 +105,8 @@ try {
       'browser and Node object evaluators must agree for ' + field);
   }
   assert.equal(interpolateObjectKeyframes(objectTrack, Number.NaN, baseTransform).x, 0);
+  assert.equal(evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: objectTrack }, Number.NaN).x, 0,
+    'browser and Node evaluators normalize non-finite frame requests identically');
   assert.equal(interpolateObjectKeyframes([], 1, baseTransform), baseTransform);
 
   const characterTrack = [
