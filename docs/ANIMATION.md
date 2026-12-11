@@ -9,9 +9,11 @@ RIM Studio uses one-based integer scene frames. The editor and offline renderer 
 - Keyframe frame numbers are positive integers.
 - A track may contain at most 1,000 keyframes.
 - Frame numbers must be unique within a track. Duplicate frames are rejected instead of being silently reordered or resolved differently by separate renderers.
-- Transform values must be finite and within the renderer's documented numeric bounds.
+- Character and object transform values must be finite and within the renderer's documented numeric bounds.
+- Character pose tracks follow the same 1,000-key and unique positive-frame limits; each pose is a bounded map of finite bone rotations with a supported easing mode.
 - Object opacity is in the inclusive range 0–1; object scale is bounded to ±100.
 - Camera zoom is in the range 0.1–8; camera rotation is bounded to ±360 degrees.
+- Character transform scales are bounded to ±100; pose identifiers and pose entry counts are bounded before interpolation.
 - Invalid tracks fail explicitly. They must not leak NaN or Infinity into Canvas transforms or exported pixels.
 
 ## Interpolation
@@ -34,6 +36,6 @@ Run:
 
 `npm run test:camera`
 
-This suite covers camera forward/inverse transforms, camera keyframe interpolation, timeline navigation and virtualization, deterministic scene ordering, large-scene evaluation, malformed frame tracks and one-based duration bounds.
+This suite covers camera forward/inverse transforms, camera keyframe interpolation, character transform and pose parity between browser and Node, malformed/oversized tracks, timeline navigation and virtualization, deterministic scene ordering, large-scene evaluation and one-based duration bounds.
 
 Run `npm run test:all` for the full regression suite, including browser Canvas versus Node PNG parity. A passing math suite does not replace the Pixel-Diff browser/export test.
