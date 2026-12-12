@@ -412,6 +412,23 @@ try {
   assert.equal(projectSchema.safeParse(duplicateObjectIdProject).success, false, 'project import rejects duplicate drawing object identifiers within a scene');
   const outOfRangeObjectKeyProject = { ...withObject, scenes: withObject.scenes.map(scene => ({ ...scene, layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer, objects: [{ ...drawing, keyframes: [{ ...schemaKey, frame: scene.durationFrames + 1 }] }] } : layer) })) };
   assert.equal(projectSchema.safeParse(outOfRangeObjectKeyProject).success, false, 'project import rejects object keys beyond scene duration');
+  const invalidObjectScaleProject = { ...withObject, scenes: withObject.scenes.map(scene => ({
+    ...scene, layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer,
+      objects: [{ ...drawing, keyframes: [{ ...schemaKey, scaleX: 0 }] }],
+    } : layer),
+  })) };
+  assert.equal(projectSchema.safeParse(invalidObjectScaleProject).success, false,
+    'project import rejects zero object keyframe scale');
+  const oversizedObjectTrackProject = { ...withObject, scenes: withObject.scenes.map(scene => ({
+    ...scene, durationFrames: 2000,
+    layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer, objects: [{
+      ...drawing, keyframes: Array.from({ length: 1001 }, (_, index) => ({ ...schemaKey, id: 'object-key-' + index, frame: index + 1 })),
+    }] } : layer),
+  })) };
+  assert.equal(projectSchema.safeParse(oversizedObjectTrackProject).success, false,
+    'project import rejects object tracks exceeding 1,000 keyframes');
+  assert.equal(projectSchema.safeParse({ ...mutationBase, scenes: [{ ...mutationScene, durationFrames: 10_801 }] }).success, false,
+    'project import rejects scene durations beyond the renderer limit');
   assert.equal(addObjectKeyframe(withObject, mutationScene.id, drawing.id, mutationScene.durationFrames + 1), withObject, 'object key creation is bounded by scene duration');
   assert.equal(updateObjectPropertiesAtFrame(withObject, mutationScene.id, mutationLayer.id, drawing.id, mutationScene.durationFrames + 1, { x: 99 }), withObject, 'object edits cannot create out-of-range keys');
   assert.equal(moveObjectAtFrame(withObject, mutationScene.id, mutationLayer.id, drawing.id, mutationScene.durationFrames + 1, 1, 1), withObject, 'object movement cannot create out-of-range keys');
@@ -693,6 +710,29 @@ try {
 
   const duplicateCharacterKeys = { ...rigProject, scenes: [{ ...rigScene, characters: [{ ...rigScene.characters[0], keyframes: [{ id: 'a', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }, { id: 'b', frame: 1, x: 1, y: 1, rotation: 0, scaleX: 1, scaleY: 1 }] }] }] };
   assert.equal(projectSchema.safeParse(duplicateCharacterKeys).success, false, 'project import rejects duplicate character transform frames');
+  const oversizedCharacterTrack = Array.from({ length: 1001 }, (_, index) => ({
+    id: 'character-key-' + index, frame: index + 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1,
+  }));
+  const oversizedCharacterProject = { ...rigProject, scenes: [{ ...rigScene, durationFrames: 2000,
+    characters: [{ ...rigScene.characters[0], keyframes: oversizedCharacterTrack }] }] };
+  assert.equal(projectSchema.safeParse(oversizedCharacterProject).success, false,
+    'project import rejects character transform tracks exceeding 1,000 keyframes');
+  const oversizedPoseProject = { ...rigProject, scenes: [{ ...rigScene, durationFrames: 2000,
+    characters: [{ ...rigScene.characters[0], poseKeyframes: Array.from({ length: 1001 }, (_, index) => ({
+      id: 'pose-key-' + index, frame: index + 1, pose: {},
+    })) }] }] };
+  assert.equal(projectSchema.safeParse(oversizedPoseProject).success, false,
+    'project import rejects character pose tracks exceeding 1,000 keyframes');
+  const oversizedPoseMap = { ...rigProject, scenes: [{ ...rigScene, characters: [{
+    ...rigScene.characters[0], poseKeyframes: [{ id: 'too-many-bones', frame: 1,
+      pose: Object.fromEntries(Array.from({ length: 257 }, (_, index) => ['bone-' + index, 0])) }],
+  }] }] };
+  const oversizedPoseMapResult = projectSchema.safeParse(oversizedPoseMap);
+  assert.equal(oversizedPoseMapResult.success, false,
+    'project import rejects pose maps exceeding 256 bone rotations');
+  assert.ok(!oversizedPoseMapResult.success && oversizedPoseMapResult.error.issues.some(issue =>
+    issue.message === 'A pose keyframe cannot exceed 256 bone rotations'),
+  'pose map rejection must come from the explicit 256-entry bound');
   const outOfRangeCharacterKeys = { ...rigProject, scenes: [{ ...rigScene, characters: [{ ...rigScene.characters[0], keyframes: [{ id: 'a', frame: rigScene.durationFrames + 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }] }] }] };
   assert.equal(projectSchema.safeParse(outOfRangeCharacterKeys).success, false, 'project import rejects character transform keys beyond scene duration');
   assert.equal(projectSchema.safeParse(createProject('Legacy schema-v1 project')).success, true, 'older projects without skeleton fields remain valid');
@@ -753,7 +793,7 @@ try {
   assert.throws(() => evaluatePoseKeyframes([
     { id: 'a', frame: 4, pose: {} },
     { id: 'b', frame: 4, pose: {} },
-  ], 4), /Duplicate pose keyframe/);
+  ], 4), /unique positive integer frames/);
 
   const cyclicRig = {
     rootBoneId: 'a',
