@@ -786,7 +786,7 @@ try {
   assert.throws(() => evaluatePoseKeyframes([
     { id: 'a', frame: 4, pose: {} },
     { id: 'b', frame: 4, pose: {} },
-  ], 4), /Duplicate pose keyframe/);
+  ], 4), /unique positive integer frames/);
 
   const cyclicRig = {
     rootBoneId: 'a',
