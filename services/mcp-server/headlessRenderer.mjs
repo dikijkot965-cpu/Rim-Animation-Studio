@@ -72,7 +72,9 @@ export function evaluateObjectTransform(object, frame) {
   for (const key of keys) {
     if (!Number.isInteger(key.frame) || key.frame < 1 || seen.has(key.frame)) throw new Error('Object keyframes must use unique positive integer frames');
     seen.add(key.frame);
-    for (const field of ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'opacity']) finite(key[field], 'Keyframe ' + field, field === 'opacity' ? 0 : field.startsWith('scale') ? -100 : -100000, field === 'opacity' ? 1 : field.startsWith('scale') ? 100 : 100000);
+    for (const field of ['x', 'y', 'rotation', 'opacity']) finite(key[field], 'Keyframe ' + field, field === 'opacity' ? 0 : -100000, field === 'opacity' ? 1 : 100000);
+    finite(key.scaleX, 'Keyframe scaleX', Number.MIN_VALUE, 100);
+    finite(key.scaleY, 'Keyframe scaleY', Number.MIN_VALUE, 100);
     if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) throw new Error('Unsupported keyframe easing');
   }
   if (frame <= keys[0].frame) return { ...base, ...keys[0] };
