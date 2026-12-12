@@ -382,6 +382,10 @@ export function evaluateCameraSettings(camera, width, height, frame = 1) {
     if (!Number.isInteger(key.frame) || key.frame < 1 || seenFrames.has(key.frame)) throw new Error('Camera keyframe frames must be unique positive integers');
     seenFrames.add(key.frame);
     if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) throw new Error('Unsupported camera keyframe easing');
+    finite(key.x, 'Camera keyframe x', -100000, 100000);
+    finite(key.y, 'Camera keyframe y', -100000, 100000);
+    finite(key.zoom, 'Camera keyframe zoom', 0.1, 8);
+    finite(key.rotation, 'Camera keyframe rotation', -360, 360);
   }
   if (!keys.length) return baseSettings;
   const readKey = key => ({
