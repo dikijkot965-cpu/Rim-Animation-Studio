@@ -412,6 +412,13 @@ try {
   assert.equal(projectSchema.safeParse(duplicateObjectIdProject).success, false, 'project import rejects duplicate drawing object identifiers within a scene');
   const outOfRangeObjectKeyProject = { ...withObject, scenes: withObject.scenes.map(scene => ({ ...scene, layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer, objects: [{ ...drawing, keyframes: [{ ...schemaKey, frame: scene.durationFrames + 1 }] }] } : layer) })) };
   assert.equal(projectSchema.safeParse(outOfRangeObjectKeyProject).success, false, 'project import rejects object keys beyond scene duration');
+  const invalidObjectScaleProject = { ...withObject, scenes: withObject.scenes.map(scene => ({
+    ...scene, layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer,
+      objects: [{ ...drawing, keyframes: [{ ...schemaKey, scaleX: 0 }] }],
+    } : layer),
+  })) };
+  assert.equal(projectSchema.safeParse(invalidObjectScaleProject).success, false,
+    'project import rejects zero object keyframe scale');
   const oversizedObjectTrackProject = { ...withObject, scenes: withObject.scenes.map(scene => ({
     ...scene, durationFrames: 2000,
     layers: scene.layers.map(layer => layer.id === mutationLayer.id ? { ...layer, objects: [{
