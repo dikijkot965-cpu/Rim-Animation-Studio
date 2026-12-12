@@ -11,9 +11,10 @@ RIM Studio uses one-based integer scene frames. The editor and offline renderer 
 - Frame numbers must be unique within a track. Duplicate frames are rejected instead of being silently reordered or resolved differently by separate renderers.
 - Character and object transform values must be finite and within the renderer's documented numeric bounds.
 - Character pose tracks follow the same 1,000-key and unique positive-frame limits; each pose is a bounded map of finite bone rotations with a supported easing mode.
-- Object opacity is in the inclusive range 0–1; object scale is bounded to ±100.
-- Camera zoom is in the range 0.1–8; camera rotation is bounded to ±360 degrees.
+- Object opacity is in the inclusive range 0–1; object scale must be positive and no greater than 100.
+- Camera zoom is in the range 0.1–8; camera rotation is bounded to ±360 degrees. Every camera key is validated before selecting the requested frame, including keys outside the active interpolation segment.
 - Character transform scales are bounded to ±100; pose identifiers and pose entry counts are bounded before interpolation.
+- Project import applies the same track ceilings and numeric limits before scenes enter the editor or render pipeline.
 - Invalid tracks fail explicitly. They must not leak NaN or Infinity into Canvas transforms or exported pixels.
 
 ## Interpolation
