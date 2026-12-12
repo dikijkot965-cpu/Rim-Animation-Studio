@@ -102,6 +102,9 @@ try {
   ];
   assert.throws(() => interpolateObjectKeyframes(unsupportedEasingTrack, 1, baseTransform), /invalid or out-of-range transform/);
   assert.throws(() => evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: unsupportedEasingTrack }, 1), /Unsupported keyframe easing/);
+  const invalidObjectScale = [{ id: 'zero-scale', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 0, scaleY: 1, opacity: 1 }];
+  assert.throws(() => interpolateObjectKeyframes(invalidObjectScale, 1, baseTransform), /invalid or out-of-range transform/);
+  assert.throws(() => evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: invalidObjectScale }, 1), /Keyframe scaleX/);
 
   const objectTrack = [
     { id: 'start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
@@ -156,6 +159,15 @@ try {
     x: 0, y: 0, zoom: 1, rotation: 0,
     keyframes: [{ frame: 1, x: 0, y: 0, zoom: 1, rotation: 0, easing: 'bounce' }],
   }, width, height, 1), /Unsupported camera keyframe easing/);
+  const invalidUnselectedCameraTrack = [
+    { frame: 1, x: 0, y: 0, zoom: 1, rotation: 0 },
+    { frame: 5, x: Number.NaN, y: 0, zoom: 1, rotation: 0 },
+    { frame: 10, x: 10, y: 0, zoom: 1, rotation: 0 },
+  ];
+  assert.throws(() => evaluateCamera({ x: 0, y: 0, zoom: 1, rotation: 0,
+    keyframes: invalidUnselectedCameraTrack }, width, height, 1), /Camera keyframe values must be finite/);
+  assert.throws(() => evaluateCameraSettings({ x: 0, y: 0, zoom: 1, rotation: 0,
+    keyframes: invalidUnselectedCameraTrack }, width, height, 1), /Camera keyframe x/);
 
   const poseTrack = [
     { id: 'pose-a', frame: 1, pose: { root: 10, arm: 30 }, easing: 'ease-in-out' },
