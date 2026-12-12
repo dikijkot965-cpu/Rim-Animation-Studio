@@ -55,7 +55,7 @@ export function interpolateKeyframes(keys: Keyframe[], frame: number): Omit<Keyf
 export type Transform = { x: number; y: number; rotation: number; scaleX: number; scaleY: number; opacity: number };
 const finiteObjectTransform = (key: ObjectKeyframe): boolean =>
   [key.x, key.y, key.rotation].every(value => Number.isFinite(value) && Math.abs(value) <= 100_000) &&
-  [key.scaleX, key.scaleY].every(value => Number.isFinite(value) && Math.abs(value) <= 100) &&
+  [key.scaleX, key.scaleY].every(value => Number.isFinite(value) && value > 0 && value <= 100) &&
   Number.isFinite(key.opacity) && key.opacity >= 0 && key.opacity <= 1 &&
   (key.easing === undefined || ['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing));
 
