@@ -75,6 +75,7 @@ The local Node.js MCP server still has additional machine-local capabilities (fi
 - The Edge Function uses a server-side Supabase service credential internally for privileged persistence. It is never returned to the browser or MCP client.
 - OAuth credential tables deliberately have RLS enabled without end-user policies: privileges are revoked from `public`, `anon` and `authenticated`, and granted only to `service_role`. The corresponding Supabase "RLS enabled, no policy" informational lint findings are expected for these service-only tables.
 - Project operations explicitly filter database records by the authenticated owner's user ID. Storage object paths are namespaced by that user ID and project name.
+- Durable production tasks are stored in `rim_studio_mcp_tasks`: RLS is enabled, privileges are revoked from `public`, `anon` and `authenticated`, and only `service_role` receives table access. The Edge Function filters every task read/write by authenticated `owner_id`; state transitions use an expected-revision compare-and-swap update.
 - Project JSON is validated against the shared `projectSchema.mjs` Zod schema before writes and after reads.
 - Every downloaded object is checked against its recorded byte count and SHA-256.
 - Project writes use `rim_commit_project_revision_for_owner` with expected-revision compare-and-swap; stale writes are rejected rather than silently overwriting newer work.
