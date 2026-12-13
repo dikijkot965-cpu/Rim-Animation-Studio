@@ -50,7 +50,7 @@ The server filters `tools/list` to the scopes granted to the client and checks t
 
 ## Remote tool surface
 
-The Supabase Edge Function currently publishes 26 tools:
+The Supabase Edge Function currently publishes 33 tools:
 
 - Project list, read, write, revision list and revision restore.
 - Scene and Character DNA read.
@@ -61,10 +61,13 @@ The Supabase Edge Function currently publishes 26 tools:
 - Layer create/update.
 - Drawing object create/update/delete and object keyframes.
 - Camera keyframes.
+- Compact project summary and deterministic AI Director production planning.
+- Proposal-only QC repair planning from a bounded report; no automatic scene mutation.
+- Motion Library list, validated save, apply-to-character-instance and delete operations with optimistic revision checks.
 - Direct cloud-scene MP4 render enqueue.
 - PNG-frame render enqueue, render-job status and cancellation.
 
-The local Node.js MCP server exposes a larger 40-tool surface, including AI Director planning, quality-repair planning, motion-library management and durable production-task orchestration. These local-only capabilities are not advertised by the stateless Supabase Edge Function; do not assume the remote endpoint exposes every local tool.
+The local Node.js MCP server still has additional machine-local capabilities (filesystem project operations, local SVG/MP4 rendering and download helpers, local render-queue controls, and file-backed durable task orchestration). These are intentionally not mirrored by the stateless Supabase Edge Function: remote project operations use owner-scoped Supabase storage and immutable revisions, while remote render jobs use the distributed queue. Do not treat machine-local filesystem tools as cloud capabilities.
 
 ## Ownership, data integrity and secrets
 
