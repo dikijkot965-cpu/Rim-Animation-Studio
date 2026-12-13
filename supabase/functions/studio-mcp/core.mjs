@@ -2,6 +2,7 @@ import { projectSchema } from './projectSchema.mjs';
 import { buildDirectorPlan } from './directorPlanner.mjs';
 import { planMinimalRepairs } from './qualityRepair.mjs';
 import { applyMotionClipToProject, deleteMotionClip, saveMotionClip } from './motionLibrary.mjs';
+import { cancelRemoteTask, completeRemoteTaskStage, createRemoteTask, failRemoteTaskStage, getRemoteTask, startRemoteTaskStage, REMOTE_TASK_STAGES } from './taskStore.mjs';
 
 const BUCKET = 'rim-projects';
 const MAX_PROJECT_BYTES = 5 * 1024 * 1024;
@@ -43,6 +44,12 @@ export const MCP_TOOLS = [
   { name: 'studio_save_motion_clip', description: 'Validate and save a reusable transform/pose motion clip with optimistic revision control.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string' }, clip: { type: 'object' } }, required: ['name','expectedSha256','clip'], additionalProperties: false } },
   { name: 'studio_apply_motion_clip', description: 'Apply a saved motion clip to one character instance with loop bounds and track conflict detection.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, loopCount: { type: 'integer', minimum: 1, maximum: 100 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','clipId','expectedSha256','startFrame'], additionalProperties: false } },
   { name: 'studio_delete_motion_clip', description: 'Delete a reusable motion-library entry without removing keyframes already copied into scenes.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name','clipId','expectedSha256'], additionalProperties: false } },
+  { name: 'studio_task_create', description: 'Create a durable, owner-scoped, ordered multi-stage AI production task in cloud storage.', inputSchema: { type: 'object', properties: { projectName: { type: 'string' }, stages: { type: 'array', minItems: 1, maxItems: 9, items: { type: 'string', enum: REMOTE_TASK_STAGES } }, taskId: { type: 'string' } }, required: ['projectName','stages'], additionalProperties: false } },
+  { name: 'studio_task_status', description: 'Read the authenticated owner’s durable AI production task state.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'], additionalProperties: false } },
+  { name: 'studio_task_start_stage', description: 'Start the next ordered production stage with optimistic revision control.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: REMOTE_TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','stage','expectedRevision'], additionalProperties: false } },
+  { name: 'studio_task_complete_stage', description: 'Complete the currently running production stage and persist a bounded JSON result.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: REMOTE_TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, resultJson: { type: 'string' } }, required: ['taskId','stage','expectedRevision','resultJson'], additionalProperties: false } },
+  { name: 'studio_task_fail_stage', description: 'Pause a production task after a stage failure and store a bounded diagnostic message.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: REMOTE_TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, error: { type: 'string' } }, required: ['taskId','stage','expectedRevision','error'], additionalProperties: false } },
+  { name: 'studio_task_cancel', description: 'Cancel a non-terminal production task using optimistic revision control.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','expectedRevision'], additionalProperties: false } },
 ];
 
 export function validateProjectName(name) {
@@ -236,6 +243,22 @@ async function callTool(client, userId, name, args) {
       const saved = await commitProject(client, userId, args.name, updated, current.revision.sha256);
       return { ...saved, deletedClipId: args.clipId };
     }
+    case 'studio_task_create':
+      return await createRemoteTask(client, userId, { projectName: args.projectName, stages: args.stages, taskId: args.taskId });
+    case 'studio_task_status':
+      return await getRemoteTask(client, userId, args.taskId);
+    case 'studio_task_start_stage':
+      return await startRemoteTaskStage(client, userId, args.taskId, args.stage, args.expectedRevision);
+    case 'studio_task_complete_stage': {
+      if (new TextEncoder().encode(args.resultJson).byteLength > 16 * 1024) throw new Error('Task result exceeds the 16 KiB limit');
+      let result;
+      try { result = JSON.parse(args.resultJson); } catch { throw new Error('resultJson must contain valid JSON'); }
+      return await completeRemoteTaskStage(client, userId, args.taskId, args.stage, args.expectedRevision, result);
+    }
+    case 'studio_task_fail_stage':
+      return await failRemoteTaskStage(client, userId, args.taskId, args.stage, args.expectedRevision, args.error);
+    case 'studio_task_cancel':
+      return await cancelRemoteTask(client, userId, args.taskId, args.expectedRevision);
     case 'studio_list_projects': {
       const { data, error } = await client.from('rim_project_heads').select('name,revision_id,updated_at').eq('owner_id', userId).order('updated_at', { ascending: false }).limit(200);
       if (error) throw new Error('Project listing failed: ' + error.message);
