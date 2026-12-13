@@ -1,0 +1,61 @@
+name: RIM Studio MCP verification
+
+concurrency:
+  group: rim-studio-mcp-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/studio-mcp/**'
+      - 'supabase/functions/studio-render/**'
+      - 'services/mcp-server/**'
+      - 'scripts/test-studio-mcp-*.mjs'
+      - 'scripts/test-mcp-oauth-*.mjs'
+      - 'scripts/test-oauth-gateway.mjs'
+      - 'scripts/test-mcp-deploy-config.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/studio-mcp-verify.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-mcp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22.12.0'
+          cache: npm
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck MCP and render Edge Functions
+        run: |
+          deno check --config supabase/functions/studio-mcp/deno.json supabase/functions/studio-mcp/index.ts
+          deno check --config supabase/functions/studio-render/deno.json supabase/functions/studio-render/index.ts
+      - name: Verify MCP syntax and database contracts
+        run: |
+          npm run test:syntax
+          npm run test:studio-db-contract
+      - name: Test remote MCP core and OAuth 2.1 / PKCE
+        run: |
+          npm run test:studio-mcp
+          npm run test:oauth
+          npm run test:mcp-oauth
+      - name: Test local MCP, Cloudflare gateway and deployment contracts
+        run: |
+          npm run test:mcp
+          npm run test:cloudflare-mcp
+          npm run test:mcp-deploy
