@@ -51,6 +51,7 @@ const READ_TOOLS = new Set([
   'studio_ai_director_plan',
   'studio_quality_repair_plan',
   'studio_list_motion_clips',
+  'studio_task_status',
 ]);
 const RENDER_TOOLS = new Set([
   'studio_enqueue_scene_render',
