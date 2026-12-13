@@ -22,6 +22,11 @@ test('MCP server advertises the public Cloudflare resource and OAuth issuer', ()
   assert.match(edge, /connect-src 'none'/);
   assert.match(edge, /X-Content-Type-Options/);
   assert.match(oauth, /export function filterToolsByScopes/);
+  for (const name of ['studio_project_summary','studio_ai_director_plan','studio_quality_repair_plan','studio_list_motion_clips']) {
+    assert.match(oauth, new RegExp("'" + name + "'"));
+  }
+  assert.match(oauth, /'studio_ai_director_plan'[\\s\\S]*?'studio_quality_repair_plan'[\\s\\S]*?'studio_list_motion_clips'/);
+
   assert.match(edge, /oauth\/connections/);
   assert.match(edge, /revoked_at/);
   assert.match(edge, /access_expires_at/);
