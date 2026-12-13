@@ -101,7 +101,7 @@ test('remote task compare-and-swap allows only one concurrent transition', async
 });
 
 test('cloud task migration restricts all table privileges to the Edge Function service role', async () => {
-  const sql = await readFile(new URL('../supabase/migrations/20261213100000_rim_studio_mcp_tasks.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../supabase/migrations/20261213075703_rim_studio_mcp_tasks.sql', import.meta.url), 'utf8');
   assert.match(sql, /create table if not exists public\.rim_studio_mcp_tasks/);
   assert.match(sql, /owner_id uuid not null references auth\.users\(id\) on delete cascade/);
   assert.match(sql, /enable row level security/);
