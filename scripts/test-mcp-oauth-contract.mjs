@@ -36,7 +36,7 @@ test('RIM Auth handoff page is generated server-side and the server validates co
   assert.match(oauth, /escapeHtml\(clientName/);
   assert.match(oauth, /escapeHtml\(loginUrl/);
   assert.match(oauth, /Продолжить через RIM Auth/);
-  assert.match(oauth, /code_challenge_method/);
+  assert.match(edge, /code_challenge_method/);
   assert.match(edge, /body\.approve !== true/);
   assert.match(edge, /requestedScopes\.includes\(scope\)/);
 });
