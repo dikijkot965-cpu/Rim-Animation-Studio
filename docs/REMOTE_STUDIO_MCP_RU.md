@@ -69,6 +69,7 @@ The local Node.js MCP server exposes a larger 40-tool surface, including AI Dire
 ## Ownership, data integrity and secrets
 
 - The Edge Function uses a server-side Supabase service credential internally for privileged persistence. It is never returned to the browser or MCP client.
+- OAuth credential tables deliberately have RLS enabled without end-user policies: privileges are revoked from `public`, `anon` and `authenticated`, and granted only to `service_role`. The corresponding Supabase "RLS enabled, no policy" informational lint findings are expected for these service-only tables.
 - Project operations explicitly filter database records by the authenticated owner's user ID. Storage object paths are namespaced by that user ID and project name.
 - Project JSON is validated against the shared `projectSchema.mjs` Zod schema before writes and after reads.
 - Every downloaded object is checked against its recorded byte count and SHA-256.

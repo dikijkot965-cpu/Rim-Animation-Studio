@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildAuthorizationHtml, isAllowedRedirectUri, normalizeScopes, pkceS256,
-  randomOpaqueToken, requiredScopeForTool, sha256Hex,
+  filterToolsByScopes, randomOpaqueToken, requiredScopeForTool, sha256Hex,
 } from '../supabase/functions/studio-mcp/oauth.mjs';
 
 test('opaque credentials are random URL-safe tokens and only hashes are persisted', async () => {
@@ -48,16 +48,33 @@ test('MCP tool permission classification follows read, write and render boundari
   assert.equal(requiredScopeForTool('unknown_tool'), 'studio:write');
 });
 
-test('authorization consent page escapes the client label and binds the request to RIM Auth', () => {
-  const html = buildAuthorizationHtml({
-    clientName: '<img src=x onerror=alert(1)>',
-    scopes: ['studio:read', 'studio:write'],
-    params: { client_id: 'client', redirect_uri: 'https://grok.com/callback', code_challenge: 'x'.repeat(43) },
-    supabaseUrl: 'https://example.supabase.co',
-    publishableKey: 'sb_publishable_test',
-    decisionUrl: 'https://example.supabase.co/functions/v1/studio-mcp/oauth/authorize/decision',
-    redirectUri: 'https://grok.com/callback?return=<script>',
-  });
+test('tools/list filtering exposes only explicitly granted capabilities', () => {
+  const tools = [
+    { name: 'studio_read_project' },
+    { name: 'studio_write_project' },
+    { name: 'studio_enqueue_scene_render' },
+    { name: 'unknown_tool' },
+  ];
+  assert.deepEqual(filterToolsByScopes(tools, ['studio:read']), [tools[0]]);
+  assert.deepEqual(filterToolsByScopes(tools, ['studio:render']), [tools[2]]);
+  assert.deepEqual(filterToolsByScopes(tools, ['studio:read', 'studio:write']), [tools[0], tools[1], tools[3]]);
+  assert.deepEqual(filterToolsByScopes(tools, []), []);
+  assert.deepEqual(filterToolsByScopes(tools, ['invalid:scope', 'studio:read']), [tools[0]]);
+  assert.deepEqual(filterToolsByScopes(null, ['studio:read']), []);
+});
+
+test('authorization consent page escapes the client label and carries only public OAuth request data', () => {
+  const params = {
+    client_id: 'client',
+    redirect_uri: 'https://grok.com/callback',
+    state: 'state-value',
+    code_challenge: 'x'.repeat(43),
+    code_challenge_method: 'S256',
+    scope: 'studio:read studio:write',
+    resource: 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp',
+  };
+  const clientName = '<img src=x onerror=alert(1)>';
+  const html = buildAuthorizationHtml({ clientName, scopes: ['studio:read', 'studio:write'], params });
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.doesNotMatch(html, /<img src=x onerror=alert\(1\)>/);
   assert.match(html, /Продолжить через RIM Auth/);
@@ -67,4 +84,17 @@ test('authorization consent page escapes the client label and binds the request 
   assert.match(html, /секретную фразу/);
   assert.doesNotMatch(html, /type="password"/);
   assert.equal(html.includes('/auth/v1/token'), false);
+
+  const match = html.match(/href="https:\/\/dikijkot965-cpu\.github\.io\/Rim\/\?rim_mcp_oauth=([^"]+)"/);
+  assert.ok(match, 'RIM Auth handoff link is present');
+  const encoded = decodeURIComponent(match[1]);
+  const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64 + '='.repeat((4 - base64.length % 4) % 4);
+  const payload = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
+  assert.equal(payload.client_id, params.client_id);
+  assert.equal(payload.redirect_uri, params.redirect_uri);
+  assert.equal(payload.state, params.state);
+  assert.equal(payload.code_challenge, params.code_challenge);
+  assert.equal(payload.client_name, clientName);
+  assert.equal('access_token' in payload, false);
 });

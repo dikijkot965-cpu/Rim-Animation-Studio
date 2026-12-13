@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { handleMcpMessage } from './core.mjs';
-import { buildAuthorizationHtml, isAllowedRedirectUri, normalizeScopes, pkceS256, randomOpaqueToken, requiredScopeForTool, sha256Hex } from './oauth.mjs';
+import { buildAuthorizationHtml, filterToolsByScopes, isAllowedRedirectUri, normalizeScopes, pkceS256, randomOpaqueToken, requiredScopeForTool, sha256Hex } from './oauth.mjs';
 
 const encoder = new TextEncoder();
 const MAX_REQUEST_BYTES = 5 * 1024 * 1024;
@@ -285,7 +285,8 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
     const html = buildAuthorizationHtml({ clientName: client.client_name, scopes, params });
     const htmlHeaders = new Headers(headers);
     htmlHeaders.set('Content-Type', 'text/html; charset=utf-8');
-    htmlHeaders.set('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://rmfjdzlybnuxywnqhcaj.supabase.co https://rim-studio-mcp-oauth.dikijkot965.workers.dev; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    htmlHeaders.set('Content-Security-Policy', "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+    htmlHeaders.set('X-Content-Type-Options', 'nosniff');
     htmlHeaders.set('Referrer-Policy', 'no-referrer');
     return new Response(html, { status: 200, headers: htmlHeaders });
   }
@@ -470,14 +471,16 @@ Deno.serve(async (request: Request) => {
       }
     }
     const response = await handleMcpMessage(serviceClient, userId, message);
-    if (oauthScopes && message && typeof message === 'object' && (message as Record<string, unknown>).method === 'tools/list' && response && typeof response === 'object') {
-      const result = (response as Record<string, any>).result;
-      if (result && Array.isArray(result.tools)) {
-        result.tools = result.tools.filter((tool: Record<string, unknown>) => oauthScopes!.includes(requiredScopeForTool(String(tool.name ?? ''))));
+    if (oauthScopes && message && typeof message === 'object' &&
+        (message as Record<string, unknown>).method === 'tools/list' &&
+        response && typeof response === 'object') {
+      const result = (response as Record<string, unknown>).result;
+      if (result && typeof result === 'object' && !Array.isArray(result)) {
+        const resultRecord = result as Record<string, unknown>;
+        if (Array.isArray(resultRecord.tools)) {
+          resultRecord.tools = filterToolsByScopes(resultRecord.tools, oauthScopes);
+        }
       }
-    }
-    if (oauthScopes && message && typeof message === 'object' && (message as Record<string, unknown>).method === 'tools/list' && response?.result?.tools) {
-      response.result.tools = response.result.tools.filter((tool: { name?: string }) => oauthScopes!.includes(requiredScopeForTool(tool.name ?? '')));
     }
     if (response === null) return new Response(null, { status: 202, headers });
     const responseBody = JSON.stringify(response);

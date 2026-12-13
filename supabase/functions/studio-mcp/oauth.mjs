@@ -61,6 +61,15 @@ export function requiredScopeForTool(name) {
   return 'studio:write';
 }
 
+export function filterToolsByScopes(tools, scopes) {
+  if (!Array.isArray(tools)) return [];
+  const granted = new Set(Array.isArray(scopes) ? scopes.filter(scope => OAUTH_SCOPES.includes(scope)) : []);
+  return tools.filter(tool => {
+    if (!tool || typeof tool !== 'object' || Array.isArray(tool)) return false;
+    return granted.has(requiredScopeForTool(tool.name));
+  });
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 }
