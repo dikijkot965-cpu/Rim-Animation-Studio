@@ -1,70 +1,106 @@
-# Remote Studio MCP — Supabase Edge Function
+# RIM Studio Remote MCP — OAuth 2.1 / Supabase Edge Function
 
-## Endpoint
+## Production endpoint
 
-After deployment, the authenticated MCP endpoint is:
+Use this public endpoint for external MCP clients:
 
-\`https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp\`
+`https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp`
 
-Transport: stateless MCP over HTTP POST / JSON-RPC 2.0. The endpoint supports \`initialize\`, \`ping\`, \`tools/list\`, and \`tools/call\`. It does not expose server-sent event streams or long-lived sessions.
+The Cloudflare Worker is the public HTTPS gateway. It forwards the MCP and OAuth routes to the Supabase Edge Function:
 
-## Authentication and isolation
+`https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp`
 
-- Supabase Edge Function gateway JWT verification is enabled (\`verify_jwt=true\`).
-- Every request must carry a valid Supabase Auth access token in \`Authorization: Bearer …\`.
-- The function creates a user-scoped Supabase client using the publishable/anon key and forwards the caller JWT.
-- Project heads, revisions and Storage objects are accessed under the existing RLS policies and the authenticated user's own namespace.
-- The function does **not** use or expose the service-role key.
-- It does not access RIM Messenger messages, E2E keys or decrypted messenger content.
-- Browser Origins are denied unless explicitly listed in the \`STUDIO_MCP_ALLOWED_ORIGINS\` Edge Function secret. Non-browser MCP clients can connect without an Origin header.
+Transport is stateless MCP over HTTP POST / JSON-RPC 2.0, protocol version `2025-03-26`. The Edge Function handles `initialize`, `ping`, `tools/list` and `tools/call`; it does not create long-lived MCP sessions or expose SSE streaming.
 
-## Remote tool scope
+## Authentication
 
-The production remote endpoint exposes 26 tools, including:
+The supported external-client flow is OAuth 2.1 Authorization Code with mandatory PKCE S256:
 
-- Project list/read/write and immutable revision list/restore.
-- Read-only video-export preflight (`studio_validate_video_export`) for resolution/FPS/duration, visible content, animation tracks, Character DNA references and export blockers.
-- Direct server-side scene rendering (`studio_enqueue_scene_render`): the trusted worker rasterizes the immutable cloud `.rimanim` snapshot and encodes MP4; no browser frame upload is required.
+1. The MCP client discovers Protected Resource Metadata and Authorization Server Metadata through the public Cloudflare endpoint.
+2. The client registers through Dynamic Client Registration.
+3. The authorization page hands the request to the existing RIM application at `https://dikijkot965-cpu.github.io/Rim/`.
+4. The user authenticates using the methods already available in RIM Auth.
+5. RIM displays a separate consent dialog. The user can approve only selected scopes or deny the request.
+6. RIM sends the authenticated session access token only in the HTTPS `Authorization` header to the fixed MCP decision endpoint. It is not placed in a URL or sent to the MCP client.
+7. The Edge Function issues a short-lived, single-use authorization code bound to client ID, exact registered redirect URI and PKCE challenge. The MCP client exchanges it for OAuth tokens.
+
+Access tokens expire after one hour. Refresh tokens have a maximum 30-day lifetime and are rotated on use. Authorization codes, access tokens and refresh tokens are stored as SHA-256 hashes. Connections can be listed and revoked from the RIM Studio Cloud Sync panel.
+
+### Edge Function gateway verification
+
+The deployed `studio-mcp` function intentionally uses `verify_jwt=false` at the Supabase gateway because it accepts multiple credential types and performs authentication inside the function:
+
+- RIM Auth access tokens, verified through Supabase Auth;
+- OAuth access tokens, checked against their stored hash, owner, expiry and revocation state;
+- legacy personal `rim_mcp_` tokens, checked against their stored hash and revocation state.
+
+This is not anonymous access. MCP calls without a valid supported credential are rejected. Do not change `verify_jwt` to true without redesigning the OAuth and personal-token routes.
+
+## Authorization scopes
+
+OAuth permissions are separate and enforced for each tool call:
+
+| Scope | Access |
+|---|---|
+| `studio:read` | List/read projects, scenes and Character DNA; inspect revisions, export preflight and render-job status |
+| `studio:write` | Create or modify projects, Character DNA, scene instances, layers, drawing objects and keyframes |
+| `studio:render` | Enqueue or cancel render jobs |
+
+The server filters `tools/list` to the scopes granted to the client and checks the required scope again for every `tools/call`. Unknown tool names default to the write scope. The user cannot grant a scope that the client did not request.
+
+## Remote tool surface
+
+The Supabase Edge Function currently publishes 26 tools:
+
+- Project list, read, write, revision list and revision restore.
 - Scene and Character DNA read.
+- Video-export preflight.
 - Character DNA create/update and explicit lock/unlock.
-- Add/remove character instances in scenes.
+- Character instance add/remove.
 - Character pose and transform keyframes.
+- Layer create/update.
+- Drawing object create/update/delete and object keyframes.
+- Camera keyframes.
+- Direct cloud-scene MP4 render enqueue.
+- PNG-frame render enqueue, render-job status and cancellation.
 
-The full Node MCP server remains the larger local/hosted implementation with additional rendering, motion-library and durable-task tools. The remote Edge Function deliberately starts with project and character operations that can run statelessly against the existing Supabase project-sync schema.
+The local Node.js MCP server exposes a larger 40-tool surface, including AI Director planning, quality-repair planning, motion-library management and durable production-task orchestration. These local-only capabilities are not advertised by the stateless Supabase Edge Function; do not assume the remote endpoint exposes every local tool.
 
-## Payload and integrity limits
+## Ownership, data integrity and secrets
 
-- Remote MCP request body and project JSON are capped at 5 MiB to stay within the Edge Function request/response budget.
-- The underlying private \`rim-projects\` bucket and revision table retain their existing 64 MiB object limit.
-- Every write validates the shared \`projectSchema.mjs\` Zod schema.
-- SHA-256 is calculated server-side; downloaded objects are checked against both stored byte count and hash.
-- Writes use \`rim_commit_project_revision\` with expected-revision compare-and-swap.
-- Locked Character DNA cannot be changed through generic project writes. Pose/transform animation remains allowed while DNA is locked.
-- The function uses immutable content-addressed paths: \`<user-id>/<project-name>/<sha256>\`.
+- The Edge Function uses a server-side Supabase service credential internally for privileged persistence. It is never returned to the browser or MCP client.
+- Project operations explicitly filter database records by the authenticated owner's user ID. Storage object paths are namespaced by that user ID and project name.
+- Project JSON is validated against the shared `projectSchema.mjs` Zod schema before writes and after reads.
+- Every downloaded object is checked against its recorded byte count and SHA-256.
+- Project writes use `rim_commit_project_revision_for_owner` with expected-revision compare-and-swap; stale writes are rejected rather than silently overwriting newer work.
+- Locked Character DNA cannot be modified through generic project writes. Animation keyframes remain editable while DNA is locked.
+- Project JSON and MCP request/response bodies are limited to 5 MiB by the remote Edge Function.
+- Content-addressed revision paths use `<user-id>/<project-name>/<sha256>`.
+- The MCP service does not access RIM Messenger message contents, E2E keys or decrypted conversations.
 
-## Connecting an external MCP client
+The Cloudflare gateway and Edge Function use `Cache-Control: no-store`. The authorization page is served as UTF-8 HTML. Browser Origins are checked against the configured allowlist; non-browser MCP clients may connect without an Origin header.
 
-1. Sign in or create an account through Studio's Cloud Sync panel.
-2. In Cloud Sync, click **«Скопировать MCP-конфигурацию»**. The copied JSON contains the endpoint, public anon/publishable key and current access token; the refresh token is never copied.
-3. Paste the configuration into a trusted MCP client. Treat the access token as a password; never commit it or paste it into public chats.
-4. Access tokens expire. Refresh or re-authenticate in Studio, then click the copy button again to replace the expired client credential.
+## Discovery routes
 
-A live authenticated smoke test still requires a real Supabase Auth user. The project currently has no Auth users, so deployment and unauthenticated gateway behavior can be checked, but successful user-scoped project operations must be verified after the first account is created.
+The MCP client discovers these automatically; do not enter them as the server URL:
 
-## Local validation
+- Protected Resource Metadata: `https://rim-studio-mcp-oauth.dikijkot965.workers.dev/.well-known/oauth-protected-resource/mcp`
+- Authorization Server Metadata: `https://rim-studio-mcp-oauth.dikijkot965.workers.dev/.well-known/oauth-authorization-server/mcp`
+- Authorization: `https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp/oauth/authorize`
+- Token: `https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp/oauth/token`
+- Dynamic Client Registration: `https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp/oauth/register`
+- Revocation: `https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp/oauth/revoke`
 
-The Node test suite runs \`npm run test:studio-mcp\` and checks:
-- shared project schema parity;
-- MCP initialize and tool discovery;
-- user-scoped project listing;
-- immutable upload, SHA-256 verification and revision CAS;
-- Character DNA creation/update/locking;
-- character instance placement/removal;
-- pose/transform animation while DNA is locked;
-- rejection of stale writes and unsafe project names.
+## Validation
 
-Deno type-check:
+Run from the repository root:
 
-\`\`\`bash
+```bash
 deno check --config supabase/functions/studio-mcp/deno.json supabase/functions/studio-mcp/index.ts
-\`\`\`
+npm run test:studio-mcp
+npm run test:oauth
+npm run test:mcp-oauth
+npm run test:all
+```
+
+The automated suite covers the MCP core, project ownership and revision contracts, OAuth helpers and consent-page generation, the RIM Auth handoff bridge, Cloudflare gateway behavior, and browser/headless rendering parity. A complete live OAuth sign-in still requires an interactive RIM Auth account and an external MCP client; do not infer that live account-level sign-in has passed from unit tests or a successful build.
