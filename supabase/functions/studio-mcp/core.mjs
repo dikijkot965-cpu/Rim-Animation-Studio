@@ -1,4 +1,7 @@
 import { projectSchema } from './projectSchema.mjs';
+import { buildDirectorPlan } from './directorPlanner.mjs';
+import { planMinimalRepairs } from './qualityRepair.mjs';
+import { applyMotionClipToProject, deleteMotionClip, saveMotionClip } from './motionLibrary.mjs';
 
 const BUCKET = 'rim-projects';
 const MAX_PROJECT_BYTES = 5 * 1024 * 1024;
@@ -33,6 +36,13 @@ export const MCP_TOOLS = [
   { name: 'studio_enqueue_render', description: 'Queue an MP4 render from already uploaded PNG frames in the authenticated account namespace. A running distributed worker is required to process it.', inputSchema: { type: 'object', properties: { projectId: { type: 'string' }, sceneId: { type: 'string' }, idempotencyKey: { type: 'string' }, inputPrefix: { type: 'string' }, outputPrefix: { type: 'string' }, width: { type: 'integer', minimum: 16, maximum: 3840 }, height: { type: 'integer', minimum: 16, maximum: 2160 }, fps: { type: 'integer', minimum: 1, maximum: 60 }, frameCount: { type: 'integer', minimum: 1, maximum: 10800 }, priority: { type: 'integer', minimum: -1000, maximum: 1000 }, maxAttempts: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['projectId','sceneId','idempotencyKey','inputPrefix','outputPrefix','width','height','fps','frameCount'], additionalProperties: false } },
   { name: 'studio_get_render_job', description: 'Get status and result for a render job owned by the authenticated account.', inputSchema: { type: 'object', properties: { jobId: { type: 'string' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'studio_cancel_render_job', description: 'Cancel a queued or running render job owned by the authenticated account.', inputSchema: { type: 'object', properties: { jobId: { type: 'string' } }, required: ['jobId'], additionalProperties: false } },
+  { name: 'studio_project_summary', description: 'Read a compact summary of an owned cloud project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
+  { name: 'studio_ai_director_plan', description: 'Build a deterministic, project-aware production plan for one scene. Read-only and non-mutating.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name','sceneId'], additionalProperties: false } },
+  { name: 'studio_quality_repair_plan', description: 'Convert a bounded QC report into revision-bound repair proposals. Does not mutate the scene.', inputSchema: { type: 'object', properties: { reportJson: { type: 'string' }, sceneRevision: { type: 'string' } }, required: ['reportJson','sceneRevision'], additionalProperties: false } },
+  { name: 'studio_list_motion_clips', description: 'List reusable motion clips and track counts from an owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
+  { name: 'studio_save_motion_clip', description: 'Validate and save a reusable transform/pose motion clip with optimistic revision control.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string' }, clip: { type: 'object' } }, required: ['name','expectedSha256','clip'], additionalProperties: false } },
+  { name: 'studio_apply_motion_clip', description: 'Apply a saved motion clip to one character instance with loop bounds and track conflict detection.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, loopCount: { type: 'integer', minimum: 1, maximum: 100 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','clipId','expectedSha256','startFrame'], additionalProperties: false } },
+  { name: 'studio_delete_motion_clip', description: 'Delete a reusable motion-library entry without removing keyframes already copied into scenes.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name','clipId','expectedSha256'], additionalProperties: false } },
 ];
 
 export function validateProjectName(name) {
@@ -179,6 +189,53 @@ async function callTool(client, userId, name, args) {
   if (!definition) throw new Error('Unknown tool: ' + name);
   validateArgs(definition, args);
   switch (name) {
+    case 'studio_project_summary': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      const project = current.project;
+      return { id: project.id, name: project.name, schemaVersion: project.schemaVersion, sha256: current.revision.sha256, updatedAt: project.updatedAt, settings: project.settings, scenes: project.scenes.length, characters: project.characters.length, assets: Array.isArray(project.assets) ? project.assets.length : 0, motionClips: Array.isArray(project.motionLibrary) ? project.motionLibrary.length : 0 };
+    }
+    case 'studio_ai_director_plan': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      return { sha256: current.revision.sha256, plan: buildDirectorPlan(current.project, args.sceneId) };
+    }
+    case 'studio_quality_repair_plan': {
+      if (new TextEncoder().encode(args.reportJson).byteLength > 256 * 1024) throw new Error('QC report exceeds the 256 KiB limit');
+      let report;
+      try { report = JSON.parse(args.reportJson); } catch { throw new Error('reportJson must contain valid JSON'); }
+      if (!report || report.schemaVersion !== 1 || !Array.isArray(report.findings) || report.findings.length > 1000) throw new Error('QC report schemaVersion/findings are invalid');
+      return planMinimalRepairs(report, args.sceneRevision);
+    }
+    case 'studio_list_motion_clips': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      return (current.project.motionLibrary ?? []).map(clip => ({ id: clip.id, name: clip.name, description: clip.description, durationFrames: clip.durationFrames, loopable: clip.loopable, transformKeyframeCount: clip.transformKeyframes.length, poseKeyframeCount: clip.poseKeyframes.length }));
+    }
+    case 'studio_save_motion_clip': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      if (current.revision.sha256 !== args.expectedSha256) throw new Error('Project revision conflict: reread the project and retry with its current SHA-256');
+      const updated = saveMotionClip(current.project, args.clip);
+      const saved = await commitProject(client, userId, args.name, updated, current.revision.sha256);
+      return { ...saved, clip: updated.motionLibrary.find(item => item.id === args.clip.id) };
+    }
+    case 'studio_apply_motion_clip': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      if (current.revision.sha256 !== args.expectedSha256) throw new Error('Project revision conflict: reread the project and retry with its current SHA-256');
+      const updated = applyMotionClipToProject(current.project, args.sceneId, args.instanceId, args.clipId, args.startFrame, { loopCount: args.loopCount ?? 1, replaceExisting: args.replaceExisting === true });
+      const saved = await commitProject(client, userId, args.name, updated, current.revision.sha256);
+      return { ...saved, sceneId: args.sceneId, instanceId: args.instanceId, clipId: args.clipId, startFrame: args.startFrame, loopCount: args.loopCount ?? 1 };
+    }
+    case 'studio_delete_motion_clip': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      if (current.revision.sha256 !== args.expectedSha256) throw new Error('Project revision conflict: reread the project and retry with its current SHA-256');
+      const updated = deleteMotionClip(current.project, args.clipId);
+      const saved = await commitProject(client, userId, args.name, updated, current.revision.sha256);
+      return { ...saved, deletedClipId: args.clipId };
+    }
     case 'studio_list_projects': {
       const { data, error } = await client.from('rim_project_heads').select('name,revision_id,updated_at').eq('owner_id', userId).order('updated_at', { ascending: false }).limit(200);
       if (error) throw new Error('Project listing failed: ' + error.message);
