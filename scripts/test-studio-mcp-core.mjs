@@ -89,7 +89,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
-  assert.equal(MCP_TOOLS.length, 26);
+  assert.equal(MCP_TOOLS.length, 33);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
 });
 
@@ -118,6 +118,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_render_job'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_cancel_render_job'));
+  for (const name of ['studio_project_summary','studio_ai_director_plan','studio_quality_repair_plan','studio_list_motion_clips','studio_save_motion_clip','studio_apply_motion_clip','studio_delete_motion_clip']) assert.ok(listed.result.tools.some(tool => tool.name === name), name + ' must be exposed remotely');
 
   await fail('studio_enqueue_render', {
     projectId: 'project-1', sceneId: 'scene-1', idempotencyKey: 'guard-test',
@@ -131,6 +132,23 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   let read = await call('studio_read_project', { name: 'episode.rimanim' });
   assert.equal(read.sha256, created.sha256);
   assert.equal(read.project.scenes[0].id, 'scene-1');
+  const summary = await call('studio_project_summary', { name: 'episode.rimanim' });
+  assert.equal(summary.sha256, read.sha256);
+  assert.equal(summary.scenes, 1);
+  assert.equal(summary.characters, 0);
+  const director = await call('studio_ai_director_plan', { name: 'episode.rimanim', sceneId: 'scene-1' });
+  assert.equal(director.sha256, read.sha256);
+  assert.equal(director.plan.mode, 'deterministic-orchestration');
+  assert.equal(director.plan.automaticMutation, false);
+  assert.equal(director.plan.readiness.ready, false);
+  const repair = await call('studio_quality_repair_plan', {
+    reportJson: JSON.stringify({ schemaVersion: 1, findings: [{ type: 'motion_jump', frame: 12, severity: 'medium' }] }),
+    sceneRevision: read.sha256,
+  });
+  assert.equal(repair.sceneRevision, read.sha256);
+  assert.equal(repair.automaticMutation, false);
+  assert.equal(repair.proposals[0].requiresApproval, true);
+
   const emptyPreflight = await call('studio_validate_video_export', { name: 'episode.rimanim', sceneId: 'scene-1' });
   assert.equal(emptyPreflight.ready, false);
   assert.ok(emptyPreflight.blockers.some(item => /Scene is empty/.test(item)));
@@ -244,9 +262,35 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id,
     expectedSha256: lockedPose.sha256, frame: 18, x: 500, y: 250, rotation: 15, scaleX: 1, scaleY: 1,
   });
+  const clip = {
+    id: 'walk-cycle', name: 'Walk cycle', description: 'Small deterministic transform clip',
+    durationFrames: 24, loopable: false,
+    transformKeyframes: [
+      { id: 'walk-1', frame: 1, dx: 0, dy: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+      { id: 'walk-24', frame: 24, dx: 60, dy: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+    ],
+    poseKeyframes: [],
+  };
+  const clipSaved = await call('studio_save_motion_clip', {
+    name: 'episode.rimanim', expectedSha256: transform.sha256, clip,
+  });
+  assert.equal(clipSaved.clip.id, clip.id);
+  const clips = await call('studio_list_motion_clips', { name: 'episode.rimanim' });
+  assert.equal(clips.length, 1);
+  assert.equal(clips[0].transformKeyframeCount, 2);
+  const appliedClip = await call('studio_apply_motion_clip', {
+    name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id,
+    clipId: clip.id, expectedSha256: clipSaved.sha256, startFrame: 1, replaceExisting: true,
+  });
+  assert.equal(appliedClip.loopCount, 1);
+  const deletedClip = await call('studio_delete_motion_clip', {
+    name: 'episode.rimanim', clipId: clip.id, expectedSha256: appliedClip.sha256,
+  });
+  assert.equal(deletedClip.deletedClipId, clip.id);
+  assert.equal((await call('studio_list_motion_clips', { name: 'episode.rimanim' })).length, 0);
   const removed = await call('studio_remove_character_instance', {
     name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id,
-    expectedSha256: transform.sha256,
+    expectedSha256: deletedClip.sha256,
   });
   assert.equal(removed.removedInstanceId, added.instance.id);
   read = await call('studio_read_project', { name: 'episode.rimanim' });
