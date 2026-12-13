@@ -16,9 +16,9 @@ function validateProjectName(value) {
 function validateRevision(value) {
   if (!Number.isInteger(value) || value < 1) throw new TypeError('expectedRevision must be a positive integer');
 }
-function boundedJson(value, maxBytes) {
+function boundedJson(value, maxBytes, label = 'Task payload') {
   const encoded = JSON.stringify(value ?? null);
-  if (new TextEncoder().encode(encoded).byteLength > maxBytes) throw new TypeError('Task payload exceeds the configured size limit');
+  if (new TextEncoder().encode(encoded).byteLength > maxBytes) throw new TypeError(label + ' exceeds the ' + (maxBytes / 1024) + ' KiB limit');
   return encoded;
 }
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
@@ -88,7 +88,7 @@ export async function startRemoteTaskStage(client, ownerId, taskId, stageName, e
 
 export async function completeRemoteTaskStage(client, ownerId, taskId, stageName, expectedRevision, result) {
   validateRevision(expectedRevision);
-  boundedJson(result, 16 * 1024);
+  boundedJson(result, 16 * 1024, 'Task result');
   const task = await readTask(client, ownerId, taskId);
   if (task.revision !== expectedRevision) throw new Error('Task revision conflict; read the latest task state');
   if (task.status === 'cancelled' || task.status === 'completed') throw new Error('Task is terminal');
