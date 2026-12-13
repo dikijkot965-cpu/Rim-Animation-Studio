@@ -85,6 +85,20 @@ function validProject() {
   };
 }
 
+test('remote AI Director, QC repair and Motion Library stay aligned with editor implementations', async () => {
+  const [remoteDirector, localDirector, remoteRepair, localAnalyzer, remoteMotion, localMotion] = await Promise.all([
+    readFile(new URL('../supabase/functions/studio-mcp/directorPlanner.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/production/directorPlanner.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../supabase/functions/studio-mcp/qualityRepair.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/quality/continuityAnalyzer.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../supabase/functions/studio-mcp/motionLibrary.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/animation/motionLibrary.mjs', import.meta.url), 'utf8'),
+  ]);
+  assert.equal(remoteDirector, localDirector);
+  assert.equal(remoteRepair.trim(), localAnalyzer.slice(localAnalyzer.indexOf('export function planMinimalRepairs')).trim());
+  assert.equal(remoteMotion, localMotion.replace("from '../core/projectSchema.mjs'", "from './projectSchema.mjs'"));
+});
+
 test('remote Studio MCP schema stays byte-identical to the editor project schema', async () => {
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
