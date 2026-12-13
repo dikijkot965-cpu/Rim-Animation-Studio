@@ -47,6 +47,10 @@ const READ_TOOLS = new Set([
   'studio_validate_video_export',
   'studio_read_character',
   'studio_get_render_job',
+  'studio_project_summary',
+  'studio_ai_director_plan',
+  'studio_quality_repair_plan',
+  'studio_list_motion_clips',
 ]);
 const RENDER_TOOLS = new Set([
   'studio_enqueue_scene_render',
