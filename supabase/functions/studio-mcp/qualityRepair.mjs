@@ -1,4 +1,3 @@
-// Proposal-only QC repair planner. Kept byte-equivalent to the editor's planner contract.
 export function planMinimalRepairs(report, sceneRevision) {
   if (!report || report.schemaVersion !== 1 || typeof sceneRevision !== 'string' || !sceneRevision) throw new TypeError('A valid QC report and sceneRevision are required');
   const proposals=[];
