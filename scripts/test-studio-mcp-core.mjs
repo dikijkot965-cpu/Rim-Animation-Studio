@@ -103,7 +103,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
-  assert.equal(MCP_TOOLS.length, 33);
+  assert.equal(MCP_TOOLS.length, 39);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
 });
 
@@ -126,13 +126,13 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   const initialized = await handleMcpMessage(client, userId, request('initialize', { protocolVersion: '2025-03-26' }));
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 33);
+  assert.equal(listed.result.tools.length, 39);
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_scene_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_render_job'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_cancel_render_job'));
-  for (const name of ['studio_project_summary','studio_ai_director_plan','studio_quality_repair_plan','studio_list_motion_clips','studio_save_motion_clip','studio_apply_motion_clip','studio_delete_motion_clip']) assert.ok(listed.result.tools.some(tool => tool.name === name), name + ' must be exposed remotely');
+  for (const name of ['studio_project_summary','studio_ai_director_plan','studio_quality_repair_plan','studio_list_motion_clips','studio_save_motion_clip','studio_apply_motion_clip','studio_delete_motion_clip','studio_task_create','studio_task_status','studio_task_start_stage','studio_task_complete_stage','studio_task_fail_stage','studio_task_cancel']) assert.ok(listed.result.tools.some(tool => tool.name === name), name + ' must be exposed remotely');
 
   await fail('studio_enqueue_render', {
     projectId: 'project-1', sceneId: 'scene-1', idempotencyKey: 'guard-test',
