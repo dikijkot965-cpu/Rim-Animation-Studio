@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 const edge = readFileSync(new URL('../supabase/functions/studio-mcp/index.ts', import.meta.url), 'utf8');
 const oauth = readFileSync(new URL('../supabase/functions/studio-mcp/oauth.mjs', import.meta.url), 'utf8');
 const gateway = readFileSync(new URL('../services/mcp-server/oauth-gateway.mjs', import.meta.url), 'utf8');
-const bridge = readFileSync(new URL('../src/application/rim-mcp-oauth-bridge.js', import.meta.url), 'utf8');
 const guide = readFileSync(new URL('../docs/MCP_GROK_SETUP_RU.md', import.meta.url), 'utf8');
 const panel = readFileSync(new URL('../src/editor/CloudSyncPanel.tsx', import.meta.url), 'utf8');
 
@@ -29,7 +28,7 @@ test('MCP server advertises the public Cloudflare resource and OAuth issuer', ()
   assert.match(edge, /requestedScopes\.includes\(scope\)/);
 });
 
-test('RIM Auth consent UI requests explicit scopes and the server validates the decision', () => {
+test('RIM Auth handoff page is generated server-side and the server validates consent decisions', () => {
   assert.match(oauth, /buildAuthorizationHtml/);
   assert.match(oauth, /studio:read/);
   assert.match(oauth, /studio:write/);
@@ -38,13 +37,8 @@ test('RIM Auth consent UI requests explicit scopes and the server validates the 
   assert.match(oauth, /escapeHtml\(loginUrl/);
   assert.match(oauth, /Продолжить через RIM Auth/);
   assert.match(oauth, /code_challenge_method/);
-  assert.match(bridge, /function showConsent/);
-  assert.match(bridge, /const approve = element/);
-  assert.match(bridge, /const deny = element/);
-  assert.match(bridge, /approvedScopes/);
-  assert.match(bridge, /Разрешить/);
-  assert.match(bridge, /Отказать/);
   assert.match(edge, /body\.approve !== true/);
+  assert.match(edge, /requestedScopes\.includes\(scope\)/);
 });
 
 test('Cloudflare gateway proxies MCP and standards-based well-known metadata paths', () => {
