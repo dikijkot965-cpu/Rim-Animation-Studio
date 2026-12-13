@@ -3,7 +3,7 @@ const TASK_STAGES = new Set([
   'quality_control', 'repair', 'render', 'delivery',
 ]);
 const TASK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.rimanim$/;
+const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.rimanim$/;
 
 function validateTaskId(value) {
   if (typeof value !== 'string' || !TASK_ID.test(value)) throw new TypeError('Invalid task ID');
