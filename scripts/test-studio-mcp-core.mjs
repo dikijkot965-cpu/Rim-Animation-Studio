@@ -125,6 +125,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
 
   const initialized = await handleMcpMessage(client, userId, request('initialize', { protocolVersion: '2025-03-26' }));
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
+  assert.equal(initialized.result.serverInfo.version, '0.4.0');
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
   assert.equal(listed.result.tools.length, 39);
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
