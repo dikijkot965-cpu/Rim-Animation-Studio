@@ -50,7 +50,7 @@ The server filters `tools/list` to the scopes granted to the client and checks t
 
 ## Remote tool surface
 
-The Supabase Edge Function currently publishes 33 tools:
+The Supabase Edge Function currently publishes 39 tools:
 
 - Project list, read, write, revision list and revision restore.
 - Scene and Character DNA read.
@@ -64,10 +64,11 @@ The Supabase Edge Function currently publishes 33 tools:
 - Compact project summary and deterministic AI Director production planning.
 - Proposal-only QC repair planning from a bounded report; no automatic scene mutation.
 - Motion Library list, validated save, apply-to-character-instance and delete operations with optimistic revision checks.
+- Durable cloud production tasks: create, status, ordered stage start/completion/failure and cancellation, all owner-scoped with compare-and-swap revisions.
 - Direct cloud-scene MP4 render enqueue.
 - PNG-frame render enqueue, render-job status and cancellation.
 
-The local Node.js MCP server still has additional machine-local capabilities (filesystem project operations, local SVG/MP4 rendering and download helpers, local render-queue controls, and file-backed durable task orchestration). These are intentionally not mirrored by the stateless Supabase Edge Function: remote project operations use owner-scoped Supabase storage and immutable revisions, while remote render jobs use the distributed queue. Do not treat machine-local filesystem tools as cloud capabilities.
+The local Node.js MCP server still has additional machine-local capabilities (filesystem project operations, local SVG/MP4 rendering and download helpers, and local render-queue/worker diagnostics). These are intentionally not mirrored by the stateless Supabase Edge Function: remote project operations use owner-scoped Supabase storage and immutable revisions, remote production tasks use a private Supabase table with compare-and-swap transitions, and remote render jobs use the distributed queue. Do not treat machine-local filesystem tools as cloud capabilities.
 
 ## Ownership, data integrity and secrets
 
