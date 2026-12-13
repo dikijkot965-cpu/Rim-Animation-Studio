@@ -131,7 +131,9 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   let read = await call('studio_read_project', { name: 'episode.rimanim' });
   assert.equal(read.sha256, created.sha256);
   assert.equal(read.project.scenes[0].id, 'scene-1');
-  await fail('studio_validate_video_export', { name: 'episode.rimanim', sceneId: 'scene-1' }, /Scene is empty/);
+  const emptyPreflight = await call('studio_validate_video_export', { name: 'episode.rimanim', sceneId: 'scene-1' });
+  assert.equal(emptyPreflight.ready, false);
+  assert.ok(emptyPreflight.blockers.some(item => /Scene is empty/.test(item)));
 
   const layerResult = await call('studio_create_layer', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerName: 'Background', expectedSha256: read.sha256,
