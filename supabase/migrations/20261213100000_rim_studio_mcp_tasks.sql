@@ -2,7 +2,7 @@
 create table if not exists public.rim_studio_mcp_tasks (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  project_name text not null check (project_name ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\\.rimanim$' and position('..' in project_name) = 0),
+  project_name text not null check (project_name ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,119}[.]rimanim$' and position('..' in project_name) = 0),
   status text not null default 'queued' check (status in ('queued','running','paused','completed','cancelled')),
   revision integer not null default 1 check (revision >= 1),
   metadata jsonb not null default '{}'::jsonb check (jsonb_typeof(metadata) = 'object'),
