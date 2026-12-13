@@ -34,7 +34,7 @@ test('RIM consent page is generated server-side and uses explicit PKCE scopes', 
   assert.match(oauth, /studio:write/);
   assert.match(oauth, /studio:render/);
   assert.match(oauth, /escapeHtml\(clientName/);
-  assert.match(oauth, /escapeHtml\(redirectUri/);
+  assert.match(oauth, /escapeHtml\(loginUrl/);
   assert.match(oauth, /approve/);
   assert.match(oauth, /deny/);
   assert.match(oauth, /code_challenge_method/);
