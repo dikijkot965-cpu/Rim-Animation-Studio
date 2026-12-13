@@ -186,7 +186,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(JSON.parse(state.renderJobs[0].payload.sourceProjectRaw).id, 'edge-mcp-project');
   const idempotentRender = await call('studio_enqueue_scene_render', {
     name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: cameraKey.sha256,
-    idempotencyKey: 'first-video-1', outputPrefix: userId + '/edge-mcp-project/scene-1/renders',
+    idempotencyKey: 'first-video-1',
   });
   assert.equal(idempotentRender.idempotent, true);
   const layerUpdate = await call('studio_update_layer', {
