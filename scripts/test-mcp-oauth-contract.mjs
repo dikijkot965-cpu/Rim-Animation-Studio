@@ -25,7 +25,10 @@ test('MCP server advertises the public Cloudflare resource and OAuth issuer', ()
   for (const name of ['studio_project_summary','studio_ai_director_plan','studio_quality_repair_plan','studio_list_motion_clips']) {
     assert.match(oauth, new RegExp("'" + name + "'"));
   }
-  assert.match(oauth, /'studio_ai_director_plan'[\\s\\S]*?'studio_quality_repair_plan'[\\s\\S]*?'studio_list_motion_clips'/);
+  const readToolsBlock = oauth.slice(oauth.indexOf('const READ_TOOLS = new Set(['), oauth.indexOf(']);', oauth.indexOf('const READ_TOOLS = new Set([')));
+  for (const name of ['studio_project_summary','studio_ai_director_plan','studio_quality_repair_plan','studio_list_motion_clips']) {
+    assert.ok(readToolsBlock.includes("'" + name + "'"), name + ' must require studio:read');
+  }
 
   assert.match(edge, /oauth\/connections/);
   assert.match(edge, /revoked_at/);
