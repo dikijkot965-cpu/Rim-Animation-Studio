@@ -44,6 +44,14 @@ export default {
     const suffix = upstreamPath(url.pathname);
     if (suffix === null) return json({ error: 'Not found' }, 404);
     const target = new URL(UPSTREAM + suffix + url.search);
-    return await fetch(new Request(target.toString(), request));
+    const upstream = await fetch(new Request(target.toString(), request));
+    if (request.method === 'GET' && url.pathname === MCP_PREFIX + '/oauth/authorize' && upstream.status === 200) {
+      const headers = new Headers(upstream.headers);
+      headers.set('content-type', 'text/html; charset=utf-8');
+      headers.set('cache-control', 'no-store');
+      headers.set('x-content-type-options', 'nosniff');
+      return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers });
+    }
+    return upstream;
   },
 };

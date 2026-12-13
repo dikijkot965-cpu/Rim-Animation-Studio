@@ -60,10 +60,11 @@ test('authorization consent page escapes the client label and binds the request 
   });
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.doesNotMatch(html, /<img src=x onerror=alert\(1\)>/);
-  assert.match(html, /Разрешить и подключить/);
-  assert.match(html, /authorization:"Bearer "/);
+  assert.match(html, /Продолжить через RIM Auth/);
+  assert.match(html, /rim_mcp_oauth=/);
   assert.match(html, /studio:read/);
-  assert.match(html, /approved-scope/);
-  assert.match(html, /approved_scope/);
-  assert.match(html, /return=&lt;script&gt;/);
+  assert.match(html, /Telegram/);
+  assert.match(html, /секретную фразу/);
+  assert.doesNotMatch(html, /type="password"/);
+  assert.equal(html.includes('/auth/v1/token'), false);
 });

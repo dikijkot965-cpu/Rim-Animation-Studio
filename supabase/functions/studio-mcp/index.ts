@@ -282,7 +282,7 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
     const client = await readOAuthClient(serviceClient, clientId, redirectUri);
     if (!client) return oauthError('invalid_client', 'Unknown client or unregistered redirect URI.', 400, headers);
     const params = { client_id: clientId, redirect_uri: redirectUri, state, code_challenge: challenge, code_challenge_method: 'S256', scope: scopes.join(' '), resource: base };
-    const html = buildAuthorizationHtml({ clientName: client.client_name, scopes, params, supabaseUrl: url, publishableKey, decisionUrl: base + '/oauth/authorize/decision', redirectUri });
+    const html = buildAuthorizationHtml({ clientName: client.client_name, scopes, params });
     const htmlHeaders = new Headers(headers);
     htmlHeaders.set('Content-Type', 'text/html; charset=utf-8');
     htmlHeaders.set('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://rmfjdzlybnuxywnqhcaj.supabase.co https://rim-studio-mcp-oauth.dikijkot965.workers.dev; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");

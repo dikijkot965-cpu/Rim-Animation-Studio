@@ -35,3 +35,18 @@ test('OAuth gateway forwards method, request body, headers and preserves upstrea
     globalThis.fetch = originalFetch;
   }
 });
+
+test('OAuth authorize HTML is always served as UTF-8 HTML, even if upstream labels it as JSON', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response('<!doctype html><html lang="ru"><title>Вход в RIM</title></html>', {
+    status: 200,
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+  });
+  try {
+    const response = await worker.fetch(new Request('https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp/oauth/authorize?client_id=test'));
+    assert.equal(response.headers.get('content-type'), 'text/html; charset=utf-8');
+    assert.match(await response.text(), /Вход в RIM/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
