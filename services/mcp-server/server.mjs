@@ -667,7 +667,7 @@ async function callToolUnlocked(name, args = {}) {
       const cel=createRasterCel({id:randomUUID(),frame:args.frame,width:args.width,height:args.height,data:args.data});
       layer.rasterCels=[...(layer.rasterCels??[]),cel].sort((a,b)=>a.frame-b.frame);
       const result=await commitProjectMutation(args.name,bytes,path,validateProject(project));
-      return {...result,sceneId:scene.id,layerId:layer.id,cel:{id:cel.id,frame:cel.frame,width:cel.width,height:cel.height,format:cel.format,rgbaBytes:Buffer.from(cel.data,'base64').length}};
+      return {...result,sceneId:scene.id,layerId:layer.id,cel:{id:cel.id,frame:cel.frame,width:cel.width,height:cel.height,format:cel.format,rgbaBytes:cel.width*cel.height*4}};
     }
     case 'studio_read_raster_cel': {
       const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
@@ -683,7 +683,7 @@ async function callToolUnlocked(name, args = {}) {
       const index=(layer.rasterCels??[]).findIndex(item=>item.id===args.celId);if(index<0)throw new Error('Raster cel not found');
       const current=layer.rasterCels[index],next=name==='studio_patch_raster_cel'?patchRasterCel(current,args):name==='studio_brush_raster_cel'?strokeRasterCel(current,args):fillRasterCel(current,args);
       layer.rasterCels[index]=next;const result=await commitProjectMutation(args.name,bytes,path,validateProject(project));
-      return {...result,sceneId:scene.id,layerId:layer.id,celId:next.id,frame:next.frame,width:next.width,height:next.height,rgbaBytes:Buffer.from(next.data,'base64').length};
+      return {...result,sceneId:scene.id,layerId:layer.id,celId:next.id,frame:next.frame,width:next.width,height:next.height,rgbaBytes:next.width*next.height*4};
     }
     case 'studio_delete_raster_cel': {
       const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256);
