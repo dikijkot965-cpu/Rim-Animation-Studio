@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { deflateSync } from 'node:zlib';
 import { renderCharacterRaster, evaluateCharacterPose } from './headlessCharacterRenderer.mjs';
 import { compositeRasterCel } from '../../src/core/rasterCel.mjs';
