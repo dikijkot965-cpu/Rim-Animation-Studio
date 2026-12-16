@@ -8,6 +8,7 @@ export function rasterCelToRgba(cel: RasterCel): string;
 export function rasterCelByteLength(cel: RasterCel): number;
 export function patchRasterCel(cel: RasterCel, patch: { x: number; y: number; width: number; height: number; data: string }): RasterCel;
 export function strokeRasterCel(cel: RasterCel, stroke: { points: Point[]; size: number; color: [number, number, number, number]; opacity?: number; mode?: 'paint' | 'erase' }): RasterCel;
+export function batchStrokeRasterCel(cel: RasterCel, strokes: { points: Point[]; size: number; color: [number, number, number, number]; opacity?: number; mode?: 'paint' | 'erase' }[]): RasterCel;
 export function fillRasterCel(cel: RasterCel, fill: { x: number; y: number; color: [number, number, number, number]; tolerance?: number }): RasterCel;
 export function compositeRasterCel(target: Uint8Array, width: number, height: number, cel: RasterCel, opacity?: number, operationBudget?: number): number;
 export function diffRgbaFrames(width: number, height: number, expected: string, actual: string): { width: number; height: number; pixelCount: number; mismatchPixels: number; mismatchRatio: number; maxChannelDiff: number; mae: number; perChannelMae: { r: number; g: number; b: number; a: number }; exact: boolean };
