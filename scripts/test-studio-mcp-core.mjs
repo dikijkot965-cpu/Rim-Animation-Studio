@@ -269,6 +269,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     name: 'episode.rimanim', characterId: character.id, expectedSha256: saved.sha256,
     expectedLocked: true, locked: false,
   });
+  assert.equal(unlockedDna.locked, false, 'explicit lock operation may unlock without altering DNA');
   const revisedDna = await call('studio_update_character_dna', {
     name: 'episode.rimanim', characterId: character.id, expectedSha256: unlockedDna.sha256,
     character: { ...character, name: 'Кот — revised' },
