@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { buildAuthorizationHtml } from '../supabase/functions/studio-mcp/oauth.mjs';
 
 const edge = readFileSync(new URL('../supabase/functions/studio-mcp/index.ts', import.meta.url), 'utf8');
 const oauth = readFileSync(new URL('../supabase/functions/studio-mcp/oauth.mjs', import.meta.url), 'utf8');
