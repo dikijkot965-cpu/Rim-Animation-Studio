@@ -1,0 +1,13 @@
+import type { Point, RasterCel, RasterTile } from './types.js';
+export type { RasterCel, RasterTile };
+export const MAX_RASTER_CEL_PIXELS: number;
+export const RASTER_TILE_SIZE: 128;
+export function createRasterCel(input: { id: string; frame: number; width: number; height: number; data?: string }): RasterCel;
+export function readRasterCel(cel: RasterCel): { id: string; frame: number; width: number; height: number; format: 'rgba8'; data: string };
+export function rasterCelToRgba(cel: RasterCel): string;
+export function rasterCelByteLength(cel: RasterCel): number;
+export function patchRasterCel(cel: RasterCel, patch: { x: number; y: number; width: number; height: number; data: string }): RasterCel;
+export function strokeRasterCel(cel: RasterCel, stroke: { points: Point[]; size: number; color: [number, number, number, number]; opacity?: number; mode?: 'paint' | 'erase' }): RasterCel;
+export function fillRasterCel(cel: RasterCel, fill: { x: number; y: number; color: [number, number, number, number]; tolerance?: number }): RasterCel;
+export function compositeRasterCel(target: Uint8Array, width: number, height: number, cel: RasterCel, opacity?: number, operationBudget?: number): number;
+export function diffRgbaFrames(width: number, height: number, expected: string, actual: string): { width: number; height: number; pixelCount: number; mismatchPixels: number; mismatchRatio: number; maxChannelDiff: number; mae: number; perChannelMae: { r: number; g: number; b: number; a: number }; exact: boolean };
