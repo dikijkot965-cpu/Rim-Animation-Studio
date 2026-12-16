@@ -40,13 +40,6 @@ function paintStrokeTiles(map,cel,{points,size,color,opacity=1,mode="paint"},bud
 }
 export function strokeRasterCel(cel,stroke){const map=tileMapFromCel(cel);paintStrokeTiles(map,cel,stroke,{operations:0});return finalizeTileMap(cel,map);}
 export function batchStrokeRasterCel(cel,strokes){if(!Array.isArray(strokes)||strokes.length<1||strokes.length>128)throw new RangeError("Raster stroke batch must contain 1..128 strokes");const map=tileMapFromCel(cel),budget={operations:0};for(const stroke of strokes)paintStrokeTiles(map,cel,stroke,budget);return finalizeTileMap(cel,map);}
- const ink=rgbaColor(color);int(size,"brush size",1,512);
- if(!Array.isArray(points)||!points.length||points.length>4096)throw new RangeError("Brush needs 1..4096 points");
- if(!Number.isFinite(opacity)||opacity<0||opacity>1||!["paint","erase"].includes(mode))throw new TypeError("Invalid brush mode/opacity");
- for(const p of points)if(!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>100000||Math.abs(p.y)>100000)throw new TypeError("Invalid brush point");
- const r=size/2,dab=(cx,cy)=>{for(let y=Math.max(0,Math.floor(cy-r));y<=Math.min(cel.height-1,Math.ceil(cy+r));y++)for(let x=Math.max(0,Math.floor(cx-r));x<=Math.min(cel.width-1,Math.ceil(cx+r));x++){if((x+.5-cx)**2+(y+.5-cy)**2>r*r)continue;if(++budget.operations>MAX_OPERATIONS)throw new RangeError("Brush operation budget exceeded");const i=(y*cel.width+x)*4;if(mode==="erase"){b[i+3]=Math.round(b[i+3]*(1-opacity));if(!b[i+3])b[i]=b[i+1]=b[i+2]=0;}else over(b,i,ink,opacity);}};
- if(points.length===1)dab(points[0].x,points[0].y);else for(let i=0;i<points.length-1;i++){const a=points[i],z=points[i+1],d=Math.hypot(z.x-a.x,z.y-a.y),steps=Math.max(1,Math.ceil(d/Math.max(1,r*.5)));for(let j=0;j<=steps;j++){const t=j/steps;dab(a.x+(z.x-a.x)*t,a.y+(z.y-a.y)*t);}}
-}
 
 
 function over(dst,i,src,opacity=1){const sa=src[3]/255*opacity;if(sa<=0)return;const da=dst[i+3]/255,oa=sa+da*(1-sa);if(oa<=0)return;for(let c=0;c<3;c++)dst[i+c]=Math.round((src[c]*sa+dst[i+c]*da*(1-sa))/oa);dst[i+3]=Math.round(oa*255);}
