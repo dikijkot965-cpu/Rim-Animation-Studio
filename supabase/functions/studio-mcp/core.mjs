@@ -88,24 +88,54 @@ function safeColor(value, label) {
   return value;
 }
 
-function validateArgs(tool, args) {
-  if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be an object');
-  const schema = tool.inputSchema;
-  for (const key of schema.required ?? []) if (!(key in args)) throw new Error('Missing required argument: ' + key);
-  for (const key of Object.keys(args)) {
-    const property = schema.properties?.[key];
-    if (!property) {
-      if (schema.additionalProperties === false) throw new Error('Unknown argument: ' + key);
-      continue;
+function validateSchemaValue(schema, value, path, depth = 0) {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) throw new Error('Invalid MCP input schema at ' + path);
+  if (depth > 32) throw new Error(path + ' exceeds the maximum validation depth');
+  const type = schema.type;
+  if (type === 'string') {
+    if (typeof value !== 'string') throw new Error(path + ' must be a string');
+    const length = Array.from(value).length;
+    if (schema.minLength !== undefined && length < schema.minLength) throw new Error(path + ' is shorter than the minimum length');
+    if (schema.maxLength !== undefined && length > schema.maxLength) throw new Error(path + ' exceeds the maximum length');
+    if (schema.pattern !== undefined) {
+      let pattern;
+      try { pattern = new RegExp(schema.pattern, 'u'); } catch { throw new Error('Invalid MCP schema pattern at ' + path); }
+      if (!pattern.test(value)) throw new Error(path + ' does not match the required format');
     }
-    const value = args[key];
-    if (property.type === 'string' && typeof value !== 'string') throw new Error(key + ' must be a string');
-    if (property.type === 'object' && (!value || typeof value !== 'object' || Array.isArray(value))) throw new Error(key + ' must be an object');
-    if (property.type === 'integer' && !Number.isInteger(value)) throw new Error(key + ' must be an integer');
-    if (property.type === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) throw new Error(key + ' must be a finite number');
-    if (property.type === 'boolean' && typeof value !== 'boolean') throw new Error(key + ' must be a boolean');
-    if (property.enum && !property.enum.includes(value)) throw new Error(key + ' is not an allowed value');
+  } else if (type === 'integer') {
+    if (!Number.isSafeInteger(value)) throw new Error(path + ' must be a safe integer');
+    if (schema.minimum !== undefined && value < schema.minimum) throw new Error(path + ' is below the minimum');
+    if (schema.maximum !== undefined && value > schema.maximum) throw new Error(path + ' exceeds the maximum');
+  } else if (type === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(path + ' must be a finite number');
+    if (schema.minimum !== undefined && value < schema.minimum) throw new Error(path + ' is below the minimum');
+    if (schema.maximum !== undefined && value > schema.maximum) throw new Error(path + ' exceeds the maximum');
+  } else if (type === 'boolean') {
+    if (typeof value !== 'boolean') throw new Error(path + ' must be a boolean');
+  } else if (type === 'array') {
+    if (!Array.isArray(value)) throw new Error(path + ' must be an array');
+    if (schema.minItems !== undefined && value.length < schema.minItems) throw new Error(path + ' has fewer than the minimum items');
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) throw new Error(path + ' exceeds the maximum item count');
+    if (schema.items) value.forEach((item, index) => validateSchemaValue(schema.items, item, path + '[' + index + ']', depth + 1));
+  } else if (type === 'object') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(path + ' must be an object');
+    const properties = schema.properties && typeof schema.properties === 'object' ? schema.properties : {};
+    for (const key of schema.required ?? []) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) throw new Error('Missing required argument: ' + path + '.' + key);
+    }
+    for (const key of Object.keys(value)) {
+      if (Object.prototype.hasOwnProperty.call(properties, key)) validateSchemaValue(properties[key], value[key], path + '.' + key, depth + 1);
+      else if (schema.additionalProperties === false) throw new Error('Unknown argument: ' + path + '.' + key);
+      else if (schema.additionalProperties && typeof schema.additionalProperties === 'object') validateSchemaValue(schema.additionalProperties, value[key], path + '.' + key, depth + 1);
+    }
+  } else if (type !== undefined) {
+    throw new Error('Unsupported MCP input schema type at ' + path);
   }
+  if (schema.enum && !schema.enum.some(candidate => Object.is(candidate, value))) throw new Error(path + ' is not an allowed value');
+}
+export function validateArgs(tool, args) {
+  if (!tool || !tool.inputSchema) throw new Error('MCP tool input schema is missing');
+  validateSchemaValue(tool.inputSchema, args, 'arguments');
 }
 
 async function currentProject(client, userId, name) {

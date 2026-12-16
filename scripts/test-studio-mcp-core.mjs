@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { MCP_TOOLS, handleMcpMessage } from '../supabase/functions/studio-mcp/core.mjs';
+import { MCP_TOOLS, handleMcpMessage, validateArgs } from '../supabase/functions/studio-mcp/core.mjs';
 
 class Query {
   constructor(client, table) { this.client = client; this.table = table; this.filters = []; this.sort = null; this.max = null; this.insertValue = null; }
@@ -347,6 +347,23 @@ test('remote MCP refuses to enqueue an empty scene even when preflight is bypass
     name: 'empty-scene.rimanim', sceneId: 'scene-1', expectedSha256: saved.sha256, idempotencyKey: 'empty-scene',
   }, /Scene is empty/);
   assert.equal(state.renderJobs.length, 0, 'empty projects must never enter the render queue');
+});
+
+test('remote MCP validates nested JSON Schema constraints before dispatch', () => {
+  const tool = MCP_TOOLS.find(item => item.name === 'studio_create_drawing_object');
+  assert.ok(tool);
+  const base = {
+    name: 'scene.rimanim', sceneId: 'scene-1', layerId: 'layer-1',
+    expectedSha256: 'a'.repeat(64), kind: 'path', x: 0, y: 0, width: 100, height: 100,
+    points: [{ x: 0, y: 0 }, { x: 100, y: 100 }],
+  };
+  assert.doesNotThrow(() => validateArgs(tool, base));
+  assert.throws(() => validateArgs(tool, { ...base, width: -1 }), /below the minimum/);
+  assert.throws(() => validateArgs(tool, { ...base, expectedSha256: 'bad' }), /required format/);
+  assert.throws(() => validateArgs(tool, { ...base, points: [{ x: 0, y: 0 }] }), /minimum items/);
+  assert.throws(() => validateArgs(tool, { ...base, points: [{ x: 0, y: 0 }, { x: 1, y: 1, extra: true }] }), /Unknown argument/);
+  assert.throws(() => validateArgs(tool, { ...base, points: [{ x: '0', y: 0 }, { x: 1, y: 1 }] }), /finite number/);
+  assert.throws(() => validateArgs(tool, { ...base, unexpected: true }), /Unknown argument/);
 });
 
 test('remote MCP initialization negotiates a supported protocol version instead of echoing unsupported client versions', async () => {

@@ -1,4 +1,3 @@
-import { MCP_TOOLS } from '../supabase/functions/studio-mcp/core.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -66,7 +65,8 @@ test('tools/list filtering exposes only explicitly granted capabilities', () => 
   assert.deepEqual(filterToolsByScopes(null, ['studio:read']), []);
 });
 
-test('every advertised MCP tool has an explicit least-privilege scope classification', () => {
+test('every advertised MCP tool has an explicit least-privilege scope classification', async () => {
+  const { MCP_TOOLS } = await import('../supabase/functions/studio-mcp/core.mjs');
   assert.equal(MCP_TOOLS.length, 39);
   for (const tool of MCP_TOOLS) {
     assert.ok(
