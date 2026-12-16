@@ -653,7 +653,7 @@ async function callToolUnlocked(name, args = {}) {
       const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
       const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');if(layer.locked)throw new Error('Target layer is locked');
       if(args.frame>scene.durationFrames)throw new Error('Raster cel frame exceeds scene duration');
-      if(args.width>project.settings.width||args.height>project.settings.height)throw new Error('Raster cel cannot exceed the project canvas');
+      if(args.width!==project.settings.width||args.height!==project.settings.height)throw new Error('A full-frame raster cel must match the exact project canvas dimensions');
       if((layer.rasterCels??[]).some(cel=>cel.frame===args.frame))throw new Error('A raster cel already exists on this layer and frame');
       const cel=createRasterCel({id:randomUUID(),frame:args.frame,width:args.width,height:args.height,data:args.data});
       layer.rasterCels=[...(layer.rasterCels??[]),cel].sort((a,b)=>a.frame-b.frame);
