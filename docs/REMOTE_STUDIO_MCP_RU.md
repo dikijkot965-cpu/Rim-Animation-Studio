@@ -46,7 +46,7 @@ OAuth permissions are separate and enforced for each tool call:
 | `studio:write` | Create or modify projects, Character DNA, scene instances, layers, drawing objects and keyframes |
 | `studio:render` | Enqueue or cancel render jobs |
 
-The server filters `tools/list` to the scopes granted to the client and checks the required scope again for every `tools/call`. Unknown tool names default to the write scope. The user cannot grant a scope that the client did not request.
+The server filters `tools/list` to the scopes granted to the client and checks the required scope again for every `tools/call`. Every advertised tool has an explicit read, write or render scope classification. Unclassified and unknown tool names are denied and omitted from OAuth-scoped tool listings (fail closed). The user cannot grant a scope that the client did not request.
 
 ## Remote tool surface
 

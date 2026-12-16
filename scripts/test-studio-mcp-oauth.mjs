@@ -1,3 +1,4 @@
+import { MCP_TOOLS } from '../supabase/functions/studio-mcp/core.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
