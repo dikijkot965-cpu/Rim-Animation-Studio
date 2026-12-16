@@ -413,7 +413,7 @@ test('remote MCP raster cel tools support RGBA authoring, visual readback and pi
   const cel=await call('studio_create_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,expectedSha256:layer.sha256,frame:2,width:16,height:16});
   assert.equal(cel.cel.frame,2);assert.equal(cel.cel.rgbaBytes,1024);
   const brush=await call('studio_brush_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id,expectedSha256:cel.sha256,points:[{x:4,y:4},{x:8,y:8}],size:3,color:[255,0,0,255]});
-  await fail('studio_patch_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id,expectedSha256:cel.sha256,x:0,y:0,width:1,height:1,data:'AP8A/w=='},/revision/);
+  await fail('studio_patch_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id,expectedSha256:cel.sha256,x:0,y:0,width:1,height:1,data:'AP8A/w=='},/Project changed since it was read/);
   const patch=await call('studio_patch_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id,expectedSha256:brush.sha256,x:0,y:0,width:1,height:1,data:'AP8A/w=='});
   const fill=await call('studio_fill_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id,expectedSha256:patch.sha256,x:15,y:15,color:[0,0,255,255]});
   const read=await call('studio_read_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id});
