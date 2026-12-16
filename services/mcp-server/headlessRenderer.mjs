@@ -1,5 +1,6 @@
 import { deflateSync } from 'node:zlib';
 import { renderCharacterRaster, evaluateCharacterPose } from './headlessCharacterRenderer.mjs';
+import { compositeRasterCel } from '../../src/core/rasterCel.mjs';
 
 const MAX_WIDTH = 3840;
 const MAX_HEIGHT = 2160;
@@ -515,6 +516,8 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
   for (const item of items) {
     if (item.kind === 'layer') {
       const opacity = finite(item.layer.opacity, 'Layer opacity', 0, 1);
+      const cel = (item.layer.rasterCels ?? []).find(candidate => candidate.frame === frame);
+      if (cel) { compositeRasterCel(rgba, width, height, cel, opacity); objectCount += 1; }
       for (const object of item.layer.objects ?? []) {
         if (frame < (object.frameStart ?? 1) || frame > (object.frameEnd ?? scene.durationFrames)) continue;
         objectCount += 1;
@@ -534,5 +537,5 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
   }
   const cameraRgba = applySceneCamera(rgba, width, height, scene.camera, background, frame);
   const png = encodePng(width, height, cameraRgba);
-  return { frame, width, height, objectCount, rasterOperations, bytes: png.length, png };
+  return { frame, width, height, objectCount, rasterOperations, bytes: png.length, png, rgba: Buffer.from(cameraRgba).toString('base64') };
 }
