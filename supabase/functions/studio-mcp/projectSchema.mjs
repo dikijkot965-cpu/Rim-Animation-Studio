@@ -15,9 +15,15 @@ const drawingObjectSchema = z.object({
   id: z.string().min(1), kind: z.enum(['path', 'ellipse', 'rect']),
   points: z.array(pointSchema).optional(), x: z.number().finite(), y: z.number().finite(),
   width: z.number().finite(), height: z.number().finite(), stroke: z.string(), fill: z.string(),
-  strokeWidth: z.number().nonnegative().finite(), opacity: z.number().min(0).max(1), keyframes: objectKeyframesSchema.optional()
+  strokeWidth: z.number().nonnegative().finite(), opacity: z.number().min(0).max(1),
+  frameStart: z.number().int().positive().optional(), frameEnd: z.number().int().positive().optional(),
+  keyframes: objectKeyframesSchema.optional()
 });
-const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
+const rasterCelSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), width: z.number().int().positive().max(3840), height: z.number().int().positive().max(2160), format: z.literal('rgba8'), data: z.string().max(11184812).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/) }).superRefine((cel, context) => {
+  if (cel.width * cel.height > 2097152) context.addIssue({ code: z.ZodIssueCode.custom, path: ['width'], message: 'Raster cel exceeds the 2,097,152-pixel budget' });
+  if (cel.data.length !== 4 * Math.ceil(cel.width * cel.height * 4 / 3)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['data'], message: 'RGBA payload length does not match cel dimensions' });
+});
+const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema), rasterCels: z.array(rasterCelSchema).max(10800).optional(), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
 const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().finite(), scaleY: z.number().finite() });
 const characterKeyframesSchema = z.array(keyframeSchema).superRefine((keys, context) => {
   const frames = new Set(); const ids = new Set();
@@ -191,7 +197,14 @@ const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.st
 const cameraKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
 const cameraKeyframesSchema = z.array(cameraKeyframeSchema).max(1000).superRefine((keys, context) => { const frames = new Set(); const ids = new Set(); keys.forEach((key, index) => { if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate camera keyframe frame: ${key.frame}` }); if (ids.has(key.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: `Duplicate camera keyframe id: ${key.id}` }); frames.add(key.frame); ids.add(key.id); }); });
 const cameraSchema = z.object({ x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360), keyframes: cameraKeyframesSchema.optional() });
-const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive(), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), camera: cameraSchema.optional() }).superRefine((scene, context) => { scene.camera?.keyframes?.forEach((key, index) => { if (key.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['camera', 'keyframes', index, 'frame'], message: 'Camera keyframe must be inside the scene duration' }); }); });
+const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive(), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), camera: cameraSchema.optional() }).superRefine((scene, context) => {
+  scene.camera?.keyframes?.forEach((key, index) => { if (key.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['camera', 'keyframes', index, 'frame'], message: 'Camera keyframe must be inside the scene duration' }); });
+  scene.layers.forEach((layer, layerIndex) => layer.objects.forEach((object, objectIndex) => {
+    const start = object.frameStart ?? 1; const end = object.frameEnd ?? scene.durationFrames;
+    if (start > end) context.addIssue({ code: z.ZodIssueCode.custom, path: ['layers', layerIndex, 'objects', objectIndex, 'frameEnd'], message: 'Drawing object frameEnd must be greater than or equal to frameStart' });
+    if (start > scene.durationFrames || end > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['layers', layerIndex, 'objects', objectIndex], message: 'Drawing object exposure must remain inside the scene duration' });
+  }));
+});
 export const projectSchema = z.object({
   format: z.literal('rimanim'), schemaVersion: z.literal(1), id: z.string().min(1), name: z.string().min(1),
   createdAt: z.string().datetime(), updatedAt: z.string().datetime(),
@@ -217,6 +230,15 @@ export const projectSchema = z.object({
     const layerIds = new Set();
     const objectIds = new Set();
     scene.layers.forEach((layer, layerIndex) => {
+      const celIds = new Set(); const celFrames = new Set();
+      layer.rasterCels?.forEach((cel, celIndex) => {
+        if (celFrames.has(cel.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex, 'frame'], message: 'A layer may contain only one raster cel per frame' });
+        celFrames.add(cel.frame);
+        if (cel.width !== project.settings.width || cel.height !== project.settings.height) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex], message: 'A full-frame raster cel must match project canvas dimensions' });
+        if (celIds.has(cel.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex, 'id'], message: 'Duplicate raster cel ID' });
+        celIds.add(cel.id);
+        if (cel.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex, 'frame'], message: 'Raster cel frame exceeds scene duration' });
+      });
       if (layerIds.has(layer.id)) {
         context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'id'], message: `Duplicate layer id: ${layer.id}` });
       }
