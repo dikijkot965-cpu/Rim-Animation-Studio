@@ -103,7 +103,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
-  assert.equal(MCP_TOOLS.length, 39);
+  assert.equal(MCP_TOOLS.length, 47);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
 });
 
@@ -127,7 +127,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, '0.4.0');
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 39);
+  assert.equal(listed.result.tools.length, 47);
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_scene_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_render'));
@@ -386,4 +386,45 @@ test('remote MCP initialization negotiates a supported protocol version instead 
     jsonrpc: '2.0', id: 2, method: 'initialize', params: {},
   });
   assert.equal(missing.result.protocolVersion, '2025-03-26');
+});
+
+
+test('remote MCP raster cel tools support RGBA authoring, visual readback and pixel diff', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-22222222-2222-4222-8222-222222222222';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => {
+    const response = await handleMcpMessage(client,userId,request(name,args));
+    assert.equal(response.result?.isError,false,response.result?.content?.[0]?.text ?? 'remote raster tool failed');
+    const textBlock=response.result.content.find(item=>item.type==='text');
+    const value=textBlock?JSON.parse(textBlock.text):{};
+    value._hasImage=response.result.content.some(item=>item.type==='image');
+    return value;
+  };
+  const fail = async (name,args,pattern) => {
+    const response=await handleMcpMessage(client,userId,request(name,args));
+    assert.equal(response.result?.isError,true);
+    if(pattern)assert.match(response.result.content[0].text,pattern);
+  };
+  const project=validProject();project.settings.width=16;project.settings.height=16;
+  const created=await call('studio_write_project',{name:'raster-edge.rimanim',project});
+  const layer=await call('studio_create_layer',{name:'raster-edge.rimanim',sceneId:'scene-1',layerName:'Raster Ink',expectedSha256:created.sha256});
+  const cel=await call('studio_create_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,expectedSha256:layer.sha256,frame:2,width:16,height:16});
+  assert.equal(cel.cel.frame,2);assert.equal(cel.cel.rgbaBytes,1024);
+  const brush=await call('studio_brush_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id,expectedSha256:cel.sha256,points:[{x:4,y:4},{x:8,y:8}],size:3,color:[255,0,0,255]});
+  await fail('studio_patch_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id,expectedSha256:cel.sha256,x:0,y:0,width:1,height:1,data:'AP8A/w=='},/revision/);
+  const patch=await call('studio_patch_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id,expectedSha256:brush.sha256,x:0,y:0,width:1,height:1,data:'AP8A/w=='});
+  const fill=await call('studio_fill_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id,expectedSha256:patch.sha256,x:15,y:15,color:[0,0,255,255]});
+  const read=await call('studio_read_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id});
+  assert.equal(read.format,'rgba8');assert.equal(read.data.length,1368);
+  const frame=await call('studio_render_frame_readback',{name:'raster-edge.rimanim',sceneId:'scene-1',frame:2});
+  assert.equal(frame._hasImage,true);assert.equal(frame.width,16);assert.ok(frame.rgbaSha256);
+  const diff=await call('studio_pixel_diff',{width:16,height:16,expectedRgba:frame.rgbaBase64,actualRgba:frame.rgbaBase64});
+  assert.equal(diff.exact,true);assert.equal(diff.mismatchPixels,0);
+  const locked=await call('studio_update_layer',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,expectedSha256:fill.sha256,patch:{locked:true}});
+  await fail('studio_brush_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id,expectedSha256:locked.sha256,points:[{x:1,y:1}],size:1,color:[255,255,255,255]},/locked/);
+  const unlocked=await call('studio_update_layer',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,expectedSha256:locked.sha256,patch:{locked:false}});
+  const deleted=await call('studio_delete_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id,expectedSha256:unlocked.sha256});
+  assert.equal(deleted.deletedCelId,cel.cel.id);
 });
