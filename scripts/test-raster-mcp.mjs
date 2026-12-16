@@ -72,6 +72,12 @@ test('MCP raster cel lifecycle, pixel edit, readback and pixel diff', async t =>
     ]
   });
   sha = batch.sha256;
+  const duplicate = invoke(45, 'studio_duplicate_raster_cel', {
+    name: 'raster-test.rimanim', sceneId: 'scene-1', layerId: 'layer-1',
+    sourceFrame: 2, targetFrame: 3, expectedSha256: sha
+  });
+  assert.equal(duplicate.cel.frame, 3);
+  sha = duplicate.sha256;
   reject(40, 'studio_patch_raster_cel', {
     name: 'raster-test.rimanim', sceneId: 'scene-1', layerId: 'layer-1', celId: cel.cel.id,
     expectedSha256: cel.sha256, x: 0, y: 0, width: 1, height: 1, data: 'AP8A/w=='
@@ -107,7 +113,7 @@ test('MCP raster cel lifecycle, pixel edit, readback and pixel diff', async t =>
 
   const locked = invoke(9, 'studio_update_layer', {
     name: 'raster-test.rimanim', sceneId: 'scene-1', layerId: 'layer-1',
-    expectedSha256: filled.sha256, patch: { locked: true }
+    expectedSha256: duplicate.sha256, patch: { locked: true }
   });
   reject(10, 'studio_brush_raster_cel', {
     name: 'raster-test.rimanim', sceneId: 'scene-1', layerId: 'layer-1', celId: cel.cel.id,
@@ -122,6 +128,8 @@ test('MCP raster cel lifecycle, pixel edit, readback and pixel diff', async t =>
     celId: cel.cel.id, expectedSha256: unlocked.sha256
   });
   assert.equal(deleted.deletedCelId, cel.cel.id);
+  const deletedCopy = invoke(12, 'studio_delete_raster_cel', { name: 'raster-test.rimanim', sceneId: 'scene-1', layerId: 'layer-1', celId: duplicate.cel.id, expectedSha256: deleted.sha256 });
+  assert.equal(deletedCopy.deletedCelId, duplicate.cel.id);
   const finalProject = JSON.parse(await readFile(join(root, 'raster-test.rimanim'), 'utf8'));
   assert.equal(finalProject.scenes[0].layers[0].rasterCels.length, 0);
 });
