@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildAuthorizationHtml, isAllowedRedirectUri, normalizeScopes, pkceS256,
+  authenticateRimUser, buildAuthorizationHtml, isAllowedRedirectUri, normalizeScopes, pkceS256,
   filterToolsByScopes, MCP_TOOL_SCOPE_MAP, randomOpaqueToken, requiredScopeForTool, sha256Hex,
 } from '../supabase/functions/studio-mcp/oauth.mjs';
 
@@ -132,4 +132,31 @@ test('authorization consent page escapes the client label and carries only publi
   assert.equal(payload.code_challenge, params.code_challenge);
   assert.equal(payload.client_name, clientName);
   assert.equal('access_token' in payload, false);
+});
+
+
+test('OAuth consent validates the RIM Messenger JWT against the RIM Auth project, not the Studio data project', async () => {
+  let request;
+  const userId = '123e4567-e89b-42d3-a456-426614174000';
+  const user = await authenticateRimUser('rim-access-jwt', async (url, init) => {
+    request = { url, init };
+    return new Response(JSON.stringify({ id: userId, aud: 'authenticated' }), {
+      status: 200, headers: { 'content-type': 'application/json' }
+    });
+  });
+  assert.equal(user.id, userId);
+  assert.equal(request.url, 'https://xxvcsaomkyknudoaixbs.supabase.co/auth/v1/user');
+  assert.equal(request.init.headers.authorization, 'Bearer rim-access-jwt');
+  assert.equal(request.init.headers.apikey, 'sb_publishable_8uEQ0o-7uF66sPZi8EVp5g_SDHXXJx0');
+  assert.equal(request.init.cache, 'no-store');
+});
+
+test('OAuth consent rejects expired or malformed RIM sessions and fails closed on upstream errors', async () => {
+  assert.equal(await authenticateRimUser('', async () => { throw new Error('must not fetch'); }), null);
+  assert.equal(await authenticateRimUser('expired', async () => new Response('{}', { status: 401 })), null);
+  assert.equal(await authenticateRimUser('malformed-user', async () => new Response(JSON.stringify({ id: 'not-a-uuid' }), { status: 200 })), null);
+  await assert.rejects(
+    authenticateRimUser('valid-looking', async () => new Response('{}', { status: 503 })),
+    /HTTP 503/
+  );
 });
