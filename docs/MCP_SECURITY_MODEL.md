@@ -57,3 +57,9 @@ npm run test:mcp-oauth
 ```
 
 Unit and CI tests do not prove interactive OAuth sign-in or a real external-client session. Those require a RIM Auth account and an external MCP client and must be recorded as separate acceptance checks.
+
+## Cross-project RIM Auth boundary
+
+The consent UI runs in the main RIM Messenger application. Its access token is issued by the RIM Auth project (xxvcsaomkyknudoaixbs), while Studio MCP data and OAuth credential tables live in the Studio project (rmfjdzlybnuxywnqhcaj). The consent decision therefore validates the bearer token against the RIM Auth project's /auth/v1/user endpoint using that project's public publishable key. It must not validate this token with auth.getUser() against the Studio data project: Supabase JWTs are project-bound. The resulting authenticated RIM user UUID becomes the OAuth credential owner ID; the client cannot supply or override it. The public key is not a secret. Studio service credentials remain server-only.
+
+Regression coverage: scripts/test-studio-mcp-oauth.mjs verifies the exact RIM Auth endpoint, bearer header, public key, invalid-token behavior and fail-closed handling of upstream errors.
