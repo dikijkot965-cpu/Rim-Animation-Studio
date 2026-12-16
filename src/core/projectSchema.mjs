@@ -230,8 +230,10 @@ export const projectSchema = z.object({
     const layerIds = new Set();
     const objectIds = new Set();
     scene.layers.forEach((layer, layerIndex) => {
-      const celIds = new Set();
+      const celIds = new Set(); const celFrames = new Set();
       layer.rasterCels?.forEach((cel, celIndex) => {
+        if (celFrames.has(cel.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex, 'frame'], message: 'A layer may contain only one raster cel per frame' });
+        celFrames.add(cel.frame);
         if (celIds.has(cel.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex, 'id'], message: 'Duplicate raster cel ID' });
         celIds.add(cel.id);
         if (cel.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex, 'frame'], message: 'Raster cel frame exceeds scene duration' });
