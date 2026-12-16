@@ -72,7 +72,7 @@ test('Grok setup and RIM UI expose only the one-click public endpoint', () => {
 
 
 test('RIM Auth identities are external principals, not rows in the Studio Supabase auth.users table', () => {
-  const migration = readFileSync(new URL('../supabase/migrations/20261216150000_external_rim_auth_identity.sql', import.meta.url), 'utf8');
+  const migration = readFileSync(new URL('../supabase/migrations/20261216142709_external_rim_auth_identity.sql', import.meta.url), 'utf8');
   for (const constraint of [
     'rim_mcp_oauth_codes_owner_id_fkey',
     'rim_mcp_oauth_tokens_owner_id_fkey',
