@@ -176,16 +176,20 @@ async function currentProject(client, userId, name) {
   return { head, revision, project: parsed.data, raw };
 }
 
-async function assertLockedDnaUnchanged(previous, next) {
+async function assertLockedDnaUnchanged(previous, next, allowedUnlockCharacterId = null) {
   const nextById = new Map(next.characters.map(character => [character.id, character]));
   for (const oldCharacter of previous.characters) {
     if (!oldCharacter.locked) continue;
     const candidate = nextById.get(oldCharacter.id);
+    if (oldCharacter.id === allowedUnlockCharacterId && candidate?.locked === false) {
+      const lockOnlyChange = { ...oldCharacter, locked: false };
+      if (stable(lockOnlyChange) === stable(candidate)) continue;
+    }
     if (!candidate || stable(oldCharacter) !== stable(candidate)) throw new Error('Locked Character DNA cannot be altered or removed; explicitly unlock it first');
   }
 }
 
-async function commitProject(client, userId, name, projectInput, expectedSha256) {
+async function commitProject(client, userId, name, projectInput, expectedSha256, allowedUnlockCharacterId = null) {
   validateProjectName(name);
   const current = await currentProject(client, userId, name);
   if (current) {
@@ -195,7 +199,7 @@ async function commitProject(client, userId, name, projectInput, expectedSha256)
   }
   const parsed = projectSchema.safeParse(projectInput);
   if (!parsed.success) throw new Error('Project schema validation failed: ' + parsed.error.issues.slice(0, 8).map(issue => issue.path.join('.') + ': ' + issue.message).join('; '));
-  if (current) await assertLockedDnaUnchanged(current.project, parsed.data);
+  if (current) await assertLockedDnaUnchanged(current.project, parsed.data, allowedUnlockCharacterId);
   const bytes = new TextEncoder().encode(JSON.stringify(parsed.data));
   if (bytes.byteLength > MAX_PROJECT_BYTES) throw new Error('Remote MCP project payload exceeds 5 MiB; use the Studio cloud-sync panel for larger projects');
   const sha256 = await sha256Hex(bytes);
@@ -225,12 +229,12 @@ async function commitProject(client, userId, name, projectInput, expectedSha256)
   return { name, sha256, bytes: bytes.byteLength, revisionId, unchanged: false };
 }
 
-async function mutateProject(client, userId, args, mutator) {
+async function mutateProject(client, userId, args, mutator, options = {}) {
   const current = await currentProject(client, userId, args.name);
   if (!current) throw new Error('Project not found');
   if (args.expectedSha256 !== current.revision.sha256) throw new Error('Project changed since it was read; retry with the latest expectedSha256');
   const extra = await mutator(current.project);
-  const saved = await commitProject(client, userId, args.name, current.project, current.revision.sha256);
+  const saved = await commitProject(client, userId, args.name, current.project, current.revision.sha256, options.allowUnlockCharacterId ?? null);
   return { ...saved, ...(extra ?? {}) };
 }
 
@@ -450,7 +454,7 @@ async function callTool(client, userId, name, args) {
         if (character.locked !== args.expectedLocked) throw new Error('Character lock state changed; read the project and retry');
         character.locked = args.locked;
         return { characterId: character.id, locked: character.locked };
-      });
+      }, { allowUnlockCharacterId: args.locked === false ? args.characterId : null });
     case 'studio_add_character_to_scene':
       return await mutateProject(client, userId, args, project => {
         const scene = project.scenes.find(item => item.id === args.sceneId);
