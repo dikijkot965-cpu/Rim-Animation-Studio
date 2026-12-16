@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import type { CameraSettings, CharacterDNA, DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
 import { applyCameraTransform, screenToWorldPoint } from '../animation/camera';
-import { evaluateDrawingObject, sortCompositorItems } from '../animation/sceneEvaluator';
+import { evaluateDrawingObject, isDrawingObjectVisibleAtFrame, sortCompositorItems } from '../animation/sceneEvaluator';
 import { getOnionSkinFrames } from '../animation/onionSkin';
 import { hitTestDrawingObject } from '../animation/geometry';
 import { smoothFreehandPath } from '../animation/pathSmoothing';
@@ -51,7 +51,7 @@ export function drawSceneContent(ctx:CanvasRenderingContext2D,layers:Layer[],fra
   ...rigs.map((rig,index)=>({kind:'character' as const,zIndex:rig.zIndex??layers.length+index,sourceOrder:layers.length+index,rig})),
  ]);
  for(const item of compositeItems){
-  if(item.kind==='layer'){ctx.save();ctx.globalAlpha*=item.layer.opacity;for(const obj of item.layer.objects)drawObject(ctx,obj,frame,obj.id===selectedObjectId);ctx.restore();}
+  if(item.kind==='layer'){ctx.save();ctx.globalAlpha*=item.layer.opacity;for(const obj of item.layer.objects)if(isDrawingObjectVisibleAtFrame(obj,frame))drawObject(ctx,obj,frame,obj.id===selectedObjectId);ctx.restore();}
   else drawRig(ctx,item.rig);
  }
 }
@@ -62,7 +62,7 @@ export function CanvasStage({width,height,durationFrames,background,camera,layer
  const coordsFromClient=(canvas:HTMLCanvasElement,clientX:number,clientY:number)=>{const rect=canvas.getBoundingClientRect();const s=scaleFor(canvas);const ox=(rect.width-width*s)/2,oy=(rect.height-height*s)/2;return screenToWorldPoint({x:(clientX-rect.left-ox)/s,y:(clientY-rect.top-oy)/s},camera,width,height,frame);};
  const coords=(event:PointerEvent<HTMLCanvasElement>)=>coordsFromClient(event.currentTarget,event.clientX,event.clientY);
  useEffect(()=>{const canvas=canvasRef.current;const ctx=canvas?.getContext('2d');if(!canvas||!ctx)return;ctx.clearRect(0,0,width,height);ctx.fillStyle=background;ctx.fillRect(0,0,width,height);ctx.save();applyCameraTransform(ctx,camera,width,height,frame);
-  if(onionSkin){for(const ghost of getOnionSkinFrames(frame,durationFrames,{beforeFrames:onionRadius,afterFrames:onionRadius,opacity:onionOpacity})){for(const layer of layers){if(!layer.visible)continue;ctx.save();ctx.globalAlpha=layer.opacity*ghost.opacity;for(const obj of layer.objects)drawObject(ctx,{...obj,stroke:ghost.tint,fill:obj.fill==='transparent'?'transparent':ghost.tint},ghost.frame,false);ctx.restore();}}}
+  if(onionSkin){for(const ghost of getOnionSkinFrames(frame,durationFrames,{beforeFrames:onionRadius,afterFrames:onionRadius,opacity:onionOpacity})){for(const layer of layers){if(!layer.visible)continue;ctx.save();ctx.globalAlpha=layer.opacity*ghost.opacity;for(const obj of layer.objects)if(isDrawingObjectVisibleAtFrame(obj,ghost.frame))drawObject(ctx,{...obj,stroke:ghost.tint,fill:obj.fill==='transparent'?'transparent':ghost.tint},ghost.frame,false);ctx.restore();}}}
   drawSceneContent(ctx,layers,frame,rigs,selectedObjectId);
   if(draft){ctx.save();ctx.strokeStyle=color;ctx.fillStyle=fillColor==='transparent'?'#000000':fillColor;ctx.lineWidth=strokeWidth;ctx.setLineDash([]);if(draft.kind==='brush'&&draft.points.length){const smooth=smoothFreehandPath(draft.points);ctx.beginPath();ctx.moveTo(smooth[0].x,smooth[0].y);for(const p of smooth.slice(1))ctx.lineTo(p.x,p.y);ctx.stroke()}else if(draft.kind==='rect'){if(fillColor!=='transparent')ctx.fillRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y);ctx.strokeRect(draft.start.x,draft.start.y,draft.end.x-draft.start.x,draft.end.y-draft.start.y)}else if(draft.kind==='ellipse'){ctx.beginPath();ctx.ellipse((draft.start.x+draft.end.x)/2,(draft.start.y+draft.end.y)/2,Math.abs(draft.end.x-draft.start.x)/2,Math.abs(draft.end.y-draft.start.y)/2,0,0,Math.PI*2);if(fillColor!=='transparent')ctx.fill();ctx.stroke()}else if(draft.kind==='line'){ctx.beginPath();ctx.moveTo(draft.start.x,draft.start.y);ctx.lineTo(draft.end.x,draft.end.y);ctx.stroke()}ctx.restore();}ctx.restore();
  },[width,height,durationFrames,background,camera,layers,frame,onionSkin,onionRadius,onionOpacity,selectedObjectId,rigs,draft,color,fillColor,strokeWidth]);
@@ -89,6 +89,7 @@ export function CanvasStage({width,height,durationFrames,background,camera,layer
    }
    if(item.layer.locked)continue;
    for(const obj of [...item.layer.objects].reverse()){
+    if(!isDrawingObjectVisibleAtFrame(obj,frame))continue;
     if(hitTestDrawingObject(obj,frame,p,12))return{kind:'layer' as const,obj,layer:item.layer};
    }
   }
