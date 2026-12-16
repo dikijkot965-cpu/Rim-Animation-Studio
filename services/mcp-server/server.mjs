@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createInterface } from 'node:readline';
 import { renderSceneFramePng, evaluateCameraSettings } from './headlessRenderer.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
-import { createRasterCel, readRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../src/core/rasterCel.mjs';
+import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../src/core/rasterCel.mjs';
 import { saveMotionClip, applyMotionClipToProject, deleteMotionClip } from '../../src/animation/motionLibrary.mjs';
 import { DurableTaskStore, TASK_STAGES } from './taskOrchestrator.mjs';
 import { SupabaseRenderQueue } from '../render-worker/distributedQueue.mjs';
@@ -414,6 +414,7 @@ const tools = [
   { name: 'studio_brush_raster_cel', description: 'Paint or erase a continuous raster brush stroke in cel-local pixel coordinates.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},points:{type:'array',minItems:1,maxItems:4096,items:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false}},size:{type:'integer',minimum:1,maximum:512},color:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:255}},opacity:{type:'number',minimum:0,maximum:1},mode:{type:'string',enum:['paint','erase']}},required:['name','sceneId','layerId','celId','expectedSha256','points','size','color'],additionalProperties:false } },
   { name: 'studio_batch_raster_strokes', description: 'Apply an ordered batch of paint/erase strokes to one cel and persist one atomic project revision.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},strokes:{type:'array',minItems:1,maxItems:128,items:{type:'object',properties:{points:{type:'array',minItems:1,maxItems:4096,items:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false}},size:{type:'integer',minimum:1,maximum:512},color:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:255}},opacity:{type:'number',minimum:0,maximum:1},mode:{type:'string',enum:['paint','erase']}},required:['points','size','color'],additionalProperties:false}}},required:['name','sceneId','layerId','celId','expectedSha256','strokes'],additionalProperties:false } },
   { name: 'studio_fill_raster_cel', description: 'Four-connected flood fill with optional per-channel color tolerance.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},x:{type:'integer',minimum:0},y:{type:'integer',minimum:0},color:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:255}},tolerance:{type:'integer',minimum:0,maximum:255}},required:['name','sceneId','layerId','celId','expectedSha256','x','y','color'],additionalProperties:false } },
+{ name: 'studio_duplicate_raster_cel', description: 'Duplicate an independent raster cel to another exact frame, preserving its pixel data and source frame.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},sourceFrame:{type:'integer',minimum:1,maximum:10800},targetFrame:{type:'integer',minimum:1,maximum:10800},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},replaceExisting:{type:'boolean'}},required:['name','sceneId','layerId','sourceFrame','targetFrame','expectedSha256'],additionalProperties:false } },
   { name: 'studio_delete_raster_cel', description: 'Delete one raster cel from an unlocked layer.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}},required:['name','sceneId','layerId','celId','expectedSha256'],additionalProperties:false } },
   { name: 'studio_render_frame_readback', description: 'Render one exact frame and return native PNG image content plus RGBA readback and hashes.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},frame:{type:'integer',minimum:1,maximum:10800}},required:['name','sceneId','frame'],additionalProperties:false } },
   { name: 'studio_pixel_diff', description: 'Compare two same-sized RGBA frame buffers and report mismatch pixels/ratio, max channel difference, MAE and per-channel MAE.', inputSchema: { type:'object',properties:{width:{type:'integer',minimum:1,maximum:3840},height:{type:'integer',minimum:1,maximum:2160},expectedRgba:{type:'string',maxLength:11184812},actualRgba:{type:'string',maxLength:11184812}},required:['width','height','expectedRgba','actualRgba'],additionalProperties:false } },
@@ -686,6 +687,21 @@ async function callToolUnlocked(name, args = {}) {
       const current=layer.rasterCels[index];let next=current;if(name==='studio_patch_raster_cel')next=patchRasterCel(current,args);else if(name==='studio_brush_raster_cel')next=strokeRasterCel(current,args);else if(name==='studio_batch_raster_strokes')next=batchStrokeRasterCel(current,args.strokes);else next=fillRasterCel(current,args);
       layer.rasterCels[index]=next;const result=await commitProjectMutation(args.name,bytes,path,validateProject(project));
       return {...result,sceneId:scene.id,layerId:layer.id,celId:next.id,frame:next.frame,width:next.width,height:next.height,rgbaBytes:next.width*next.height*4};
+    }
+    case 'studio_duplicate_raster_cel': {
+      const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256);
+      const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');if(layer.locked)throw new Error('Target layer is locked');
+      if(args.sourceFrame===args.targetFrame)throw new Error('Source and target frames must differ');
+      if(args.targetFrame>scene.durationFrames)throw new Error('Target frame exceeds scene duration');
+      const source=(layer.rasterCels??[]).find(item=>item.frame===args.sourceFrame);if(!source)throw new Error('Source raster cel not found');
+      const existing=(layer.rasterCels??[]).findIndex(item=>item.frame===args.targetFrame);
+      if(existing>=0&&args.replaceExisting!==true)throw new Error('Target frame already contains a raster cel');
+      const cel=duplicateRasterCel(source,{id:randomUUID(),frame:args.targetFrame});
+      if(existing>=0)layer.rasterCels[existing]=cel;else layer.rasterCels=[...(layer.rasterCels??[]),cel];
+      layer.rasterCels.sort((a,b)=>a.frame-b.frame);
+      const result=await commitProjectMutation(args.name,bytes,path,validateProject(project));
+      return {...result,sceneId:scene.id,layerId:layer.id,cel:{id:cel.id,frame:cel.frame,width:cel.width,height:cel.height,format:cel.format,rgbaBytes:cel.width*cel.height*4}};
     }
     case 'studio_delete_raster_cel': {
       const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256);
@@ -1151,6 +1167,7 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_delete_drawing_object',
   'studio_create_drawing_object',
   'studio_create_raster_cel',
+  'studio_duplicate_raster_cel',
   'studio_patch_raster_cel',
   'studio_brush_raster_cel',
   'studio_batch_raster_strokes',
