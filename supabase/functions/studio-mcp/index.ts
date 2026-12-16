@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { handleMcpMessage } from './core.mjs';
-import { buildAuthorizationHtml, filterToolsByScopes, isAllowedRedirectUri, normalizeScopes, pkceS256, randomOpaqueToken, requiredScopeForTool, sha256Hex } from './oauth.mjs';
+import { authenticateRimUser, buildAuthorizationHtml, filterToolsByScopes, isAllowedRedirectUri, normalizeScopes, pkceS256, randomOpaqueToken, requiredScopeForTool, sha256Hex } from './oauth.mjs';
 
 const encoder = new TextEncoder();
 const MAX_REQUEST_BYTES = 5 * 1024 * 1024;
@@ -296,7 +296,12 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
     const auth = request.headers.get('authorization') ?? '';
     if (!auth.startsWith('Bearer ')) return oauthError('login_required', 'Sign in to your RIM Studio account first.', 401, headers);
     const userToken = auth.slice(7).trim();
-    const user = await authenticateUser(url, publishableKey, userToken);
+    let user;
+    try { user = await authenticateRimUser(userToken); }
+    catch (error) {
+      console.error('studio-mcp.oauth.rim_auth_verification_failed', error instanceof Error ? error.message : String(error));
+      return oauthError('server_error', 'RIM Auth verification is temporarily unavailable.', 503, headers);
+    }
     if (!user) return oauthError('invalid_token', 'RIM Studio session is invalid or expired.', 401, headers);
     const clientId = String(body.client_id ?? '');
     const redirectUri = String(body.redirect_uri ?? '');
