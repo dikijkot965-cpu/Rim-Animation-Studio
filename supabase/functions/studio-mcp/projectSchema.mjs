@@ -197,6 +197,7 @@ const characterMeshSchema = z.object({
 const characterSchema = z.object({
   id: z.string().min(1), name: z.string().min(1), description: z.string(), palette: z.array(z.string()),
   locked: z.boolean(), referenceAssetIds: z.array(z.string()),
+  revision: z.number().int().positive().max(1000000).optional(),
   proportions: z.object({ headScale: z.number().positive(), torsoScale: z.number().positive(), limbScale: z.number().positive() }),
   appearance: z.object({ hair: z.string(), eyes: z.string(), clothing: z.string(), accessories: z.array(z.string()) }),
   skeleton: skeletonRigSchema.optional(),
