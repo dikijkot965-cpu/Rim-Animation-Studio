@@ -12,7 +12,7 @@ try {
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   copyFileSync(join(root, 'src/core/projectSchema.mjs'), join(out, 'core/projectSchema.mjs'));
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
-  const { sortCompositorItems } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
+  const { sortCompositorItems, evaluateSceneFrame, isDrawingObjectVisibleAtFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { defaultCamera, resolveCamera, screenToWorldPoint, evaluateCamera } = await import(`file://${join(out, 'animation/camera.js')}`);
   const cameraDefault = defaultCamera(1920, 1080);
   assert.deepEqual(cameraDefault, { x: 960, y: 540, zoom: 1, rotation: 0 });
@@ -42,6 +42,33 @@ try {
   ]);
   assert.deepEqual(painterItems.map(item => item.id), ['back-layer', 'middle-layer', 'tie-earlier', 'tie-later', 'front-character'],
     'shared compositor ordering respects z-index and stable source order for both painting and hit-testing');
+  const celProject = createProject('Frame-by-frame exposure');
+  const celScene = celProject.scenes[0];
+  celScene.durationFrames = 6;
+  const celLayer = celScene.layers[0];
+  const celObject = { id: 'cel-2-4', kind: 'path', x: 0, y: 0, width: 10, height: 10,
+    stroke: '#000000', fill: 'transparent', strokeWidth: 2, opacity: 1,
+    points: [{ x: 0, y: 0 }, { x: 10, y: 10 }], frameStart: 2, frameEnd: 4 };
+  celLayer.objects.push(celObject);
+  assert.equal(isDrawingObjectVisibleAtFrame(celObject, 1), false, 'cel is hidden before its exposure');
+  assert.equal(isDrawingObjectVisibleAtFrame(celObject, 2), true, 'cel exposure includes its first frame');
+  assert.equal(isDrawingObjectVisibleAtFrame(celObject, 4), true, 'cel exposure includes its final frame');
+  assert.equal(isDrawingObjectVisibleAtFrame(celObject, 5), false, 'cel is hidden after its exposure');
+  assert.equal(isDrawingObjectVisibleAtFrame(celObject, 0), false, 'invalid timeline positions never expose cels');
+  assert.equal(evaluateSceneFrame(celScene, [], 1, 1920, 1080).items[0].objects.length, 0,
+    'scene evaluator omits a cel before its exposure');
+  assert.equal(evaluateSceneFrame(celScene, [], 3, 1920, 1080).items[0].objects.length, 1,
+    'scene evaluator includes a cel during its exposure');
+  assert.equal(evaluateSceneFrame(celScene, [], 5, 1920, 1080).items[0].objects.length, 0,
+    'scene evaluator omits a cel after its exposure');
+  assert.equal((await import(`file://${join(out, 'core/projectSchema.mjs')}`)).projectSchema.safeParse(celProject).success, true, 'bounded frame exposure passes the project schema');
+  const reversedCel = { ...celProject, scenes: [{ ...celScene, layers: [{ ...celLayer, objects: [{ ...celObject, frameStart: 5, frameEnd: 4 }] }] }] };
+  assert.equal(projectSchema.safeParse(reversedCel).success, false, 'reversed cel exposure ranges are rejected');
+  const overflowCel = { ...celProject, scenes: [{ ...celScene, layers: [{ ...celLayer, objects: [{ ...celObject, frameEnd: 7 }] }] }] };
+  assert.equal(projectSchema.safeParse(overflowCel).success, false, 'cel exposure beyond scene duration is rejected');
+  const legacyCelProject = createProject('Legacy full-duration object');
+  legacyCelProject.scenes[0].layers[0].objects.push({ ...celObject, id: 'legacy-cel', frameStart: undefined, frameEnd: undefined });
+  assert.equal(projectSchema.safeParse(legacyCelProject).success, true, 'legacy drawing objects without exposure metadata remain valid');
   const { setSceneLayerZIndex, setSceneCharacterZIndex } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.mjs')}`);
   const firstCartoonFixture = JSON.parse(readFileSync(join(root, 'fixtures/first-test-cartoon.rimanim'), 'utf8'));
