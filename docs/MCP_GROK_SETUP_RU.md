@@ -82,3 +82,7 @@ Grok записывает проект как .rimanim в облачное хр�
 3. Создайте Custom connector заново, чтобы Grok перечитал OAuth metadata.
 4. Если сервер отвечает 401, проверьте, что Grok получил WWW-Authenticate с адресом protected-resource metadata.
 5. Если браузер показывает ошибку согласия, проверьте, что RIM открылся по адресу https://dikijkot965-cpu.github.io/Rim/ и что браузер сохранил sessionStorage при переходе в Telegram и возврате в RIM. Callback URI должен быть зарегистрирован Grok через DCR.
+
+## Важно: источник RIM Auth
+
+OAuth consent bridge находится в основном приложении RIM и передаёт JWT сессии проекта RIM Messenger (xxvcsaomkyknudoaixbs). У RIM Studio отдельный Supabase data project (rmfjdzlybnuxywnqhcaj), поэтому Studio MCP проверяет этот JWT через публичный Auth endpoint проекта RIM Messenger, а не через Auth endpoint проекта Studio. Владелец OAuth-подключения — UUID пользователя, подтверждённый RIM Auth. Service-role credentials и JWT не передаются Grok.
