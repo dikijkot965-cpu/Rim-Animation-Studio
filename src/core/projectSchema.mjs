@@ -234,6 +234,7 @@ export const projectSchema = z.object({
       layer.rasterCels?.forEach((cel, celIndex) => {
         if (celFrames.has(cel.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex, 'frame'], message: 'A layer may contain only one raster cel per frame' });
         celFrames.add(cel.frame);
+        if (cel.width !== project.settings.width || cel.height !== project.settings.height) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex], message: 'A full-frame raster cel must match project canvas dimensions' });
         if (celIds.has(cel.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex, 'id'], message: 'Duplicate raster cel ID' });
         celIds.add(cel.id);
         if (cel.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex, 'frame'], message: 'Raster cel frame exceeds scene duration' });
