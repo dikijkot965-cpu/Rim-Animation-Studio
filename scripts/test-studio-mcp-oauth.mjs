@@ -54,7 +54,8 @@ test('tools/list filtering exposes only explicitly granted capabilities', () => 
     { name: 'studio_read_project' },
     { name: 'studio_write_project' },
     { name: 'studio_enqueue_scene_render' },
-    { name: 'unknown_tool' },\n    { name: 'future_unregistered_tool' },
+    { name: 'unknown_tool' },
+    { name: 'future_unregistered_tool' },
   ];
   assert.deepEqual(filterToolsByScopes(tools, ['studio:read']), [tools[0]]);
   assert.deepEqual(filterToolsByScopes(tools, ['studio:render']), [tools[2]]);
