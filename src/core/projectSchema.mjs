@@ -19,7 +19,11 @@ const drawingObjectSchema = z.object({
   frameStart: z.number().int().positive().optional(), frameEnd: z.number().int().positive().optional(),
   keyframes: objectKeyframesSchema.optional()
 });
-const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
+const rasterCelSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), width: z.number().int().positive().max(3840), height: z.number().int().positive().max(2160), format: z.literal('rgba8'), data: z.string().max(11184812).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/) }).superRefine((cel, context) => {
+  if (cel.width * cel.height > 2097152) context.addIssue({ code: z.ZodIssueCode.custom, path: ['width'], message: 'Raster cel exceeds the 2,097,152-pixel budget' });
+  if (cel.data.length !== 4 * Math.ceil(cel.width * cel.height * 4 / 3)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['data'], message: 'RGBA payload length does not match cel dimensions' });
+});
+const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema), rasterCels: z.array(rasterCelSchema).max(10800).optional(), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
 const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().finite(), scaleY: z.number().finite() });
 const characterKeyframesSchema = z.array(keyframeSchema).superRefine((keys, context) => {
   const frames = new Set(); const ids = new Set();
@@ -226,6 +230,12 @@ export const projectSchema = z.object({
     const layerIds = new Set();
     const objectIds = new Set();
     scene.layers.forEach((layer, layerIndex) => {
+      const celIds = new Set();
+      layer.rasterCels?.forEach((cel, celIndex) => {
+        if (celIds.has(cel.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex, 'id'], message: 'Duplicate raster cel ID' });
+        celIds.add(cel.id);
+        if (cel.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'rasterCels', celIndex, 'frame'], message: 'Raster cel frame exceeds scene duration' });
+      });
       if (layerIds.has(layer.id)) {
         context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'id'], message: `Duplicate layer id: ${layer.id}` });
       }
