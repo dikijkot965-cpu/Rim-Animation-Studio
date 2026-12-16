@@ -658,7 +658,7 @@ async function callToolUnlocked(name, args = {}) {
       const cel=createRasterCel({id:randomUUID(),frame:args.frame,width:args.width,height:args.height,data:args.data});
       layer.rasterCels=[...(layer.rasterCels??[]),cel].sort((a,b)=>a.frame-b.frame);
       const result=await commitProjectMutation(args.name,bytes,path,validateProject(project));
-      return {...result,sceneId:scene.id,layerId:layer.id,cel:{...cel,dataBytes:Buffer.from(cel.data,'base64').length}};
+      return {...result,sceneId:scene.id,layerId:layer.id,cel:{id:cel.id,frame:cel.frame,width:cel.width,height:cel.height,format:cel.format,rgbaBytes:Buffer.from(cel.data,'base64').length}};
     }
     case 'studio_read_raster_cel': {
       const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
