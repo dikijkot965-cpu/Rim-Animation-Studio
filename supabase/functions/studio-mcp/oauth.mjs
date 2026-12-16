@@ -1,6 +1,34 @@
 const TOKEN_BYTES = 32;
 export const OAUTH_SCOPES = Object.freeze(['studio:read', 'studio:write', 'studio:render']);
 
+const RIM_AUTH_URL = 'https://xxvcsaomkyknudoaixbs.supabase.co';
+const RIM_AUTH_PUBLISHABLE_KEY = 'sb_publishable_8uEQ0o-7uF66sPZi8EVp5g_SDHXXJx0';
+const RIM_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Validate the consent user's JWT against the RIM Messenger Auth project.
+ * Studio's data plane is a separate Supabase project; its auth.getUser()
+ * must not be used to validate a JWT minted by RIM Messenger.
+ */
+export async function authenticateRimUser(token, fetchRef = fetch) {
+  if (typeof token !== 'string' || !token || token.length > 8192) return null;
+  const response = await fetchRef(RIM_AUTH_URL + '/auth/v1/user', {
+    method: 'GET',
+    headers: {
+      apikey: RIM_AUTH_PUBLISHABLE_KEY,
+      authorization: 'Bearer ' + token,
+      accept: 'application/json',
+    },
+    cache: 'no-store',
+  });
+  if (response.status === 401 || response.status === 403) return null;
+  if (!response.ok) throw new Error('RIM Auth verification returned HTTP ' + response.status);
+  const user = await response.json().catch(() => null);
+  if (!user || typeof user.id !== 'string' || !RIM_USER_ID.test(user.id)) return null;
+  return user;
+}
+
+
 export function randomOpaqueToken(prefix = '') {
   const bytes = crypto.getRandomValues(new Uint8Array(TOKEN_BYTES));
   let binary = '';
