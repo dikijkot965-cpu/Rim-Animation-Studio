@@ -60,10 +60,12 @@ const RENDER_TOOLS = new Set([
 ]);
 
 export function requiredScopeForTool(name) {
-  if (typeof name !== 'string') return 'studio:write';
+  if (typeof name !== 'string') return null;
   if (READ_TOOLS.has(name)) return 'studio:read';
   if (RENDER_TOOLS.has(name)) return 'studio:render';
-  return 'studio:write';
+  // Fail closed: newly added or misspelled tools must never inherit write access.
+  if (typeof name === 'string' && name.startsWith('studio_')) return 'studio:write';
+  return null;
 }
 
 export function filterToolsByScopes(tools, scopes) {

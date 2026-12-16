@@ -669,7 +669,7 @@ export async function handleMcpMessage(client, userId, message) {
   const id = message.id ?? null;
   try {
     if (message.method === 'initialize') {
-      return { jsonrpc: '2.0', id, result: { protocolVersion: '2025-03-26', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'rim-studio-supabase-mcp', version: '0.4.0' } } };
+      return { jsonrpc: '2.0', id, result: { protocolVersion: message.params?.protocolVersion ?? '2025-03-26', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'rim-studio-supabase-mcp', version: '0.4.0' } } };
     }
     if (message.method === 'notifications/initialized') return null;
     if (message.method === 'ping') return { jsonrpc: '2.0', id, result: {} };

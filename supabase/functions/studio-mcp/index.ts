@@ -465,8 +465,11 @@ Deno.serve(async (request: Request) => {
     if (oauthScopes && message && typeof message === 'object' && (message as Record<string, unknown>).method === 'tools/call') {
       const params = (message as Record<string, any>).params ?? {};
       const required = requiredScopeForTool(params.name);
-      if (!oauthScopes.includes(required)) {
-        const denied = { jsonrpc: '2.0', id: (message as Record<string, any>).id ?? null, result: { content: [{ type: 'text', text: 'This RIM Studio action requires the ' + required + ' permission. Reconnect and approve that permission.' }], isError: true } };
+      if (!required || !oauthScopes.includes(required)) {
+        const reason = required
+          ? 'This RIM Studio action requires the ' + required + ' permission. Reconnect and approve that permission.'
+          : 'Unknown MCP tools are denied by the RIM Studio OAuth permission boundary.';
+        const denied = { jsonrpc: '2.0', id: (message as Record<string, any>).id ?? null, result: { content: [{ type: 'text', text: reason }], isError: true } };
         return json(denied, 200, headers);
       }
     }

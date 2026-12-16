@@ -45,7 +45,7 @@ test('MCP tool permission classification follows read, write and render boundari
   assert.equal(requiredScopeForTool('studio_cancel_render_job'), 'studio:render');
   assert.equal(requiredScopeForTool('studio_enqueue_render'), 'studio:render');
   assert.equal(requiredScopeForTool('studio_delete_drawing_object'), 'studio:write');
-  assert.equal(requiredScopeForTool('unknown_tool'), 'studio:write');
+  assert.equal(requiredScopeForTool('unknown_tool'), null);
 });
 
 test('tools/list filtering exposes only explicitly granted capabilities', () => {
@@ -53,14 +53,31 @@ test('tools/list filtering exposes only explicitly granted capabilities', () => 
     { name: 'studio_read_project' },
     { name: 'studio_write_project' },
     { name: 'studio_enqueue_scene_render' },
-    { name: 'unknown_tool' },
+    { name: 'unknown_tool' },\n    { name: 'future_unregistered_tool' },
   ];
   assert.deepEqual(filterToolsByScopes(tools, ['studio:read']), [tools[0]]);
   assert.deepEqual(filterToolsByScopes(tools, ['studio:render']), [tools[2]]);
-  assert.deepEqual(filterToolsByScopes(tools, ['studio:read', 'studio:write']), [tools[0], tools[1], tools[3]]);
+  assert.deepEqual(filterToolsByScopes(tools, ['studio:read', 'studio:write']), [tools[0], tools[1]]);
   assert.deepEqual(filterToolsByScopes(tools, []), []);
   assert.deepEqual(filterToolsByScopes(tools, ['invalid:scope', 'studio:read']), [tools[0]]);
   assert.deepEqual(filterToolsByScopes(null, ['studio:read']), []);
+});
+
+test('every advertised MCP tool has an explicit least-privilege scope classification', () => {
+  assert.equal(MCP_TOOLS.length, 39);
+  for (const tool of MCP_TOOLS) {
+    assert.ok(
+      ['studio:read', 'studio:write', 'studio:render'].includes(requiredScopeForTool(tool.name)),
+      'MCP tool must have an explicit scope: ' + tool.name,
+    );
+  }
+  assert.equal(requiredScopeForTool('studio_future_unclassified_tool'), 'studio:write');
+  assert.equal(requiredScopeForTool('unknown_tool'), null);
+  assert.equal(requiredScopeForTool(undefined), null);
+  assert.deepEqual(
+    filterToolsByScopes([{ name: 'unknown_tool' }, { name: 'studio_read_project' }], ['studio:read', 'studio:write']),
+    [{ name: 'studio_read_project' }],
+  );
 });
 
 test('authorization consent page escapes the client label and carries only public OAuth request data', () => {
