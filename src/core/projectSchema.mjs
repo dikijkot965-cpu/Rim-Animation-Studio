@@ -21,7 +21,7 @@ const drawingObjectSchema = z.object({
 });
 const base64RgbaSchema = z.string().max(11184812).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/);
 const rasterTileSchema = z.object({ x: z.number().int().nonnegative(), y: z.number().int().nonnegative(), data: base64RgbaSchema });
-const rasterCelSchema = z.discriminatedUnion('format', [
+const rasterCelSchema = z.union([
   z.object({ id: z.string().min(1), frame: z.number().int().positive(), width: z.number().int().positive().max(3840), height: z.number().int().positive().max(2160), format: z.literal('rgba8'), data: base64RgbaSchema }).superRefine((cel, context) => {
     if (cel.width * cel.height > 2097152) context.addIssue({ code: z.ZodIssueCode.custom, path: ['width'], message: 'Raster cel exceeds the 2,097,152-pixel budget' });
     if (cel.data.length !== 4 * Math.ceil(cel.width * cel.height * 4 / 3)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['data'], message: 'RGBA payload length does not match cel dimensions' });
