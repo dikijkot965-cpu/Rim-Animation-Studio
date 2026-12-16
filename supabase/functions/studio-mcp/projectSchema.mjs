@@ -19,10 +19,26 @@ const drawingObjectSchema = z.object({
   frameStart: z.number().int().positive().optional(), frameEnd: z.number().int().positive().optional(),
   keyframes: objectKeyframesSchema.optional()
 });
-const rasterCelSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), width: z.number().int().positive().max(3840), height: z.number().int().positive().max(2160), format: z.literal('rgba8'), data: z.string().max(11184812).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/) }).superRefine((cel, context) => {
-  if (cel.width * cel.height > 2097152) context.addIssue({ code: z.ZodIssueCode.custom, path: ['width'], message: 'Raster cel exceeds the 2,097,152-pixel budget' });
-  if (cel.data.length !== 4 * Math.ceil(cel.width * cel.height * 4 / 3)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['data'], message: 'RGBA payload length does not match cel dimensions' });
-});
+const base64RgbaSchema = z.string().max(11184812).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/);
+const rasterTileSchema = z.object({ x: z.number().int().nonnegative(), y: z.number().int().nonnegative(), data: z.string().max(87384).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/) });
+const rasterCelSchema = z.union([
+  z.object({ id: z.string().min(1), frame: z.number().int().positive(), width: z.number().int().positive().max(3840), height: z.number().int().positive().max(2160), format: z.literal('rgba8'), data: base64RgbaSchema }).superRefine((cel, context) => {
+    if (cel.width * cel.height > 2097152) context.addIssue({ code: z.ZodIssueCode.custom, path: ['width'], message: 'Raster cel exceeds the 2,097,152-pixel budget' });
+    if (cel.data.length !== 4 * Math.ceil(cel.width * cel.height * 4 / 3)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['data'], message: 'RGBA payload length does not match cel dimensions' });
+  }),
+  z.object({ id: z.string().min(1), frame: z.number().int().positive(), width: z.number().int().positive().max(3840), height: z.number().int().positive().max(2160), format: z.literal('rgba8-tiles'), tileSize: z.literal(128), tiles: z.array(rasterTileSchema).max(510) }).superRefine((cel, context) => {
+    if (cel.width * cel.height > 2097152) context.addIssue({ code: z.ZodIssueCode.custom, path: ['width'], message: 'Raster cel exceeds the 2,097,152-pixel budget' });
+    const columns = Math.ceil(cel.width / 128), rows = Math.ceil(cel.height / 128), seen = new Set();
+    cel.tiles.forEach((tile, index) => {
+      if (tile.x >= columns || tile.y >= rows) { context.addIssue({ code: z.ZodIssueCode.custom, path: ['tiles', index], message: 'Raster tile coordinate is outside cel bounds' }); return; }
+      const key = `${tile.x}:${tile.y}`;
+      if (seen.has(key)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['tiles', index], message: 'Duplicate raster tile coordinate' });
+      seen.add(key);
+      const tileWidth = Math.min(128, cel.width - tile.x * 128), tileHeight = Math.min(128, cel.height - tile.y * 128), expectedBytes = tileWidth * tileHeight * 4;
+      if (tile.data.length !== 4 * Math.ceil(expectedBytes / 3)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['tiles', index, 'data'], message: 'Raster tile RGBA byte length does not match tile dimensions' });
+    });
+  })
+]);
 const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema), rasterCels: z.array(rasterCelSchema).max(10800).optional(), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
 const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().finite(), scaleY: z.number().finite() });
 const characterKeyframesSchema = z.array(keyframeSchema).superRefine((keys, context) => {
