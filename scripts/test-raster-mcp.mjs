@@ -63,6 +63,15 @@ test('MCP raster cel lifecycle, pixel edit, readback and pixel diff', async t =>
     expectedSha256: sha, points: [{ x: 4, y: 4 }, { x: 8, y: 8 }], size: 3, color: [255, 0, 0, 255]
   });
   sha = brush.sha256;
+  const batch = invoke(44, 'studio_batch_raster_strokes', {
+    name: 'raster-test.rimanim', sceneId: 'scene-1', layerId: 'layer-1', celId: cel.cel.id,
+    expectedSha256: sha,
+    strokes: [
+      { points: [{ x: 10, y: 3 }, { x: 12, y: 3 }], size: 2, color: [0, 255, 0, 255] },
+      { points: [{ x: 3, y: 10 }, { x: 5, y: 10 }], size: 2, color: [255, 255, 0, 255], mode: 'paint' }
+    ]
+  });
+  sha = batch.sha256;
   reject(40, 'studio_patch_raster_cel', {
     name: 'raster-test.rimanim', sceneId: 'scene-1', layerId: 'layer-1', celId: cel.cel.id,
     expectedSha256: cel.sha256, x: 0, y: 0, width: 1, height: 1, data: 'AP8A/w=='
