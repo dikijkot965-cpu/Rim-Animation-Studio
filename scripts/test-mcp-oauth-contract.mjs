@@ -68,3 +68,36 @@ test('Grok setup and RIM UI expose only the one-click public endpoint', () => {
   assert.doesNotMatch(guide, /apikey header/i);
   assert.doesNotMatch(guide, /paste.*Bearer/i);
 });
+
+
+test('RIM Auth identities are external principals, not rows in the Studio Supabase auth.users table', () => {
+  const migration = readFileSync(new URL('../supabase/migrations/20261216150000_external_rim_auth_identity.sql', import.meta.url), 'utf8');
+  for (const constraint of [
+    'rim_mcp_oauth_codes_owner_id_fkey',
+    'rim_mcp_oauth_tokens_owner_id_fkey',
+    'rim_project_heads_owner_id_fkey',
+    'rim_project_revisions_owner_id_fkey',
+    'rim_studio_mcp_tasks_owner_id_fkey',
+  ]) assert.match(migration, new RegExp('drop constraint if exists ' + constraint));
+  assert.match(migration, /RIM Messenger Auth project/i);
+  assert.match(migration, /service_role/i);
+});
+
+test('OAuth authorization landing page clearly identifies the callback and presents a responsive consent flow', () => {
+  const html = buildAuthorizationHtml({
+    clientName: 'Grok',
+    scopes: ['studio:read', 'studio:write', 'studio:render'],
+    params: {
+      client_id: 'client', redirect_uri: 'https://grok.com/connectors-oauth-exchange-code/',
+      state: 'state', code_challenge: 'x'.repeat(43), code_challenge_method: 'S256',
+      scope: 'studio:read studio:write studio:render',
+      resource: 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp',
+    },
+  });
+  assert.match(html, /RIM · SECURE AUTHORIZATION/);
+  assert.match(html, /grok\.com\/connectors-oauth-exchange-code/);
+  assert.match(html, /OAuth 2\.1 · PKCE S256/);
+  assert.match(html, /@media\(max-width:480px\)/);
+  assert.match(html, /Продолжить через RIM Auth/);
+  assert.doesNotMatch(html, /type="password"/);
+});
