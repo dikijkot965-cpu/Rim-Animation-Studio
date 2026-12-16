@@ -22,8 +22,8 @@ export const MCP_TOOLS = [
   { name: 'studio_validate_video_export', description: 'Read-only preflight for a Grok-authored scene before MP4 export. Reports profile, visible content, animation tracks, blockers and next action; it does not render or enqueue frames.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_enqueue_scene_render', description: 'Render an owned cloud .rimanim scene directly on the trusted server-side worker and enqueue MP4 encoding. No browser-generated PNG upload is required.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, idempotencyKey: { type: 'string', minLength: 1, maxLength: 160 }, priority: { type: 'integer', minimum: -1000, maximum: 1000 }, maxAttempts: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['name','sceneId','expectedSha256','idempotencyKey'], additionalProperties: false } },
   { name: 'studio_read_character', description: 'Read one Character DNA record from an owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name','characterId'], additionalProperties: false } },
-  { name: 'studio_create_character_dna', description: 'Create an unlocked Character DNA record in an existing project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, character: { type: 'object' } }, required: ['name','expectedSha256','character'], additionalProperties: false } },
-  { name: 'studio_update_character_dna', description: 'Replace one unlocked Character DNA record while preserving its ID and lock state.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, character: { type: 'object' } }, required: ['name','characterId','expectedSha256','character'], additionalProperties: false } },
+  { name: 'studio_create_character_dna', description: 'Create an unlocked Character DNA record at revision 1 in an existing project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, character: { type: 'object' } }, required: ['name','expectedSha256','character'], additionalProperties: false } },
+  { name: 'studio_update_character_dna', description: 'Update one unlocked Character DNA record and increment its monotonic revision while preserving ID and lock state.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, character: { type: 'object' } }, required: ['name','characterId','expectedSha256','character'], additionalProperties: false } },
   { name: 'studio_set_character_lock', description: 'Explicitly lock or unlock Character DNA with an expected previous lock state.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, expectedLocked: { type: 'boolean' }, locked: { type: 'boolean' } }, required: ['name','characterId','expectedSha256','expectedLocked','locked'], additionalProperties: false } },
   { name: 'studio_add_character_to_scene', description: 'Add an existing Character DNA record to a scene as an animatable instance.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, instanceName: { type: 'string', minLength: 1, maxLength: 120 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 } }, required: ['name','sceneId','characterId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_remove_character_instance', description: 'Remove a scene instance without deleting the Character DNA record.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','instanceId','expectedSha256'], additionalProperties: false } },
@@ -424,8 +424,9 @@ async function callTool(client, userId, name, args) {
     }
     case 'studio_create_character_dna':
       return await mutateProject(client, userId, args, project => {
-        const character = args.character;
-        if (!character || typeof character.id !== 'string' || character.locked !== false) throw new Error('New Character DNA must include a unique ID and start unlocked');
+        const inputCharacter = args.character;
+        if (!inputCharacter || typeof inputCharacter.id !== 'string' || inputCharacter.locked !== false) throw new Error('New Character DNA must include a unique ID and start unlocked');
+        const character = { ...inputCharacter, revision: 1 };
         if (project.characters.length >= 200) throw new Error('Project exceeds the 200-character limit');
         if (project.characters.some(item => item.id === character.id)) throw new Error('Character ID already exists');
         project.characters.push(character);
@@ -438,8 +439,9 @@ async function callTool(client, userId, name, args) {
         const current = project.characters[index];
         if (current.locked) throw new Error('Character is locked; unlock it before editing DNA');
         if (!args.character || args.character.id !== current.id || args.character.locked !== current.locked) throw new Error('Character ID and lock state must remain unchanged');
-        project.characters[index] = args.character;
-        return { character: args.character };
+        const updatedCharacter = { ...args.character, revision: (current.revision ?? 1) + 1 };
+        project.characters[index] = updatedCharacter;
+        return { character: updatedCharacter };
       });
     case 'studio_set_character_lock':
       return await mutateProject(client, userId, args, project => {
