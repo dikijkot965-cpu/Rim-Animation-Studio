@@ -332,8 +332,6 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
       // owner UUID, redirect URI, PKCE verifier, or any bearer credential.
       console.error('studio-mcp.oauth.authorization_code_insert_failed', JSON.stringify({
         code: error.code ?? null,
-        constraint: error.constraint ?? null,
-        table: error.table ?? null,
       }));
       return oauthError('server_error', 'Could not create the one-time authorization code. Check the RIM Studio OAuth database configuration.', 500, headers);
     }
