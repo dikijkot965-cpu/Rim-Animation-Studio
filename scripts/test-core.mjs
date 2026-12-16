@@ -236,7 +236,7 @@ try {
   assert.equal(interpolateKeyframes(characterRotationKeys(170, -170), 6).rotation, 180);
 
   const { renderSceneFrame, validateBrowserRenderSettings } = await import(`file://${join(out, 'animation/videoExport.js')}`);
-  const { evaluateSceneFrame, evaluateDrawingObject } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
+  const { evaluateDrawingObject } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { drawCharacter, evaluateCharacterSkeleton } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
   const { deformCharacterMesh, SkinningError } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
   const { createHumanoidMesh, addMeshVertex, moveMeshVertex, deleteMeshVertex, setMeshVertexWeight, addMeshPolygon, inspectCharacterMesh } = await import(`file://${join(out, 'animation/meshAuthoring.js')}`);
