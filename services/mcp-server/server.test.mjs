@@ -163,6 +163,11 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_create_drawing_object'));
   assert.ok(names.includes('studio_update_drawing_object'));
   const objectPatchTool = mcpTools.find(tool => tool.name === 'studio_update_drawing_object');
+  const objectCreateTool = mcpTools.find(tool => tool.name === 'studio_create_drawing_object');
+  assert.ok(objectCreateTool.inputSchema.properties.frameStart);
+  assert.ok(objectCreateTool.inputSchema.properties.frameEnd);
+  assert.ok(objectPatchTool.inputSchema.properties.patch.properties.frameStart);
+  assert.ok(objectPatchTool.inputSchema.properties.patch.properties.frameEnd);
   assert.equal(objectPatchTool.inputSchema.properties.patch.additionalProperties, false);
   assert.ok(objectPatchTool.inputSchema.properties.patch.properties.points.items.required.includes('x'));
   assert.ok(objectPatchTool.inputSchema.properties.patch.properties.points.items.required.includes('y'));
@@ -1084,9 +1089,11 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
     name: 'episode.rimanim', sceneId: 'scene-valid', layerId: layer.layer.id, expectedSha256: sha,
     kind: 'path', x: 100, y: 120, width: 90, height: 60,
     stroke: '#243c32', fill: 'transparent', strokeWidth: 4, opacity: 1,
-    points: [{ x: 100, y: 120 }, { x: 145, y: 150 }, { x: 190, y: 180 }],
+    points: [{ x: 100, y: 120 }, { x: 145, y: 150 }, { x: 190, y: 180 }], frameStart: 3, frameEnd: 8,
   });
   sha = drawn.sha256;
+  assert.equal(drawn.object.frameStart, 3, 'MCP stores the first exposed frame');
+  assert.equal(drawn.object.frameEnd, 8, 'MCP stores the last exposed frame');
   const camera = invoke('studio_upsert_camera_keyframe', {
     name: 'episode.rimanim', sceneId: 'scene-valid', expectedSha256: sha,
     frame: 12, x: 960, y: 540, zoom: 1.25, rotation: 3, easing: 'ease-in-out',
@@ -1124,7 +1131,7 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
   sha = replaced.sha256;
   const edited = invoke('studio_update_drawing_object', {
     name: 'episode.rimanim', sceneId: 'scene-valid', layerId: 'layer-main', objectId: 'object-original',
-    expectedSha256: sha, patch: { stroke: '#ff0000', strokeWidth: 6 },
+    expectedSha256: sha, patch: { stroke: '#ff0000', strokeWidth: 6, frameStart: 2, frameEnd: 20 },
   });
   assert.ok(edited.sha256);
   const stored = JSON.parse(await readFile(projectPath, 'utf8'));
@@ -1132,6 +1139,8 @@ test('MCP edits existing scenes incrementally: layer, vector object, isolated fr
   const updatedOriginal = scene.layers[0].objects[0];
   assert.equal(updatedOriginal.stroke, '#ff0000');
   assert.equal(updatedOriginal.strokeWidth, 6);
+  assert.equal(updatedOriginal.frameStart, 2, 'MCP can move a drawing cel start without replacing the object');
+  assert.equal(updatedOriginal.frameEnd, 20, 'MCP can move a drawing cel end without replacing the object');
   assert.deepEqual(updatedOriginal.keyframes.map(item => item.frame), [1, 12, 24]);
   assert.deepEqual(updatedOriginal.keyframes[0], original.keyframes[0], 'the preceding keyframe remains unchanged');
   assert.deepEqual(updatedOriginal.keyframes[2], original.keyframes[1], 'the following keyframe remains unchanged');
