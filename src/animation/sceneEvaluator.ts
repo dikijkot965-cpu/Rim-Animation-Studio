@@ -18,6 +18,11 @@ export function sortCompositorItems<T extends { zIndex: number; sourceOrder: num
   return [...items].sort((a, b) => a.zIndex - b.zIndex || a.sourceOrder - b.sourceOrder);
 }
 
+export function isDrawingObjectVisibleAtFrame(object: DrawingObject, frame: number): boolean {
+  if (!Number.isInteger(frame) || frame < 1) return false;
+  return frame >= (object.frameStart ?? 1) && frame <= (object.frameEnd ?? Number.POSITIVE_INFINITY);
+}
+
 export function evaluateDrawingObject(object: DrawingObject, frame: number): EvaluatedObject {
   return { object, transform: interpolateObjectKeyframes(object.keyframes, frame, {
     x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity,
@@ -33,7 +38,7 @@ export function evaluateSceneFrame(scene: Scene, characters: CharacterDNA[], req
   const items: EvaluatedSceneItem[] = [];
   scene.layers.forEach((layer, index) => {
     if (!layer.visible) return;
-    items.push({ kind: 'layer', id: layer.id, zIndex: layer.zIndex ?? index, sourceOrder: index, layer, objects: layer.objects.map(object => evaluateDrawingObject(object, frame)) });
+    items.push({ kind: 'layer', id: layer.id, zIndex: layer.zIndex ?? index, sourceOrder: index, layer, objects: layer.objects.filter(object => isDrawingObjectVisibleAtFrame(object, frame)).map(object => evaluateDrawingObject(object, frame)) });
   });
   scene.characters.forEach((instance, index) => {
     const character = characterById.get(instance.characterId);
