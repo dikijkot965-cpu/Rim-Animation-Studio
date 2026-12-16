@@ -44,7 +44,8 @@ export type CharacterDNA = {
   /** Optional weighted vector skin; absent on legacy projects. */
   mesh?: CharacterMesh;
 };
-export type Layer = { id: string; name: string; visible: boolean; locked: boolean; opacity: number; objects: DrawingObject[]; /** Optional compositor depth; lower values render behind higher values. */ zIndex?: number };
+export type RasterCel = { id: string; frame: number; width: number; height: number; format: 'rgba8'; data: string };
+export type Layer = { id: string; name: string; visible: boolean; locked: boolean; opacity: number; objects: DrawingObject[]; rasterCels?: RasterCel[]; /** Optional compositor depth; lower values render behind higher values. */ zIndex?: number };
 export type Keyframe = { id: string; frame: number; x: number; y: number; rotation: number; scaleX: number; scaleY: number };
 export type SceneCharacter = { id: string; characterId: string; name: string; keyframes: Keyframe[]; poseKeyframes?: SkeletonPoseKeyframe[]; /** Optional compositor depth; lower values render behind higher values. */ zIndex?: number };
 export type CameraKeyframe = { id: string; frame: number; x: number; y: number; zoom: number; rotation: number; easing?: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' };
