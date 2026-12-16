@@ -516,6 +516,7 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
     if (item.kind === 'layer') {
       const opacity = finite(item.layer.opacity, 'Layer opacity', 0, 1);
       for (const object of item.layer.objects ?? []) {
+        if (frame < (object.frameStart ?? 1) || frame > (object.frameEnd ?? scene.durationFrames)) continue;
         objectCount += 1;
         if (objectCount > 5000) throw new Error('Headless PNG render limit is 5,000 visible objects and character primitives per frame');
         rasterOperations += drawShape(rgba, width, height, object, frame, opacity, MAX_RASTER_OPERATIONS - rasterOperations);
