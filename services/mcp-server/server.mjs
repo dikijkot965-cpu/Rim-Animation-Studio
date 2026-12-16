@@ -166,6 +166,7 @@ function evaluateDirectorObject(object, requestedFrame) {
 }
 function renderSceneFrameSvg(project, scene, requestedFrame) {
   if (scene.characters?.length) throw new Error('SVG headless renderer currently supports vector drawing layers only; character rig/mesh rendering remains in the browser renderer');
+  if (scene.layers?.some(layer => layer.rasterCels?.length)) throw new Error('SVG renderer cannot include raster cels; use studio_render_frame_readback or the PNG/MP4 renderer');
   const width = project.settings?.width;
   const height = project.settings?.height;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 16 || height < 16 || width > 3840 || height > 2160 || width * height > 3840 * 2160) {
@@ -448,7 +449,7 @@ const tools = [
       }, required: ['name', 'objects'], additionalProperties: false } },
     }, required: ['sceneId', 'name', 'durationFrames', 'background', 'layers'], additionalProperties: false },
   }, required: ['name', 'expectedSha256', 'plan'], additionalProperties: false } },
-  { name: 'studio_render_scene_svg', description: 'Render one vector-only scene frame as deterministic headless SVG. Character rig/mesh scenes are explicitly rejected until the headless character renderer is complete.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, frame: { type: 'integer', minimum: 1 } }, required: ['name', 'sceneId'], additionalProperties: false } },
+  { name: 'studio_render_scene_svg', description: 'Render one vector-only scene frame as deterministic headless SVG. Scenes containing raster cels or character rigs/meshes are explicitly rejected; use PNG readback or MP4 rendering for those scenes.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, frame: { type: 'integer', minimum: 1 } }, required: ['name', 'sceneId'], additionalProperties: false } },
   { name: 'studio_render_scene_to_mp4', description: 'Render a scene headlessly, including procedural skeleton rigs and weighted character meshes: rasterize one PNG at a time, stream frames to the durable FFmpeg Worker, then save the MP4 under .rim-renders.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, timeoutMs: { type: 'integer', minimum: 10000, maximum: 2100000 } }, required: ['name', 'sceneId'], additionalProperties: false } },
   { name: 'render_job_download', description: 'Download a completed durable Worker MP4 job into the project render output directory. Use this after a previous MCP call timed out or disconnected.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['name', 'sceneId', 'jobId'], additionalProperties: false } },
   { name: 'studio_write_project', description: 'Create or replace a structurally checked .rimanim project. Existing files require the current expectedSha256 returned by studio_read_project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, content: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'content'], additionalProperties: false } },
