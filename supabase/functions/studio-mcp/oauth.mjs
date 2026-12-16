@@ -86,12 +86,15 @@ const WRITE_TOOLS = new Set([
   'studio_task_cancel',
 ]);
 
+export const MCP_TOOL_SCOPE_MAP = Object.freeze(Object.fromEntries([
+  ...Array.from(READ_TOOLS, name => [name, 'studio:read']),
+  ...Array.from(WRITE_TOOLS, name => [name, 'studio:write']),
+  ...Array.from(RENDER_TOOLS, name => [name, 'studio:render']),
+]));
+
 export function requiredScopeForTool(name) {
-  if (typeof name !== 'string') return null;
-  if (READ_TOOLS.has(name)) return 'studio:read';
-  if (WRITE_TOOLS.has(name)) return 'studio:write';
-  if (RENDER_TOOLS.has(name)) return 'studio:render';
-  return null;
+  if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(MCP_TOOL_SCOPE_MAP, name)) return null;
+  return MCP_TOOL_SCOPE_MAP[name];
 }
 
 export function filterToolsByScopes(tools, scopes) {
