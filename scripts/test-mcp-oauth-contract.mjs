@@ -26,6 +26,8 @@ test('MCP server advertises the public Cloudflare resource and OAuth issuer', ()
     assert.match(oauth, new RegExp("'" + name + "'"));
   }
   const readToolsBlock = oauth.slice(oauth.indexOf('const READ_TOOLS = new Set(['), oauth.indexOf(']);', oauth.indexOf('const READ_TOOLS = new Set([')));
+  const writeToolsBlock = oauth.slice(oauth.indexOf('const WRITE_TOOLS = new Set(['), oauth.indexOf(']);', oauth.indexOf('const WRITE_TOOLS = new Set([')));
+  assert.ok(writeToolsBlock.includes("'studio_batch_raster_strokes'"), 'batched raster writes must require studio:write');
   for (const name of ['studio_project_summary','studio_ai_director_plan','studio_quality_repair_plan','studio_list_motion_clips']) {
     assert.ok(readToolsBlock.includes("'" + name + "'"), name + ' must require studio:read');
   }
