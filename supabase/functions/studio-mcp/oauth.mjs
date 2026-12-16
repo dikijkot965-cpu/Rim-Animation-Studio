@@ -105,6 +105,7 @@ const WRITE_TOOLS = new Set([
   'studio_create_raster_cel',
   'studio_patch_raster_cel',
   'studio_brush_raster_cel',
+  'studio_batch_raster_strokes',
   'studio_fill_raster_cel',
   'studio_delete_raster_cel',
   'studio_update_drawing_object',
