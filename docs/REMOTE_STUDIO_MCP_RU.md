@@ -38,6 +38,8 @@ This is not anonymous access. MCP calls without a valid supported credential are
 
 ## Authorization scopes
 
+The maintained security boundary and tool-classification rules are documented in [`docs/MCP_SECURITY_MODEL.md`](./MCP_SECURITY_MODEL.md).
+
 OAuth permissions are separate and enforced for each tool call:
 
 | Scope | Access |

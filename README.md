@@ -37,6 +37,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - AI Director scene-plan creation; MCP Character DNA creation and scene instancing, layer/vector-object creation, layer metadata controls, object geometry/style patches, isolated object and camera keyframes, and scoped object/instance deletion, SVG/MP4 rendering and render-job lifecycle
 - Browser Canvas vs Node PNG pixel-diff regression using real Chromium, canonical `.rimanim` fixtures, animated Character DNA/weighted mesh and native 1920×1080 weighted-mesh/camera frames (33 frame comparisons; see `docs/PIXEL-DIFF.md`)
 - Animation and graphics engine contracts, coordinate conventions, resource limits and known gaps: `docs/ENGINE.md`
+- Remote MCP trust boundaries, OAuth scopes, token lifecycle and validation requirements: `docs/MCP_SECURITY_MODEL.md`
 
 The MCP and render services are separately deployable. Their source code and container smoke tests do **not** mean a public endpoint is already deployed or connected to a ChatGPT account.
 
