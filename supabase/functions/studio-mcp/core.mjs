@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { projectSchema } from './projectSchema.mjs';
 import { createRasterCel, readRasterCel, patchRasterCel, strokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../../src/core/rasterCel.mjs';
 import { renderSceneFramePng } from '../../../services/mcp-server/headlessRenderer.mjs';
