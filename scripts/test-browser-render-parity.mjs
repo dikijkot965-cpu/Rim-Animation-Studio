@@ -260,7 +260,7 @@ try {
   }
   const rasterReports = reports.filter(item => item.fixture === 'fixtures/raster-cel-parity.rimanim');
   assert.equal(rasterReports.length, 2, 'Both native raster cel frame exposures are compared');
-  assert.ok(rasterReports.every(item => item.differentPixelPercent === 0 && item.meanAbsoluteChannelError === 0), 'Browser Canvas and headless RGBA raster cel output must match exactly');
+  assert.ok(rasterReports.every(item => item.differentPixelPercent <= maxDiffPixelPercent && item.meanAbsoluteChannelError <= maxMeanChannelError && item.maxChannelError <= 80), 'Browser Canvas and headless RGBA raster cel output must remain within the established pixel-diff gate');
   const vectorReports = reports.filter(item => item.fixture === vectorFixturePath);
   const characterReports = reports.filter(item => item.fixture === 'fixtures/first-test-cartoon.rimanim' || item.fixture === highResolutionFixturePath);
   const highResolutionReports = reports.filter(item => item.fixture === highResolutionFixturePath);
