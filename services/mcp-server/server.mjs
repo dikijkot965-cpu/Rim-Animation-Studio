@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createInterface } from 'node:readline';
 import { renderSceneFramePng, evaluateCameraSettings } from './headlessRenderer.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
-import { createRasterCel, readRasterCel, patchRasterCel, strokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../src/core/rasterCel.mjs';
+import { createRasterCel, readRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../src/core/rasterCel.mjs';
 import { saveMotionClip, applyMotionClipToProject, deleteMotionClip } from '../../src/animation/motionLibrary.mjs';
 import { DurableTaskStore, TASK_STAGES } from './taskOrchestrator.mjs';
 import { SupabaseRenderQueue } from '../render-worker/distributedQueue.mjs';
@@ -683,7 +683,7 @@ async function callToolUnlocked(name, args = {}) {
       const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
       const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');if(layer.locked)throw new Error('Target layer is locked');
       const index=(layer.rasterCels??[]).findIndex(item=>item.id===args.celId);if(index<0)throw new Error('Raster cel not found');
-      const current=layer.rasterCels[index];let next=current;if(name==='studio_patch_raster_cel')next=patchRasterCel(current,args);else if(name==='studio_brush_raster_cel')next=strokeRasterCel(current,args);else if(name==='studio_batch_raster_strokes'){for(const stroke of args.strokes)next=strokeRasterCel(next,stroke);}else next=fillRasterCel(current,args);
+      const current=layer.rasterCels[index];let next=current;if(name==='studio_patch_raster_cel')next=patchRasterCel(current,args);else if(name==='studio_brush_raster_cel')next=strokeRasterCel(current,args);else if(name==='studio_batch_raster_strokes')next=batchStrokeRasterCel(current,args.strokes);else next=fillRasterCel(current,args);
       layer.rasterCels[index]=next;const result=await commitProjectMutation(args.name,bytes,path,validateProject(project));
       return {...result,sceneId:scene.id,layerId:layer.id,celId:next.id,frame:next.frame,width:next.width,height:next.height,rgbaBytes:next.width*next.height*4};
     }
