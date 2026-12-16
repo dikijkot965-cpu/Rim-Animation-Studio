@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
-import type { CameraSettings, CharacterDNA, DrawingObject, Layer, Point, SkeletonPose, SkeletonRig } from '../core/types';
+import type { CameraSettings, CharacterDNA, DrawingObject, Layer, Point, RasterCel, SkeletonPose, SkeletonRig } from '../core/types';
 import { applyCameraTransform, screenToWorldPoint } from '../animation/camera';
 import { evaluateDrawingObject, isDrawingObjectVisibleAtFrame, sortCompositorItems } from '../animation/sceneEvaluator';
 import { getOnionSkinFrames } from '../animation/onionSkin';
@@ -20,7 +20,7 @@ function distanceToSegment(point:Point,start:Point,end:Point):number{
  const t=Math.max(0,Math.min(1,((point.x-start.x)*dx+(point.y-start.y)*dy)/(dx*dx+dy*dy)));
  return Math.hypot(point.x-(start.x+t*dx),point.y-(start.y+t*dy));
 }
-type RasterCelCanvas = {id:string;width:number;height:number;format?:string;data?:string;tiles?:{x:number;y:number;data:string}[]};
+type RasterCelCanvas = RasterCel;
 const rasterCanvasCache = new WeakMap<object,HTMLCanvasElement>();
 const rasterTintCache = new WeakMap<object,Map<string,HTMLCanvasElement>>();
 function rasterCanvasFor(cel:RasterCelCanvas){
