@@ -92,6 +92,7 @@ test('MCP raster cel lifecycle, pixel edit, readback and pixel diff', async t =>
     name: 'raster-test.rimanim', sceneId: 'scene-1', layerId: 'layer-1', celId: cel.cel.id,
     expectedSha256: sha, x: 15, y: 15, color: [0, 0, 255, 255]
   });
+  sha = filled.sha256;
 
   const stored = invoke(5, 'studio_read_raster_cel', {
     name: 'raster-test.rimanim', sceneId: 'scene-1', layerId: 'layer-1', celId: cel.cel.id
