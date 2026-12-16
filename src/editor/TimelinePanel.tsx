@@ -14,13 +14,15 @@ type Props = {
   onMoveCharacterTransformKeyframe: (sceneCharacterId: string, fromFrame: number, toFrame: number) => void;
   onMoveCharacterPoseKeyframe: (sceneCharacterId: string, fromFrame: number, toFrame: number) => void;
   onMoveCameraKeyframe: (fromFrame: number, toFrame: number) => void;
+  onSelectRasterCel: (layerId: string, celId: string) => void;
+  onMoveRasterCel: (layerId: string, fromFrame: number, toFrame: number) => void;
 };
 
 type Marker = { id: string; frame: number; label: string };
 type TrackDescriptor = {
   key: string; label: string; markers: Marker[];
-  kind: 'object' | 'character-transform' | 'character-pose' | 'camera';
-  objectId?: string; instanceId?: string; characterId?: string;
+  kind: 'object' | 'character-transform' | 'character-pose' | 'camera' | 'raster';
+  objectId?: string; instanceId?: string; characterId?: string; layerId?: string;
 };
 
 function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, onMove }: {
@@ -87,7 +89,7 @@ function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, 
   </div>;
 }
 
-export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe }: Props) {
+export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe, onSelectRasterCel, onMoveRasterCel }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 0 });
@@ -120,6 +122,11 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
       kind: 'object' as const,
       objectId: object.id,
     })));
+    const rasterTracks: TrackDescriptor[] = scene.layers.flatMap(layer => layer.rasterCels?.length ? [{
+      key: `raster:${layer.id}`, label: `${layer.name} / RGBA кадры`,
+      markers: layer.rasterCels.map(cel => ({ id: cel.id, frame: cel.frame, label: 'RGBA' })),
+      kind: 'raster' as const, layerId: layer.id,
+    }] : []);
     const characterTracks = scene.characters.flatMap(instance => [
       {
         key: `character-transform:${instance.id}`, label: `${instance.name} / Положение`,
@@ -138,7 +145,7 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
       markers: scene.camera.keyframes.map(key => ({ id: key.id, frame: key.frame, label: 'Камера' })),
       kind: 'camera',
     }] : [];
-    return [...objectTracks, ...characterTracks, ...cameraTracks];
+    return [...objectTracks, ...rasterTracks, ...characterTracks, ...cameraTracks];
   }, [scene]);
   const virtualWindow = getTimelineVirtualWindow(tracks.length, scroll.top, scroll.height, 25, 8);
   const visibleTracks = tracks.slice(virtualWindow.start, virtualWindow.end);
@@ -162,10 +169,12 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
       active={
         track.kind === 'object' ? selectedObjectId === track.objectId :
         track.kind === 'camera' ? track.markers.some(marker => marker.frame === frame) :
+        track.kind === 'raster' ? track.markers.some(marker => marker.frame === frame) :
         selectedCharacterId === track.characterId
       }
       onSelect={marker => {
         if (track.kind === 'object' && track.objectId) onSelectObject(track.objectId);
+        else if (track.kind === 'raster' && track.layerId) onSelectRasterCel(track.layerId, marker.id);
         else if (track.kind !== 'camera' && track.characterId) onSelectCharacter(track.characterId);
         onFrameChange(marker.frame);
       }}
@@ -175,10 +184,11 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
         else if (track.kind === 'character-transform' && track.instanceId) onMoveCharacterTransformKeyframe(track.instanceId, marker.frame, toFrame);
         else if (track.kind === 'character-pose' && track.instanceId) onMoveCharacterPoseKeyframe(track.instanceId, marker.frame, toFrame);
         else if (track.kind === 'camera') onMoveCameraKeyframe(marker.frame, toFrame);
+        else if (track.kind === 'raster' && track.layerId) onMoveRasterCel(track.layerId, marker.frame, toFrame);
       }}
     />)}
     <div aria-hidden="true" style={{ height: virtualWindow.bottomSpacer }} />
-    {!tracks.length && <p className="timeline-empty">Добавьте рисунок или персонажа, чтобы создавать отдельные дорожки анимации</p>}
+    {!tracks.length && <p className="timeline-empty">Добавьте рисунок, RGBA-кадр или персонажа, чтобы создавать отдельные дорожки анимации</p>}
     </div>
   </div>;
 }
