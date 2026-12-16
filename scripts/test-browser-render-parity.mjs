@@ -8,7 +8,7 @@ import { renderSceneFramePng } from '../services/mcp-server/headlessRenderer.mjs
 
 const root = resolve(import.meta.dirname, '..');
 const highResolutionFixturePath = 'fixtures/pixel-diff-1920x1080.rimanim';
-const fixturePaths = ['fixtures/pixel-diff-v1.rimanim', 'fixtures/first-test-cartoon.rimanim', highResolutionFixturePath, 'fixtures/pixel-diff-character-mesh.rimanim'];
+const fixturePaths = ['fixtures/pixel-diff-v1.rimanim', 'fixtures/first-test-cartoon.rimanim', highResolutionFixturePath, 'fixtures/pixel-diff-character-mesh.rimanim', 'fixtures/raster-cel-parity.rimanim'];
 const fixtures = new Map(await Promise.all(fixturePaths.map(async fixturePath => [
   fixturePath,
   JSON.parse(await readFile(join(root, fixturePath), 'utf8')),
@@ -239,7 +239,7 @@ try {
   const browserResult = await cdp('Runtime.evaluate', { expression: 'window.renderRimPixelDiffFrames()', awaitPromise: true, returnByValue: true });
   if (browserResult.exceptionDetails) throw new Error(browserResult.exceptionDetails.text ?? 'Browser Canvas rendering failed');
   const browserFrames = browserResult.result.value;
-  const expectedFrames = 15 + 4 + 3 + 11;
+  const expectedFrames = 15 + 4 + 3 + 11 + 2;
   assert.equal(browserFrames.length, expectedFrames, 'Browser rendered all vector and character reference frames');
   const reports = [];
   for (const browserFrame of browserFrames) {
@@ -258,6 +258,9 @@ try {
     const metrics = comparePngs(decodeRgbaPng(browserPng), decodeRgbaPng(nodeFrame.png));
     reports.push({ fixture: fixturePath, sceneId: scene.id, frame: browserFrame.frame, ...metrics });
   }
+  const rasterReports = reports.filter(item => item.fixture === 'fixtures/raster-cel-parity.rimanim');
+  assert.equal(rasterReports.length, 2, 'Both native raster cel frame exposures are compared');
+  assert.ok(rasterReports.every(item => item.differentPixelPercent === 0 && item.meanAbsoluteChannelError === 0), 'Browser Canvas and headless RGBA raster cel output must match exactly');
   const vectorReports = reports.filter(item => item.fixture === vectorFixturePath);
   const characterReports = reports.filter(item => item.fixture === 'fixtures/first-test-cartoon.rimanim' || item.fixture === highResolutionFixturePath);
   const highResolutionReports = reports.filter(item => item.fixture === highResolutionFixturePath);
