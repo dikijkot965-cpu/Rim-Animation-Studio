@@ -19,10 +19,18 @@ function distanceToSegment(point:Point,start:Point,end:Point):number{
  const t=Math.max(0,Math.min(1,((point.x-start.x)*dx+(point.y-start.y)*dy)/(dx*dx+dy*dy)));
  return Math.hypot(point.x-(start.x+t*dx),point.y-(start.y+t*dy));
 }
-function drawRasterCel(ctx:CanvasRenderingContext2D,cel:{width:number;height:number;data:string},opacity=1,tint?:string){
- const binary=atob(cel.data);const bytes=new Uint8ClampedArray(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
- const image=new ImageData(bytes,cel.width,cel.height);const canvas=document.createElement('canvas');canvas.width=cel.width;canvas.height=cel.height;
- const rasterContext=canvas.getContext('2d');if(!rasterContext)return;rasterContext.putImageData(image,0,0);if(tint){rasterContext.globalCompositeOperation='source-in';rasterContext.fillStyle=tint;rasterContext.fillRect(0,0,cel.width,cel.height);}ctx.save();ctx.globalAlpha*=opacity;ctx.drawImage(canvas,0,0);ctx.restore();
+type RasterCelCanvas = {width:number;height:number;data:string};
+const rasterCanvasCache = new WeakMap<object,HTMLCanvasElement>();
+const rasterTintCache = new WeakMap<object,Map<string,HTMLCanvasElement>>();
+function rasterCanvasFor(cel:RasterCelCanvas){
+ let canvas=rasterCanvasCache.get(cel);
+ if(!canvas){const binary=atob(cel.data);const bytes=new Uint8ClampedArray(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);canvas=document.createElement('canvas');canvas.width=cel.width;canvas.height=cel.height;const rasterContext=canvas.getContext('2d');if(!rasterContext)throw new Error('Raster cel canvas context is unavailable');rasterContext.putImageData(new ImageData(bytes,cel.width,cel.height),0,0);rasterCanvasCache.set(cel,canvas);}
+ return canvas;
+}
+function drawRasterCel(ctx:CanvasRenderingContext2D,cel:RasterCelCanvas,opacity=1,tint?:string){
+ let canvas=rasterCanvasFor(cel);
+ if(tint){let cache=rasterTintCache.get(cel);if(!cache){cache=new Map();rasterTintCache.set(cel,cache);}let tinted=cache.get(tint);if(!tinted){tinted=document.createElement('canvas');tinted.width=cel.width;tinted.height=cel.height;const tintContext=tinted.getContext('2d');if(!tintContext)throw new Error('Raster tint canvas context is unavailable');tintContext.drawImage(canvas,0,0);tintContext.globalCompositeOperation='source-in';tintContext.fillStyle=tint;tintContext.fillRect(0,0,cel.width,cel.height);cache.set(tint,tinted);}canvas=tinted;}
+ ctx.save();ctx.globalAlpha*=opacity;ctx.drawImage(canvas,0,0);ctx.restore();
 }
 function drawRig(ctx:CanvasRenderingContext2D,overlay:RigOverlay){
  ctx.save();
