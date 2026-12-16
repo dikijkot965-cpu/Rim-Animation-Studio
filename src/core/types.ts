@@ -5,6 +5,8 @@ export type DrawingObject = {
   id: string; kind: 'path' | 'ellipse' | 'rect'; points?: Point[];
   x: number; y: number; width: number; height: number;
   stroke: string; fill: string; strokeWidth: number; opacity: number;
+  /** Inclusive exposure range. Omitted bounds mean the object is visible for the full scene. */
+  frameStart?: number; frameEnd?: number;
   keyframes?: ObjectKeyframe[];
 };
 export type SkeletonBone = {
