@@ -180,8 +180,24 @@ try {
   assert.equal(hitTestDrawingObject(pathHit, 1, { x: Number.NaN, y: 0 }), false, 'non-finite pointer coordinates are rejected');
 
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
-  const { evaluateObjectTransform } = await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
+  const { evaluateObjectTransform, renderSceneFramePng } = await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
   const { evaluateCharacterPose } = await import(`file://${join(root, 'services/mcp-server/headlessCharacterRenderer.mjs')}`);
+  const rasterCelProject = createProject('Raster cel parity');
+  rasterCelProject.settings = { width: 64, height: 64, fps: 24 };
+  const rasterCelScene = rasterCelProject.scenes[0];
+  rasterCelScene.durationFrames = 3;
+  rasterCelScene.background = '#000000';
+  rasterCelScene.layers[0].objects.push({ id: 'single-exposure', kind: 'rect', x: 16, y: 16, width: 32, height: 32,
+    stroke: '#ffffff', fill: '#ffffff', strokeWidth: 0, opacity: 1, frameStart: 2, frameEnd: 2 });
+  const celBefore = renderSceneFramePng(rasterCelProject, rasterCelScene, 1);
+  const celMiddle = renderSceneFramePng(rasterCelProject, rasterCelScene, 2);
+  const celAfter = renderSceneFramePng(rasterCelProject, rasterCelScene, 3);
+  assert.equal(celBefore.objectCount, 0, 'headless PNG renderer excludes a cel before its exposure');
+  assert.equal(celMiddle.objectCount, 1, 'headless PNG renderer includes a cel on its exposure frame');
+  assert.equal(celAfter.objectCount, 0, 'headless PNG renderer excludes a cel after its exposure');
+  assert.deepEqual(celBefore.png, celAfter.png, 'headless output is identical outside the cel exposure');
+  assert.notDeepEqual(celBefore.png, celMiddle.png, 'headless output changes only when the cel is exposed');
+
   const animationEasings = ['linear', 'ease-in', 'ease-out', 'ease-in-out'];
   const anglePairs = [[350, 10], [10, 350], [170, -170], [-170, 170], [15, 275]];
   for (const easing of animationEasings) {
