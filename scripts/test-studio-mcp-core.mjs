@@ -246,6 +246,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   let saved = await call('studio_create_character_dna', {
     name: 'episode.rimanim', expectedSha256: read.sha256, character,
   });
+  assert.equal(saved.character.revision, 1, 'new Character DNA starts at revision 1');
   const added = await call('studio_add_character_to_scene', {
     name: 'episode.rimanim', sceneId: 'scene-1', characterId: character.id,
     expectedSha256: saved.sha256, instanceName: 'Кот', x: 300, y: 400,
@@ -264,9 +265,22 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     name: 'episode.rimanim', characterId: character.id, expectedSha256: saved.sha256,
     character: { ...character, name: 'Tampered', locked: true },
   }, /locked/);
+  const unlockedDna = await call('studio_set_character_lock', {
+    name: 'episode.rimanim', characterId: character.id, expectedSha256: saved.sha256,
+    expectedLocked: true, locked: false,
+  });
+  const revisedDna = await call('studio_update_character_dna', {
+    name: 'episode.rimanim', characterId: character.id, expectedSha256: unlockedDna.sha256,
+    character: { ...character, name: 'Кот — revised' },
+  });
+  assert.equal(revisedDna.character.revision, 2, 'DNA revisions increase monotonically on design edits');
+  const lockedAgain = await call('studio_set_character_lock', {
+    name: 'episode.rimanim', characterId: character.id, expectedSha256: revisedDna.sha256,
+    expectedLocked: false, locked: true,
+  });
   const lockedPose = await call('studio_upsert_character_pose_keyframe', {
     name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id,
-    expectedSha256: saved.sha256, frame: 18, pose: { root: -30 },
+    expectedSha256: lockedAgain.sha256, frame: 18, pose: { root: -30 },
   });
   assert.equal(lockedPose.keyframe.pose.root, -30, 'design lock must not block animation');
   await fail('studio_upsert_character_pose_keyframe', {
