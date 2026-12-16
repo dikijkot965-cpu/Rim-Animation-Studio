@@ -1188,6 +1188,13 @@ async function dispatch(message) {
   if (method === 'tools/call') {
     try {
       const value = await callTool(params.name, params.arguments ?? {});
+      if (params.name === 'studio_render_frame_readback' && value?.pngBase64) {
+        const { pngBase64, ...metadata } = value;
+        return { jsonrpc: '2.0', id, result: { content: [
+          { type: 'image', data: pngBase64, mimeType: 'image/png' },
+          { type: 'text', text: JSON.stringify(metadata) },
+        ], isError: false } };
+      }
       return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: false } };
     } catch (error) {
       return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }], isError: true } };
