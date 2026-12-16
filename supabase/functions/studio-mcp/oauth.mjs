@@ -59,12 +59,38 @@ const RENDER_TOOLS = new Set([
   'studio_cancel_render_job',
 ]);
 
+const WRITE_TOOLS = new Set([
+  'studio_write_project',
+  'studio_restore_project_revision',
+  'studio_create_character_dna',
+  'studio_update_character_dna',
+  'studio_set_character_lock',
+  'studio_add_character_to_scene',
+  'studio_remove_character_instance',
+  'studio_upsert_character_pose_keyframe',
+  'studio_upsert_character_transform_keyframe',
+  'studio_create_layer',
+  'studio_create_drawing_object',
+  'studio_update_drawing_object',
+  'studio_upsert_object_keyframe',
+  'studio_update_layer',
+  'studio_upsert_camera_keyframe',
+  'studio_delete_drawing_object',
+  'studio_save_motion_clip',
+  'studio_apply_motion_clip',
+  'studio_delete_motion_clip',
+  'studio_task_create',
+  'studio_task_start_stage',
+  'studio_task_complete_stage',
+  'studio_task_fail_stage',
+  'studio_task_cancel',
+]);
+
 export function requiredScopeForTool(name) {
   if (typeof name !== 'string') return null;
   if (READ_TOOLS.has(name)) return 'studio:read';
+  if (WRITE_TOOLS.has(name)) return 'studio:write';
   if (RENDER_TOOLS.has(name)) return 'studio:render';
-  // Fail closed: newly added or misspelled tools must never inherit write access.
-  if (typeof name === 'string' && name.startsWith('studio_')) return 'studio:write';
   return null;
 }
 

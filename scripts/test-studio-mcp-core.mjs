@@ -348,3 +348,25 @@ test('remote MCP refuses to enqueue an empty scene even when preflight is bypass
   }, /Scene is empty/);
   assert.equal(state.renderJobs.length, 0, 'empty projects must never enter the render queue');
 });
+
+test('remote MCP initialization negotiates a supported protocol version instead of echoing unsupported client versions', async () => {
+  const client = {};
+  const request = protocolVersion => ({
+    jsonrpc: '2.0',
+    id: 'initialize-version',
+    method: 'initialize',
+    params: { protocolVersion },
+  });
+
+  const supported = await handleMcpMessage(client, 'user-protocol-test', request('2025-03-26'));
+  assert.equal(supported.result.protocolVersion, '2025-03-26');
+
+  const unsupported = await handleMcpMessage(client, 'user-protocol-test', request('2024-11-05'));
+  assert.equal(unsupported.result.protocolVersion, '2025-03-26');
+  assert.equal(unsupported.id, 'initialize-version');
+
+  const missing = await handleMcpMessage(client, 'user-protocol-test', {
+    jsonrpc: '2.0', id: 2, method: 'initialize', params: {},
+  });
+  assert.equal(missing.result.protocolVersion, '2025-03-26');
+});

@@ -46,6 +46,7 @@ test('MCP tool permission classification follows read, write and render boundari
   assert.equal(requiredScopeForTool('studio_enqueue_render'), 'studio:render');
   assert.equal(requiredScopeForTool('studio_delete_drawing_object'), 'studio:write');
   assert.equal(requiredScopeForTool('unknown_tool'), null);
+  assert.equal(requiredScopeForTool('studio_future_unclassified_tool'), null);
 });
 
 test('tools/list filtering exposes only explicitly granted capabilities', () => {
@@ -71,7 +72,7 @@ test('every advertised MCP tool has an explicit least-privilege scope classifica
       'MCP tool must have an explicit scope: ' + tool.name,
     );
   }
-  assert.equal(requiredScopeForTool('studio_future_unclassified_tool'), 'studio:write');
+  assert.equal(requiredScopeForTool('studio_future_unclassified_tool'), null);
   assert.equal(requiredScopeForTool('unknown_tool'), null);
   assert.equal(requiredScopeForTool(undefined), null);
   assert.deepEqual(
