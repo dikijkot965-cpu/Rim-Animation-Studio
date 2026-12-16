@@ -517,7 +517,7 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
     if (item.kind === 'layer') {
       const opacity = finite(item.layer.opacity, 'Layer opacity', 0, 1);
       const cel = (item.layer.rasterCels ?? []).find(candidate => candidate.frame === frame);
-      if (cel) { compositeRasterCel(rgba, width, height, cel, opacity); objectCount += 1; }
+      if (cel) { rasterOperations += compositeRasterCel(rgba, width, height, cel, opacity, MAX_RASTER_OPERATIONS - rasterOperations); objectCount += 1; }
       for (const object of item.layer.objects ?? []) {
         if (frame < (object.frameStart ?? 1) || frame > (object.frameEnd ?? scene.durationFrames)) continue;
         objectCount += 1;
