@@ -525,7 +525,7 @@ async function callTool(client, userId, name, args) {
         if((layer.rasterCels??[]).some(cel=>cel.frame===args.frame))throw new Error('A raster cel already exists on this layer and frame');
         const cel=createRasterCel({id:crypto.randomUUID(),frame:args.frame,width:args.width,height:args.height,data:args.data});
         layer.rasterCels=[...(layer.rasterCels??[]),cel].sort((a,b)=>a.frame-b.frame);projectSchema.parse(project);
-        return {sceneId:scene.id,layerId:layer.id,cel:{id:cel.id,frame:cel.frame,width:cel.width,height:cel.height,format:cel.format,rgbaBytes:Math.floor(cel.data.length*3/4)}};
+        return {sceneId:scene.id,layerId:layer.id,cel:{id:cel.id,frame:cel.frame,width:cel.width,height:cel.height,format:cel.format,rgbaBytes:cel.width*cel.height*4}};
       });
     case 'studio_read_raster_cel': {
       const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');
@@ -542,7 +542,7 @@ async function callTool(client, userId, name, args) {
         const index=(layer.rasterCels??[]).findIndex(item=>item.id===args.celId);if(index<0)throw new Error('Raster cel not found');
         const current=layer.rasterCels[index],next=name==='studio_patch_raster_cel'?patchRasterCel(current,args):name==='studio_brush_raster_cel'?strokeRasterCel(current,args):fillRasterCel(current,args);
         layer.rasterCels[index]=next;projectSchema.parse(project);
-        return {sceneId:scene.id,layerId:layer.id,celId:next.id,frame:next.frame,width:next.width,height:next.height,rgbaBytes:Math.floor(next.data.length*3/4)};
+        return {sceneId:scene.id,layerId:layer.id,celId:next.id,frame:next.frame,width:next.width,height:next.height,rgbaBytes:next.width*next.height*4};
       });
     case 'studio_delete_raster_cel':
       return await mutateProject(client,userId,args,project=>{
