@@ -4,6 +4,7 @@ export const MAX_RASTER_CEL_PIXELS: number;
 export const RASTER_TILE_SIZE: 128;
 export function createRasterCel(input: { id: string; frame: number; width: number; height: number; data?: string }): RasterCel;
 export function readRasterCel(cel: RasterCel): { id: string; frame: number; width: number; height: number; format: 'rgba8'; data: string };
+export function duplicateRasterCel(cel: RasterCel, target: { id: string; frame: number }): RasterCel;
 export function rasterCelToRgba(cel: RasterCel): string;
 export function rasterCelByteLength(cel: RasterCel): number;
 export function patchRasterCel(cel: RasterCel, patch: { x: number; y: number; width: number; height: number; data: string }): RasterCel;
