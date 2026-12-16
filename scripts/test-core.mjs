@@ -42,6 +42,7 @@ try {
   ]);
   assert.deepEqual(painterItems.map(item => item.id), ['back-layer', 'middle-layer', 'tie-earlier', 'tie-later', 'front-character'],
     'shared compositor ordering respects z-index and stable source order for both painting and hit-testing');
+  const schemaModule = await import(`file://${join(out, 'core/projectSchema.mjs')}`);
   const celProject = createProject('Frame-by-frame exposure');
   const celScene = celProject.scenes[0];
   celScene.durationFrames = 6;
@@ -63,12 +64,12 @@ try {
     'scene evaluator omits a cel after its exposure');
   assert.equal((await import(`file://${join(out, 'core/projectSchema.mjs')}`)).projectSchema.safeParse(celProject).success, true, 'bounded frame exposure passes the project schema');
   const reversedCel = { ...celProject, scenes: [{ ...celScene, layers: [{ ...celLayer, objects: [{ ...celObject, frameStart: 5, frameEnd: 4 }] }] }] };
-  assert.equal(projectSchema.safeParse(reversedCel).success, false, 'reversed cel exposure ranges are rejected');
+  assert.equal(schemaModule.projectSchema.safeParse(reversedCel).success, false, 'reversed cel exposure ranges are rejected');
   const overflowCel = { ...celProject, scenes: [{ ...celScene, layers: [{ ...celLayer, objects: [{ ...celObject, frameEnd: 7 }] }] }] };
-  assert.equal(projectSchema.safeParse(overflowCel).success, false, 'cel exposure beyond scene duration is rejected');
+  assert.equal(schemaModule.projectSchema.safeParse(overflowCel).success, false, 'cel exposure beyond scene duration is rejected');
   const legacyCelProject = createProject('Legacy full-duration object');
   legacyCelProject.scenes[0].layers[0].objects.push({ ...celObject, id: 'legacy-cel', frameStart: undefined, frameEnd: undefined });
-  assert.equal(projectSchema.safeParse(legacyCelProject).success, true, 'legacy drawing objects without exposure metadata remain valid');
+  assert.equal(schemaModule.projectSchema.safeParse(legacyCelProject).success, true, 'legacy drawing objects without exposure metadata remain valid');
   const { setSceneLayerZIndex, setSceneCharacterZIndex } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.mjs')}`);
   const firstCartoonFixture = JSON.parse(readFileSync(join(root, 'fixtures/first-test-cartoon.rimanim'), 'utf8'));
