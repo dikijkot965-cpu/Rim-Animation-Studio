@@ -80,6 +80,9 @@ const READ_TOOLS = new Set([
   'studio_quality_repair_plan',
   'studio_list_motion_clips',
   'studio_task_status',
+  'studio_read_raster_cel',
+  'studio_render_frame_readback',
+  'studio_pixel_diff',
 ]);
 const RENDER_TOOLS = new Set([
   'studio_enqueue_scene_render',
@@ -99,6 +102,11 @@ const WRITE_TOOLS = new Set([
   'studio_upsert_character_transform_keyframe',
   'studio_create_layer',
   'studio_create_drawing_object',
+  'studio_create_raster_cel',
+  'studio_patch_raster_cel',
+  'studio_brush_raster_cel',
+  'studio_fill_raster_cel',
+  'studio_delete_raster_cel',
   'studio_update_drawing_object',
   'studio_upsert_object_keyframe',
   'studio_update_layer',
