@@ -13,9 +13,11 @@ test('MCP raster cel lifecycle, pixel edit, readback and pixel diff', async t =>
  let read=call(2,'studio_read_project',{name:'raster-test.rimanim'});let sha=read.sha256;
  const cel=call(3,'studio_create_raster_cel',{name:'raster-test.rimanim',sceneId:'scene-1',layerId:'layer-1',expectedSha256:sha,frame:2,width:16,height:16});assert.equal(cel.cel.frame,2);assert.equal(cel.cel.rgbaBytes,1024);sha=cel.sha256;
  const brush=call(4,'studio_brush_raster_cel',{name:'raster-test.rimanim',sceneId:'scene-1',layerId:'layer-1',celId:cel.cel.id,expectedSha256:sha,points:[{x:4,y:4},{x:8,y:8}],size:3,color:[255,0,0,255]});sha=brush.sha256;
+ const patched=call(41,'studio_patch_raster_cel',{name:'raster-test.rimanim',sceneId:'scene-1',layerId:'layer-1',celId:cel.cel.id,expectedSha256:sha,x:0,y:0,width:1,height:1,data:'AP8A/w=='});sha=patched.sha256;
+ const filled=call(42,'studio_fill_raster_cel',{name:'raster-test.rimanim',sceneId:'scene-1',layerId:'layer-1',celId:cel.cel.id,expectedSha256:sha,x:15,y:15,color:[0,0,255,255]});sha=filled.sha256;
  const stored=call(5,'studio_read_raster_cel',{name:'raster-test.rimanim',sceneId:'scene-1',layerId:'layer-1',celId:cel.cel.id});assert.ok(Buffer.from(stored.data,'base64').some((v,i)=>i%4===0&&v===255));
  const frame=call(6,'studio_render_frame_readback',{name:'raster-test.rimanim',sceneId:'scene-1',frame:2});assert.equal(frame.width,16);assert.equal(frame.height,16);assert.ok(frame.pngBase64.length>20);assert.ok(frame.rgbaSha256);
  const exact=call(7,'studio_pixel_diff',{width:16,height:16,expectedRgba:frame.rgbaBase64,actualRgba:frame.rgbaBase64});assert.equal(exact.exact,true);assert.equal(exact.mismatchPixels,0);
- const deleted=call(8,'studio_delete_raster_cel',{name:'raster-test.rimanim',sceneId:'scene-1',layerId:'layer-1',celId:cel.cel.id,expectedSha256:brush.sha256});assert.equal(deleted.deletedCelId,cel.cel.id);
+ const deleted=call(8,'studio_delete_raster_cel',{name:'raster-test.rimanim',sceneId:'scene-1',layerId:'layer-1',celId:cel.cel.id,expectedSha256:filled.sha256});assert.equal(deleted.deletedCelId,cel.cel.id);
  const final=JSON.parse(await readFile(join(root,'raster-test.rimanim'),'utf8'));assert.equal(final.scenes[0].layers[0].rasterCels.length,0);
 });
