@@ -88,12 +88,28 @@ function evaluateSkeleton(rig, rootPosition, pose = {}) {
   return rig.bones.map(bone => transforms.get(bone.id));
 }
 export function evaluateCharacterPose(keyframes, frame) {
-  if (!Array.isArray(keyframes) || !keyframes.length) return {};
-  if (keyframes.length > 1000) throw new Error('Character pose exceeds the 1,000 keyframe limit');
-  const ordered = [...keyframes].sort((a, b) => a.frame - b.frame);
-  for (let i = 0; i < ordered.length; i += 1) {
-    if (!Number.isInteger(ordered[i].frame) || ordered[i].frame < 1 || (i && ordered[i].frame === ordered[i - 1].frame)) throw new Error('Character pose keyframes must use unique positive integer frames');
+  if (!Number.isFinite(frame)) throw new TypeError('Character pose frame must be finite');
+  if (keyframes === undefined || (Array.isArray(keyframes) && keyframes.length === 0)) return {};
+  if (!Array.isArray(keyframes) || keyframes.length > 1000) throw new Error('Character pose keyframes must be an array of at most 1,000 entries');
+  const seenFrames = new Set();
+  for (const key of keyframes) {
+    if (!key || !Number.isInteger(key.frame) || key.frame < 1 || seenFrames.has(key.frame)) {
+      throw new Error('Character pose keyframes must use unique positive integer frames');
+    }
+    seenFrames.add(key.frame);
+    if (!key.pose || typeof key.pose !== 'object' || Array.isArray(key.pose)) throw new Error('Character pose keyframe pose must be an object');
+    const entries = Object.entries(key.pose);
+    if (entries.length > 256) throw new Error('Character pose keyframe exceeds the 256 bone rotation limit');
+    for (const [boneId, rotation] of entries) {
+      if (!boneId || boneId.length > 128 || !Number.isFinite(rotation) || Math.abs(rotation) > 360000) {
+        throw new Error('Character pose keyframe contains an invalid bone identifier or rotation');
+      }
+    }
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) {
+      throw new Error('Unsupported character pose keyframe easing');
+    }
   }
+  const ordered = [...keyframes].sort((a, b) => a.frame - b.frame);
   if (frame <= ordered[0].frame) return { ...ordered[0].pose };
   const last = ordered[ordered.length - 1];
   if (frame >= last.frame) return { ...last.pose };
