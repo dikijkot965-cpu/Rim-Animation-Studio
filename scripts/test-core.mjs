@@ -187,6 +187,7 @@ try {
   const rasterCelScene = rasterCelProject.scenes[0];
   rasterCelScene.durationFrames = 3;
   rasterCelScene.background = '#000000';
+  rasterCelScene.camera = { x: 32, y: 32, zoom: 1, rotation: 0 };
   rasterCelScene.layers[0].objects.push({ id: 'single-exposure', kind: 'rect', x: 16, y: 16, width: 32, height: 32,
     stroke: '#ffffff', fill: '#ffffff', strokeWidth: 0, opacity: 1, frameStart: 2, frameEnd: 2 });
   const celBefore = renderSceneFramePng(rasterCelProject, rasterCelScene, 1);
