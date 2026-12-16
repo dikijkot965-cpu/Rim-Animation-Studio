@@ -34,7 +34,8 @@ const rasterCelSchema = z.union([
       const key = `${tile.x}:${tile.y}`;
       if (seen.has(key)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['tiles', index], message: 'Duplicate raster tile coordinate' });
       seen.add(key);
-      const tileWidth = Math.min(128, cel.width - tile.x * 128), tileHeight = Math.min(128, cel.height - tile.y * 128), expectedBytes = tileWidth * tileHeight * 4;
+      const tileWidth = Math.min(128, cel.width - tile.x * 128), tileHeight = Math.min(128, cel.height - tile.y * 128);
+      const expectedBytes = tileWidth * tileHeight * 4;
       if (tile.data.length !== 4 * Math.ceil(expectedBytes / 3)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['tiles', index, 'data'], message: 'Raster tile RGBA byte length does not match tile dimensions' });
     });
   })
