@@ -1,11 +1,13 @@
 import { projectSchema } from './projectSchema.mjs';
+import { createRasterCel, readRasterCel, patchRasterCel, strokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../../src/core/rasterCel.mjs';
+import { renderSceneFramePng } from '../../../services/mcp-server/headlessRenderer.mjs';
 import { buildDirectorPlan } from './directorPlanner.mjs';
 import { planMinimalRepairs } from './qualityRepair.mjs';
 import { applyMotionClipToProject, deleteMotionClip, saveMotionClip } from './motionLibrary.mjs';
 import { cancelRemoteTask, completeRemoteTaskStage, createRemoteTask, failRemoteTaskStage, getRemoteTask, startRemoteTaskStage, REMOTE_TASK_STAGES } from './taskStore.mjs';
 
 const BUCKET = 'rim-projects';
-const MAX_PROJECT_BYTES = 5 * 1024 * 1024;
+const MAX_PROJECT_BYTES = 16 * 1024 * 1024;
 const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.rimanim$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
@@ -27,6 +29,14 @@ export const MCP_TOOLS = [
   { name: 'studio_upsert_character_pose_keyframe', description: 'Create or replace a skeleton pose keyframe, validating bone IDs and per-bone rotation limits. Character DNA Lock does not freeze animation.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, pose: { type: 'object' }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','frame','pose'], additionalProperties: false } },
   { name: 'studio_upsert_character_transform_keyframe', description: 'Create or replace a character instance transform keyframe while preserving Character DNA Lock.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','frame','x','y','rotation','scaleX','scaleY'], additionalProperties: false } },
 
+  { name: 'studio_create_raster_cel', description: 'Create a transparent native RGBA8 cel on one exact scene frame.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},frame:{type:'integer',minimum:1,maximum:10800},width:{type:'integer',minimum:1,maximum:3840},height:{type:'integer',minimum:1,maximum:2160},data:{type:'string',maxLength:11184812}},required:['name','sceneId','layerId','expectedSha256','frame','width','height'],additionalProperties:false } },
+  { name: 'studio_read_raster_cel', description: 'Read one raster cel including canonical base64 RGBA pixels.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'}},required:['name','sceneId','layerId','celId'],additionalProperties:false } },
+  { name: 'studio_patch_raster_cel', description: 'Replace a bounded rectangular RGBA pixel region.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},x:{type:'integer',minimum:0},y:{type:'integer',minimum:0},width:{type:'integer',minimum:1},height:{type:'integer',minimum:1},data:{type:'string',maxLength:11184812}},required:['name','sceneId','layerId','celId','expectedSha256','x','y','width','height','data'],additionalProperties:false } },
+  { name: 'studio_brush_raster_cel', description: 'Paint or erase a continuous raster brush stroke in cel-local pixel coordinates.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},points:{type:'array',minItems:1,maxItems:4096,items:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false}},size:{type:'integer',minimum:1,maximum:512},color:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:255}},opacity:{type:'number',minimum:0,maximum:1},mode:{type:'string',enum:['paint','erase']}},required:['name','sceneId','layerId','celId','expectedSha256','points','size','color'],additionalProperties:false } },
+  { name: 'studio_fill_raster_cel', description: 'Four-connected flood fill with optional per-channel color tolerance.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},x:{type:'integer',minimum:0},y:{type:'integer',minimum:0},color:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:255}},tolerance:{type:'integer',minimum:0,maximum:255}},required:['name','sceneId','layerId','celId','expectedSha256','x','y','color'],additionalProperties:false } },
+  { name: 'studio_delete_raster_cel', description: 'Delete one raster cel from an unlocked layer.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}},required:['name','sceneId','layerId','celId','expectedSha256'],additionalProperties:false } },
+  { name: 'studio_render_frame_readback', description: 'Render one exact frame and return native PNG image content plus RGBA readback and hashes.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},frame:{type:'integer',minimum:1,maximum:10800}},required:['name','sceneId','frame'],additionalProperties:false } },
+  { name: 'studio_pixel_diff', description: 'Compare two same-sized RGBA frame buffers and report mismatch pixels/ratio, max channel difference, MAE and per-channel MAE.', inputSchema: { type:'object',properties:{width:{type:'integer',minimum:1,maximum:3840},height:{type:'integer',minimum:1,maximum:2160},expectedRgba:{type:'string',maxLength:11184812},actualRgba:{type:'string',maxLength:11184812}},required:['width','height','expectedRgba','actualRgba'],additionalProperties:false } },
   { name: 'studio_create_layer', description: 'Create a new editable layer in an owned scene.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerName: { type: 'string', minLength: 1, maxLength: 120 }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','layerName','expectedSha256'], additionalProperties: false } },
   { name: 'studio_create_drawing_object', description: 'Create a validated rectangle, ellipse or path in an unlocked layer.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, kind: { type: 'string', enum: ['rect','ellipse','path'] }, x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 0, maximum: 100000 }, height: { type: 'number', minimum: 0, maximum: 100000 }, stroke: { type: 'string', maxLength: 64 }, fill: { type: 'string', maxLength: 64 }, strokeWidth: { type: 'number', minimum: 0, maximum: 1000 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } } }, required: ['name','sceneId','layerId','expectedSha256','kind','x','y','width','height'], additionalProperties: false } },
   { name: 'studio_update_drawing_object', description: 'Update geometry and style of one object in an unlocked layer.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, patch: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 0, maximum: 100000 }, height: { type: 'number', minimum: 0, maximum: 100000 }, stroke: { type: 'string', maxLength: 64 }, fill: { type: 'string', maxLength: 64 }, strokeWidth: { type: 'number', minimum: 0, maximum: 1000 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } } }, additionalProperties: false } }, required: ['name','sceneId','layerId','objectId','expectedSha256','patch'], additionalProperties: false } },
@@ -505,6 +515,50 @@ async function callTool(client, userId, name, args) {
         return { keyframe };
       });
 
+    case 'studio_create_raster_cel':
+      return await mutateProject(client,userId,args,project=>{
+        const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+        const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');if(layer.locked)throw new Error('Target layer is locked');
+        if(args.frame>scene.durationFrames)throw new Error('Raster cel frame exceeds scene duration');
+        if(args.width!==project.settings.width||args.height!==project.settings.height)throw new Error('A full-frame raster cel must match exact project canvas dimensions');
+        if((layer.rasterCels??[]).some(cel=>cel.frame===args.frame))throw new Error('A raster cel already exists on this layer and frame');
+        const cel=createRasterCel({id:crypto.randomUUID(),frame:args.frame,width:args.width,height:args.height,data:args.data});
+        layer.rasterCels=[...(layer.rasterCels??[]),cel].sort((a,b)=>a.frame-b.frame);projectSchema.parse(project);
+        return {sceneId:scene.id,layerId:layer.id,cel:{id:cel.id,frame:cel.frame,width:cel.width,height:cel.height,format:cel.format,rgbaBytes:Math.floor(cel.data.length*3/4)}};
+      });
+    case 'studio_read_raster_cel': {
+      const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');
+      const scene=current.project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');
+      const cel=layer.rasterCels?.find(item=>item.id===args.celId);if(!cel)throw new Error('Raster cel not found');return readRasterCel(cel);
+    }
+    case 'studio_patch_raster_cel':
+    case 'studio_brush_raster_cel':
+    case 'studio_fill_raster_cel':
+      return await mutateProject(client,userId,args,project=>{
+        const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+        const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');if(layer.locked)throw new Error('Target layer is locked');
+        const index=(layer.rasterCels??[]).findIndex(item=>item.id===args.celId);if(index<0)throw new Error('Raster cel not found');
+        const current=layer.rasterCels[index],next=name==='studio_patch_raster_cel'?patchRasterCel(current,args):name==='studio_brush_raster_cel'?strokeRasterCel(current,args):fillRasterCel(current,args);
+        layer.rasterCels[index]=next;projectSchema.parse(project);
+        return {sceneId:scene.id,layerId:layer.id,celId:next.id,frame:next.frame,width:next.width,height:next.height,rgbaBytes:Math.floor(next.data.length*3/4)};
+      });
+    case 'studio_delete_raster_cel':
+      return await mutateProject(client,userId,args,project=>{
+        const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+        const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');if(layer.locked)throw new Error('Target layer is locked');
+        const index=(layer.rasterCels??[]).findIndex(item=>item.id===args.celId);if(index<0)throw new Error('Raster cel not found');
+        const [deleted]=layer.rasterCels.splice(index,1);projectSchema.parse(project);return {sceneId:scene.id,layerId:layer.id,deletedCelId:deleted.id};
+      });
+    case 'studio_render_frame_readback': {
+      const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');
+      const scene=current.project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      if(args.frame>scene.durationFrames)throw new Error('Frame exceeds scene duration');
+      const rendered=renderSceneFramePng(current.project,scene,args.frame);
+      const rgbaBinary=atob(rendered.rgba),rgbaBytes=new Uint8Array(rgbaBinary.length);for(let i=0;i<rgbaBinary.length;i++)rgbaBytes[i]=rgbaBinary.charCodeAt(i);
+      return {frame:rendered.frame,width:rendered.width,height:rendered.height,objectCount:rendered.objectCount,rasterOperations:rendered.rasterOperations,pngBase64:rendered.png.toString('base64'),rgbaBase64:rendered.rgba,rgbaSha256:await sha256Hex(rgbaBytes),pngSha256:await sha256Hex(rendered.png),projectSha256:current.revision.sha256};
+    }
+    case 'studio_pixel_diff': return diffRgbaFrames(args.width,args.height,args.expectedRgba,args.actualRgba);
     case 'studio_create_layer':
       return await mutateProject(client, userId, args, project => {
         const scene = project.scenes.find(item => item.id === args.sceneId);
@@ -709,6 +763,13 @@ export async function handleMcpMessage(client, userId, message) {
       const args = message.params?.arguments ?? {};
       try {
         const result = await callTool(client, userId, name, args);
+        if (name === 'studio_render_frame_readback' && result?.pngBase64) {
+          const { pngBase64, ...metadata } = result;
+          return { jsonrpc: '2.0', id, result: { content: [
+            { type: 'image', data: pngBase64, mimeType: 'image/png' },
+            { type: 'text', text: JSON.stringify(metadata) },
+          ], isError: false } };
+        }
         return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result) }], isError: false } };
       } catch (error) {
         return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }], isError: true } };
