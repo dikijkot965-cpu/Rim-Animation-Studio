@@ -37,6 +37,8 @@ export type CharacterMesh = { vertices: SkinVertex[]; polygons: SkinPolygon[] };
 export type CharacterDNA = {
   id: string; name: string; description: string; palette: string[];
   locked: boolean; referenceAssetIds: string[];
+  /** Monotonic design revision; absent on legacy projects until first MCP edit. */
+  revision?: number;
   proportions: { headScale: number; torsoScale: number; limbScale: number };
   appearance: { hair: string; eyes: string; clothing: string; accessories: string[] };
   /** Optional for backwards compatibility with existing schema-v1 projects. */
