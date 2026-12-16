@@ -19,6 +19,11 @@ function distanceToSegment(point:Point,start:Point,end:Point):number{
  const t=Math.max(0,Math.min(1,((point.x-start.x)*dx+(point.y-start.y)*dy)/(dx*dx+dy*dy)));
  return Math.hypot(point.x-(start.x+t*dx),point.y-(start.y+t*dy));
 }
+function drawRasterCel(ctx:CanvasRenderingContext2D,cel:{width:number;height:number;data:string}){
+ const binary=atob(cel.data);const bytes=new Uint8ClampedArray(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ const image=new ImageData(bytes,cel.width,cel.height);const canvas=document.createElement('canvas');canvas.width=cel.width;canvas.height=cel.height;
+ const rasterContext=canvas.getContext('2d');if(!rasterContext)return;rasterContext.putImageData(image,0,0);ctx.drawImage(canvas,0,0);
+}
 function drawRig(ctx:CanvasRenderingContext2D,overlay:RigOverlay){
  ctx.save();
  try{
@@ -51,7 +56,7 @@ export function drawSceneContent(ctx:CanvasRenderingContext2D,layers:Layer[],fra
   ...rigs.map((rig,index)=>({kind:'character' as const,zIndex:rig.zIndex??layers.length+index,sourceOrder:layers.length+index,rig})),
  ]);
  for(const item of compositeItems){
-  if(item.kind==='layer'){ctx.save();ctx.globalAlpha*=item.layer.opacity;for(const obj of item.layer.objects)if(isDrawingObjectVisibleAtFrame(obj,frame))drawObject(ctx,obj,frame,obj.id===selectedObjectId);ctx.restore();}
+  if(item.kind==='layer'){ctx.save();ctx.globalAlpha*=item.layer.opacity;const cel=item.layer.rasterCels?.find(candidate=>candidate.frame===frame);if(cel)drawRasterCel(ctx,cel);for(const obj of item.layer.objects)if(isDrawingObjectVisibleAtFrame(obj,frame))drawObject(ctx,obj,frame,obj.id===selectedObjectId);ctx.restore();}
   else drawRig(ctx,item.rig);
  }
 }
