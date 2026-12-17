@@ -1,9 +1,9 @@
 import test from 'node:test';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm, chmod, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm, chmod, readdir, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { inflateSync } from 'node:zlib';
@@ -208,6 +208,62 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('render_job_retry'));
   assert.ok(names.includes('render_job_cancel'));
   for (const tool of mcpTools) assert.equal(tool.inputSchema.additionalProperties, false);
+});
+
+test('local MCP reads and atomically updates weighted character meshes with revision and lock guards', async t => {
+  const name = 'mesh-contract-' + process.pid + '.rimanim';
+  const path = safeProjectPath(name);
+  await mkdir(dirname(path), { recursive: true });
+  const character = {
+    id: 'mesh-character', name: 'Mesh Character', description: '', palette: [],
+    locked: false, referenceAssetIds: [], revision: 1,
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
+    skeleton: { rootBoneId: 'root', bones: [
+      { id: 'root', name: 'Root', parentId: null, length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
+    ] },
+  };
+  await writeFile(path, JSON.stringify(validProject({ id: 'mesh-project', characters: [character] })));
+  t.after(async () => { await rm(path, { force: true }); });
+  const initial = await callTool('studio_read_character_mesh', { name, characterId: character.id });
+  assert.equal(initial.sha256, createHash('sha256').update(await readFile(path)).digest('hex'));
+  assert.equal(initial.characterRevision, 1);
+  assert.equal(initial.counts.vertices, 0);
+  const mesh = {
+    vertices: [
+      { id: 'v1', x: 0, y: 0, weights: { root: 1 } },
+      { id: 'v2', x: 100, y: 0, weights: { root: 1 } },
+      { id: 'v3', x: 50, y: 100, weights: { root: 1 } },
+    ],
+    polygons: [{ id: 'p1', vertexIds: ['v1','v2','v3'], fill: '#202020', stroke: '#000000', strokeWidth: 1, layer: 0 }],
+  };
+  const saved = await callTool('studio_update_character_mesh', {
+    name, characterId: character.id, expectedSha256: initial.sha256,
+    expectedCharacterRevision: 1, mesh,
+  });
+  assert.equal(saved.characterRevision, 2);
+  assert.deepEqual(saved.counts, { vertices: 3, polygons: 1, polygonReferences: 3 });
+  const readBack = await callTool('studio_read_character_mesh', { name, characterId: character.id });
+  assert.deepEqual(readBack.mesh, mesh);
+  await assert.rejects(callTool('studio_update_character_mesh', {
+    name, characterId: character.id, expectedSha256: readBack.sha256,
+    expectedCharacterRevision: 1, mesh,
+  }), /Character revision conflict/);
+  await assert.rejects(callTool('studio_update_character_mesh', {
+    name, characterId: character.id, expectedSha256: readBack.sha256,
+    expectedCharacterRevision: 2,
+    mesh: { vertices: [{ id: 'bad', x: 0, y: 0, weights: { missing: 1 } }], polygons: [] },
+  }), /Unknown skin influence bone/);
+  const locked = await callTool('studio_set_character_lock', {
+    name, characterId: character.id, expectedSha256: readBack.sha256,
+    expectedLocked: false, locked: true,
+  });
+  const lockedRead = await callTool('studio_read_character_mesh', { name, characterId: character.id });
+  assert.equal(lockedRead.locked, true);
+  await assert.rejects(callTool('studio_update_character_mesh', {
+    name, characterId: character.id, expectedSha256: locked.sha256,
+    expectedCharacterRevision: 2, mesh,
+  }), /locked/);
 });
 
 test('MCP stdio process negotiates protocol and advertises tools using JSON-RPC', () => {
