@@ -71,6 +71,7 @@ function validateProject(value) {
       .join('; ');
     throw new Error('Project schema validation failed: ' + details);
   }
+  for (const asset of parsed.data.assets ?? []) verifyAssetRecord(asset);
   return parsed.data;
 }
 async function historyDirectory(name) {
