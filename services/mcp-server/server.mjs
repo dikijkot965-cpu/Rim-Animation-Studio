@@ -1303,7 +1303,7 @@ async function dispatch(message) {
     return { jsonrpc: '2.0', id, result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: { name: SERVER_NAME, version: getMcpRegistryVersion(tools, SERVER_VERSION) } } };
   }
   if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
-  if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools } };
+  if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools, _meta: { registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION) } } };
   if (method === 'tools/call') {
     try {
       const value = await callTool(params.name, params.arguments ?? {});
