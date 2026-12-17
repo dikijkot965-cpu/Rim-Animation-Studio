@@ -851,6 +851,14 @@ export async function handleMcpMessage(client, userId, message) {
       const args = message.params?.arguments ?? {};
       try {
         const result = await callTool(client, userId, name, args);
+        if (name === 'studio_read_asset' && result?.asset?.dataBase64) {
+          const { dataBase64, ...metadata } = result.asset;
+          const mediaType = result.asset.mimeType.startsWith('image/') ? 'image' : 'audio';
+          return { jsonrpc: '2.0', id, result: { content: [
+            { type: mediaType, data: dataBase64, mimeType: result.asset.mimeType },
+            { type: 'text', text: JSON.stringify({ sha256: result.sha256, asset: metadata }) },
+          ], isError: false } };
+        }
         if (name === 'studio_render_frame_readback' && result?.pngBase64) {
           const { pngBase64, ...metadata } = result;
           return { jsonrpc: '2.0', id, result: { content: [
