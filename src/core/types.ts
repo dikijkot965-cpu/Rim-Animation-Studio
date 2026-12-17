@@ -2,7 +2,7 @@ export type Point = { x: number; y: number };
 export type KeyframeEasing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
 export type ObjectKeyframe = { id: string; frame: number; x: number; y: number; rotation: number; scaleX: number; scaleY: number; opacity: number; easing?: KeyframeEasing };
 export type DrawingObject = {
-  id: string; kind: 'path' | 'ellipse' | 'rect'; points?: Point[];
+  id: string; kind: 'path' | 'ellipse' | 'rect' | 'image'; assetId?: string; points?: Point[];
   x: number; y: number; width: number; height: number;
   stroke: string; fill: string; strokeWidth: number; opacity: number;
   /** Inclusive exposure range. Omitted bounds mean the object is visible for the full scene. */
