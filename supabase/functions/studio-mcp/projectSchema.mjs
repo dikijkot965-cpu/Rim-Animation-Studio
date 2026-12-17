@@ -328,9 +328,13 @@ export const projectSchema = z.object({
   project.characters.forEach((character, index) => character.referenceAssetIds.forEach((assetId, refIndex) => {
     if (!assets.has(assetId)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['characters', index, 'referenceAssetIds', refIndex], message: 'Unknown Character DNA reference asset ID' });
   }));
-  project.scenes.forEach((scene, index) => scene.assetIds?.forEach((assetId, refIndex) => {
-    if (!assets.has(assetId)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', index, 'assetIds', refIndex], message: 'Unknown scene asset ID' });
-  }));
+  project.scenes.forEach((scene, index) => {
+    const sceneAssetIds = scene.assetIds ?? [];
+    if (new Set(sceneAssetIds).size !== sceneAssetIds.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', index, 'assetIds'], message: 'Scene asset references must be unique' });
+    sceneAssetIds.forEach((assetId, refIndex) => {
+      if (!assets.has(assetId)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', index, 'assetIds', refIndex], message: 'Unknown scene asset ID' });
+    });
+  });
   const motionIds = new Set();
   const motionNames = new Set();
   project.motionLibrary?.forEach((clip, index) => {
