@@ -2,6 +2,7 @@
 -- These UUIDs are verified against the separate RIM Auth project and intentionally
 -- do not correspond to rows in this Studio project's auth.users table.
 -- Ownership is enforced by the authenticated MCP Edge Function and service boundary.
+-- Only the service_role may access the associated credential and project tables.
 begin;
 
 alter table public.rim_mcp_oauth_codes
