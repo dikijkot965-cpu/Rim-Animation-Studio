@@ -496,6 +496,14 @@ async function callTool(client, userId, name, args) {
       if (!character) throw new Error('Character DNA not found');
       return { sha256: current.revision.sha256, character };
     }
+    case 'studio_read_character_mesh': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      const character = current.project.characters.find(item => item.id === args.characterId);
+      if (!character) throw new Error('Character DNA not found');
+      const mesh = character.mesh ?? { vertices: [], polygons: [] };
+      return { sha256: current.revision.sha256, characterId: character.id, characterRevision: character.revision ?? 1, locked: character.locked, skeleton: character.skeleton ? { rootBoneId: character.skeleton.rootBoneId, bones: character.skeleton.bones.map(({ id, name, parentId }) => ({ id, name, parentId })) } : null, counts: { vertices: mesh.vertices.length, polygons: mesh.polygons.length, polygonReferences: mesh.polygons.reduce((sum, polygon) => sum + polygon.vertexIds.length, 0) }, mesh };
+    }
     case 'studio_create_character_dna':
       return await mutateProject(client, userId, args, project => {
         const inputCharacter = args.character;
