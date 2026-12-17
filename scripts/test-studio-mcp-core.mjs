@@ -355,9 +355,9 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   });
   assert.equal(removed.removedInstanceId, added.instance.id);
   read = await call('studio_read_project', { name: 'episode.rimanim' });
-  assert.equal(read.project.characters[0].locked, true);
+  assert.equal(read.project.characters.find(item => item.id === character.id)?.locked, true);
   assert.equal(read.project.scenes[0].characters.length, 0);
-  assert.equal(read.project.characters[0].id, character.id);
+  assert.ok(read.project.characters.some(item => item.id === character.id));
   const revisions = await call('studio_list_project_revisions', { name: 'episode.rimanim' });
   assert.ok(revisions.length >= 5);
 
