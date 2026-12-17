@@ -18,6 +18,7 @@ import { SupabaseRenderQueue } from '../render-worker/distributedQueue.mjs';
 import { buildDirectorPlan } from '../../src/production/directorPlanner.mjs';
 import { planMinimalRepairs } from '../../src/quality/continuityAnalyzer.mjs';
 import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from '../../src/core/assetPipeline.mjs';
+import { getMcpRegistryVersion } from '../../src/core/mcpRegistryVersion.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
 const SERVER_VERSION = '0.2.0';
@@ -398,6 +399,7 @@ async function workerRequest(path, options = {}) {
 }
 
 const tools = [
+  { name: 'studio_capabilities', description: 'Discover the current local RIM Studio MCP tool registry, version fingerprint and supported feature domains.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'studio_list_projects', description: 'List .rimanim projects in the configured project directory.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'studio_register_asset', description: 'Register a bounded, content-addressed image/audio asset in the self-contained .rimanim project and optionally attach it to a scene. Payload limit: 2 MiB per asset and 9 MiB total.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, assetName: { type: 'string', minLength: 1, maxLength: 120 }, category: { type: 'string', enum: ['character-reference','background','prop','texture','effect','audio','storyboard','other'] }, mimeType: { type: 'string', enum: ['image/png','image/jpeg','image/webp','image/gif','audio/mpeg','audio/wav','audio/ogg'] }, dataBase64: { type: 'string', minLength: 4, maxLength: 2796204 }, description: { type: 'string', maxLength: 2000 }, tags: { type: 'array', maxItems: 32, items: { type: 'string', minLength: 1, maxLength: 40 } }, sceneId: { type: 'string' } }, required: ['name','expectedSha256','assetName','category','mimeType','dataBase64'], additionalProperties: false } },
   { name: 'studio_list_assets', description: 'List project asset metadata, content hashes and scene-independent tags without transferring binary payloads.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
@@ -485,6 +487,7 @@ const tools = [
 ];
 
 const READ_ONLY_TOOLS = new Set([
+  'studio_capabilities',
   'studio_list_projects',
   'studio_project_summary',
   'studio_read_scene',
@@ -553,6 +556,8 @@ async function callToolUnlocked(name, args = {}) {
   if (!definition) throw new Error('Unknown tool: ' + name);
   validateToolInput(args, definition.inputSchema);
   switch (name) {
+    case 'studio_capabilities':
+      return { server: 'RIM Studio Local MCP', transport: 'stdio-or-streamable-http', registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION), toolCount: tools.length, tools: tools.map(tool => ({ name: tool.name, description: tool.description })), featureDomains: ['projects','assets','characters','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','distributed-rendering'] };
     case 'studio_list_projects':
       return await projectFiles();
     case 'studio_list_assets': {
@@ -1294,7 +1299,7 @@ async function dispatch(message) {
   const { id, method, params = {} } = message;
   if (method.startsWith('notifications/')) return null;
   if (method === 'initialize') {
-    return { jsonrpc: '2.0', id, result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: { name: SERVER_NAME, version: SERVER_VERSION } } };
+    return { jsonrpc: '2.0', id, result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: { name: SERVER_NAME, version: getMcpRegistryVersion(tools, SERVER_VERSION) } } };
   }
   if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
   if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools } };
