@@ -69,6 +69,8 @@ export function normalizeScopes(value) {
 
 const READ_TOOLS = new Set([
   'studio_list_projects',
+  'studio_list_assets',
+  'studio_read_asset',
   'studio_read_project',
   'studio_list_project_revisions',
   'studio_read_scene',
@@ -93,6 +95,9 @@ const RENDER_TOOLS = new Set([
 const WRITE_TOOLS = new Set([
   'studio_write_project',
   'studio_restore_project_revision',
+  'studio_register_asset',
+  'studio_set_scene_asset',
+  'studio_set_character_reference_asset',
   'studio_create_character_dna',
   'studio_update_character_dna',
   'studio_set_character_lock',
