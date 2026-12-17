@@ -9,7 +9,8 @@ import { createServer as createNetServer } from 'node:net';
 import { inflateSync } from 'node:zlib';
 import { renderSceneFramePng, rasterLine, rasterPolygon, evaluateObjectTransform } from './headlessRenderer.mjs';
 import { createRenderWorkerServer } from '../render-worker/server.mjs';
-import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer, isReadOnlyTool } from './server.mjs';
+import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer, isReadOnlyTool, callTool } from './server.mjs';
+import { getMcpRegistryVersion } from '../../src/core/mcpRegistryVersion.mjs';
 
 function pngHeader(width, height) {
   const data = Buffer.alloc(24);
@@ -151,6 +152,11 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.equal(isReadOnlyTool('studio_register_asset'), false);
   assert.equal(isReadOnlyTool('studio_set_scene_asset'), false);
   assert.equal(isReadOnlyTool('studio_set_character_reference_asset'), false);
+  assert.ok(names.includes('studio_capabilities'));
+  assert.ok(isReadOnlyTool('studio_capabilities'));
+  const capabilityCatalog = await callTool('studio_capabilities', {});
+  assert.equal(capabilityCatalog.toolCount, mcpTools.length);
+  assert.equal(capabilityCatalog.registryVersion, getMcpRegistryVersion(mcpTools, '0.2.0'));
   assert.ok(names.includes('studio_read_project'));
   assert.ok(names.includes('studio_project_summary'));
   assert.ok(names.includes('studio_read_scene'));
@@ -208,6 +214,7 @@ test('MCP stdio process negotiates protocol and advertises tools using JSON-RPC'
   assert.equal(child.status, 0, child.stderr);
   const messages = child.stdout.trim().split('\n').map(line => JSON.parse(line));
   assert.equal(messages[0].result.serverInfo.name, 'rim-animation-studio');
+  assert.equal(messages[0].result.serverInfo.version, getMcpRegistryVersion(mcpTools, '0.2.0'));
   assert.equal(messages[0].result.protocolVersion, '2025-03-26');
   assert.ok(messages[1].result.tools.some(tool => tool.name === 'studio_read_project'));
   assert.ok(messages[1].result.tools.some(tool => tool.name === 'render_job_retry'));
