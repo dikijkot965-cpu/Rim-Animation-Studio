@@ -108,9 +108,11 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 55);
+  assert.equal(MCP_TOOLS.length, 57);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_update_character_mesh'));
   assert.notEqual(getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), getMcpRegistryVersion(MCP_TOOLS.slice(1), '0.5.0'), 'registry fingerprint must change when a tool is added');
   const initialized = await handleMcpMessage(null, 'user-1', { jsonrpc: '2.0', id: 2, method: 'initialize', params: {} });
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
@@ -160,10 +162,12 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 55);
+  assert.equal(listed.result.tools.length, 57);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_read_character_mesh'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_update_character_mesh'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_scene_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_render_job'));
@@ -342,11 +346,44 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     expectedLocked: true, locked: false,
   });
   assert.equal(unlockedDna.locked, false, 'explicit lock operation may unlock without altering DNA');
-  const revisedDna = await call('studio_update_character_dna', {
+  const lockedMeshRead = await call('studio_read_character_mesh', { name: 'episode.rimanim', characterId: character.id });
+  assert.equal(lockedMeshRead.locked, true);
+  assert.equal(lockedMeshRead.counts.vertices, 0);
+  await fail('studio_update_character_mesh', {
+    name: 'episode.rimanim', characterId: character.id, expectedSha256: lockedAgain.sha256,
+    expectedCharacterRevision: 1, mesh: { vertices: [], polygons: [] },
+  }, /locked/);
+  const mesh = {
+    vertices: [
+      { id: 'v1', x: 0, y: 0, weights: { root: 1 } },
+      { id: 'v2', x: 100, y: 0, weights: { root: 1 } },
+      { id: 'v3', x: 50, y: 100, weights: { root: 1 } },
+    ],
+    polygons: [{ id: 'p1', vertexIds: ['v1','v2','v3'], fill: '#202020', stroke: '#000000', strokeWidth: 1, layer: 0 }],
+  };
+  const meshSaved = await call('studio_update_character_mesh', {
     name: 'episode.rimanim', characterId: character.id, expectedSha256: unlockedDna.sha256,
-    character: { ...character, name: 'Кот — revised' },
+    expectedCharacterRevision: 1, mesh,
   });
-  assert.equal(revisedDna.character.revision, 2, 'DNA revisions increase monotonically on design edits');
+  assert.equal(meshSaved.characterRevision, 2);
+  assert.deepEqual(meshSaved.counts, { vertices: 3, polygons: 1, polygonReferences: 3 });
+  const meshRead = await call('studio_read_character_mesh', { name: 'episode.rimanim', characterId: character.id });
+  assert.deepEqual(meshRead.mesh, mesh);
+  assert.deepEqual(meshRead.skeleton.bones.map(bone => bone.id), ['root']);
+  await fail('studio_update_character_mesh', {
+    name: 'episode.rimanim', characterId: character.id, expectedSha256: meshSaved.sha256,
+    expectedCharacterRevision: 1, mesh,
+  }, /Character revision conflict/);
+  await fail('studio_update_character_mesh', {
+    name: 'episode.rimanim', characterId: character.id, expectedSha256: meshSaved.sha256,
+    expectedCharacterRevision: 2,
+    mesh: { vertices: [{ id: 'bad', x: 0, y: 0, weights: { missingBone: 1 } }], polygons: [] },
+  }, /Unknown skin influence bone/);
+  const revisedDna = await call('studio_update_character_dna', {
+    name: 'episode.rimanim', characterId: character.id, expectedSha256: meshSaved.sha256,
+    character: { ...character, mesh, name: 'Кот — revised' },
+  });
+  assert.equal(revisedDna.character.revision, 3, 'DNA revisions increase monotonically across mesh and DNA edits');
   const lockedAgain = await call('studio_set_character_lock', {
     name: 'episode.rimanim', characterId: character.id, expectedSha256: revisedDna.sha256,
     expectedLocked: false, locked: true,
