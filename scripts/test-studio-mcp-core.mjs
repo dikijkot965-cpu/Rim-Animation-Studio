@@ -341,11 +341,6 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     name: 'episode.rimanim', characterId: character.id, expectedSha256: saved.sha256,
     character: { ...character, name: 'Tampered', locked: true },
   }, /locked/);
-  const unlockedDna = await call('studio_set_character_lock', {
-    name: 'episode.rimanim', characterId: character.id, expectedSha256: saved.sha256,
-    expectedLocked: true, locked: false,
-  });
-  assert.equal(unlockedDna.locked, false, 'explicit lock operation may unlock without altering DNA');
   const lockedMeshRead = await call('studio_read_character_mesh', { name: 'episode.rimanim', characterId: character.id });
   assert.equal(lockedMeshRead.locked, true);
   assert.equal(lockedMeshRead.counts.vertices, 0);
@@ -353,6 +348,11 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     name: 'episode.rimanim', characterId: character.id, expectedSha256: lockedAgain.sha256,
     expectedCharacterRevision: 1, mesh: { vertices: [], polygons: [] },
   }, /locked/);
+  const unlockedDna = await call('studio_set_character_lock', {
+    name: 'episode.rimanim', characterId: character.id, expectedSha256: lockedAgain.sha256,
+    expectedLocked: true, locked: false,
+  });
+  assert.equal(unlockedDna.locked, false, 'explicit lock operation may unlock without altering DNA');
   const mesh = {
     vertices: [
       { id: 'v1', x: 0, y: 0, weights: { root: 1 } },
