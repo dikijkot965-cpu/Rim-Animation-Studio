@@ -411,6 +411,13 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
     expectedSha256: created.sha256, instanceName: 'Ання', x: 420, y: 300,
   });
   assert.equal(added.instance.name, 'Ання');
+  created = value('studio_set_character_reference_asset', {
+    name: 'character.rimanim', characterId: anna.id, assetId: asset.asset.id,
+    attached: true, expectedSha256: created.sha256,
+  });
+  assert.deepEqual(created.character.referenceAssetIds, [asset.asset.id]);
+  assert.equal(created.character.revision, 2);
+
   assert.equal(added.instance.keyframes[0].frame, 1);
   read = value('studio_read_project', { name: 'character.rimanim' });
   assert.equal(read.project.characters.length, 2);
