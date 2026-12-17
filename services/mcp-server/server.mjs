@@ -1295,6 +1295,14 @@ async function dispatch(message) {
   if (method === 'tools/call') {
     try {
       const value = await callTool(params.name, params.arguments ?? {});
+      if (params.name === 'studio_read_asset' && value?.asset?.dataBase64) {
+        const { dataBase64, ...metadata } = value.asset;
+        const mediaType = value.asset.mimeType.startsWith('image/') ? 'image' : 'audio';
+        return { jsonrpc: '2.0', id, result: { content: [
+          { type: mediaType, data: dataBase64, mimeType: value.asset.mimeType },
+          { type: 'text', text: JSON.stringify({ asset: metadata }) },
+        ], isError: false } };
+      }
       if (params.name === 'studio_render_frame_readback' && value?.pngBase64) {
         const { pngBase64, ...metadata } = value;
         return { jsonrpc: '2.0', id, result: { content: [
