@@ -382,6 +382,25 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   });
   value('studio_write_project', { name: 'character.rimanim', content: JSON.stringify(project) });
   let read = value('studio_read_project', { name: 'character.rimanim' });
+  const pngBase64 = Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0x00]).toString('base64');
+  const asset = value('studio_register_asset', {
+    name: 'character.rimanim', expectedSha256: read.sha256, assetName: 'Кадровый референс',
+    category: 'character-reference', mimeType: 'image/png', dataBase64: pngBase64,
+    tags: ['turnaround','character'], sceneId: 'scene-character',
+  });
+  assert.equal(asset.asset.bytes, 9);
+  const assetList = value('studio_list_assets', { name: 'character.rimanim' });
+  assert.equal(assetList.assets.length, 1);
+  assert.equal(assetList.assets[0].dataBase64, undefined, 'asset listings must not transfer binary payloads');
+  const assetRead = value('studio_read_asset', { name: 'character.rimanim', assetId: asset.asset.id });
+  assert.equal(assetRead.asset.sha256, asset.asset.sha256);
+  const detachedAsset = value('studio_set_scene_asset', {
+    name: 'character.rimanim', sceneId: 'scene-character', assetId: asset.asset.id,
+    attached: false, expectedSha256: asset.sha256,
+  });
+  assert.equal(detachedAsset.attached, false);
+  read = value('studio_read_project', { name: 'character.rimanim' });
+
   const anna = { ...character, id: 'character-anna', name: 'Ання', description: 'Second cast member', locked: false, appearance: { hair: 'light', eyes: 'blue', clothing: 'cardigan', accessories: [] } };
   let created = value('studio_create_character_dna', {
     name: 'character.rimanim', expectedSha256: read.sha256, character: anna,
