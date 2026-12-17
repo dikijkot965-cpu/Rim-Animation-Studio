@@ -156,7 +156,9 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   const assetList = await call('studio_list_assets', { name: 'episode.rimanim' });
   assert.equal(assetList.assets.length, 1);
   assert.equal(assetList.assets[0].dataBase64, undefined);
-  const assetRead = await call('studio_read_asset', { name: 'episode.rimanim', assetId: asset.asset.id });
+  const assetReadResponse = await handleMcpMessage(client, userId, request('tools/call', { name: 'studio_read_asset', arguments: { name: 'episode.rimanim', assetId: asset.asset.id } }));
+  assert.equal(assetReadResponse.result.content[0].type, 'image', 'cloud asset reads must expose image content to the model');
+  const assetRead = JSON.parse(assetReadResponse.result.content[1].text);
   assert.equal(assetRead.asset.sha256, asset.asset.sha256);
   const characterCreated = await call('studio_create_character_dna', {
     name: 'episode.rimanim', expectedSha256: assetRead.sha256,
