@@ -185,6 +185,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(objectCreateTool.inputSchema.properties.frameEnd);
   assert.ok(objectPatchTool.inputSchema.properties.patch.properties.frameStart);
   assert.ok(objectPatchTool.inputSchema.properties.patch.properties.frameEnd);
+  const objectKeyframeTool = mcpTools.find(tool => tool.name === 'studio_upsert_object_keyframe');
+  assert.equal(objectKeyframeTool.inputSchema.properties.scaleX.minimum, -100, 'local MCP publishes mirrored object scale');
   assert.equal(objectPatchTool.inputSchema.properties.patch.additionalProperties, false);
   assert.ok(objectPatchTool.inputSchema.properties.patch.properties.points.items.required.includes('x'));
   assert.ok(objectPatchTool.inputSchema.properties.patch.properties.points.items.required.includes('y'));
