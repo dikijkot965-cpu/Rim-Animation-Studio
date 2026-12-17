@@ -179,7 +179,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   const summary = await call('studio_project_summary', { name: 'episode.rimanim' });
   assert.equal(summary.sha256, read.sha256);
   assert.equal(summary.scenes, 1);
-  assert.equal(summary.characters, 0);
+  assert.equal(summary.characters, 1, 'asset reference test creates one reusable Character DNA record');
   const director = await call('studio_ai_director_plan', { name: 'episode.rimanim', sceneId: 'scene-1' });
   assert.equal(director.sha256, read.sha256);
   assert.equal(director.plan.mode, 'deterministic-orchestration');
