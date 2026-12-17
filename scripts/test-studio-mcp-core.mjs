@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { MCP_TOOLS, handleMcpMessage, validateArgs } from '../supabase/functions/studio-mcp/core.mjs';
+import { getMcpRegistryVersion } from '../src/core/mcpRegistryVersion.mjs';
 
 class Query {
   constructor(client, table) { this.client = client; this.table = table; this.filters = []; this.sort = null; this.max = null; this.insertValue = null; }
@@ -107,8 +108,18 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 54);
+  assert.equal(MCP_TOOLS.length, 55);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
+  assert.notEqual(getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), getMcpRegistryVersion(MCP_TOOLS.slice(1), '0.5.0'), 'registry fingerprint must change when a tool is added');
+  const initialized = await handleMcpMessage(null, 'user-1', { jsonrpc: '2.0', id: 2, method: 'initialize', params: {} });
+  assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
+  const capabilities = await handleMcpMessage(null, 'user-1', { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'studio_capabilities', arguments: {} } });
+  assert.equal(capabilities.result.isError, false);
+  const catalog = JSON.parse(capabilities.result.content[0].text);
+  assert.equal(catalog.toolCount, MCP_TOOLS.length);
+  assert.ok(catalog.tools.some(tool => tool.name === 'studio_create_drawing_object'));
+  assert.ok(catalog.featureDomains.includes('frame-exposure'));
 });
 
 test('remote MCP provides authenticated project revisions and a complete Character DNA/animation lifecycle', async () => {
