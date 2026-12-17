@@ -48,11 +48,11 @@ OAuth permissions are separate and enforced for each tool call:
 | `studio:write` | Create or modify projects, Character DNA, scene instances, layers, drawing objects and keyframes |
 | `studio:render` | Enqueue or cancel render jobs |
 
-The server filters `tools/list` to the scopes granted to the client and checks the required scope again for every `tools/call`. Every advertised tool has an explicit read, write or render scope classification. Unclassified and unknown tool names are denied and omitted from OAuth-scoped tool listings (fail closed). The user cannot grant a scope that the client did not request.
+The server filters `tools/list` to the scopes granted to the client and checks the required scope again for every `tools/call`. Scope registration is generated from the same `MCP_TOOLS` registry that serves `tools/list`: read and render operations are explicitly allowlisted, and new registered operations default to `studio:write`. CI checks one-to-one registry coverage, duplicate names and fail-closed behavior for unknown tools. Unclassified and unknown tool names are denied and omitted from OAuth-scoped tool listings (fail closed). The user cannot grant a scope that the client did not request.
 
 ## Remote tool surface
 
-The Supabase Edge Function currently publishes 39 tools:
+The Supabase Edge Function currently publishes 54 tools. The OAuth scope registry is derived from this list, so new tools are surfaced without maintaining a second tool-name list:
 
 - Project list, read, write, revision list and revision restore.
 - Scene and Character DNA read.
@@ -70,7 +70,7 @@ The Supabase Edge Function currently publishes 39 tools:
 - Direct cloud-scene MP4 render enqueue.
 - PNG-frame render enqueue, render-job status and cancellation.
 
-The local Node.js MCP server exposes 46 tools; 34 are shared with the cloud endpoint. Its 12 local-only tools are `studio_create_scene_from_plan`, `studio_render_scene_svg`, `studio_render_scene_to_mp4`, `render_job_download`, `render_queue_list`, `render_job_status`, `render_job_retry`, `render_job_cancel`, `render_worker_health`, `distributed_render_enqueue`, `distributed_render_status` and `distributed_render_cancel`. These depend on the local filesystem or local worker administration and are intentionally not mirrored by the stateless Edge Function. The cloud render-job equivalents are `studio_get_render_job`, `studio_cancel_render_job` and `studio_enqueue_render`; these use account-scoped Supabase queue records rather than the local queue. The cloud endpoint has five cloud-specific tools: `studio_validate_video_export`, `studio_enqueue_scene_render`, `studio_enqueue_render`, `studio_get_render_job` and `studio_cancel_render_job`. Remote project operations use owner-scoped Supabase storage and immutable revisions, remote production tasks use a private Supabase table with compare-and-swap transitions, and remote render jobs use the distributed queue. Do not treat machine-local filesystem tools as cloud capabilities.
+The local Node.js MCP server exposes 61 tools; 49 are shared with the cloud endpoint. Its 12 local-only tools are `studio_create_scene_from_plan`, `studio_render_scene_svg`, `studio_render_scene_to_mp4`, `render_job_download`, `render_queue_list`, `render_job_status`, `render_job_retry`, `render_job_cancel`, `render_worker_health`, `distributed_render_enqueue`, `distributed_render_status` and `distributed_render_cancel`. These depend on the local filesystem or local worker administration and are intentionally not mirrored by the stateless Edge Function. The cloud render-job equivalents are `studio_get_render_job`, `studio_cancel_render_job` and `studio_enqueue_render`; these use account-scoped Supabase queue records rather than the local queue. The cloud endpoint has five cloud-specific tools: `studio_validate_video_export`, `studio_enqueue_scene_render`, `studio_enqueue_render`, `studio_get_render_job` and `studio_cancel_render_job`. Remote project operations use owner-scoped Supabase storage and immutable revisions, remote production tasks use a private Supabase table with compare-and-swap transitions, and remote render jobs use the distributed queue. Do not treat machine-local filesystem tools as cloud capabilities.
 
 ## Ownership, data integrity and secrets
 
