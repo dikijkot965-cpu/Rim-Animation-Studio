@@ -93,6 +93,7 @@ const RENDER_TOOLS = new Set([
   'studio_cancel_render_job',
 ]);
 
+/** Derive OAuth exposure from the same registry used by tools/list; unknown names never enter the map. */
 export function buildToolScopeMap(tools) {
   if (!Array.isArray(tools)) throw new TypeError('MCP tool registry must be an array');
   const seen = new Set();
