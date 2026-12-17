@@ -26,11 +26,19 @@ try {
     await import(`file://${join(out, 'animation/camera.js')}`);
   const { frameFromTimelinePosition, stepTimelineFrame, getTimelineVirtualWindow, getTimelineViewportState } =
     await import(`file://${join(out, 'animation/timeline.js')}`);
-  const { evaluateSceneFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
+  const { evaluateSceneFrame, sortCompositorItems } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
+  const { evaluatePoseKeyframes } = await import(`file://${join(out, 'animation/skeleton.js')}`);
+  const { interpolateKeyframes, interpolateObjectKeyframes, applyEasing } = await import(`file://${join(out, 'animation/interpolate.js')}`);
+  const { evaluateCameraSettings, evaluateObjectTransform, evaluateCharacterTransform } =
+    await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
+  const { evaluateCharacterPose } = await import(`file://${join(root, 'services/mcp-server/headlessCharacterRenderer.mjs')}`);
   const { moveCameraKeyframe } = await import(`file://${join(out, 'core/projectMutations.js')}`);
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const width = 1920, height = 1080;
   assert.deepEqual(defaultCamera(width, height), { x: 960, y: 540, zoom: 1, rotation: 0 });
+  assert.throws(() => evaluateCamera({ x: 0, y: 0, zoom: 1, rotation: 0,
+    keyframes: [{ frame: 1, x: 0, y: 0, zoom: 1, rotation: 0, easing: 'bounce' }] }, width, height, 1),
+  /Unsupported camera keyframe easing/);
   assert.deepEqual(resolveCamera({ x: Infinity, y: NaN, zoom: 99, rotation: -999 }, width, height),
     { x: 960, y: 540, zoom: 8, rotation: -360 });
 
@@ -42,6 +50,13 @@ try {
     ],
   };
   const middle = evaluateCamera(camera, width, height, 51);
+  for (const field of ['x', 'y', 'zoom', 'rotation']) {
+    assert.equal(evaluateCameraSettings(camera, width, height, 51)[field], middle[field],
+      'browser and Node camera evaluators must agree for ' + field);
+    assert.equal(evaluateCameraSettings(camera, width, height, Number.NaN)[field],
+      evaluateCamera(camera, width, height, Number.NaN)[field],
+      'browser and Node camera evaluators normalize non-finite frame requests identically');
+  }
   assert.equal(middle.x, 200);
   assert.equal(middle.y, 300);
   assert.equal(middle.zoom, 2);
@@ -49,6 +64,127 @@ try {
   assert.deepEqual(evaluateCamera(camera, width, height, 1), { x: 100, y: 200, zoom: 1, rotation: 350, keyframes: camera.keyframes });
   assert.equal(evaluateCamera(camera, width, height, 101).rotation, 10);
   assert.equal(evaluateCamera(camera, width, height, 1000).zoom, 3);
+
+  const duplicateCamera = { x: 0, y: 0, zoom: 1, rotation: 0, keyframes: [
+    { id: 'later', frame: 10, x: 100, y: 100, zoom: 2, rotation: 90 },
+    { id: 'first', frame: 1, x: 0, y: 0, zoom: 1, rotation: 0 },
+    { id: 'duplicate', frame: 10, x: 200, y: 200, zoom: 3, rotation: 180 },
+  ] };
+  assert.throws(() => evaluateCamera(duplicateCamera, width, height, 10), /unique positive integers/);
+  assert.throws(() => evaluateCameraSettings(duplicateCamera, width, height, 10), /unique positive integers/);
+  assert.throws(() => evaluateCamera({ ...duplicateCamera, keyframes: [
+    { id: 'invalid', frame: 1, x: Number.NaN, y: 0, zoom: 1, rotation: 0 },
+  ] }, width, height, 1), /finite/);
+  assert.equal(evaluateCamera(camera, width, height, Number.NaN).x, 100,
+    'a non-finite requested frame resolves to the first valid camera key');
+  assert.deepEqual(defaultCamera(Number.NaN, 0), { x: 0.5, y: 0.5, zoom: 1, rotation: 0 });
+
+  const baseTransform = { x: 7, y: 8, rotation: 9, scaleX: 1, scaleY: 1, opacity: 1 };
+  const duplicateObjectTrack = [
+    { id: 'start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+    { id: 'end', frame: 10, x: 100, y: 100, rotation: 180, scaleX: 2, scaleY: 2, opacity: 0.5 },
+    { id: 'duplicate', frame: 10, x: 200, y: 200, rotation: 270, scaleX: 3, scaleY: 3, opacity: 0.25 },
+  ];
+  assert.throws(() => interpolateObjectKeyframes(duplicateObjectTrack, 5.5, baseTransform), /Duplicate animation keyframe/);
+  assert.throws(() => evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: duplicateObjectTrack }, 5.5),
+    /unique positive integer frames/);
+  assert.throws(() => interpolateObjectKeyframes([
+    { id: 'invalid', frame: 1, x: Number.NaN, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+  ], 1, baseTransform), /invalid or out-of-range transform/);
+  assert.throws(() => interpolateObjectKeyframes([
+    { id: 'invalid-frame', frame: 1.5, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+  ], 1, baseTransform), /positive integer frames/);
+  assert.throws(() => interpolateObjectKeyframes([
+    { id: 'invalid-opacity', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 2 },
+  ], 1, baseTransform), /invalid or out-of-range transform/);
+  const unsupportedEasingTrack = [
+    { id: 'invalid-easing', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1, easing: 'bounce' },
+  ];
+  assert.throws(() => interpolateObjectKeyframes(unsupportedEasingTrack, 1, baseTransform), /invalid or out-of-range transform/);
+  assert.throws(() => evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: unsupportedEasingTrack }, 1), /Unsupported keyframe easing/);
+  const invalidObjectScale = [{ id: 'zero-scale', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 0, scaleY: 1, opacity: 1 }];
+  assert.throws(() => interpolateObjectKeyframes(invalidObjectScale, 1, baseTransform), /invalid or out-of-range transform/);
+  assert.throws(() => evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: invalidObjectScale }, 1), /Keyframe scaleX/);
+
+  const objectTrack = [
+    { id: 'start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+    { id: 'end', frame: 10, x: 100, y: 100, rotation: 180, scaleX: 2, scaleY: 2, opacity: 0.5 },
+  ];
+  assert.equal(interpolateObjectKeyframes(objectTrack, 5.5, baseTransform).x, 50);
+  const headlessObject = evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: objectTrack }, 5.5);
+  const browserObject = interpolateObjectKeyframes(objectTrack, 5.5, baseTransform);
+  for (const field of ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'opacity']) {
+    assert.equal(headlessObject[field], browserObject[field],
+      'browser and Node object evaluators must agree for ' + field);
+  }
+  assert.equal(interpolateObjectKeyframes(objectTrack, Number.NaN, baseTransform).x, 0);
+  assert.equal(evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: objectTrack }, Number.NaN).x, 0,
+    'browser and Node evaluators normalize non-finite frame requests identically');
+  assert.equal(interpolateObjectKeyframes([], 1, baseTransform), baseTransform);
+
+  const characterTrack = [
+    { id: 'start', frame: 1, x: 0, y: 0, rotation: 10, scaleX: 1, scaleY: 1 },
+    { id: 'end', frame: 20, x: 20, y: 40, rotation: 350, scaleX: 2, scaleY: 2 },
+  ];
+  assert.equal(interpolateKeyframes(characterTrack, 20).x, 20);
+  assert.equal(interpolateKeyframes(characterTrack, Number.NaN).x, 0);
+  assert.equal(interpolateKeyframes([], 1), null);
+  assert.equal(applyEasing(Number.NaN), 0);
+  assert.throws(() => interpolateKeyframes([
+    ...characterTrack, { ...characterTrack[1], id: 'duplicate' },
+  ], 5), /Duplicate animation keyframe/);
+
+  const characterFallback = { x: 8, y: 9, rotation: 0, scaleX: 1, scaleY: 1 };
+  const characterInstance = { keyframes: characterTrack };
+  for (const sampleFrame of [1, 5, 10.5, 20, Number.NaN]) {
+    const browserTransform = interpolateKeyframes(characterTrack, sampleFrame);
+    const nodeTransform = evaluateCharacterTransform(characterInstance, sampleFrame, characterFallback);
+    assert.deepEqual(nodeTransform, browserTransform,
+      'browser and Node character transform evaluators agree at frame ' + sampleFrame);
+  }
+  assert.deepEqual(evaluateCharacterTransform({ keyframes: [] }, 8, characterFallback), characterFallback);
+  assert.throws(() => evaluateCharacterTransform({ keyframes: [
+    ...characterTrack, { ...characterTrack[1], id: 'duplicate' },
+  ] }, 5, characterFallback), /unique positive integer frames/);
+  assert.throws(() => evaluateCharacterTransform({ keyframes: [
+    { ...characterTrack[0], frame: 0 },
+  ] }, 5, characterFallback), /unique positive integer frames/);
+  assert.throws(() => evaluateCharacterTransform({ keyframes: [
+    { ...characterTrack[0], x: Number.NaN },
+  ] }, 5, characterFallback), /outside the rasterizer limits/);
+  assert.throws(() => evaluateCharacterTransform({ keyframes: Array.from({ length: 1001 }, (_, index) => ({
+    ...characterTrack[0], id: 'key-' + index, frame: index + 1,
+  })) }, 5, characterFallback), /1,000 entries/);
+  assert.throws(() => evaluateCameraSettings({
+    x: 0, y: 0, zoom: 1, rotation: 0,
+    keyframes: [{ frame: 1, x: 0, y: 0, zoom: 1, rotation: 0, easing: 'bounce' }],
+  }, width, height, 1), /Unsupported camera keyframe easing/);
+  const invalidUnselectedCameraTrack = [
+    { frame: 1, x: 0, y: 0, zoom: 1, rotation: 0 },
+    { frame: 5, x: Number.NaN, y: 0, zoom: 1, rotation: 0 },
+    { frame: 10, x: 10, y: 0, zoom: 1, rotation: 0 },
+  ];
+  assert.throws(() => evaluateCamera({ x: 0, y: 0, zoom: 1, rotation: 0,
+    keyframes: invalidUnselectedCameraTrack }, width, height, 1), /Camera keyframe values must be finite/);
+  assert.throws(() => evaluateCameraSettings({ x: 0, y: 0, zoom: 1, rotation: 0,
+    keyframes: invalidUnselectedCameraTrack }, width, height, 1), /Camera keyframe x/);
+
+  const poseTrack = [
+    { id: 'pose-a', frame: 1, pose: { root: 10, arm: 30 }, easing: 'ease-in-out' },
+    { id: 'pose-b', frame: 20, pose: { root: 350, arm: -30 } },
+  ];
+  for (const sampleFrame of [1, 5, 10.5, 20]) {
+    assert.deepEqual(evaluateCharacterPose(poseTrack, sampleFrame), evaluatePoseKeyframes(poseTrack, sampleFrame),
+      'browser and Node pose evaluators agree at frame ' + sampleFrame);
+  }
+  assert.throws(() => evaluatePoseKeyframes([{ id: 'bad', frame: 0, pose: {} }], 1), /unique positive integer frames/);
+  assert.throws(() => evaluatePoseKeyframes([{ id: 'bad', frame: 1, pose: { root: Number.NaN } }], 1), /invalid bone identifier or rotation/);
+  assert.throws(() => evaluatePoseKeyframes([{ id: 'bad', frame: 1, pose: {}, easing: 'bounce' }], 1), /Unsupported pose keyframe easing/);
+  assert.throws(() => evaluateCharacterPose([{ id: 'bad', frame: 1, pose: { root: Number.NaN } }], 1), /invalid bone identifier or rotation/);
+  assert.throws(() => evaluateCharacterPose([{ id: 'bad', frame: 1, pose: {} }], Number.NaN), /frame must be finite/);
+  assert.throws(() => evaluatePoseKeyframes(Array.from({ length: 1001 }, (_, index) => ({
+    id: 'pose-' + index, frame: index + 1, pose: {},
+  })), 1), /1,000 entries/);
 
   const world = { x: 1234.5, y: 678.25 };
   const screen = { x: 960 + (world.x - middle.x) * middle.zoom, y: 540 + (world.y - middle.y) * middle.zoom };
@@ -86,6 +222,13 @@ try {
   assert.equal(stepTimelineFrame(240, 1, 240), 240);
   assert.equal(stepTimelineFrame(100, 10, 240), 110);
   assert.equal(stepTimelineFrame(Number.NaN, 1, Number.NaN), 1);
+  assert.deepEqual(sortCompositorItems([
+    { id: 'later', zIndex: 2, sourceOrder: 0 },
+    { id: 'nan-depth', zIndex: Number.NaN, sourceOrder: 2 },
+    { id: 'zero-depth', zIndex: 0, sourceOrder: 1 },
+  ]).map(item => item.id), ['zero-depth', 'later', 'nan-depth'],
+    'non-finite compositor depths use a stable zero-depth fallback');
+
   const virtualWindow = getTimelineVirtualWindow(1000, 2500, 250, 25, 4);
   assert.deepEqual(virtualWindow, { start: 96, end: 114, topSpacer: 2400, bottomSpacer: 22150 });
   assert.ok(virtualWindow.end - virtualWindow.start < 25, 'a 1,000-track timeline mounts only the visible window plus overscan');
@@ -167,6 +310,11 @@ try {
   }
   const elapsedMs = Number(process.hrtime.bigint() - start) / 1e6;
   assert.equal(evaluated, 600000);
+  assert.throws(() => evaluateSceneFrame({ ...scene, durationFrames: 0 }, [character], 99, width, height), /duration must be an integer/);
+  assert.throws(() => evaluateSceneFrame({ ...scene, durationFrames: Number.NaN }, [character], 99, width, height), /duration must be an integer/);
+  assert.throws(() => evaluateSceneFrame({ ...scene, durationFrames: 10_801 }, [character], 99, width, height), /duration must be an integer/);
+
+
   assert.ok(elapsedMs < 15000, `600,000 object evaluations should complete under the 15s CI budget (actual ${elapsedMs.toFixed(1)}ms)`);
   console.log(`PASS: camera/keyframe inversion, timeline bounds and 600,000 large-scene object evaluations (${elapsedMs.toFixed(1)}ms)`);
 } finally {
