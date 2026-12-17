@@ -220,6 +220,7 @@ test('MCP stdio process negotiates protocol and advertises tools using JSON-RPC'
   assert.equal(messages[0].result.protocolVersion, '2025-03-26');
   assert.ok(messages[1].result.tools.some(tool => tool.name === 'studio_read_project'));
   assert.ok(messages[1].result.tools.some(tool => tool.name === 'render_job_retry'));
+  assert.equal(messages[1].result._meta.registryVersion, getMcpRegistryVersion(mcpTools, '0.2.0'));
 });
 
 test('authenticated Streamable HTTP transport negotiates MCP and enforces exact Origin allowlist', async t => {
