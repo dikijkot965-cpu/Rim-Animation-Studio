@@ -1,9 +1,9 @@
 import { Buffer } from 'node:buffer';
-import { getMcpRegistryVersion } from '../../../src/core/mcpRegistryVersion.mjs';
-import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from '../../../src/core/assetPipeline.mjs';
+import { getMcpRegistryVersion } from './_shared/src/core/mcpRegistryVersion.mjs';
+import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from './_shared/src/core/assetPipeline.mjs';
 import { projectSchema } from './projectSchema.mjs';
-import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../../src/core/rasterCel.mjs';
-import { renderSceneFramePng } from '../../../services/mcp-server/headlessRenderer.mjs';
+import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from './_shared/src/core/rasterCel.mjs';
+import { renderSceneFramePng } from './_shared/services/mcp-server/headlessRenderer.mjs';
 import { buildDirectorPlan } from './directorPlanner.mjs';
 import { planMinimalRepairs } from './qualityRepair.mjs';
 import { applyMotionClipToProject, deleteMotionClip, saveMotionClip } from './motionLibrary.mjs';
