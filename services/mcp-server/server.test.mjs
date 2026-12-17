@@ -393,7 +393,9 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   const assetList = value('studio_list_assets', { name: 'character.rimanim' });
   assert.equal(assetList.assets.length, 1);
   assert.equal(assetList.assets[0].dataBase64, undefined, 'asset listings must not transfer binary payloads');
-  const assetRead = value('studio_read_asset', { name: 'character.rimanim', assetId: asset.asset.id });
+  const assetReadResponse = invoke('studio_read_asset', { name: 'character.rimanim', assetId: asset.asset.id });
+  assert.equal(assetReadResponse.content[0].type, 'image', 'image assets must arrive as native MCP image content');
+  const assetRead = JSON.parse(assetReadResponse.content[1].text);
   assert.equal(assetRead.asset.sha256, asset.asset.sha256);
   const detachedAsset = value('studio_set_scene_asset', {
     name: 'character.rimanim', sceneId: 'scene-character', assetId: asset.asset.id,
