@@ -129,7 +129,7 @@ test('authorization consent page escapes the client label and carries only publi
   assert.match(html, /prefers-reduced-motion/);
   assert.match(html, /focus-visible/);
   assert.match(html, /Защищённое соединение/);
-  assert.match(html, /секретную фразу/);
+  assert.match(html, /секретная фраза/);
   assert.doesNotMatch(html, /type="password"/);
   assert.equal(html.includes('/auth/v1/token'), false);
 
