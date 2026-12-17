@@ -103,7 +103,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
-  assert.equal(MCP_TOOLS.length, 53);
+  assert.equal(MCP_TOOLS.length, 54);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
 });
 
@@ -127,7 +127,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, '0.4.0');
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 53);
+  assert.equal(listed.result.tools.length, 54);
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_scene_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_render'));
@@ -158,6 +158,17 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(assetList.assets[0].dataBase64, undefined);
   const assetRead = await call('studio_read_asset', { name: 'episode.rimanim', assetId: asset.asset.id });
   assert.equal(assetRead.asset.sha256, asset.asset.sha256);
+  const characterCreated = await call('studio_create_character_dna', {
+    name: 'episode.rimanim', expectedSha256: assetRead.sha256,
+    character: { id: 'asset-character', name: 'Ref Character', description: '', palette: [], locked: false, referenceAssetIds: [], proportions: { headScale: 1, torsoScale: 1, limbScale: 1 }, appearance: { hair: '', eyes: '', clothing: '', accessories: [] } },
+  });
+  const characterAsset = await call('studio_set_character_reference_asset', {
+    name: 'episode.rimanim', characterId: 'asset-character', assetId: asset.asset.id,
+    attached: true, expectedSha256: characterCreated.sha256,
+  });
+  assert.deepEqual(characterAsset.character.referenceAssetIds, [asset.asset.id]);
+  assert.equal(characterAsset.character.revision, 2);
+
   const detached = await call('studio_set_scene_asset', {
     name: 'episode.rimanim', sceneId: 'scene-1', assetId: asset.asset.id,
     attached: false, expectedSha256: asset.sha256,
