@@ -409,10 +409,12 @@ const tools = [
   { name: 'studio_project_summary', description: 'Return project settings and counts of scenes, characters and assets without returning full drawing data.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_read_scene', description: 'Read one scene by ID from a project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name', 'sceneId'], additionalProperties: false } },
   { name: 'studio_read_character', description: 'Read one Character DNA record by ID from a project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name', 'characterId'], additionalProperties: false } },
+  { name: 'studio_read_character_mesh', description: 'Read one character weighted mesh and compact skeleton bone catalog with revision, lock state and topology counts.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name','characterId'], additionalProperties: false } },
   { name: 'studio_create_character_dna', description: 'Create a new editable Character DNA record at revision 1. Requires the latest project SHA-256, a unique character ID and an initially unlocked record.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, character: { type: 'object' } }, required: ['name','expectedSha256','character'], additionalProperties: false } },
   { name: 'studio_add_character_to_scene', description: 'Create a scene instance of an existing Character DNA record with an initial transform keyframe.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, instanceName: { type: 'string', minLength: 1, maxLength: 120 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 } }, required: ['name','sceneId','characterId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_remove_character_instance', description: 'Remove exactly one scene instance while preserving the reusable Character DNA record and other instances.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 } }, required: ['name','sceneId','instanceId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_update_character_dna', description: 'Update one unlocked Character DNA record. The server increments its monotonic revision, preserves ID/lock state, revalidates the project and snapshots the previous project revision.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, character: { type: 'object' } }, required: ['name','characterId','expectedSha256','character'], additionalProperties: false } },
+  { name: 'studio_update_character_mesh', description: 'Atomically replace only the weighted mesh of an unlocked Character DNA record with project SHA-256 and character revision checks.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, expectedCharacterRevision: { type: 'integer', minimum: 1, maximum: 1000000 }, mesh: { type: 'object', properties: { vertices: { type: 'array', maxItems: 20000, items: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 }, x: { type: 'number', minimum: -100000, maximum: 100000 }, y: { type: 'number', minimum: -100000, maximum: 100000 }, weights: { type: 'object' } }, required: ['id','x','y','weights'], additionalProperties: false } }, polygons: { type: 'array', maxItems: 10000, items: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 }, vertexIds: { type: 'array', minItems: 3, maxItems: 512, items: { type: 'string', minLength: 1, maxLength: 128 } }, fill: { type: 'string', maxLength: 80 }, stroke: { type: 'string', maxLength: 80 }, strokeWidth: { type: 'number', minimum: 0, maximum: 64 }, layer: { type: 'integer', minimum: 0 } }, required: ['id','vertexIds','fill','stroke','strokeWidth','layer'], additionalProperties: false } } }, required: ['vertices','polygons'], additionalProperties: false } }, required: ['name','characterId','expectedSha256','expectedCharacterRevision','mesh'], additionalProperties: false } },
   { name: 'studio_set_character_lock', description: 'Explicitly lock or unlock a Character DNA record. Requires the current project SHA-256 and expected previous lock state.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, expectedLocked: { type: 'boolean' }, locked: { type: 'boolean' } }, required: ['name','characterId','expectedSha256','expectedLocked','locked'], additionalProperties: false } },
   { name: 'studio_create_layer', description: 'Create a new editable layer inside an existing scene without replacing other layers or objects. Requires the latest project SHA-256.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerName: { type: 'string', minLength: 1, maxLength: 120 }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','layerName','expectedSha256'], additionalProperties: false } },
   { name: 'studio_create_drawing_object', description: 'Create an editable vector drawing cel in an unlocked layer. Optional inclusive frameStart/frameEnd bounds make the artwork exist only on the selected timeline exposure; omitted bounds preserve full-scene visibility.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, kind: { type: 'string', enum: ['rect','ellipse','path','image'] }, assetId: { type: 'string', minLength: 1, maxLength: 120 }, x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 0, maximum: 100000 }, height: { type: 'number', minimum: 0, maximum: 100000 }, stroke: { type: 'string' }, fill: { type: 'string' }, strokeWidth: { type: 'number', minimum: 0, maximum: 1000 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, frameStart: { type: 'integer', minimum: 1, maximum: 10800 }, frameEnd: { type: 'integer', minimum: 1, maximum: 10800 }, points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } } }, required: ['name','sceneId','layerId','expectedSha256','kind','x','y','width','height'], additionalProperties: false } },
@@ -492,6 +494,7 @@ const READ_ONLY_TOOLS = new Set([
   'studio_project_summary',
   'studio_read_scene',
   'studio_read_character',
+  'studio_read_character_mesh',
   'studio_list_motion_clips',
   'studio_read_project',
   'studio_list_project_revisions',
@@ -651,6 +654,16 @@ async function callToolUnlocked(name, args = {}) {
       if (!character) throw new Error('Character DNA not found');
       return character;
     }
+    case 'studio_read_character_mesh': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse((await readFile(path, 'utf8'))));
+      const character = project.characters.find(item => item?.id === args.characterId);
+      if (!character) throw new Error('Character DNA not found');
+      const mesh = character.mesh ?? { vertices: [], polygons: [] };
+      return { characterId: character.id, characterRevision: character.revision ?? 1, locked: character.locked, skeleton: character.skeleton ? { rootBoneId: character.skeleton.rootBoneId, bones: character.skeleton.bones.map(({ id, name, parentId }) => ({ id, name, parentId })) } : null, counts: { vertices: mesh.vertices.length, polygons: mesh.polygons.length, polygonReferences: mesh.polygons.reduce((sum, polygon) => sum + polygon.vertexIds.length, 0) }, mesh };
+    }
     case 'studio_create_character_dna': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
       const inputCharacter = args.character;
@@ -701,6 +714,21 @@ async function callToolUnlocked(name, args = {}) {
       const [removed] = scene.characters.splice(index, 1);
       const validated = validateProject(project);
       return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, removedInstanceId: removed.id, characterId: removed.characterId };
+    }
+    case 'studio_update_character_mesh': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const character = project.characters.find(item => item.id === args.characterId);
+      if (!character) throw new Error('Character DNA not found');
+      if (character.locked) throw new Error('Character is locked; unlock it before editing the mesh');
+      const currentRevision = character.revision ?? 1;
+      if (currentRevision !== args.expectedCharacterRevision) throw new Error('Character revision conflict; read the latest character mesh and retry');
+      if (!character.skeleton) throw new Error('A weighted mesh requires a character skeleton');
+      if (Buffer.byteLength(JSON.stringify(args.mesh), 'utf8') > 8 * 1024 * 1024) throw new Error('Character mesh exceeds the 8 MiB update budget');
+      character.mesh = structuredClone(args.mesh);
+      character.revision = currentRevision + 1;
+      const validated = validateProject(project);
+      const saved = await commitProjectMutation(args.name, bytes, path, validated);
+      return { ...saved, characterId: character.id, characterRevision: character.revision, counts: { vertices: character.mesh.vertices.length, polygons: character.mesh.polygons.length, polygonReferences: character.mesh.polygons.reduce((sum, polygon) => sum + polygon.vertexIds.length, 0) } };
     }
     case 'studio_update_character_dna': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
