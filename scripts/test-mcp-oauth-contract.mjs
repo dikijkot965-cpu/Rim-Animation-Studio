@@ -26,10 +26,10 @@ test('MCP server advertises the public Cloudflare resource and OAuth issuer', ()
     assert.match(oauth, new RegExp("'" + name + "'"));
   }
   const readToolsBlock = oauth.slice(oauth.indexOf('const READ_TOOLS = new Set(['), oauth.indexOf(']);', oauth.indexOf('const READ_TOOLS = new Set([')));
-  assert.match(oauth, /import \\{ MCP_TOOLS \\} from '\\.\/core\\.mjs'/);
-  assert.match(oauth, /buildToolScopeMap\\(MCP_TOOLS\\)/);
-  assert.match(oauth, /READ_TOOLS\\.has\\(name\\)/);
-  assert.match(oauth, /RENDER_TOOLS\\.has\\(name\\)/);
+  assert.ok(oauth.includes("import { MCP_TOOLS } from './core.mjs';"));
+  assert.ok(oauth.includes('buildToolScopeMap(MCP_TOOLS)'));
+  assert.ok(oauth.includes('READ_TOOLS.has(name)'));
+  assert.ok(oauth.includes('RENDER_TOOLS.has(name)'));
   assert.match(oauth, /: 'studio:write'/, 'new registered tools default to studio:write');
   for (const name of ['studio_project_summary','studio_ai_director_plan','studio_quality_repair_plan','studio_list_motion_clips']) {
     assert.ok(readToolsBlock.includes("'" + name + "'"), name + ' must require studio:read');
