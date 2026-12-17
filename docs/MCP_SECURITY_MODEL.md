@@ -9,7 +9,7 @@
 
 ## Remote OAuth permissions
 
-The remote endpoint publishes 39 tools. Every published tool has exactly one explicit permission classification in `supabase/functions/studio-mcp/oauth.mjs`:
+The remote endpoint publishes 54 tools from `MCP_TOOLS` in `supabase/functions/studio-mcp/core.mjs`. OAuth scope registration is derived directly from that live registry in `oauth.mjs`: read and render tools are explicit allowlists; every other registered tool defaults to `studio:write`. This means a new core tool appears automatically without a second manually maintained write list, while unknown tools that are not in the core registry remain denied.
 
 | Permission | Intended capability |
 |---|---|
@@ -17,13 +17,13 @@ The remote endpoint publishes 39 tools. Every published tool has exactly one exp
 | `studio:write` | Mutate projects, characters, layers, objects, keyframes, motion clips and production tasks |
 | `studio:render` | Enqueue or cancel render jobs |
 
-Unknown tool names fail closed. OAuth-scoped `tools/list` omits unclassified tools; `tools/call` independently checks the required permission before dispatch. Permissions are assigned explicitly, not inferred from a tool-name prefix.
+Unknown tool names fail closed. OAuth-scoped `tools/list` omits unclassified tools; `tools/call` independently checks the required permission before dispatch. Permissions are not inferred from a tool-name prefix. The source of truth is the exported MCP tool registry; unclassified additions receive the restrictive write scope by default.
 
 When adding a tool:
 1. Add its input schema and implementation to the MCP core.
-2. Add exactly one explicit permission classification.
+2. New tools automatically receive `studio:write`; add them to the read or render allowlist only when their behavior warrants that narrower capability.
 3. Add tests proving the expected scope and denial under other scopes.
-4. Verify it appears only in the expected OAuth-filtered tool lists.
+4. Verify the tool appears in the live registry and only in the expected OAuth-filtered tool lists.
 5. Update this document and `docs/REMOTE_STUDIO_MCP_RU.md`.
 
 ## OAuth credential handling
