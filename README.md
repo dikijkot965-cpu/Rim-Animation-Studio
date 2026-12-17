@@ -80,3 +80,12 @@ The production-quality and cloud/distributed-execution milestone is documented i
 - Supabase production migration history: 12 migrations, including source-frame cleanup tracking, owner-scoped artifact deletion and a private render-bucket MIME allowlist (`image/png`, `video/mp4`).
 - Latest validation run for the current `main` batch is pending; no passing CI result is claimed until GitHub Actions completes the test, build and container-render stages.
 - A successful CI FFmpeg fixture render is not evidence that a real signed-in user's cloud render has been completed. A live Grok-to-MP4 test still requires a connected personal MCP key, an owned cloud project and the two server-only GitHub Actions secrets.
+
+## Asset Pipeline
+
+Projects can carry a bounded, self-contained asset registry for character references, backgrounds, props, textures, effects, storyboards and audio. Each asset stores a stable ID, category, MIME type, extension, byte count, SHA-256, tags and binary payload. The current MCP contract accepts PNG, JPEG, WebP, GIF, MP3, WAV and OGG; SVG and executable formats are intentionally excluded.
+
+Asset payloads are capped at 2 MiB each, 100 records per project and 9 MiB total raw asset bytes. Registration validates canonical base64, media signatures, byte count and content hash. Scene links reference asset IDs rather than copying the binary. Listing returns metadata only; reading an asset rechecks its integrity before returning bytes. Cloud and local MCP use the same project schema and asset validation module.
+
+MCP operations: `studio_register_asset`, `studio_list_assets`, `studio_read_asset`, and `studio_set_scene_asset`.
+
