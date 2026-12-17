@@ -658,11 +658,12 @@ async function callToolUnlocked(name, args = {}) {
       const path = safeProjectPath(args.name);
       const info = await lstat(path);
       if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
-      const project = validateProject(JSON.parse((await readFile(path, 'utf8'))));
+      const bytes = await readFile(path);
+      const project = validateProject(JSON.parse(bytes.toString('utf8')));
       const character = project.characters.find(item => item?.id === args.characterId);
       if (!character) throw new Error('Character DNA not found');
       const mesh = character.mesh ?? { vertices: [], polygons: [] };
-      return { characterId: character.id, characterRevision: character.revision ?? 1, locked: character.locked, skeleton: character.skeleton ? { rootBoneId: character.skeleton.rootBoneId, bones: character.skeleton.bones.map(({ id, name, parentId }) => ({ id, name, parentId })) } : null, counts: { vertices: mesh.vertices.length, polygons: mesh.polygons.length, polygonReferences: mesh.polygons.reduce((sum, polygon) => sum + polygon.vertexIds.length, 0) }, mesh };
+      return { sha256: digest(bytes), characterId: character.id, characterRevision: character.revision ?? 1, locked: character.locked, skeleton: character.skeleton ? { rootBoneId: character.skeleton.rootBoneId, bones: character.skeleton.bones.map(({ id, name, parentId }) => ({ id, name, parentId })) } : null, counts: { vertices: mesh.vertices.length, polygons: mesh.polygons.length, polygonReferences: mesh.polygons.reduce((sum, polygon) => sum + polygon.vertexIds.length, 0) }, mesh };
     }
     case 'studio_create_character_dna': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
