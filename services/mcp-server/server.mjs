@@ -486,8 +486,6 @@ const tools = [
 
 const READ_ONLY_TOOLS = new Set([
   'studio_list_projects',
-  'studio_register_asset',
-  'studio_set_scene_asset',
   'studio_project_summary',
   'studio_read_scene',
   'studio_read_character',
@@ -495,6 +493,8 @@ const READ_ONLY_TOOLS = new Set([
   'studio_read_project',
   'studio_list_project_revisions',
   'studio_render_scene_svg',
+  'studio_list_assets',
+  'studio_read_asset',
   'studio_read_raster_cel',
   'studio_render_frame_readback',
   'studio_pixel_diff',
