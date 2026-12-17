@@ -327,7 +327,14 @@ async function handleOAuthRoute(request: Request, pathname: string, headers: Hea
       scope: scopes.join(' '), resource: base,
       expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
     });
-    if (error) return oauthError('server_error', 'Could not create the one-time authorization code.', 500, headers);
+    if (error) {
+      // Keep database diagnostics actionable without logging authorization codes,
+      // owner UUIDs, redirect URIs, PKCE verifiers or bearer credentials.
+      console.error('studio-mcp.oauth.authorization_code_insert_failed', JSON.stringify({
+        code: error.code ?? null,
+      }));
+      return oauthError('server_error', 'Could not create the one-time authorization code. Check the RIM Studio OAuth database configuration.', 500, headers);
+    }
     const target = new URL(redirectUri);
     target.searchParams.set('code', code);
     target.searchParams.set('iss', OAUTH_ISSUER);
