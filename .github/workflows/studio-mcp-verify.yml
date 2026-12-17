@@ -9,12 +9,7 @@ on:
     branches: [main]
     paths:
       - 'supabase/functions/studio-mcp/**'
-      - 'src/animation/**'
-      - 'src/core/**'
-      - 'src/production/**'
-      - 'src/quality/**'
-      - 'src/editor/**'
-      - 'src/storage/**'
+      - 'src/**'
       - 'supabase/functions/studio-render/**'
       - 'services/mcp-server/**'
       - 'scripts/test-studio-mcp-*.mjs'
