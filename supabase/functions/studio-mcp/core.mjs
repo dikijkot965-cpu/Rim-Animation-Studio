@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from '../../../src/core/assetPipeline.mjs';
 import { projectSchema } from './projectSchema.mjs';
 import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../../src/core/rasterCel.mjs';
 import { renderSceneFramePng } from '../../../services/mcp-server/headlessRenderer.mjs';
@@ -14,6 +15,10 @@ const SHA256 = /^[0-9a-f]{64}$/;
 
 export const MCP_TOOLS = [
   { name: 'studio_list_projects', description: 'List projects owned by the authenticated Supabase user.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'studio_register_asset', description: 'Register a bounded, content-addressed image/audio asset in the self-contained cloud project and optionally attach it to a scene. Payload limit: 2 MiB per asset and 12 MiB total.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, assetName: { type: 'string', minLength: 1, maxLength: 120 }, category: { type: 'string', enum: ['character-reference','background','prop','texture','effect','audio','storyboard','other'] }, mimeType: { type: 'string', enum: ['image/png','image/jpeg','image/webp','image/gif','audio/mpeg','audio/wav','audio/ogg'] }, dataBase64: { type: 'string', minLength: 4, maxLength: 2796204 }, description: { type: 'string', maxLength: 2000 }, tags: { type: 'array', maxItems: 32, items: { type: 'string', minLength: 1, maxLength: 40 } }, sceneId: { type: 'string' } }, required: ['name','expectedSha256','assetName','category','mimeType','dataBase64'], additionalProperties: false } },
+  { name: 'studio_list_assets', description: 'List asset metadata and hashes without transferring binary payloads.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
+  { name: 'studio_read_asset', description: 'Read one asset binary and verify its byte length, MIME metadata and SHA-256 before returning base64.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, assetId: { type: 'string' } }, required: ['name','assetId'], additionalProperties: false } },
+  { name: 'studio_set_scene_asset', description: 'Attach or detach an existing project asset from one scene without duplicating its binary payload.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, assetId: { type: 'string' }, attached: { type: 'boolean' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','assetId','attached','expectedSha256'], additionalProperties: false } },
   { name: 'studio_read_project', description: 'Read a validated project and its current revision SHA-256.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_write_project', description: 'Create or update a project using optimistic concurrency. Locked Character DNA cannot be changed through this general write operation.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, project: { type: 'object' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','project'], additionalProperties: false } },
   { name: 'studio_list_project_revisions', description: 'List immutable revisions for one owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
@@ -311,6 +316,48 @@ async function callTool(client, userId, name, args) {
       if (error) throw new Error('Project listing failed: ' + error.message);
       return data ?? [];
     }
+    case 'studio_list_assets': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      return { sha256: current.revision.sha256, assets: (current.project.assets ?? []).map(publicAssetMetadata) };
+    }
+    case 'studio_read_asset': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      const asset = (current.project.assets ?? []).find(item => item.id === args.assetId);
+      if (!asset) throw new Error('Asset not found');
+      verifyAssetRecord(asset);
+      return { sha256: current.revision.sha256, asset };
+    }
+    case 'studio_register_asset':
+      return await mutateProject(client, userId, args, project => {
+        project.assets ??= [];
+        if (project.assets.length >= MAX_PROJECT_ASSETS) throw new Error('Project asset count exceeds the 100-asset limit');
+        const asset = buildAssetRecord({ name: args.assetName, category: args.category, mimeType: args.mimeType, dataBase64: args.dataBase64, description: args.description, tags: args.tags }, crypto.randomUUID());
+        if (project.assets.some(item => item.sha256 === asset.sha256 && item.category === asset.category)) throw new Error('An identical asset in this category is already registered; reuse its asset ID');
+        if (args.sceneId) {
+          const scene = project.scenes.find(item => item.id === args.sceneId);
+          if (!scene) throw new Error('Scene not found');
+          scene.assetIds ??= [];
+          if (scene.assetIds.length >= 100) throw new Error('Scene asset reference limit reached');
+          scene.assetIds.push(asset.id);
+        }
+        project.assets.push(asset);
+        return { asset: publicAssetMetadata(asset), attachedToSceneId: args.sceneId ?? null };
+      });
+    case 'studio_set_scene_asset':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        if (!scene) throw new Error('Scene not found');
+        if (!(project.assets ?? []).some(item => item.id === args.assetId)) throw new Error('Asset not found');
+        const ids = scene.assetIds ?? [];
+        const exists = ids.includes(args.assetId);
+        if (args.attached && exists) throw new Error('Asset is already attached to this scene');
+        if (!args.attached && !exists) throw new Error('Asset is not attached to this scene');
+        if (args.attached && ids.length >= 100) throw new Error('Scene asset reference limit reached');
+        scene.assetIds = args.attached ? [...ids, args.assetId] : ids.filter(id => id !== args.assetId);
+        return { sceneId: scene.id, assetId: args.assetId, attached: args.attached };
+      });
     case 'studio_read_project': {
       const current = await currentProject(client, userId, args.name);
       if (!current) throw new Error('Project not found');
