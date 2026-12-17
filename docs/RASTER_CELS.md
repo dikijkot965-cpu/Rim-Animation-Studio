@@ -2,17 +2,19 @@
 
 ## Data model
 
-A layer may contain an optional `rasterCels` array. Each entry is one independent, full-canvas frame:
+A layer may contain an optional `rasterCels` array. Each entry is one independent, full-canvas frame. New cels are stored as sparse 128×128 RGBA tiles; legacy full-buffer cels remain readable and are converted on their next pixel edit:
 
 - `id`: stable cel identity.
 - `frame`: one-based scene frame; a layer may have at most one cel per frame.
 - `width` / `height`: must exactly match project canvas dimensions.
-- `format`: `rgba8`.
-- `data`: canonical base64 of row-major, straight-alpha RGBA8 bytes.
+- `format`: `rgba8-tiles` for newly written cels (`rgba8` remains accepted for legacy projects).
+- `tileSize`: fixed at `128` pixels for tiled cels.
+- `tiles`: only non-transparent tiles are stored; each tile has integer `x`/`y` coordinates and canonical base64 of row-major, straight-alpha RGBA8 bytes. Missing tiles are transparent.
+- Legacy `rgba8` uses `data`, a canonical base64 full-frame RGBA8 buffer.
 
 Projects created before raster cels remain valid: the property is optional and schema version 1 is unchanged. Cels are frame-bounded and are never inferred from vector keyframes or procedural rigs.
 
-The current safety ceiling is 2,097,152 pixels (8 MiB decoded RGBA) per cel, with 3,840 × 2,160 as the absolute canvas dimension ceiling. Project storage remains subject to the MCP 64 MiB project-file limit. RGBA data is currently stored uncompressed in the .rimanim JSON; large productions should use an external/tiled asset store before accumulating many full-resolution exposures.
+The current safety ceiling is 2,097,152 pixels (8 MiB decoded RGBA) per cel, with 3,840 × 2,160 as the absolute canvas dimension ceiling and at most 510 possible 128×128 tile coordinates. Project storage remains subject to the MCP 64 MiB project-file limit. RGBA tile payloads are currently stored uncompressed in the `.rimanim` JSON. Sparse tile storage avoids serializing untouched transparent regions and lets edits preserve unaffected tile payloads. The project still has a 64 MiB MCP file limit; a separately versioned external binary asset store remains a future production milestone.
 
 ## MCP authoring tools
 
@@ -22,6 +24,8 @@ All mutations require the current `expectedSha256` returned by `studio_read_proj
 - `studio_read_raster_cel`: retrieve exact cel bytes and metadata.
 - `studio_patch_raster_cel`: replace a bounded rectangle using row-major RGBA8 bytes.
 - `studio_brush_raster_cel`: paint a continuous stroke; `mode: "erase"` clears alpha.
+- `studio_batch_raster_strokes`: apply up to 128 ordered strokes with one shared operation budget and one atomic project revision.
+- `studio_duplicate_raster_cel`: duplicate one cel's pixel payload to another frame without sharing mutable pixel buffers.
 - `studio_fill_raster_cel`: four-connected flood fill with optional per-channel tolerance.
 - `studio_delete_raster_cel`: delete one cel from an unlocked layer.
 
