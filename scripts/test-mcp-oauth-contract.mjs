@@ -26,8 +26,11 @@ test('MCP server advertises the public Cloudflare resource and OAuth issuer', ()
     assert.match(oauth, new RegExp("'" + name + "'"));
   }
   const readToolsBlock = oauth.slice(oauth.indexOf('const READ_TOOLS = new Set(['), oauth.indexOf(']);', oauth.indexOf('const READ_TOOLS = new Set([')));
-  const writeToolsBlock = oauth.slice(oauth.indexOf('const WRITE_TOOLS = new Set(['), oauth.indexOf(']);', oauth.indexOf('const WRITE_TOOLS = new Set([')));
-  assert.ok(writeToolsBlock.includes("'studio_batch_raster_strokes'"), 'batched raster writes must require studio:write');
+  assert.match(oauth, /import \\{ MCP_TOOLS \\} from '\\.\/core\\.mjs'/);
+  assert.match(oauth, /buildToolScopeMap\\(MCP_TOOLS\\)/);
+  assert.match(oauth, /READ_TOOLS\\.has\\(name\\)/);
+  assert.match(oauth, /RENDER_TOOLS\\.has\\(name\\)/);
+  assert.match(oauth, /: 'studio:write'/, 'new registered tools default to studio:write');
   for (const name of ['studio_project_summary','studio_ai_director_plan','studio_quality_repair_plan','studio_list_motion_clips']) {
     assert.ok(readToolsBlock.includes("'" + name + "'"), name + ' must require studio:read');
   }
@@ -69,4 +72,18 @@ test('Grok setup and RIM UI expose only the one-click public endpoint', () => {
   assert.match(guide, /Dynamic Client Registration/);
   assert.doesNotMatch(guide, /apikey header/i);
   assert.doesNotMatch(guide, /paste.*Bearer/i);
+});
+
+
+test('external RIM Auth principals are not constrained by the Studio auth.users foreign keys', () => {
+  const migration = readFileSync(new URL('../supabase/migrations/20261217190000_external_rim_auth_identity.sql', import.meta.url), 'utf8');
+  for (const constraint of [
+    'rim_mcp_oauth_codes_owner_id_fkey',
+    'rim_mcp_oauth_tokens_owner_id_fkey',
+    'rim_project_heads_owner_id_fkey',
+    'rim_project_revisions_owner_id_fkey',
+    'rim_studio_mcp_tasks_owner_id_fkey',
+  ]) assert.match(migration, new RegExp('drop constraint if exists ' + constraint));
+  assert.match(migration, /RIM Messenger Auth/i);
+  assert.match(migration, /service_role/i);
 });
