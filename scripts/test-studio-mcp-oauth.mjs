@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   authenticateRimUser, buildAuthorizationHtml, isAllowedRedirectUri, normalizeScopes, pkceS256,
-  filterToolsByScopes, MCP_TOOL_SCOPE_MAP, randomOpaqueToken, requiredScopeForTool, sha256Hex,
+  buildToolScopeMap, filterToolsByScopes, MCP_TOOL_SCOPE_MAP, randomOpaqueToken, requiredScopeForTool, sha256Hex,
 } from '../supabase/functions/studio-mcp/oauth.mjs';
 
 test('opaque credentials are random URL-safe tokens and only hashes are persisted', async () => {
@@ -69,7 +69,7 @@ test('tools/list filtering exposes only explicitly granted capabilities', () => 
 
 test('every advertised MCP tool has an explicit least-privilege scope classification', async () => {
   const { MCP_TOOLS } = await import('../supabase/functions/studio-mcp/core.mjs');
-  assert.equal(MCP_TOOLS.length, 54);
+  assert.ok(MCP_TOOLS.length >= 54, 'tool registry should not shrink without an explicit migration');
   for (const tool of MCP_TOOLS) {
     assert.ok(
       ['studio:read', 'studio:write', 'studio:render'].includes(requiredScopeForTool(tool.name)),
@@ -85,6 +85,14 @@ test('every advertised MCP tool has an explicit least-privilege scope classifica
   );
 });
 
+test('new MCP tools automatically enter the connector registry with write-only default scope', () => {
+  assert.deepEqual(buildToolScopeMap([{ name: 'studio_future_editor_command' }]), {
+    studio_future_editor_command: 'studio:write',
+  });
+  assert.throws(() => buildToolScopeMap([{ name: 'studio_duplicate' }, { name: 'studio_duplicate' }]), /Duplicate MCP tool name/);
+  assert.throws(() => buildToolScopeMap([{ name: 'future_tool' }]), /studio_<snake_case>/);
+});
+
 test('OAuth scope map is a complete one-to-one classification of the remote MCP surface', async () => {
   const { MCP_TOOLS } = await import('../supabase/functions/studio-mcp/core.mjs');
   const toolNames = MCP_TOOLS.map(tool => tool.name).sort();
@@ -92,7 +100,7 @@ test('OAuth scope map is a complete one-to-one classification of the remote MCP 
   assert.deepEqual(classifiedNames, toolNames);
   assert.equal(new Set(classifiedNames).size, classifiedNames.length);
   assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:read').length, 17);
-  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:write').length, 34);
+  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:write').length, MCP_TOOLS.length - 17 - 3);
   assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:render').length, 3);
   assert.equal(requiredScopeForTool('toString'), null);
   assert.equal(requiredScopeForTool('constructor'), null);
