@@ -171,7 +171,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
 
   const detached = await call('studio_set_scene_asset', {
     name: 'episode.rimanim', sceneId: 'scene-1', assetId: asset.asset.id,
-    attached: false, expectedSha256: asset.sha256,
+    attached: false, expectedSha256: characterAsset.sha256,
   });
   assert.equal(detached.attached, false);
   read = await call('studio_read_project', { name: 'episode.rimanim' });
