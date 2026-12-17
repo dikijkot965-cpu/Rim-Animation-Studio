@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import { deflateSync } from 'node:zlib';
 import { renderCharacterRaster, evaluateCharacterPose } from './headlessCharacterRenderer.mjs';
 import { compositeRasterCel } from '../../src/core/rasterCel.mjs';
+import { decodePngRgba } from '../../src/core/pngDecoder.mjs';
 
 const MAX_WIDTH = 3840;
 const MAX_HEIGHT = 2160;
@@ -300,6 +301,16 @@ export function rasterPolygon(data, width, height, points, fillValue, strokeValu
   }
   return operations;
 }
+
+function drawImageObject(data,width,height,object,frame,layerOpacity,decoded,operationBudget){
+ const t=evaluateObjectTransform(object,frame),m=makeTransform(object,t);if(!m.width||!m.height||m.scaleX===0||m.scaleY===0)return 0;
+ const opacity=finite(t.opacity,'Image opacity',0,1)*layerOpacity;if(opacity<=0)return 0;
+ const {ox,oy,width:ow,height:oh,forward,inverse}=m,corners=[forward(ox,oy),forward(ox+ow,oy),forward(ox+ow,oy+oh),forward(ox,oy+oh)],box=boundsOf(corners,1,width,height);
+ const operations=Math.max(0,box.right-box.left+1)*Math.max(0,box.bottom-box.top+1);if(!Number.isSafeInteger(operations)||operations>operationBudget)throw new Error('Headless PNG frame exceeds the raster operation budget');
+ for(let y=box.top;y<=box.bottom;y++)for(let x=box.left;x<=box.right;x++){const p=inverse(x+.5,y+.5),u=(p.x-ox)/ow,v=(p.y-oy)/oh;if(u<0||v<0||u>=1||v>=1)continue;const sx=Math.min(decoded.width-1,Math.floor(u*decoded.width)),sy=Math.min(decoded.height-1,Math.floor(v*decoded.height)),i=(sy*decoded.width+sx)*4,a=decoded.rgba[i+3];if(a)blend(data,width,height,x,y,[decoded.rgba[i],decoded.rgba[i+1],decoded.rgba[i+2],a],opacity);}
+ return operations;
+}
+
 function crc32(buffer) {
   let crc = 0xffffffff;
   for (const byte of buffer) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
@@ -474,6 +485,8 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
     rgba[offset + 3] = background[3];
   }
   const characterById = new Map((project.characters ?? []).map(character => [character.id, character]));
+  const assetById = new Map((project.assets ?? []).map(asset => [asset.id, asset]));
+  const decodedAssets = new Map();
   const items = [];
   (scene.layers ?? []).forEach((layer, index) => {
     if (layer.visible === false) return;
@@ -523,7 +536,16 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
         if (frame < (object.frameStart ?? 1) || frame > (object.frameEnd ?? scene.durationFrames)) continue;
         objectCount += 1;
         if (objectCount > 5000) throw new Error('Headless PNG render limit is 5,000 visible objects and character primitives per frame');
-        rasterOperations += drawShape(rgba, width, height, object, frame, opacity, MAX_RASTER_OPERATIONS - rasterOperations);
+        if (object.kind === 'image') {
+          let decoded = decodedAssets.get(object.assetId);
+          if (!decoded) {
+            const asset = assetById.get(object.assetId);
+            if (!asset || asset.mimeType !== 'image/png') throw new Error('Image object references a missing or unsupported PNG asset: ' + object.assetId);
+            decoded = decodePngRgba(Buffer.from(asset.dataBase64, 'base64'));
+            decodedAssets.set(object.assetId, decoded);
+          }
+          rasterOperations += drawImageObject(rgba, width, height, object, frame, opacity, decoded, MAX_RASTER_OPERATIONS - rasterOperations);
+        } else rasterOperations += drawShape(rgba, width, height, object, frame, opacity, MAX_RASTER_OPERATIONS - rasterOperations);
       }
     } else {
       const rendered = renderCharacterRaster(
