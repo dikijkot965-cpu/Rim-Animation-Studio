@@ -1215,6 +1215,8 @@ async function callToolUnlocked(name, args = {}) {
 // The SHA-256 check must run inside this queue, not before it, to prevent lost updates.
 const PROJECT_MUTATION_TOOLS = new Set([
   'studio_write_project',
+  'studio_register_asset',
+  'studio_set_scene_asset',
   'studio_create_character_dna',
   'studio_add_character_to_scene',
   'studio_remove_character_instance',
