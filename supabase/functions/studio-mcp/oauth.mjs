@@ -1,3 +1,4 @@
+import { MCP_TOOLS } from './core.mjs';
 const TOKEN_BYTES = 32;
 export const OAUTH_SCOPES = Object.freeze(['studio:read', 'studio:write', 'studio:render']);
 
@@ -92,48 +93,27 @@ const RENDER_TOOLS = new Set([
   'studio_cancel_render_job',
 ]);
 
-const WRITE_TOOLS = new Set([
-  'studio_write_project',
-  'studio_restore_project_revision',
-  'studio_register_asset',
-  'studio_set_scene_asset',
-  'studio_set_character_reference_asset',
-  'studio_create_character_dna',
-  'studio_update_character_dna',
-  'studio_set_character_lock',
-  'studio_add_character_to_scene',
-  'studio_remove_character_instance',
-  'studio_upsert_character_pose_keyframe',
-  'studio_upsert_character_transform_keyframe',
-  'studio_create_layer',
-  'studio_create_drawing_object',
-  'studio_create_raster_cel',
-  'studio_duplicate_raster_cel',
-  'studio_patch_raster_cel',
-  'studio_brush_raster_cel',
-  'studio_batch_raster_strokes',
-  'studio_fill_raster_cel',
-  'studio_delete_raster_cel',
-  'studio_update_drawing_object',
-  'studio_upsert_object_keyframe',
-  'studio_update_layer',
-  'studio_upsert_camera_keyframe',
-  'studio_delete_drawing_object',
-  'studio_save_motion_clip',
-  'studio_apply_motion_clip',
-  'studio_delete_motion_clip',
-  'studio_task_create',
-  'studio_task_start_stage',
-  'studio_task_complete_stage',
-  'studio_task_fail_stage',
-  'studio_task_cancel',
-]);
+export function buildToolScopeMap(tools) {
+  if (!Array.isArray(tools)) throw new TypeError('MCP tool registry must be an array');
+  const seen = new Set();
+  const entries = tools.map(tool => {
+    const name = tool?.name;
+    if (typeof name !== 'string' || !/^studio_[a-z0-9_]+$/.test(name)) {
+      throw new TypeError('MCP tool names must use the studio_<snake_case> contract');
+    }
+    if (seen.has(name)) throw new Error('Duplicate MCP tool name: ' + name);
+    seen.add(name);
+    // New tools are write-capable by default. Read and render permissions
+    // are explicit opt-ins, so adding a tool never silently grants read access.
+    const scope = READ_TOOLS.has(name) ? 'studio:read'
+      : RENDER_TOOLS.has(name) ? 'studio:render'
+      : 'studio:write';
+    return [name, scope];
+  });
+  return Object.freeze(Object.fromEntries(entries));
+}
 
-export const MCP_TOOL_SCOPE_MAP = Object.freeze(Object.fromEntries([
-  ...Array.from(READ_TOOLS, name => [name, 'studio:read']),
-  ...Array.from(WRITE_TOOLS, name => [name, 'studio:write']),
-  ...Array.from(RENDER_TOOLS, name => [name, 'studio:render']),
-]));
+export const MCP_TOOL_SCOPE_MAP = buildToolScopeMap(MCP_TOOLS);
 
 export function requiredScopeForTool(name) {
   if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(MCP_TOOL_SCOPE_MAP, name)) return null;
