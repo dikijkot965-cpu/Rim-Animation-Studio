@@ -122,6 +122,24 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.ok(catalog.featureDomains.includes('frame-exposure'));
 });
 
+test('remote MCP bundles stay byte-identical to their source dependencies', async () => {
+  const pairs = [
+    ['../src/core/mcpRegistryVersion.mjs', '../supabase/functions/studio-mcp/_shared/src/core/mcpRegistryVersion.mjs'],
+    ['../src/core/assetPipeline.mjs', '../supabase/functions/studio-mcp/_shared/src/core/assetPipeline.mjs'],
+    ['../src/core/rasterCel.mjs', '../supabase/functions/studio-mcp/_shared/src/core/rasterCel.mjs'],
+    ['../src/core/pngDecoder.mjs', '../supabase/functions/studio-mcp/_shared/src/core/pngDecoder.mjs'],
+    ['../services/mcp-server/headlessRenderer.mjs', '../supabase/functions/studio-mcp/_shared/services/mcp-server/headlessRenderer.mjs'],
+    ['../services/mcp-server/headlessCharacterRenderer.mjs', '../supabase/functions/studio-mcp/_shared/services/mcp-server/headlessCharacterRenderer.mjs'],
+  ];
+  for (const [source, bundled] of pairs) {
+    const [sourceText, bundledText] = await Promise.all([
+      readFile(new URL(source, import.meta.url), 'utf8'),
+      readFile(new URL(bundled, import.meta.url), 'utf8'),
+    ]);
+    assert.equal(bundledText, sourceText, `Edge bundle dependency ${bundled} must match ${source}`);
+  }
+});
+
 test('remote MCP provides authenticated project revisions and a complete Character DNA/animation lifecycle', async () => {
   const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
   const userId = 'user-11111111-1111-4111-8111-111111111111';
