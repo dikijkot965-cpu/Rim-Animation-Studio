@@ -19,6 +19,7 @@ export const MCP_TOOLS = [
   { name: 'studio_list_assets', description: 'List asset metadata and hashes without transferring binary payloads.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_read_asset', description: 'Read one asset binary and verify its byte length, MIME metadata and SHA-256 before returning base64.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, assetId: { type: 'string' } }, required: ['name','assetId'], additionalProperties: false } },
   { name: 'studio_set_scene_asset', description: 'Attach or detach an existing project asset from one scene without duplicating its binary payload.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, assetId: { type: 'string' }, attached: { type: 'boolean' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','assetId','attached','expectedSha256'], additionalProperties: false } },
+  { name: 'studio_set_character_reference_asset', description: 'Attach or detach an asset from an unlocked Character DNA reference set, incrementing its design revision.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, assetId: { type: 'string' }, attached: { type: 'boolean' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','characterId','assetId','attached','expectedSha256'], additionalProperties: false } },
   { name: 'studio_read_project', description: 'Read a validated project and its current revision SHA-256.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_write_project', description: 'Create or update a project using optimistic concurrency. Locked Character DNA cannot be changed through this general write operation.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, project: { type: 'object' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','project'], additionalProperties: false } },
   { name: 'studio_list_project_revisions', description: 'List immutable revisions for one owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
@@ -357,6 +358,20 @@ async function callTool(client, userId, name, args) {
         if (args.attached && ids.length >= 100) throw new Error('Scene asset reference limit reached');
         scene.assetIds = args.attached ? [...ids, args.assetId] : ids.filter(id => id !== args.assetId);
         return { sceneId: scene.id, assetId: args.assetId, attached: args.attached };
+      });
+    case 'studio_set_character_reference_asset':
+      return await mutateProject(client, userId, args, project => {
+        const character = project.characters.find(item => item.id === args.characterId);
+        if (!character) throw new Error('Character DNA not found');
+        if (character.locked) throw new Error('Character is locked; unlock it before changing reference assets');
+        if (!(project.assets ?? []).some(item => item.id === args.assetId)) throw new Error('Asset not found');
+        const refs = character.referenceAssetIds ?? [];
+        const exists = refs.includes(args.assetId);
+        if (args.attached && exists) throw new Error('Asset is already attached to this Character DNA');
+        if (!args.attached && !exists) throw new Error('Asset is not attached to this Character DNA');
+        character.referenceAssetIds = args.attached ? [...refs, args.assetId] : refs.filter(id => id !== args.assetId);
+        character.revision = (character.revision ?? 1) + 1;
+        return { character };
       });
     case 'studio_read_project': {
       const current = await currentProject(client, userId, args.name);
