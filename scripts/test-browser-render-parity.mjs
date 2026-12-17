@@ -239,8 +239,8 @@ try {
   const browserResult = await cdp('Runtime.evaluate', { expression: 'window.renderRimPixelDiffFrames()', awaitPromise: true, returnByValue: true });
   if (browserResult.exceptionDetails) throw new Error(browserResult.exceptionDetails.text ?? 'Browser Canvas rendering failed');
   const browserFrames = browserResult.result.value;
-  const expectedFrames = 15 + 4 + 3 + 11 + 2;
-  assert.equal(browserFrames.length, expectedFrames, 'Browser rendered all vector and character reference frames');
+  const expectedFrames = 35;
+  assert.equal(browserFrames.length, expectedFrames, 'Browser rendered all vector, raster and character reference frames');
   const reports = [];
   for (const browserFrame of browserFrames) {
     const fixturePath = browserFrame.fixture;

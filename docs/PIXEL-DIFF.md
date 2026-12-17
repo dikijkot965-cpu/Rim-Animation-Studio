@@ -93,7 +93,7 @@ Measured on the rotated weighted-mesh fixture (640×360):
 The worst mesh frame is now below all existing gates (4.0% different pixels, 0.70 mean channel error, 180 maximum channel error). These values are regression ceilings, not pixel identity; browser and software rasterization still have measurable differences.
 
 
-Expanded 11-frame animation sample (run #307) produced 30 total browser/Node comparisons across all fixtures. The weighted-mesh gate summary was 3.9197% different pixels, 0.4693 mean channel error and 146 maximum channel error. The per-frame sample is:
+At the run #307 snapshot, the expanded 11-frame animation sample produced 30 browser/Node comparisons across the fixtures present at that time. The weighted-mesh gate summary was 3.9197% different pixels, 0.4693 mean channel error and 146 maximum channel error. The per-frame sample is:
 
 | Frame | Different pixels | Mean channel error | Maximum channel error |
 |---:|---:|---:|---:|
@@ -122,4 +122,4 @@ The dedicated 1920×1080 fixture is rendered by both the production browser Canv
 
 The fixture uses 1920×1080 output dimensions and weighted character mesh geometry. The maximum channel error is still measurable even though the differing-pixel percentage and mean error are low. This is evidence of bounded cross-renderer divergence for these three frames, not proof of exact rendering identity or full-episode 1080p performance.
 
-With the native-resolution fixture included, the browser/Node suite covers 33 frame comparisons: 15 vector/alpha, 4 procedural-character, 3 native 1920×1080, and 11 animated weighted-mesh/camera frames. CI retains the per-frame browser and Node PNG evidence and the JSON metrics report.
+The current harness executes 35 browser/Node frame comparisons: 15 vector/alpha, 4 standard procedural-character, 3 native 1920×1080 character/weighted-mesh, 11 animated weighted-mesh/camera, and 2 native raster-cel frames. The three high-resolution comparisons are included in both the character and mesh category summaries, so those category counts intentionally overlap and must not be summed. CI retains the per-frame browser and Node PNG evidence and the JSON metrics report.

@@ -18,3 +18,13 @@ test('MCP environment example provides distinct read/write secrets and makes adm
   assert.doesNotMatch(example, /^RIM_MCP_TOKEN=.+$/m);
   assert.match(example, /^RIM_MCP_ALLOWED_ORIGINS=https:\/\//m);
 });
+
+
+test('MCP verification stays green when optional Supabase deployment credentials are absent', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /verify-mcp:/);
+  assert.match(workflow, /deploy-mcp:\s*\n\s+needs:\s+verify-mcp/);
+  assert.match(workflow, /if: env\.SUPABASE_ACCESS_TOKEN != ''/);
+  assert.match(workflow, /if: env\.SUPABASE_ACCESS_TOKEN == ''/);
+  assert.match(workflow, /automatic deployment was \*\*skipped\*\*/);
+});
