@@ -124,8 +124,8 @@ test('authorization consent page escapes the client label and carries only publi
   assert.match(html, /rim_mcp_oauth=/);
   assert.match(html, /studio:read/);
   assert.match(html, /Telegram/);
-  assert.match(html, /class=\\\"card\\\"/);
-  assert.match(html, /class=\\\"permissions\\\"/);
+  assert.match(html, /class="card"/);
+  assert.match(html, /class="permissions"/);
   assert.match(html, /prefers-reduced-motion/);
   assert.match(html, /focus-visible/);
   assert.match(html, /Защищённое соединение/);
