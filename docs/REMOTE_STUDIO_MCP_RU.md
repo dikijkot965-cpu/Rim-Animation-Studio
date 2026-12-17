@@ -67,6 +67,7 @@ The Supabase Edge Function currently publishes 55 tools. The OAuth scope registr
 - Compact project summary and deterministic AI Director production planning.
 - Proposal-only QC repair planning from a bounded report; no automatic scene mutation.
 - Motion Library list, validated save, apply-to-character-instance and delete operations with optimistic revision checks.
+- Character Mesh API: `studio_read_character_mesh` returns the complete weighted mesh, bone catalog, topology counts and revisions; `studio_update_character_mesh` replaces only mesh data with project-SHA and Character DNA revision checks, lock enforcement and schema/resource validation.
 - Durable cloud production tasks: create, status, ordered stage start/completion/failure and cancellation, all owner-scoped with compare-and-swap revisions.
 - Direct cloud-scene MP4 render enqueue.
 - PNG-frame render enqueue, render-job status and cancellation.
