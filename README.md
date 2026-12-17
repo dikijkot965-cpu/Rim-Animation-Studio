@@ -32,12 +32,12 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Node.js headless PNG rendering, including procedural character rigs and weighted mesh deformation
 - Project-to-video pipeline: the trusted distributed worker validates an immutable cloud `.rimanim` snapshot, rasterizes frames with the shared Node.js renderer, encodes MP4/H.264 with FFmpeg, and publishes a private checksum-addressed artifact
 - Durable single-worker render jobs with on-disk manifests, restart reconciliation, retry, cancellation, quotas and retention
-- Full Node MCP server with 54 tools, local stdio and stateless Streamable HTTP transports
+- Full Node MCP server with 56 tools, local stdio and stateless Streamable HTTP transports
 - Remote Grok MCP video-export preflight (`studio_validate_video_export`) for render profile, visible content, Character DNA references and animation-track checks
 - MCP project read/write with the same full Zod schema as the editor, SHA-256 optimistic concurrency, per-project serialized mutations, immutable revisions and restore
 - AI Director scene-plan creation; MCP Character DNA creation and scene instancing, layer/vector-object creation, layer metadata controls, object geometry/style patches, isolated object and camera keyframes, and scoped object/instance deletion, SVG/MP4 rendering and render-job lifecycle
 - Browser Canvas vs Node PNG pixel-diff regression using real Chromium, canonical `.rimanim` fixtures, animated Character DNA/weighted mesh and native 1920×1080 weighted-mesh/camera frames plus native raster-cel RGBA parity (35 frame comparisons; see `docs/PIXEL-DIFF.md`)
-- Native RGBA cel format, MCP pixel editing, frame readback and compositing: `docs/RASTER_CELS.md`
+- Sparse tiled RGBA cel format, MCP pixel editing, batch strokes, cel duplication, frame readback and compositing: `docs/RASTER_CELS.md`
 - Animation and graphics engine contracts, coordinate conventions, resource limits and known gaps: `docs/ENGINE.md`
 - Remote MCP trust boundaries, OAuth scopes, token lifecycle and validation requirements: `docs/MCP_SECURITY_MODEL.md`
 
