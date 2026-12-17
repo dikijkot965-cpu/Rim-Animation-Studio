@@ -72,6 +72,10 @@ For the Grok-first-video workflow, follow [`docs/MCP_GROK_SETUP_RU.md`](docs/MCP
 
 The current implementation is not yet RIM Animation Studio 1.0. Remaining work includes a full professional Character Studio (multi-view model sheets, face/part editing and facial rigging), advanced drawing tools (Bezier editing, masks and raster brushes), a complete Scene/Camera Studio, browser E2E on mobile input, character/mesh visual-regression fixtures, tighter cross-renderer pixel parity, background/automatic cloud synchronization and complete media-library sync, plus production deployment of multi-worker orchestration. Audio and lip sync remain outside the current milestone.
 
+## Latest engineering audit (2026-12-18)
+
+The current repository/branch/CI snapshot, rendering coverage, MCP deployment boundary and prioritized engineering backlog are documented in [`docs/ENGINEERING_AUDIT_2026-12-18_RU.md`](docs/ENGINEERING_AUDIT_2026-12-18_RU.md). The audit distinguishes source implementation, CI verification and production deployment; it does not declare Studio 1.0 complete.
+
 ## Production quality and orchestration
 
 The production-quality and cloud/distributed-execution milestone is documented in [`docs/PRODUCTION_QUALITY_AND_CLOUD_RU.md`](docs/PRODUCTION_QUALITY_AND_CLOUD_RU.md). It adds pixel-region and signature continuity checks, revision-bound repair proposals, SHA-256 backup manifests, authenticated Supabase project revision sync with history/restore, immutable frame uploads, a lease-fenced multi-replica FFmpeg render queue, and durable multi-stage MCP task controls. Production activation still requires Supabase migrations, server-only credentials, worker deployment, owner binding and ChatGPT MCP endpoint registration. External Supabase/storage deployment and credentials remain explicit operator prerequisites.
