@@ -69,7 +69,7 @@ test('tools/list filtering exposes only explicitly granted capabilities', () => 
 
 test('every advertised MCP tool has an explicit least-privilege scope classification', async () => {
   const { MCP_TOOLS } = await import('../supabase/functions/studio-mcp/core.mjs');
-  assert.equal(MCP_TOOLS.length, 49);
+  assert.equal(MCP_TOOLS.length, 54);
   for (const tool of MCP_TOOLS) {
     assert.ok(
       ['studio:read', 'studio:write', 'studio:render'].includes(requiredScopeForTool(tool.name)),
@@ -91,8 +91,8 @@ test('OAuth scope map is a complete one-to-one classification of the remote MCP 
   const classifiedNames = Object.keys(MCP_TOOL_SCOPE_MAP).sort();
   assert.deepEqual(classifiedNames, toolNames);
   assert.equal(new Set(classifiedNames).size, classifiedNames.length);
-  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:read').length, 15);
-  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:write').length, 31);
+  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:read').length, 17);
+  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:write').length, 34);
   assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:render').length, 3);
   assert.equal(requiredScopeForTool('toString'), null);
   assert.equal(requiredScopeForTool('constructor'), null);
