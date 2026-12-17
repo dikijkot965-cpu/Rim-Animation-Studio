@@ -215,7 +215,21 @@ const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.st
 const cameraKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
 const cameraKeyframesSchema = z.array(cameraKeyframeSchema).max(1000).superRefine((keys, context) => { const frames = new Set(); const ids = new Set(); keys.forEach((key, index) => { if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate camera keyframe frame: ${key.frame}` }); if (ids.has(key.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: `Duplicate camera keyframe id: ${key.id}` }); frames.add(key.frame); ids.add(key.id); }); });
 const cameraSchema = z.object({ x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360), keyframes: cameraKeyframesSchema.optional() });
-const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive(), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), camera: cameraSchema.optional() }).superRefine((scene, context) => {
+const assetSchema = z.object({
+  id: z.string().min(1).max(120), name: z.string().min(1).max(120),
+  category: z.enum(['character-reference','background','prop','texture','effect','audio','storyboard','other']),
+  mimeType: z.enum(['image/png','image/jpeg','image/webp','image/gif','audio/mpeg','audio/wav','audio/ogg']),
+  extension: z.enum(['png','jpg','webp','gif','mp3','wav','ogg']),
+  bytes: z.number().int().positive().max(2097152), sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  dataBase64: z.string().min(4).max(2796204).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)$/),
+  description: z.string().max(2000), tags: z.array(z.string().min(1).max(40)).max(32), createdAt: z.string().datetime(),
+}).superRefine((asset, context) => {
+  if (asset.dataBase64.length !== Math.ceil(asset.bytes / 3) * 4) context.addIssue({ code: z.ZodIssueCode.custom, path: ['dataBase64'], message: 'Asset base64 length does not match declared byte count' });
+  const expected = { 'image/png':'png', 'image/jpeg':'jpg', 'image/webp':'webp', 'image/gif':'gif', 'audio/mpeg':'mp3', 'audio/wav':'wav', 'audio/ogg':'ogg' }[asset.mimeType];
+  if (asset.extension !== expected) context.addIssue({ code: z.ZodIssueCode.custom, path: ['extension'], message: 'Asset extension does not match MIME type' });
+  if (new Set(asset.tags.map(tag => tag.toLowerCase())).size !== asset.tags.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ['tags'], message: 'Asset tags must be unique' });
+});
+const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive(), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), assetIds: z.array(z.string().min(1)).max(100).optional(), camera: cameraSchema.optional() }).superRefine((scene, context) => {
   scene.camera?.keyframes?.forEach((key, index) => { if (key.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['camera', 'keyframes', index, 'frame'], message: 'Camera keyframe must be inside the scene duration' }); });
   scene.layers.forEach((layer, layerIndex) => layer.objects.forEach((object, objectIndex) => {
     const start = object.frameStart ?? 1; const end = object.frameEnd ?? scene.durationFrames;
@@ -227,7 +241,7 @@ export const projectSchema = z.object({
   format: z.literal('rimanim'), schemaVersion: z.literal(1), id: z.string().min(1), name: z.string().min(1),
   createdAt: z.string().datetime(), updatedAt: z.string().datetime(),
   settings: z.object({ width: z.number().int().positive().max(7680), height: z.number().int().positive().max(4320), fps: z.number().positive().max(120) }),
-  characters: z.array(characterSchema), scenes: z.array(sceneSchema).min(1), motionLibrary: z.array(motionClipSchema).max(500).optional()
+  characters: z.array(characterSchema), scenes: z.array(sceneSchema).min(1), assets: z.array(assetSchema).max(100).optional(), motionLibrary: z.array(motionClipSchema).max(500).optional()
 }).superRefine((project, context) => {
   const characters = new Map();
   project.characters.forEach((character, index) => {
@@ -304,6 +318,19 @@ export const projectSchema = z.object({
         }
       });
     });
+  const assets = new Map();
+  project.assets?.forEach((asset, index) => {
+    if (assets.has(asset.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['assets', index, 'id'], message: 'Duplicate asset ID' });
+    assets.set(asset.id, asset);
+  });
+  const totalAssetBytes = (project.assets ?? []).reduce((total, asset) => total + asset.bytes, 0);
+  if (totalAssetBytes > 12582912) context.addIssue({ code: z.ZodIssueCode.custom, path: ['assets'], message: 'Project assets exceed the 12 MiB embedded-asset budget' });
+  project.characters.forEach((character, index) => character.referenceAssetIds.forEach((assetId, refIndex) => {
+    if (!assets.has(assetId)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['characters', index, 'referenceAssetIds', refIndex], message: 'Unknown Character DNA reference asset ID' });
+  }));
+  project.scenes.forEach((scene, index) => scene.assetIds?.forEach((assetId, refIndex) => {
+    if (!assets.has(assetId)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', index, 'assetIds', refIndex], message: 'Unknown scene asset ID' });
+  }));
   const motionIds = new Set();
   const motionNames = new Set();
   project.motionLibrary?.forEach((clip, index) => {
