@@ -83,7 +83,7 @@ The production-quality and cloud/distributed-execution milestone is documented i
 
 ## Production deployment status (2026-12-10)
 
-- Supabase `studio-mcp`: the last recorded production deployment on 2026-12-10 was ACTIVE at version 15 with 26 tools. The current `main` source now defines and tests 49 remote MCP tools; do not assume production is synchronized until the CI public-endpoint smoke test or an explicit redeployment confirms it. Authentication remains a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
+- Supabase `studio-mcp`: the last recorded production deployment on 2026-12-10 was ACTIVE at version 15 with 26 tools. The current `main` source defines 57 remote MCP tool registry entries before per-token scope filtering; do not assume production is synchronized until an explicit deployment and public-endpoint verification confirm it. Authentication remains a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
 - Supabase `studio-render`: ACTIVE, version 6; gateway JWT verification enabled, user ownership checked inside the function.
 - Supabase production migration history: 12 migrations, including source-frame cleanup tracking, owner-scoped artifact deletion and a private render-bucket MIME allowlist (`image/png`, `video/mp4`).
 - Latest validation run for the current `main` batch is pending; no passing CI result is claimed until GitHub Actions completes the test, build and container-render stages.
