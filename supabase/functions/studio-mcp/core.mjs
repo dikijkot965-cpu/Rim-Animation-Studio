@@ -15,7 +15,7 @@ const SHA256 = /^[0-9a-f]{64}$/;
 
 export const MCP_TOOLS = [
   { name: 'studio_list_projects', description: 'List projects owned by the authenticated Supabase user.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'studio_register_asset', description: 'Register a bounded, content-addressed image/audio asset in the self-contained cloud project and optionally attach it to a scene. Payload limit: 2 MiB per asset and 12 MiB total.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, assetName: { type: 'string', minLength: 1, maxLength: 120 }, category: { type: 'string', enum: ['character-reference','background','prop','texture','effect','audio','storyboard','other'] }, mimeType: { type: 'string', enum: ['image/png','image/jpeg','image/webp','image/gif','audio/mpeg','audio/wav','audio/ogg'] }, dataBase64: { type: 'string', minLength: 4, maxLength: 2796204 }, description: { type: 'string', maxLength: 2000 }, tags: { type: 'array', maxItems: 32, items: { type: 'string', minLength: 1, maxLength: 40 } }, sceneId: { type: 'string' } }, required: ['name','expectedSha256','assetName','category','mimeType','dataBase64'], additionalProperties: false } },
+  { name: 'studio_register_asset', description: 'Register a bounded, content-addressed image/audio asset in the self-contained cloud project and optionally attach it to a scene. Payload limit: 2 MiB per asset and 9 MiB total.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, assetName: { type: 'string', minLength: 1, maxLength: 120 }, category: { type: 'string', enum: ['character-reference','background','prop','texture','effect','audio','storyboard','other'] }, mimeType: { type: 'string', enum: ['image/png','image/jpeg','image/webp','image/gif','audio/mpeg','audio/wav','audio/ogg'] }, dataBase64: { type: 'string', minLength: 4, maxLength: 2796204 }, description: { type: 'string', maxLength: 2000 }, tags: { type: 'array', maxItems: 32, items: { type: 'string', minLength: 1, maxLength: 40 } }, sceneId: { type: 'string' } }, required: ['name','expectedSha256','assetName','category','mimeType','dataBase64'], additionalProperties: false } },
   { name: 'studio_list_assets', description: 'List asset metadata and hashes without transferring binary payloads.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_read_asset', description: 'Read one asset binary and verify its byte length, MIME metadata and SHA-256 before returning base64.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, assetId: { type: 'string' } }, required: ['name','assetId'], additionalProperties: false } },
   { name: 'studio_set_scene_asset', description: 'Attach or detach an existing project asset from one scene without duplicating its binary payload.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, assetId: { type: 'string' }, attached: { type: 'boolean' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','assetId','attached','expectedSha256'], additionalProperties: false } },
@@ -179,6 +179,7 @@ async function currentProject(client, userId, name) {
   const raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const parsed = projectSchema.safeParse(JSON.parse(raw));
   if (!parsed.success) throw new Error('Stored project does not match the Studio schema: ' + parsed.error.issues.slice(0, 5).map(issue => issue.path.join('.') + ': ' + issue.message).join('; '));
+  for (const asset of parsed.data.assets ?? []) verifyAssetRecord(asset);
   return { head, revision, project: parsed.data, raw };
 }
 
@@ -205,9 +206,10 @@ async function commitProject(client, userId, name, projectInput, expectedSha256,
   }
   const parsed = projectSchema.safeParse(projectInput);
   if (!parsed.success) throw new Error('Project schema validation failed: ' + parsed.error.issues.slice(0, 8).map(issue => issue.path.join('.') + ': ' + issue.message).join('; '));
+  for (const asset of parsed.data.assets ?? []) verifyAssetRecord(asset);
   if (current) await assertLockedDnaUnchanged(current.project, parsed.data, allowedUnlockCharacterId);
   const bytes = new TextEncoder().encode(JSON.stringify(parsed.data));
-  if (bytes.byteLength > MAX_PROJECT_BYTES) throw new Error('Remote MCP project payload exceeds 5 MiB; use the Studio cloud-sync panel for larger projects');
+  if (bytes.byteLength > MAX_PROJECT_BYTES) throw new Error('Remote MCP project payload exceeds 16 MiB; use the Studio cloud-sync panel for larger projects');
   const sha256 = await sha256Hex(bytes);
   if (current?.revision.sha256 === sha256) return { name, sha256, bytes: bytes.byteLength, revisionId: current.revision.id, unchanged: true };
   const storagePath = userId + '/' + name + '/' + sha256;
