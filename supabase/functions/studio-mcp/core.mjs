@@ -178,6 +178,7 @@ async function currentProject(client, userId, name) {
   const raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const parsed = projectSchema.safeParse(JSON.parse(raw));
   if (!parsed.success) throw new Error('Stored project does not match the Studio schema: ' + parsed.error.issues.slice(0, 5).map(issue => issue.path.join('.') + ': ' + issue.message).join('; '));
+  for (const asset of parsed.data.assets ?? []) verifyAssetRecord(asset);
   return { head, revision, project: parsed.data, raw };
 }
 
@@ -204,9 +205,10 @@ async function commitProject(client, userId, name, projectInput, expectedSha256,
   }
   const parsed = projectSchema.safeParse(projectInput);
   if (!parsed.success) throw new Error('Project schema validation failed: ' + parsed.error.issues.slice(0, 8).map(issue => issue.path.join('.') + ': ' + issue.message).join('; '));
+  for (const asset of parsed.data.assets ?? []) verifyAssetRecord(asset);
   if (current) await assertLockedDnaUnchanged(current.project, parsed.data, allowedUnlockCharacterId);
   const bytes = new TextEncoder().encode(JSON.stringify(parsed.data));
-  if (bytes.byteLength > MAX_PROJECT_BYTES) throw new Error('Remote MCP project payload exceeds 5 MiB; use the Studio cloud-sync panel for larger projects');
+  if (bytes.byteLength > MAX_PROJECT_BYTES) throw new Error('Remote MCP project payload exceeds 16 MiB; use the Studio cloud-sync panel for larger projects');
   const sha256 = await sha256Hex(bytes);
   if (current?.revision.sha256 === sha256) return { name, sha256, bytes: bytes.byteLength, revisionId: current.revision.id, unchanged: true };
   const storagePath = userId + '/' + name + '/' + sha256;
