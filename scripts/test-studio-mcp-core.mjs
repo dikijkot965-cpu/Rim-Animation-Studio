@@ -236,9 +236,10 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   const objectKey = await call('studio_upsert_object_keyframe', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
     objectId: objectResult.object.id, expectedSha256: objectUpdate.sha256,
-    frame: 12, x: 100, y: 90, rotation: 15, scaleX: 1, scaleY: 1, opacity: 1,
+    frame: 12, x: 100, y: 90, rotation: 15, scaleX: -1, scaleY: 1, opacity: 1,
   });
   assert.equal(objectKey.keyframe.frame, 12);
+  assert.equal(objectKey.keyframe.scaleX, -1, 'remote MCP supports mirrored vector-object keyframes');
   const cameraKey = await call('studio_upsert_camera_keyframe', {
     name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: objectKey.sha256,
     frame: 12, x: 960, y: 540, zoom: 1.2, rotation: 0,
