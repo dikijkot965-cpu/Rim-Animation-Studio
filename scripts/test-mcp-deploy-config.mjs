@@ -26,5 +26,5 @@ test('MCP verification stays green when optional Supabase deployment credentials
   assert.match(workflow, /deploy-mcp:\s*\n\s+needs:\s+verify-mcp/);
   assert.match(workflow, /if: env\.SUPABASE_ACCESS_TOKEN != ''/);
   assert.match(workflow, /if: env\.SUPABASE_ACCESS_TOKEN == ''/);
-  assert.match(workflow, /automatic deployment was \*\*skipped\*\*/);
+  assert.match(workflow, /automatic deployment was \*\*skipped\*\*/i);
 });
