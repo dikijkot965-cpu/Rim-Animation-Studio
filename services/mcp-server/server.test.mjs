@@ -420,7 +420,7 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   assert.equal(added.instance.name, 'Ання');
   created = value('studio_set_character_reference_asset', {
     name: 'character.rimanim', characterId: anna.id, assetId: asset.asset.id,
-    attached: true, expectedSha256: created.sha256,
+    attached: true, expectedSha256: added.sha256,
   });
   assert.deepEqual(created.character.referenceAssetIds, [asset.asset.id]);
   assert.equal(created.character.revision, 2);
