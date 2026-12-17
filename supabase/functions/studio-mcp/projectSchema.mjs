@@ -324,7 +324,7 @@ export const projectSchema = z.object({
     assets.set(asset.id, asset);
   });
   const totalAssetBytes = (project.assets ?? []).reduce((total, asset) => total + asset.bytes, 0);
-  if (totalAssetBytes > 12582912) context.addIssue({ code: z.ZodIssueCode.custom, path: ['assets'], message: 'Project assets exceed the 12 MiB embedded-asset budget' });
+  if (totalAssetBytes > 9437184) context.addIssue({ code: z.ZodIssueCode.custom, path: ['assets'], message: 'Project assets exceed the 9 MiB embedded-asset budget' });
   project.characters.forEach((character, index) => character.referenceAssetIds.forEach((assetId, refIndex) => {
     if (!assets.has(assetId)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['characters', index, 'referenceAssetIds', refIndex], message: 'Unknown Character DNA reference asset ID' });
   }));
