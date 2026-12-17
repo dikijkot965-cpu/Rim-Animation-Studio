@@ -13,8 +13,8 @@ The remote endpoint publishes 55 tools from `MCP_TOOLS` in `supabase/functions/s
 
 | Permission | Intended capability |
 |---|---|
-| `studio:read` | Read project data, revisions, scene and character information, planning and job status |
-| `studio:write` | Mutate projects, characters, layers, objects, keyframes, motion clips and production tasks |
+| `studio:read` | Read project data, revisions, scene and character information (including weighted character meshes), planning and job status |
+| `studio:write` | Mutate projects, Character DNA and weighted meshes, layers, objects, keyframes, motion clips and production tasks |
 | `studio:render` | Enqueue or cancel render jobs |
 
 Unknown tool names fail closed. OAuth-scoped `tools/list` omits unclassified tools; `tools/call` independently checks the required permission before dispatch. Permissions are not inferred from a tool-name prefix. The source of truth is the exported MCP tool registry; unclassified additions receive the restrictive write scope by default.
