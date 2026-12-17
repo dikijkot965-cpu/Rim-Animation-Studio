@@ -114,7 +114,7 @@ test('MCP raster cel lifecycle, pixel edit, readback and pixel diff', async t =>
 
   const locked = invoke(9, 'studio_update_layer', {
     name: 'raster-test.rimanim', sceneId: 'scene-1', layerId: 'layer-1',
-    expectedSha256: duplicate.sha256, patch: { locked: true }
+    expectedSha256: sha, patch: { locked: true }
   });
   reject(10, 'studio_brush_raster_cel', {
     name: 'raster-test.rimanim', sceneId: 'scene-1', layerId: 'layer-1', celId: cel.cel.id,
