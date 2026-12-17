@@ -62,7 +62,7 @@ The Supabase Edge Function currently publishes 55 tools. The OAuth scope registr
 - Character instance add/remove.
 - Character pose and transform keyframes.
 - Layer create/update.
-- Drawing object create/update/delete and object keyframes.
+- Drawing object create/update/delete, inclusive frame exposure bounds and object keyframes.
 - Camera keyframes.
 - Compact project summary and deterministic AI Director production planning.
 - Proposal-only QC repair planning from a bounded report; no automatic scene mutation.
@@ -99,6 +99,21 @@ The MCP client discovers these automatically; do not enter them as the server UR
 - Token: `https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp/oauth/token`
 - Dynamic Client Registration: `https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp/oauth/register`
 - Revocation: `https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp/oauth/revoke`
+
+## Automatic deployment and client refresh
+
+The MCP verification workflow watches all Studio source modules (`src/**`), the local MCP runtime, and the remote Edge Function. After tests pass it synchronizes the shared runtime files into the Edge Function bundle and deploys `studio-mcp` to project `rmfjdzlybnuxywnqhcaj`.
+
+GitHub Actions requires the repository secret `SUPABASE_ACCESS_TOKEN`. Configure it once:
+
+1. In Supabase, open **Account → Access Tokens** and create a token with the minimum permissions needed to deploy Edge Functions to this project.
+2. In GitHub, open this repository's **Settings → Secrets and variables → Actions → New repository secret**.
+3. Set the name to `SUPABASE_ACCESS_TOKEN` and paste the token as its value.
+4. Save it as a secret. Never commit it or paste it into source files or chat.
+
+If the secret is missing, the deployment job now fails explicitly instead of reporting a green verification while silently skipping publication.
+
+The remote transport is stateless HTTP and does not push `notifications/tools/list_changed`. After a successful deployment, reconnect or refresh the MCP server in the client so it requests `initialize` and `tools/list` again. The server version and `tools/list` metadata include a deterministic registry fingerprint; `studio_capabilities` reports the live inventory. If the client was authorized without `studio:write`, reauthorize it with that scope to see mutation tools.
 
 ## Validation
 
