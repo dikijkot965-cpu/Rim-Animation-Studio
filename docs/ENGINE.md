@@ -1,6 +1,6 @@
 # RIM Animation Studio — Animation & Graphics Engine
 
-Актуальное состояние: 2026-12-07. Документ описывает реализованные контракты и явно отделяет их от незавершённых возможностей.
+Актуальное состояние: 2026-12-11. Документ описывает реализованные контракты и явно отделяет их от незавершённых возможностей.
 
 ## 1. Архитектура исполнения
 
@@ -86,8 +86,8 @@ The following are not yet complete and must not be described as finished:
 - Complete scene sequencing and transition editor.
 - Comprehensive mesh/character Pixel-Diff coverage at 1920×1080.
 - Browser E2E on mobile touch/pointer workflows.
-- Distributed multi-worker scheduling and cloud project synchronization.
-- Publicly deployed MCP endpoint and ChatGPT account connection.
+- Production activation and live acceptance of the Supabase-backed distributed worker still require configured server-only GitHub Actions secrets and a real authenticated user render. The scheduled GitHub Actions worker is an ephemeral batch worker (five-minute trigger, 90-second idle exit), not a continuously running multi-worker service or real-time SLA.
+- Full Node MCP (43 tools) is separately deployable; the public Cloudflare endpoint is analysis-only, while the Supabase remote MCP endpoint has a narrower tool surface. Endpoint deployment does not by itself prove a live end-to-end user workflow or ChatGPT connection.
 
 ## 8. Change policy
 
