@@ -168,22 +168,24 @@ const poseKeyframesSchema = z.array(poseKeyframeSchema).max(1000).superRefine((k
   });
 });
 const skinVertexSchema = z.object({
-  id: z.string().min(1), x: z.number().finite(), y: z.number().finite(),
+  id: z.string().min(1).max(128), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000),
   weights: z.record(z.number().min(0).max(1).finite()).refine(
     weights => Object.keys(weights).length > 0 && Object.values(weights).some(weight => weight > 0),
     'A skin vertex must have at least one positive bone weight',
   ),
 });
 const skinPolygonSchema = z.object({
-  id: z.string().min(1), vertexIds: z.array(z.string().min(1)).min(3).max(256),
-  fill: z.string(), stroke: z.string(), strokeWidth: z.number().nonnegative().finite(), layer: z.number().int(),
+  id: z.string().min(1).max(128), vertexIds: z.array(z.string().min(1).max(128)).min(3).max(512),
+  fill: z.string().max(80), stroke: z.string().max(80), strokeWidth: z.number().nonnegative().finite().max(64), layer: z.number().int().nonnegative(),
 });
 const characterMeshSchema = z.object({
   vertices: z.array(skinVertexSchema).max(20_000),
   polygons: z.array(skinPolygonSchema).max(10_000),
 }).superRefine((mesh, context) => {
   const vertexIds = new Set();
+  let polygonReferences = 0;
   mesh.vertices.forEach((vertex, index) => {
+    if (Object.keys(vertex.weights).length > 8) context.addIssue({ code: z.ZodIssueCode.custom, path: ['vertices', index, 'weights'], message: 'A skin vertex cannot have more than 8 bone influences' });
     if (vertexIds.has(vertex.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['vertices', index, 'id'], message: `Duplicate skin vertex id: ${vertex.id}` });
     vertexIds.add(vertex.id);
   });
@@ -191,6 +193,8 @@ const characterMeshSchema = z.object({
   mesh.polygons.forEach((polygon, index) => {
     if (polygonIds.has(polygon.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['polygons', index, 'id'], message: `Duplicate skin polygon id: ${polygon.id}` });
     polygonIds.add(polygon.id);
+    polygonReferences += polygon.vertexIds.length;
+    if (polygonReferences > 100_000) context.addIssue({ code: z.ZodIssueCode.custom, path: ['polygons', index, 'vertexIds'], message: 'Mesh exceeds the 100,000 polygon-reference budget' });
     if (new Set(polygon.vertexIds).size !== polygon.vertexIds.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ['polygons', index, 'vertexIds'], message: 'A polygon cannot repeat a vertex' });
     polygon.vertexIds.forEach((id, vertexIndex) => {
       if (!vertexIds.has(id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['polygons', index, 'vertexIds', vertexIndex], message: `Unknown skin vertex id: ${id}` });
