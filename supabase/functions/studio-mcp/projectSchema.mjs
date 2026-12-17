@@ -221,7 +221,7 @@ const assetSchema = z.object({
   mimeType: z.enum(['image/png','image/jpeg','image/webp','image/gif','audio/mpeg','audio/wav','audio/ogg']),
   extension: z.enum(['png','jpg','webp','gif','mp3','wav','ogg']),
   bytes: z.number().int().positive().max(2097152), sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  dataBase64: z.string().min(4).max(2796204).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)$/),
+  dataBase64: z.string().min(4).max(2796204).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/),
   description: z.string().max(2000), tags: z.array(z.string().min(1).max(40)).max(32), createdAt: z.string().datetime(),
 }).superRefine((asset, context) => {
   if (asset.dataBase64.length !== Math.ceil(asset.bytes / 3) * 4) context.addIssue({ code: z.ZodIssueCode.custom, path: ['dataBase64'], message: 'Asset base64 length does not match declared byte count' });
