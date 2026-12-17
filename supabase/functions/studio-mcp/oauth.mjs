@@ -78,6 +78,7 @@ const READ_TOOLS = new Set([
   'studio_read_scene',
   'studio_validate_video_export',
   'studio_read_character',
+  'studio_read_character_mesh',
   'studio_get_render_job',
   'studio_project_summary',
   'studio_ai_director_plan',
