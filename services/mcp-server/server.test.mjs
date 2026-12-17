@@ -9,7 +9,7 @@ import { createServer as createNetServer } from 'node:net';
 import { inflateSync } from 'node:zlib';
 import { renderSceneFramePng, rasterLine, rasterPolygon, evaluateObjectTransform } from './headlessRenderer.mjs';
 import { createRenderWorkerServer } from '../render-worker/server.mjs';
-import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer } from './server.mjs';
+import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer, isReadOnlyTool } from './server.mjs';
 
 function pngHeader(width, height) {
   const data = Buffer.alloc(24);
