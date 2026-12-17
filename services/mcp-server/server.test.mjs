@@ -146,6 +146,11 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_read_asset'));
   assert.ok(names.includes('studio_set_scene_asset'));
   assert.ok(names.includes('studio_set_character_reference_asset'));
+  assert.equal(isReadOnlyTool('studio_list_assets'), true);
+  assert.equal(isReadOnlyTool('studio_read_asset'), true);
+  assert.equal(isReadOnlyTool('studio_register_asset'), false);
+  assert.equal(isReadOnlyTool('studio_set_scene_asset'), false);
+  assert.equal(isReadOnlyTool('studio_set_character_reference_asset'), false);
   assert.ok(names.includes('studio_read_project'));
   assert.ok(names.includes('studio_project_summary'));
   assert.ok(names.includes('studio_read_scene'));
