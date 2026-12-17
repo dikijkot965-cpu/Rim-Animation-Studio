@@ -69,6 +69,7 @@ export function normalizeScopes(value) {
 }
 
 const READ_TOOLS = new Set([
+  'studio_capabilities',
   'studio_list_projects',
   'studio_list_assets',
   'studio_read_asset',
