@@ -12,12 +12,15 @@ const objectKeyframesSchema = z.array(objectKeyframeSchema).superRefine((keys, c
   });
 });
 const drawingObjectSchema = z.object({
-  id: z.string().min(1), kind: z.enum(['path', 'ellipse', 'rect']),
+  id: z.string().min(1), kind: z.enum(['path', 'ellipse', 'rect', 'image']), assetId: z.string().min(1).max(120).optional(),
   points: z.array(pointSchema).optional(), x: z.number().finite(), y: z.number().finite(),
   width: z.number().finite(), height: z.number().finite(), stroke: z.string(), fill: z.string(),
   strokeWidth: z.number().nonnegative().finite(), opacity: z.number().min(0).max(1),
   frameStart: z.number().int().positive().optional(), frameEnd: z.number().int().positive().optional(),
   keyframes: objectKeyframesSchema.optional()
+}).superRefine((object, context) => {
+  if (object.kind === 'image' && !object.assetId) context.addIssue({ code: z.ZodIssueCode.custom, path: ['assetId'], message: 'Image drawing objects require an assetId' });
+  if (object.kind !== 'image' && object.assetId !== undefined) context.addIssue({ code: z.ZodIssueCode.custom, path: ['assetId'], message: 'Only image drawing objects may reference an asset' });
 });
 const base64RgbaSchema = z.string().max(11184812).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/);
 const rasterTileSchema = z.object({ x: z.number().int().nonnegative(), y: z.number().int().nonnegative(), data: z.string().max(87384).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/) });
@@ -280,6 +283,11 @@ export const projectSchema = z.object({
           context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'objects', objectIndex, 'id'], message: `Duplicate drawing object id: ${object.id}` });
         }
         objectIds.add(object.id);
+        if (object.kind === 'image') {
+          const asset = project.assets?.find(candidate => candidate.id === object.assetId);
+          if (!asset) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'objects', objectIndex, 'assetId'], message: 'Image drawing object references an unknown asset' });
+          else if (asset.mimeType !== 'image/png') context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'objects', objectIndex, 'assetId'], message: 'Image drawing objects currently require an image/png asset' });
+        }
         object.keyframes?.forEach((keyframe, keyframeIndex) => {
           if (keyframe.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'layers', layerIndex, 'objects', objectIndex, 'keyframes', keyframeIndex, 'frame'], message: 'Object keyframe exceeds scene duration' });
         });
