@@ -103,6 +103,10 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
+  const createCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_create_drawing_object');
+  const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
+  assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
+  assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
   assert.equal(MCP_TOOLS.length, 54);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
 });
@@ -205,13 +209,18 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   const objectResult = await call('studio_create_drawing_object', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
     expectedSha256: layerResult.sha256, kind: 'rect', x: 10, y: 20, width: 120, height: 80,
-    stroke: '#111111', fill: '#eeeeee', opacity: 1,
+    stroke: '#111111', fill: '#eeeeee', opacity: 1, frameStart: 3, frameEnd: 8,
   });
+  assert.equal(objectResult.object.frameStart, 3, 'remote MCP must expose the first drawing exposure frame');
+  assert.equal(objectResult.object.frameEnd, 8, 'remote MCP must expose the last drawing exposure frame');
   const objectUpdate = await call('studio_update_drawing_object', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
-    objectId: objectResult.object.id, expectedSha256: objectResult.sha256, patch: { fill: '#ff0000' },
+    objectId: objectResult.object.id, expectedSha256: objectResult.sha256, patch: { fill: '#ff0000', frameStart: 2, frameEnd: 20 },
   });
   assert.equal(objectUpdate.object.fill, '#ff0000');
+  assert.equal(objectUpdate.object.frameStart, 2, 'remote MCP can move the start of a drawing exposure');
+  assert.equal(objectUpdate.object.frameEnd, 20, 'remote MCP can move the end of a drawing exposure');
+  await fail('studio_update_drawing_object', { name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id, objectId: objectResult.object.id, expectedSha256: objectUpdate.sha256, patch: { frameStart: 21, frameEnd: 20 } }, /frameStart must not exceed frameEnd/);
   const objectKey = await call('studio_upsert_object_keyframe', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
     objectId: objectResult.object.id, expectedSha256: objectUpdate.sha256,
