@@ -151,6 +151,7 @@ export function hitTestDrawingObject(
     return false;
   }
 
+  if (object.kind === 'image') return isInsideRect(localPoint, Math.min(object.x, object.x + object.width), Math.min(object.y, object.y + object.height), Math.max(object.x, object.x + object.width), Math.max(object.y, object.y + object.height));
   if (object.kind === 'ellipse') return hitTestEllipse(localPoint, object, tolerance);
 
   const left = Math.min(object.x, object.x + object.width);
