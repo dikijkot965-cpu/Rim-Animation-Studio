@@ -857,7 +857,7 @@ export async function handleMcpMessage(client, userId, message) {
     }
     if (message.method === 'notifications/initialized') return null;
     if (message.method === 'ping') return { jsonrpc: '2.0', id, result: {} };
-    if (message.method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS } };
+    if (message.method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: MCP_TOOLS, _meta: { registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0') } } };
     if (message.method === 'tools/call') {
       const name = message.params?.name;
       const args = message.params?.arguments ?? {};
