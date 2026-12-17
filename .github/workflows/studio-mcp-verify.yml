@@ -60,8 +60,23 @@ jobs:
           npm run test:mcp
           npm run test:cloudflare-mcp
           npm run test:mcp-deploy
+
+  deploy-mcp:
+    needs: verify-mcp
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22.12.0'
+          cache: npm
       - name: Sync shared runtime dependencies into Edge Function bundle
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           mkdir -p supabase/functions/studio-mcp/_shared/src/core
           mkdir -p supabase/functions/studio-mcp/_shared/services/mcp-server
@@ -72,12 +87,14 @@ jobs:
           cp services/mcp-server/headlessRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessRenderer.mjs
           cp services/mcp-server/headlessCharacterRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessCharacterRenderer.mjs
       - name: Deploy updated remote Studio MCP registry
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        run: npx --yes supabase@2 functions deploy studio-mcp --project-ref rmfjdzlybnuxywnqhcaj --no-verify-jwt
+      - name: Record deployment skipped because credentials are unavailable
+        if: env.SUPABASE_ACCESS_TOKEN == ''
         run: |
-          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
-            echo "::error::SUPABASE_ACCESS_TOKEN is missing. Configure the GitHub Actions repository secret to enable automatic MCP deployment."
-            exit 1
-          fi
-          npx --yes supabase@2 functions deploy studio-mcp --project-ref rmfjdzlybnuxywnqhcaj --no-verify-jwt
+          echo "::warning::MCP verification passed, but deployment was skipped because SUPABASE_ACCESS_TOKEN is not configured."
+          {
+            echo "## Studio MCP deployment"
+            echo "Verification completed successfully. Automatic deployment was **skipped** because the repository secret SUPABASE_ACCESS_TOKEN is not configured."
+            echo "Configure that secret to enable deployment; this workflow does not claim that production was updated."
+          } >> "$GITHUB_STEP_SUMMARY"
