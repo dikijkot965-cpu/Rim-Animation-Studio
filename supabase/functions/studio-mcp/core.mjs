@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { getMcpRegistryVersion } from '../../../src/core/mcpRegistryVersion.mjs';
 import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from '../../../src/core/assetPipeline.mjs';
 import { projectSchema } from './projectSchema.mjs';
 import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../../src/core/rasterCel.mjs';
@@ -14,6 +15,7 @@ const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.rimanim$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
 export const MCP_TOOLS = [
+  { name: 'studio_capabilities', description: 'Discover the current remote RIM Studio MCP tool registry, version fingerprint and supported feature domains.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'studio_list_projects', description: 'List projects owned by the authenticated Supabase user.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'studio_register_asset', description: 'Register a bounded, content-addressed image/audio asset in the self-contained cloud project and optionally attach it to a scene. Payload limit: 2 MiB per asset and 9 MiB total.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, assetName: { type: 'string', minLength: 1, maxLength: 120 }, category: { type: 'string', enum: ['character-reference','background','prop','texture','effect','audio','storyboard','other'] }, mimeType: { type: 'string', enum: ['image/png','image/jpeg','image/webp','image/gif','audio/mpeg','audio/wav','audio/ogg'] }, dataBase64: { type: 'string', minLength: 4, maxLength: 2796204 }, description: { type: 'string', maxLength: 2000 }, tags: { type: 'array', maxItems: 32, items: { type: 'string', minLength: 1, maxLength: 40 } }, sceneId: { type: 'string' } }, required: ['name','expectedSha256','assetName','category','mimeType','dataBase64'], additionalProperties: false } },
   { name: 'studio_list_assets', description: 'List asset metadata and hashes without transferring binary payloads.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
@@ -251,6 +253,8 @@ async function callTool(client, userId, name, args) {
   if (!definition) throw new Error('Unknown tool: ' + name);
   validateArgs(definition, args);
   switch (name) {
+    case 'studio_capabilities':
+      return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureDomains: ['projects','assets','characters','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','pixel-diff','ai-director','quality-control','motion-library','durable-tasks'] };
     case 'studio_project_summary': {
       const current = await currentProject(client, userId, args.name);
       if (!current) throw new Error('Project not found');
@@ -848,7 +852,7 @@ export async function handleMcpMessage(client, userId, message) {
   const id = message.id ?? null;
   try {
     if (message.method === 'initialize') {
-      return { jsonrpc: '2.0', id, result: { protocolVersion: '2025-03-26', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'rim-studio-supabase-mcp', version: '0.4.0' } } };
+      return { jsonrpc: '2.0', id, result: { protocolVersion: '2025-03-26', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'rim-studio-supabase-mcp', version: getMcpRegistryVersion(MCP_TOOLS, '0.5.0') } } };
     }
     if (message.method === 'notifications/initialized') return null;
     if (message.method === 'ping') return { jsonrpc: '2.0', id, result: {} };
