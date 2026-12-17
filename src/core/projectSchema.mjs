@@ -2,8 +2,8 @@
 import { z } from 'zod';
 
 const pointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
-const objectKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().positive(), scaleY: z.number().positive(), opacity: z.number().min(0).max(1), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
-const objectKeyframesSchema = z.array(objectKeyframeSchema).superRefine((keys, context) => {
+const objectKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), rotation: z.number().finite().min(-100_000).max(100_000), scaleX: z.number().positive().max(100), scaleY: z.number().positive().max(100), opacity: z.number().min(0).max(1), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
+const objectKeyframesSchema = z.array(objectKeyframeSchema).max(1000).superRefine((keys, context) => {
   const frames = new Set(); const ids = new Set();
   keys.forEach((key, index) => {
     if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate object keyframe frame: ${key.frame}` });
@@ -44,8 +44,8 @@ const rasterCelSchema = z.union([
   })
 ]);
 const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema), rasterCels: z.array(rasterCelSchema).max(10800).optional(), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
-const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite(), y: z.number().finite(), rotation: z.number().finite(), scaleX: z.number().finite(), scaleY: z.number().finite() });
-const characterKeyframesSchema = z.array(keyframeSchema).superRefine((keys, context) => {
+const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), rotation: z.number().finite().min(-100_000).max(100_000), scaleX: z.number().finite().min(-100).max(100), scaleY: z.number().finite().min(-100).max(100) });
+const characterKeyframesSchema = z.array(keyframeSchema).max(1000).superRefine((keys, context) => {
   const frames = new Set(); const ids = new Set();
   keys.forEach((key, index) => {
     if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate character keyframe frame: ${key.frame}` });
@@ -111,9 +111,9 @@ const skeletonRigSchema = z.object({
   for (const bone of rig.bones) visit(bone.id);
 });
 const poseKeyframeSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().min(1).max(128),
   frame: z.number().int().positive(),
-  pose: z.record(z.number().finite()),
+  pose: z.record(z.string().min(1).max(128), z.number().finite().min(-360_000).max(360_000)).refine(pose => Object.keys(pose).length <= 256, 'A pose keyframe cannot exceed 256 bone rotations'),
   easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional(),
 });
 const motionTransformKeyframeSchema = z.object({
@@ -153,7 +153,7 @@ export const motionClipSchema = z.object({
     });
   }
 });
-const poseKeyframesSchema = z.array(poseKeyframeSchema).superRefine((keyframes, context) => {
+const poseKeyframesSchema = z.array(poseKeyframeSchema).max(1000).superRefine((keyframes, context) => {
   const frames = new Set();
   const ids = new Set();
   keyframes.forEach((keyframe, index) => {
@@ -232,7 +232,7 @@ const assetSchema = z.object({
   if (asset.extension !== expected) context.addIssue({ code: z.ZodIssueCode.custom, path: ['extension'], message: 'Asset extension does not match MIME type' });
   if (new Set(asset.tags.map(tag => tag.toLowerCase())).size !== asset.tags.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ['tags'], message: 'Asset tags must be unique' });
 });
-const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive(), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), assetIds: z.array(z.string().min(1)).max(100).optional(), camera: cameraSchema.optional() }).superRefine((scene, context) => {
+const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive().max(10800), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), assetIds: z.array(z.string().min(1)).max(100).optional(), camera: cameraSchema.optional() }).superRefine((scene, context) => {
   scene.camera?.keyframes?.forEach((key, index) => { if (key.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['camera', 'keyframes', index, 'frame'], message: 'Camera keyframe must be inside the scene duration' }); });
   scene.layers.forEach((layer, layerIndex) => layer.objects.forEach((object, objectIndex) => {
     const start = object.frameStart ?? 1; const end = object.frameEnd ?? scene.durationFrames;
