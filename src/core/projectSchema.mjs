@@ -44,7 +44,7 @@ const rasterCelSchema = z.union([
   })
 ]);
 const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema), rasterCels: z.array(rasterCelSchema).max(10800).optional(), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
-const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), rotation: z.number().finite().min(-100_000).max(100_000), scaleX: z.number().finite().min(-100).max(100), scaleY: z.number().finite().min(-100).max(100) });
+const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), rotation: z.number().finite().min(-100_000).max(100_000), scaleX: z.number().finite().min(-100).max(100), scaleY: z.number().finite().min(-100).max(100), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
 const characterKeyframesSchema = z.array(keyframeSchema).max(1000).superRefine((keys, context) => {
   const frames = new Set(); const ids = new Set();
   keys.forEach((key, index) => {

@@ -128,6 +128,16 @@ try {
   ];
   assert.equal(interpolateKeyframes(characterTrack, 20).x, 20);
   assert.equal(interpolateKeyframes(characterTrack, Number.NaN).x, 0);
+  const easedCharacterTrack = [
+    { id: 'ease-start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, easing: 'ease-in' },
+    { id: 'ease-end', frame: 11, x: 20, y: 10, rotation: 0, scaleX: 1, scaleY: 1 },
+  ];
+  const easedBrowser = interpolateKeyframes(easedCharacterTrack, 6);
+  const easedNode = evaluateCharacterTransform({ keyframes: easedCharacterTrack }, 6, characterFallback);
+  assert.equal(easedBrowser.x, 5, 'character ease-in applies to the segment leaving its start key');
+  assert.deepEqual(easedNode, easedBrowser, 'browser and Node character evaluators share easing semantics');
+  assert.throws(() => interpolateKeyframes([{ ...easedCharacterTrack[0], easing: 'bounce' }], 1), /invalid or out-of-range/);
+  assert.throws(() => evaluateCharacterTransform({ keyframes: [{ ...easedCharacterTrack[0], easing: 'bounce' }] }, 1, characterFallback), /Unsupported character keyframe easing/);
   assert.equal(interpolateKeyframes([], 1), null);
   assert.equal(applyEasing(Number.NaN), 0);
   assert.throws(() => interpolateKeyframes([

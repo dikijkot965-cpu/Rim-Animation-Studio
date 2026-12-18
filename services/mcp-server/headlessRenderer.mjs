@@ -115,6 +115,7 @@ export function evaluateCharacterTransform(instance, frame, fallback) {
       const max = field.startsWith('scale') ? 100 : 100000;
       finite(key[field], 'Character keyframe ' + field, min, max);
     }
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) throw new Error('Unsupported character keyframe easing');
   }
   if (!keys.length) return fallback;
   const ordered = [...keys].sort((a, b) => a.frame - b.frame);
@@ -125,7 +126,12 @@ export function evaluateCharacterTransform(instance, frame, fallback) {
   if (at >= last.frame) return read(last);
   const rightIndex = ordered.findIndex(key => key.frame >= at);
   const left = ordered[rightIndex - 1], right = ordered[rightIndex];
-  const t = (at - left.frame) / (right.frame - left.frame);
+  const raw = (at - left.frame) / (right.frame - left.frame);
+  const easing = left.easing ?? 'linear';
+  const t = easing === 'ease-in' ? raw * raw
+    : easing === 'ease-out' ? 1 - (1 - raw) ** 2
+      : easing === 'ease-in-out' ? raw < 0.5 ? 2 * raw * raw : 1 - ((-2 * raw + 2) ** 2) / 2
+        : raw;
   const lerp = field => left[field] + (right[field] - left[field]) * t;
   let delta = (right.rotation - left.rotation) % 360;
   if (delta > 180) delta -= 360;

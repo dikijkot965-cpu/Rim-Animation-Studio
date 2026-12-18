@@ -28,9 +28,10 @@ function normalizeTrack<T extends { frame: number }>(keys: readonly T[], isValid
   return [...keys].sort((a, b) => a.frame - b.frame);
 }
 
-const finiteCharacterTransform = (key: Pick<Keyframe, 'x' | 'y' | 'rotation' | 'scaleX' | 'scaleY'>): boolean =>
+const finiteCharacterTransform = (key: Pick<Keyframe, 'x' | 'y' | 'rotation' | 'scaleX' | 'scaleY' | 'easing'>): boolean =>
   [key.x, key.y, key.rotation].every(value => Number.isFinite(value) && Math.abs(value) <= 100_000) &&
-  [key.scaleX, key.scaleY].every(value => Number.isFinite(value) && Math.abs(value) <= 100);
+  [key.scaleX, key.scaleY].every(value => Number.isFinite(value) && Math.abs(value) <= 100) &&
+  (key.easing === undefined || ['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing));
 
 export function interpolateKeyframes(keys: Keyframe[], frame: number): Omit<Keyframe, 'id' | 'frame'> | null {
   if (!Array.isArray(keys) || keys.length === 0) return null;
@@ -43,7 +44,7 @@ export function interpolateKeyframes(keys: Keyframe[], frame: number): Omit<Keyf
   if (at >= last.frame) return { x: last.x, y: last.y, rotation: last.rotation, scaleX: last.scaleX, scaleY: last.scaleY };
   const right = ordered.findIndex(key => key.frame >= at);
   const a = ordered[right - 1], b = ordered[right];
-  const t = clamp01((at - a.frame) / (b.frame - a.frame));
+  const t = applyEasing((at - a.frame) / (b.frame - a.frame), a.easing ?? 'linear');
   const lerp = (x: number, y: number) => x + (y - x) * t;
   let delta = (b.rotation - a.rotation) % 360;
   if (delta > 180) delta -= 360;

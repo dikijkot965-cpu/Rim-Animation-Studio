@@ -96,3 +96,6 @@ Example payload:
   "easing": "ease-in-out"
 }
 ```
+
+
+Character transform keyframes support the same four easing modes as object and camera tracks. Easing belongs to the left/start key and shapes the segment leading to the next key. The browser evaluator, headless Node renderer and project schema validate the same easing vocabulary; unknown values are rejected rather than silently treated as linear.
