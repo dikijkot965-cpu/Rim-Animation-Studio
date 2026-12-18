@@ -617,12 +617,12 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   assert.match(duplicateTransform.content[0].text, /already exists/);
   const motionBlock = value('studio_animate_transform', {
     name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
-    expectedSha256: transform.sha256, startFrame: 22, durationFrames: 6,
+    expectedSha256: transform.sha256, startFrame: 19, durationFrames: 4,
     from: { x: 100, y: 200, rotation: 15, scaleX: 1, scaleY: 1 },
     to: { x: 180, y: 220, rotation: 0, scaleX: 1.1, scaleY: 1.1 }, easing: 'ease-in-out',
   });
   assert.equal(motionBlock.keyframes.length, 2);
-  assert.equal(motionBlock.endFrame, 28);
+  assert.equal(motionBlock.endFrame, 23);
   read = value('studio_read_project', { name: 'character.rimanim' });
   assert.equal(read.project.characters[0].name, 'Кот — revised');
   assert.equal(read.project.characters[0].locked, true);
