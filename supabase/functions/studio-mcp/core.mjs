@@ -14,6 +14,30 @@ const MAX_PROJECT_BYTES = 16 * 1024 * 1024;
 const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}\.rimanim$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
+function applyTimelineRangeEdit(keys,args,durationFrames,createId) {
+  if(args.fromFrame>args.toFrame)throw new Error('fromFrame must not exceed toFrame');
+  if(args.toFrame>durationFrames)throw new Error('Timeline source range exceeds scene duration');
+  const selected=keys.filter(key=>key.frame>=args.fromFrame&&key.frame<=args.toFrame);
+  if(!selected.length)throw new Error('No keyframes exist inside the selected frame range');
+  if(args.operation==='shift'&&!Number.isInteger(args.offsetFrames))throw new Error('shift requires integer offsetFrames');
+  if(args.operation==='scale'&&(!Number.isFinite(args.scaleFactor)||args.scaleFactor<0.01||args.scaleFactor>100))throw new Error('scale requires scaleFactor from 0.01 to 100');
+  if(args.operation==='copy'&&(!Number.isInteger(args.targetFrame)||args.targetFrame<1||args.targetFrame>durationFrames))throw new Error('copy requires targetFrame inside the scene duration');
+  if(args.operation==='delete')return {keys:keys.filter(key=>key.frame<args.fromFrame||key.frame>args.toFrame),affected:selected.length,inserted:0,deleted:selected.length};
+  const moved=selected.map(key=>{
+    const frame=args.operation==='shift'?key.frame+args.offsetFrames:args.operation==='scale'?args.fromFrame+Math.round((key.frame-args.fromFrame)*args.scaleFactor):args.targetFrame+(key.frame-args.fromFrame);
+    if(!Number.isInteger(frame)||frame<1||frame>durationFrames)throw new Error('Timeline edit would move a keyframe outside scene duration');
+    return {...key,frame,...(args.operation==='copy'?{id:createId()}: {})};
+  });
+  const movedFrames=new Set();for(const key of moved){if(movedFrames.has(key.frame))throw new Error('Timeline edit maps multiple keyframes to the same frame');movedFrames.add(key.frame);}
+  const copy=args.operation==='copy';
+  let base=copy?[...keys]:keys.filter(key=>!selected.includes(key));
+  const collisions=base.filter(key=>movedFrames.has(key.frame)&&!(copy&&selected.includes(key)));
+  if(collisions.length&&!args.replaceExisting)throw new Error('Timeline edit collides with existing keyframes; set replaceExisting=true to replace destination keys');
+  if(args.replaceExisting)base=base.filter(key=>!movedFrames.has(key.frame)||(copy&&selected.includes(key)));
+  const result=[...base,...moved].sort((a,b)=>a.frame-b.frame);
+  if(result.length>1000)throw new Error('Timeline track would exceed the 1,000-keyframe limit');
+  return {keys:result,affected:selected.length,inserted:moved.length,deleted:copy?0:selected.length};
+}
 function evaluateCharacterPoseAtFrame(character, instance, requestedFrame, durationFrames) {
   const rig=character?.skeleton;if(!rig?.bones?.length)throw new Error('Character DNA has no skeleton rig');
   if(!Number.isInteger(requestedFrame)||requestedFrame<1||requestedFrame>durationFrames)throw new Error('Pose evaluation frame must be inside the scene duration');
@@ -56,6 +80,7 @@ export const MCP_TOOLS = [
   { name: 'studio_set_character_lock', description: 'Explicitly lock or unlock Character DNA with an expected previous lock state.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, expectedLocked: { type: 'boolean' }, locked: { type: 'boolean' } }, required: ['name','characterId','expectedSha256','expectedLocked','locked'], additionalProperties: false } },
   { name: 'studio_add_character_to_scene', description: 'Add an existing Character DNA record to a scene as an animatable instance.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, instanceName: { type: 'string', minLength: 1, maxLength: 120 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 } }, required: ['name','sceneId','characterId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_remove_character_instance', description: 'Remove a scene instance without deleting the Character DNA record.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','instanceId','expectedSha256'], additionalProperties: false } },
+  { name: 'studio_batch_edit_character_timeline', description: 'Apply a bounded shift, time-scale, copy or delete operation to a character transform track, pose track or both. Frame ranges are inclusive; collisions require replaceExisting.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, track: { type: 'string', enum: ['transform','pose','both'] }, operation: { type: 'string', enum: ['shift','scale','copy','delete'] }, fromFrame: { type: 'integer', minimum: 1, maximum: 10800 }, toFrame: { type: 'integer', minimum: 1, maximum: 10800 }, offsetFrames: { type: 'integer', minimum: -10800, maximum: 10800 }, scaleFactor: { type: 'number', minimum: 0.01, maximum: 100 }, targetFrame: { type: 'integer', minimum: 1, maximum: 10800 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','track','operation','fromFrame','toFrame'], additionalProperties: false } },
   { name: 'studio_upsert_character_pose_keyframe', description: 'Create or replace a skeleton pose keyframe, validating bone IDs and per-bone rotation limits. Character DNA Lock does not freeze animation.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, pose: { type: 'object' }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','frame','pose'], additionalProperties: false } },
   { name: 'studio_upsert_character_transform_keyframe', description: 'Create or replace a character instance transform keyframe while preserving Character DNA Lock.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','frame','x','y','rotation','scaleX','scaleY'], additionalProperties: false } },
 
@@ -628,6 +653,14 @@ async function callTool(client, userId, name, args) {
         if(index>=0&&args.replaceExisting!==true)throw new Error('Pose keyframe already exists; set replaceExisting=true to replace it');
         const previous=index>=0?keys[index]:null,keyframe={id:previous?.id??crypto.randomUUID(),frame:args.frame,pose,...(args.easing??previous?.easing?{easing:args.easing??previous.easing}:{})};
         if(index>=0)keys[index]=keyframe;else keys.push(keyframe);instance.poseKeyframes=keys.sort((a,b)=>a.frame-b.frame);return {keyframe};
+      });
+    case 'studio_batch_edit_character_timeline':
+      return await mutateProject(client,userId,args,project=>{
+        const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+        const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
+        const tracks=args.track==='both'?['transform','pose']:[args.track],trackResults={};
+        for(const track of tracks){const field=track==='transform'?'keyframes':'poseKeyframes',before=instance[field]??[];const edit=applyTimelineRangeEdit(before,args,scene.durationFrames,()=>crypto.randomUUID());instance[field]=edit.keys;trackResults[track]=edit;}
+        return {sceneId:scene.id,instanceId:instance.id,trackResults};
       });
     case 'studio_upsert_character_pose_keyframe':
       return await mutateProject(client, userId, args, project => {
