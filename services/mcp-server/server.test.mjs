@@ -1050,6 +1050,24 @@ test('MCP HTTP supports distinct read-only and write-capable credentials', async
     headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
   });
+  const listTools = token => fetch(base + '/mcp', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }),
+  });
+
+  const readToolListResponse = await listTools(readToken);
+  assert.equal(readToolListResponse.status, 200);
+  const readToolNames = (await readToolListResponse.json()).result.tools.map(tool => tool.name);
+  assert.ok(readToolNames.includes('studio_list_projects'), 'read-only discovery includes read tools');
+  assert.ok(readToolNames.includes('studio_read_project'), 'read-only discovery includes project reads');
+  assert.ok(!readToolNames.includes('studio_write_project'), 'read-only discovery hides project mutations');
+  assert.ok(!readToolNames.includes('render_job_retry'), 'read-only discovery hides render mutations');
+
+  const writeToolListResponse = await listTools(writeToken);
+  assert.equal(writeToolListResponse.status, 200);
+  const writeToolNames = (await writeToolListResponse.json()).result.tools.map(tool => tool.name);
+  assert.ok(writeToolNames.includes('studio_write_project'), 'write credentials discover write tools');
 
   const readAllowed = await call(readToken, 'studio_list_projects');
   assert.equal(readAllowed.status, 200, 'read-only credentials can invoke project listing');
