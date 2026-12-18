@@ -108,7 +108,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 63);
+  assert.equal(MCP_TOOLS.length, 64);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
@@ -116,6 +116,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_timeline'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_evaluate_character_pose'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_set_character_pose_by_name'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_batch_edit_character_timeline'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_get_frame'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_get_frames'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_update_character_mesh'));
@@ -171,7 +172,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 63);
+  assert.equal(listed.result.tools.length, 64);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
@@ -358,6 +359,15 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(saved.keyframe.pose.root, 20);
   const between = await call('studio_evaluate_character_pose', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, frame: 15 });
   assert.equal(between.poseByBoneName.Root, 32.5);
+  saved = await call('studio_batch_edit_character_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, track: 'pose', operation: 'copy', fromFrame: 12, toFrame: 12, targetFrame: 20 });
+  assert.equal(saved.trackResults.pose.inserted, 1);
+  saved = await call('studio_batch_edit_character_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, track: 'pose', operation: 'shift', fromFrame: 20, toFrame: 20, offsetFrames: 1 });
+  assert.equal(saved.trackResults.pose.keys.find(key => key.frame === 21).frame, 21);
+  saved = await call('studio_batch_edit_character_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, track: 'pose', operation: 'scale', fromFrame: 12, toFrame: 18, scaleFactor: 2 });
+  assert.ok(saved.trackResults.pose.keys.some(key => key.frame === 24));
+  saved = await call('studio_batch_edit_character_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, track: 'pose', operation: 'delete', fromFrame: 21, toFrame: 21 });
+  assert.equal(saved.trackResults.pose.deleted, 1);
+  await fail('studio_batch_edit_character_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, track: 'pose', operation: 'shift', fromFrame: 1, toFrame: 3, offsetFrames: 1 }, /No keyframes exist/);
   saved = await call('studio_set_character_lock', {
     name: 'episode.rimanim', characterId: character.id, expectedSha256: saved.sha256,
     expectedLocked: false, locked: true,
