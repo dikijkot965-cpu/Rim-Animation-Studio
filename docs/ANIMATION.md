@@ -99,3 +99,10 @@ Example payload:
 
 
 Character transform keyframes support the same four easing modes as object and camera tracks. Easing belongs to the left/start key and shapes the segment leading to the next key. The browser evaluator, headless Node renderer and project schema validate the same easing vocabulary; unknown values are rejected rather than silently treated as linear.
+
+
+## High-level camera follow
+
+`studio_camera_follow` generates a camera track for one character instance over an inclusive frame range. It samples the range start and end plus every character transform key inside the range, placing camera centers at the evaluated character positions. Optional zoom, rotation and easing settings are applied consistently to the generated keys.
+
+Existing camera keys inside the requested range are protected by default. `replaceExisting=true` replaces only keys in that range and preserves all outside camera animation. The helper validates the target instance, scene bounds, camera numeric limits and the 1,000-key ceiling; the MCP mutation uses the current project SHA-256 and stores a recoverable revision.

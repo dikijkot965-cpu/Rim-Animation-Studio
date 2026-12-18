@@ -636,3 +636,25 @@ test('remote MCP creates revision-guarded high-level character transform blocks'
   const read = await call('studio_read_project', { name: 'animate.rimanim' });
   assert.deepEqual(read.project.scenes[0].characters[0].keyframes.map(key => key.frame), [1, 10, 22]);
 });
+
+test('remote MCP creates a revision-guarded camera-follow track from character motion', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-55555555-5555-4555-8555-555555555555';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => { const response = await handleMcpMessage(client, userId, request(name, args)); assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text); return JSON.parse(response.result.content[0].text); };
+  const fail = async (name, args = {}, pattern) => { const response = await handleMcpMessage(client, userId, request(name, args)); assert.equal(response.result?.isError, true); if (pattern) assert.match(response.result.content[0].text, pattern); };
+  const project = validProject(); project.id = 'camera-follow-project';
+  project.characters = [{ id: 'dna-1', name: 'Test Character', description: '', palette: ['#000000'], locked: true, referenceAssetIds: [], proportions: { headScale: 1, torsoScale: 1, limbScale: 1 }, appearance: { hair: '', eyes: '', clothing: '', accessories: [] } }];
+  project.scenes[0].durationFrames = 48;
+  project.scenes[0].characters = [{ id: 'instance-1', characterId: 'dna-1', name: 'Test Character', keyframes: [{ id: 'base-1', frame: 1, x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1 }, { id: 'base-48', frame: 48, x: 480, y: 240, rotation: 0, scaleX: 1, scaleY: 1 }] }];
+  const created = await call('studio_write_project', { name: 'camera.rimanim', project });
+  const tool = MCP_TOOLS.find(item => item.name === 'studio_camera_follow'); assert.ok(tool);
+  const args = { name: 'camera.rimanim', sceneId: 'scene-1', instanceId: 'instance-1', expectedSha256: created.sha256, startFrame: 10, endFrame: 22, zoom: 1.4, easing: 'ease-in-out' };
+  assert.doesNotThrow(() => validateArgs(tool, args));
+  const followed = await call('studio_camera_follow', args);
+  assert.equal(followed.keyframes.length, 2); assert.equal(followed.keyframes[0].frame, 10); assert.equal(followed.keyframes[1].frame, 22); assert.equal(followed.keyframes[0].zoom, 1.4);
+  await fail('studio_camera_follow', { ...args, expectedSha256: followed.sha256 }, /already contains keyframes/);
+  const replaced = await call('studio_camera_follow', { ...args, expectedSha256: followed.sha256, replaceExisting: true }); assert.equal(replaced.replacedKeyframes, 2);
+  const read = await call('studio_read_project', { name: 'camera.rimanim' }); assert.deepEqual(read.project.scenes[0].camera.keyframes.map(key => key.frame), [10, 22]);
+});

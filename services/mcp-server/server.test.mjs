@@ -138,7 +138,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 72, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 73, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
@@ -211,6 +211,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_upsert_character_pose_keyframe'));
   assert.ok(names.includes('studio_upsert_character_transform_keyframe'));
   assert.ok(names.includes('studio_animate_transform'));
+  assert.ok(names.includes('studio_camera_follow'));
+  assert.equal(isReadOnlyTool('studio_camera_follow'), false);
   assert.equal(isReadOnlyTool('studio_animate_transform'), false);
   assert.ok(names.includes('studio_list_project_revisions'));
   assert.ok(names.includes('studio_restore_project_revision'));

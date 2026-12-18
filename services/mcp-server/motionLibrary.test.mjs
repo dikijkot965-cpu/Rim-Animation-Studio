@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, validateMotionClip, animateTransformOnProject } from '../../src/animation/motionLibrary.mjs';
+import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, validateMotionClip, animateTransformOnProject, cameraFollowOnProject } from '../../src/animation/motionLibrary.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
 
 const now = '2026-12-08T00:00:00.000Z';
@@ -156,4 +156,21 @@ test('animateTransformOnProject creates a bounded deterministic transform block 
     from: { x: NaN, y: 1, rotation: 0, scaleX: 1, scaleY: 1 },
     to: { x: 2, y: 2, rotation: 0, scaleX: 1, scaleY: 1 },
   }), /finite number/);
+});
+
+test('cameraFollowOnProject samples character transform boundaries, preserves outside keys and protects collisions', () => {
+  const original = fixture();
+  const followed = cameraFollowOnProject(original, 'scene-1', 'instance-1', { startFrame: 4, endFrame: 40, zoom: 1.5 });
+  assert.equal(original.scenes[0].camera, undefined, 'input project remains immutable');
+  const camera = followed.project.scenes[0].camera;
+  assert.deepEqual(camera.keyframes.map(key => key.frame), [4, 40]);
+  assert.equal(camera.keyframes[0].x, 100);
+  assert.equal(camera.keyframes[1].x, 200);
+  assert.equal(camera.keyframes[0].zoom, 1.5);
+  assert.equal(followed.replacedKeyframes, 0);
+  assert.throws(() => cameraFollowOnProject(followed.project, 'scene-1', 'instance-1', { startFrame: 4, endFrame: 40 }), /already contains keyframes/);
+  const replaced = cameraFollowOnProject(followed.project, 'scene-1', 'instance-1', { startFrame: 4, endFrame: 40, replaceExisting: true });
+  assert.equal(replaced.replacedKeyframes, 2);
+  assert.deepEqual(replaced.project.scenes[0].camera.keyframes.map(key => key.frame), [4, 40]);
+  assert.throws(() => cameraFollowOnProject(original, 'scene-1', 'instance-1', { startFrame: 40, endFrame: 49 }), /exceeds the target scene duration/);
 });

@@ -201,3 +201,44 @@ export function animateTransformOnProject(project, sceneId, instanceId, options)
   const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
   return { project: updated, sceneId, instanceId, startFrame, endFrame, durationFrames, easing: easingMode, keyframes: [startKey, endKey], replacedKeyframes: collisions.length };
 }
+
+/**
+ * Build a camera track that follows one character at transform-key boundaries.
+ */
+export function cameraFollowOnProject(project, sceneId, instanceId, options) {
+  const current = validateProject(project);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Camera follow options must be an object');
+  const { startFrame, endFrame } = options;
+  if (!Number.isInteger(startFrame) || startFrame < 1 || startFrame > 10800) throw new Error('Camera follow startFrame must be an integer from 1 to 10,800');
+  if (!Number.isInteger(endFrame) || endFrame <= startFrame || endFrame > 10800) throw new Error('Camera follow endFrame must be an integer greater than startFrame and no greater than 10,800');
+  const scene = current.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  if (endFrame > scene.durationFrames) throw new Error('Camera follow endFrame exceeds the target scene duration');
+  const instanceIndex = scene.characters.findIndex(item => item.id === instanceId);
+  if (instanceIndex < 0) throw new Error('Character instance not found in the target scene');
+  if (!current.characters.some(item => item.id === scene.characters[instanceIndex].characterId)) throw new Error('Character DNA not found for the target instance');
+  const instance = scene.characters[instanceIndex];
+  const camera = scene.camera ?? { x: current.settings.width / 2, y: current.settings.height / 2, zoom: 1, rotation: 0 };
+  const zoom = assertFinite(options.zoom ?? camera.zoom ?? 1, 'Camera follow zoom', 0.1, 8);
+  const rotation = assertFinite(options.rotation ?? camera.rotation ?? 0, 'Camera follow rotation', -360, 360);
+  const easingModes = ['linear', 'ease-in', 'ease-out', 'ease-in-out'];
+  if (options.easing !== undefined && !easingModes.includes(options.easing)) throw new Error('Unsupported camera follow easing');
+  const sourceKeys = [...(instance.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
+  const sampleFrames = [...new Set([startFrame, ...sourceKeys.filter(key => key.frame > startFrame && key.frame < endFrame).map(key => key.frame), endFrame])].sort((a, b) => a - b);
+  if (sampleFrames.length > 1000) throw new Error('Camera follow would create more than 1,000 keyframes');
+  const fallback = { x: current.settings.width * (0.32 + instanceIndex * 0.24), y: current.settings.height * 0.72, rotation: 0, scaleX: 1, scaleY: 1 };
+  const inRange = key => key.frame >= startFrame && key.frame <= endFrame;
+  const existing = camera.keyframes ?? [];
+  const collisions = existing.filter(inRange);
+  if (collisions.length && options.replaceExisting !== true) throw new Error('Camera track already contains keyframes in the requested follow range; set replaceExisting=true to replace them');
+  const retained = existing.filter(key => !inRange(key));
+  if (retained.length + sampleFrames.length > 1000) throw new Error('Camera track would exceed the 1,000-keyframe limit');
+  const cameraKeys = sampleFrames.map(frame => {
+    const transform = evaluateTransform(sourceKeys, frame, fallback);
+    const source = [...sourceKeys].reverse().find(key => key.frame <= frame);
+    return { id: createId(), frame, x: transform.x, y: transform.y, zoom, rotation, easing: options.easing ?? source?.easing ?? 'linear' };
+  });
+  scene.camera = { ...camera, keyframes: [...retained, ...cameraKeys].sort((a, b) => a.frame - b.frame) };
+  const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
+  return { project: updated, sceneId, instanceId, startFrame, endFrame, keyframes: cameraKeys, replacedKeyframes: collisions.length };
+}
