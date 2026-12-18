@@ -138,7 +138,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 66, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 70, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
@@ -166,6 +166,14 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_read_scene'));
   assert.ok(names.includes('studio_read_character'));
   assert.ok(names.includes('studio_read_character_mesh'));
+  assert.ok(names.includes('studio_read_character_rig'));
+  assert.ok(names.includes('studio_read_character_timeline'));
+  assert.ok(names.includes('studio_evaluate_character_pose'));
+  assert.ok(names.includes('studio_set_character_pose_by_name'));
+  assert.equal(isReadOnlyTool('studio_read_character_rig'), true);
+  assert.equal(isReadOnlyTool('studio_read_character_timeline'), true);
+  assert.equal(isReadOnlyTool('studio_evaluate_character_pose'), true);
+  assert.equal(isReadOnlyTool('studio_set_character_pose_by_name'), false);
   assert.ok(names.includes('studio_update_character_mesh'));
   assert.equal(isReadOnlyTool('studio_read_character_mesh'), true);
   assert.equal(isReadOnlyTool('studio_update_character_mesh'), false);
