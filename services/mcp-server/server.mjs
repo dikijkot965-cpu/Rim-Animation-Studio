@@ -1461,7 +1461,11 @@ export function createMcpHttpServer(options = {}) {
       // Invocation is still independently guarded above; this keeps discovery aligned
       // with the same least-privilege boundary.
       if (role === 'read' && message?.method === 'tools/list' && Array.isArray(response.result?.tools)) {
-        response.result.tools = response.result.tools.filter(tool => isReadOnlyTool(tool.name));
+        const visibleTools = response.result.tools.filter(tool => isReadOnlyTool(tool.name));
+        response.result.tools = visibleTools;
+        if (response.result._meta && typeof response.result._meta === 'object') {
+          response.result._meta.registryVersion = getMcpRegistryVersion(visibleTools, SERVER_VERSION);
+        }
       }
       return httpJson(res, 200, response);
     } catch (error) {
