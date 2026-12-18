@@ -108,10 +108,14 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 59);
+  assert.equal(MCP_TOOLS.length, 63);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_rig'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_timeline'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_evaluate_character_pose'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_set_character_pose_by_name'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_get_frame'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_get_frames'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_update_character_mesh'));
@@ -124,6 +128,9 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.toolCount, MCP_TOOLS.length);
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_create_drawing_object'));
   assert.ok(catalog.featureDomains.includes('frame-exposure'));
+  assert.ok(catalog.featureDomains.includes('character-rig'));
+  assert.ok(catalog.featureDomains.includes('character-pose'));
+  assert.ok(catalog.featureDomains.includes('timeline-readback'));
 });
 
 test('remote MCP bundles stay byte-identical to their source dependencies', async () => {
@@ -164,7 +171,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 59);
+  assert.equal(listed.result.tools.length, 63);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
@@ -337,6 +344,20 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     expectedSha256: added.sha256, frame: 12, pose: { root: 45 },
   });
   assert.equal(saved.keyframe.pose.root, 45);
+  const rig = await call('studio_read_character_rig', { name: 'episode.rimanim', characterId: character.id });
+  assert.equal(rig.rootBoneId, 'root');
+  assert.equal(rig.bones[0].name, 'Root');
+  assert.equal(rig.bones[0].minRotation, -90);
+  const timeline = await call('studio_read_character_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id });
+  assert.equal(timeline.poseKeyCount, 1);
+  assert.deepEqual(timeline.poseKeyframes.map(key => key.frame), [12]);
+  const evaluated = await call('studio_evaluate_character_pose', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, frame: 12 });
+  assert.equal(evaluated.poseByBoneName.Root, 45);
+  await fail('studio_set_character_pose_by_name', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, frame: 18, poseByBoneName: { Missing: 0 } }, /Unknown bone name/);
+  saved = await call('studio_set_character_pose_by_name', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, frame: 18, poseByBoneName: { Root: 20 } });
+  assert.equal(saved.keyframe.pose.root, 20);
+  const between = await call('studio_evaluate_character_pose', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, frame: 15 });
+  assert.equal(between.poseByBoneName.Root, 32.5);
   saved = await call('studio_set_character_lock', {
     name: 'episode.rimanim', characterId: character.id, expectedSha256: saved.sha256,
     expectedLocked: false, locked: true,
