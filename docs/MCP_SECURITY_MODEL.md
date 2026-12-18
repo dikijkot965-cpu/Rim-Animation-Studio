@@ -9,7 +9,7 @@
 
 ## Local HTTP transport credentials
 
-The local stateless HTTP transport supports distinct read-only, write-capable and admin bearer credentials. A read-only credential is restricted in two places: `tools/call` rejects every tool outside the explicit read-only allowlist, and `tools/list` exposes only that same allowlist. Tool discovery is therefore consistent with execution permissions; hiding a tool is not used as a substitute for the server-side invocation check.
+The local stateless HTTP transport supports distinct read-only, write-capable and admin bearer credentials. A read-only credential is restricted in two places: `tools/call` rejects every tool outside the explicit read-only allowlist, and `tools/list` exposes only that same allowlist. Tool discovery is therefore consistent with execution permissions; hiding a tool is not used as a substitute for the server-side invocation check. The registry fingerprint is recalculated from the visible subset, so read and write clients do not share a misleading cache version.
 
 Regression coverage: `npm run test:mcp` verifies that read credentials can discover and invoke read tools, cannot discover write tools, and are still denied if they attempt a write directly. Write credentials retain the full registry and write access.
 
