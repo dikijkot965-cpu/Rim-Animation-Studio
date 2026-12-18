@@ -162,11 +162,13 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 57);
+  assert.equal(listed.result.tools.length, 59);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_read_character_mesh'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_frame'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_frames'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_update_character_mesh'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_scene_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_render'));
@@ -524,6 +526,7 @@ test('remote MCP raster cel tools support RGBA authoring, visual readback and pi
     const textBlock=response.result.content.find(item=>item.type==='text');
     const value=textBlock?JSON.parse(textBlock.text):{};
     value._hasImage=response.result.content.some(item=>item.type==='image');
+    value._imageCount=response.result.content.filter(item=>item.type==='image').length;
     return value;
   };
   const fail = async (name,args,pattern) => {
@@ -544,8 +547,13 @@ test('remote MCP raster cel tools support RGBA authoring, visual readback and pi
   const duplicate=await call('studio_duplicate_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,sourceFrame:2,targetFrame:3,expectedSha256:fill.sha256});assert.equal(duplicate.cel.frame,3);
   const read=await call('studio_read_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:cel.cel.id});
   assert.equal(read.format,'rgba8');assert.equal(read.data.length,1368);
-  const frame=await call('studio_render_frame_readback',{name:'raster-edge.rimanim',sceneId:'scene-1',frame:2});
-  assert.equal(frame._hasImage,true);assert.equal(frame.width,16);assert.ok(frame.rgbaSha256);
+  const pngFrame=await call('studio_get_frame',{name:'raster-edge.rimanim',sceneId:'scene-1',frame:2});
+  assert.equal(pngFrame._hasImage,true);assert.equal(pngFrame.width,16);assert.ok(pngFrame.pngSha256);assert.equal(pngFrame.rgbaBase64,undefined);
+  const range=await call('studio_get_frames',{name:'raster-edge.rimanim',sceneId:'scene-1',fromFrame:1,toFrame:5,step:2});
+  assert.equal(range._imageCount,3);assert.deepEqual(range.frames.map(item=>item.frame),[1,3,5]);
+  await fail('studio_get_frames',{name:'raster-edge.rimanim',sceneId:'scene-1',fromFrame:1,toFrame:12},/8-frame limit/);
+  const frame=await call('studio_render_frame_readback',{name:'raster-edge.rimanim',sceneId:'scene-1',frame:2,includeRgba:true});
+  assert.equal(frame._hasImage,true);assert.equal(frame.width,16);assert.ok(frame.rgbaSha256);assert.ok(frame.rgbaBase64);
   const diff=await call('studio_pixel_diff',{width:16,height:16,expectedRgba:frame.rgbaBase64,actualRgba:frame.rgbaBase64});
   assert.equal(diff.exact,true);assert.equal(diff.mismatchPixels,0);
   const locked=await call('studio_update_layer',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,expectedSha256:duplicate.sha256,patch:{locked:true}});

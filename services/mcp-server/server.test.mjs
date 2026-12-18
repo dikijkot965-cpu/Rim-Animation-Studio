@@ -138,13 +138,17 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 64, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 66, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
   assert.ok(names.includes('studio_register_asset'));
   assert.ok(names.includes('studio_list_assets'));
   assert.ok(names.includes('studio_read_asset'));
+  assert.ok(names.includes('studio_get_frame'));
+  assert.ok(names.includes('studio_get_frames'));
+  assert.equal(isReadOnlyTool('studio_get_frame'), true);
+  assert.equal(isReadOnlyTool('studio_get_frames'), true);
   assert.ok(names.includes('studio_set_scene_asset'));
   assert.ok(names.includes('studio_set_character_reference_asset'));
   assert.equal(isReadOnlyTool('studio_list_assets'), true);
@@ -208,6 +212,37 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('render_job_retry'));
   assert.ok(names.includes('render_job_cancel'));
   for (const tool of mcpTools) assert.equal(tool.inputSchema.additionalProperties, false);
+});
+
+test('local MCP returns PNG frames and bounded multi-frame readback without default RGBA payloads', async t => {
+  const name = 'frame-readback-' + process.pid + '.rimanim';
+  const path = safeProjectPath(name);
+  await mkdir(dirname(path), { recursive: true });
+  const project = validProject({
+    settings: { width: 16, height: 16, fps: 24 },
+    scenes: [{ id: 'scene-valid', name: 'Frame Readback', durationFrames: 12, background: '#ffffff', layers: [], characters: [] }],
+  });
+  await writeFile(path, JSON.stringify(project));
+  t.after(async () => { await rm(path, { force: true }); });
+
+  const single = await callTool('studio_get_frame', { name, sceneId: 'scene-valid', frame: 2 });
+  assert.equal(single.frame, 2);
+  assert.equal(single.width, 16);
+  assert.ok(single.pngBase64.length > 0);
+  assert.ok(single.pngSha256);
+  assert.equal(single.rgbaBase64, undefined, 'full RGBA is not included by default');
+
+  const explicitRgba = await callTool('studio_render_frame_readback', { name, sceneId: 'scene-valid', frame: 2, includeRgba: true });
+  assert.equal(Buffer.from(explicitRgba.rgbaBase64, 'base64').length, 16 * 16 * 4);
+
+  const range = await callTool('studio_get_frames', { name, sceneId: 'scene-valid', fromFrame: 1, toFrame: 5, step: 2 });
+  assert.deepEqual(range.frames.map(frame => frame.frame), [1, 3, 5]);
+  assert.ok(range.frames.every(frame => frame.pngBase64 && frame.pngSha256));
+  assert.equal(range.frameCount, 3);
+
+  await assert.rejects(callTool('studio_get_frames', { name, sceneId: 'scene-valid', fromFrame: 1, toFrame: 12 }), /8-frame limit/);
+  await assert.rejects(callTool('studio_get_frames', { name, sceneId: 'scene-valid', fromFrame: 6, toFrame: 4 }), /fromFrame must not exceed toFrame/);
+  await assert.rejects(callTool('studio_get_frame', { name, sceneId: 'scene-valid', frame: 13 }), /Frame exceeds scene duration/);
 });
 
 test('local MCP reads and atomically updates weighted character meshes with revision and lock guards', async t => {

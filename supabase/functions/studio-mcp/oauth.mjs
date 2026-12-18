@@ -87,6 +87,8 @@ const READ_TOOLS = new Set([
   'studio_task_status',
   'studio_read_raster_cel',
   'studio_render_frame_readback',
+  'studio_get_frame',
+  'studio_get_frames',
   'studio_pixel_diff',
 ]);
 const RENDER_TOOLS = new Set([

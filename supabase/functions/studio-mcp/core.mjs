@@ -48,7 +48,9 @@ export const MCP_TOOLS = [
   { name: 'studio_fill_raster_cel', description: 'Four-connected flood fill with optional per-channel color tolerance.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},x:{type:'integer',minimum:0},y:{type:'integer',minimum:0},color:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:255}},tolerance:{type:'integer',minimum:0,maximum:255}},required:['name','sceneId','layerId','celId','expectedSha256','x','y','color'],additionalProperties:false } },
 { name: 'studio_duplicate_raster_cel', description: 'Duplicate an independent raster cel to another exact frame, preserving its pixel data and source frame.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},sourceFrame:{type:'integer',minimum:1,maximum:10800},targetFrame:{type:'integer',minimum:1,maximum:10800},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},replaceExisting:{type:'boolean'}},required:['name','sceneId','layerId','sourceFrame','targetFrame','expectedSha256'],additionalProperties:false } },
   { name: 'studio_delete_raster_cel', description: 'Delete one raster cel from an unlocked layer.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}},required:['name','sceneId','layerId','celId','expectedSha256'],additionalProperties:false } },
-  { name: 'studio_render_frame_readback', description: 'Render one exact frame and return native PNG image content plus RGBA readback and hashes.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},frame:{type:'integer',minimum:1,maximum:10800}},required:['name','sceneId','frame'],additionalProperties:false } },
+  { name: 'studio_get_frame', description: 'Render one exact scene frame and return it as a native PNG image with dimensions and hashes. RGBA pixels are opt-in for small frames.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},frame:{type:'integer',minimum:1,maximum:10800},includeRgba:{type:'boolean'}},required:['name','sceneId','frame'],additionalProperties:false } },
+  { name: 'studio_get_frames', description: 'Render a bounded frame range as native PNG image blocks. At most 8 frames and 3.5 MiB total PNG data are returned per call.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},fromFrame:{type:'integer',minimum:1,maximum:10800},toFrame:{type:'integer',minimum:1,maximum:10800},step:{type:'integer',minimum:1,maximum:10800}},required:['name','sceneId','fromFrame','toFrame'],additionalProperties:false } },
+  { name: 'studio_render_frame_readback', description: 'Legacy alias for one-frame PNG readback; raw RGBA is opt-in and limited to 1 MiB.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},frame:{type:'integer',minimum:1,maximum:10800},includeRgba:{type:'boolean'}},required:['name','sceneId','frame'],additionalProperties:false } },
   { name: 'studio_pixel_diff', description: 'Compare two same-sized RGBA frame buffers and report mismatch pixels/ratio, max channel difference, MAE and per-channel MAE.', inputSchema: { type:'object',properties:{width:{type:'integer',minimum:1,maximum:3840},height:{type:'integer',minimum:1,maximum:2160},expectedRgba:{type:'string',maxLength:11184812},actualRgba:{type:'string',maxLength:11184812}},required:['width','height','expectedRgba','actualRgba'],additionalProperties:false } },
   { name: 'studio_create_layer', description: 'Create a new editable layer in an owned scene.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerName: { type: 'string', minLength: 1, maxLength: 120 }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','layerName','expectedSha256'], additionalProperties: false } },
   { name: 'studio_create_drawing_object', description: 'Create a vector drawing cel in an unlocked layer. Optional inclusive frameStart/frameEnd bounds control its timeline exposure; omitted bounds preserve full-scene visibility.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, kind: { type: 'string', enum: ['rect','ellipse','path','image'] }, assetId: { type: 'string', minLength: 1, maxLength: 120 }, x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 0, maximum: 100000 }, height: { type: 'number', minimum: 0, maximum: 100000 }, stroke: { type: 'string', maxLength: 64 }, fill: { type: 'string', maxLength: 64 }, strokeWidth: { type: 'number', minimum: 0, maximum: 1000 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, frameStart: { type: 'integer', minimum: 1, maximum: 10800 }, frameEnd: { type: 'integer', minimum: 1, maximum: 10800 }, points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } } }, required: ['name','sceneId','layerId','expectedSha256','kind','x','y','width','height'], additionalProperties: false } },
@@ -256,7 +258,7 @@ async function callTool(client, userId, name, args) {
   validateArgs(definition, args);
   switch (name) {
     case 'studio_capabilities':
-      return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureDomains: ['projects','assets','characters','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','pixel-diff','ai-director','quality-control','motion-library','durable-tasks'] };
+      return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureDomains: ['projects','assets','characters','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks'] };
     case 'studio_project_summary': {
       const current = await currentProject(client, userId, args.name);
       if (!current) throw new Error('Project not found');
@@ -665,13 +667,35 @@ async function callTool(client, userId, name, args) {
         const index=(layer.rasterCels??[]).findIndex(item=>item.id===args.celId);if(index<0)throw new Error('Raster cel not found');
         const [deleted]=layer.rasterCels.splice(index,1);projectSchema.parse(project);return {sceneId:scene.id,layerId:layer.id,deletedCelId:deleted.id};
       });
+    case 'studio_get_frame':
     case 'studio_render_frame_readback': {
       const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');
       const scene=current.project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
       if(args.frame>scene.durationFrames)throw new Error('Frame exceeds scene duration');
       const rendered=renderSceneFramePng(current.project,scene,args.frame);
+      if(rendered.png.length>3_500_000)throw new Error('PNG frame exceeds the 3.5 MiB MCP response budget; reduce project dimensions or use a render job');
       const rgbaBinary=atob(rendered.rgba),rgbaBytes=new Uint8Array(rgbaBinary.length);for(let i=0;i<rgbaBinary.length;i++)rgbaBytes[i]=rgbaBinary.charCodeAt(i);
-      return {frame:rendered.frame,width:rendered.width,height:rendered.height,objectCount:rendered.objectCount,rasterOperations:rendered.rasterOperations,pngBase64:rendered.png.toString('base64'),rgbaBase64:rendered.rgba,rgbaSha256:await sha256Hex(rgbaBytes),pngSha256:await sha256Hex(rendered.png),projectSha256:current.revision.sha256};
+      if(args.includeRgba===true&&rendered.png.length+rgbaBytes.byteLength>3_500_000)throw new Error('Combined PNG and RGBA payload exceeds the 3.5 MiB MCP response budget; request PNG only');
+      const result={frame:rendered.frame,width:rendered.width,height:rendered.height,objectCount:rendered.objectCount,rasterOperations:rendered.rasterOperations,pngBase64:rendered.png.toString('base64'),rgbaSha256:await sha256Hex(rgbaBytes),pngSha256:await sha256Hex(rendered.png),projectSha256:current.revision.sha256};
+      if(args.includeRgba===true){if(rgbaBytes.byteLength>1024*1024)throw new Error('Optional RGBA readback is limited to 1 MiB; request the PNG image without includeRgba');result.rgbaBase64=rendered.rgba;}
+      return result;
+    }
+    case 'studio_get_frames': {
+      const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');
+      const scene=current.project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      const step=args.step??1;
+      if(args.fromFrame>args.toFrame)throw new Error('fromFrame must not exceed toFrame');
+      if(args.toFrame>scene.durationFrames)throw new Error('toFrame exceeds scene duration');
+      const count=Math.floor((args.toFrame-args.fromFrame)/step)+1;
+      if(count>8)throw new Error('Frame range exceeds the 8-frame limit; increase step or split the request');
+      const frames=[];let totalPngBytes=0;
+      for(let frame=args.fromFrame;frame<=args.toFrame;frame+=step){
+        const rendered=renderSceneFramePng(current.project,scene,frame);
+        totalPngBytes+=rendered.png.length;
+        if(totalPngBytes>3_500_000)throw new Error('Frame range exceeds the 3.5 MiB total PNG response budget; increase step or split the request');
+        frames.push({frame:rendered.frame,width:rendered.width,height:rendered.height,objectCount:rendered.objectCount,rasterOperations:rendered.rasterOperations,pngBase64:rendered.png.toString('base64'),pngSha256:await sha256Hex(rendered.png)});
+      }
+      return {sceneId:scene.id,fromFrame:args.fromFrame,toFrame:args.toFrame,step,frameCount:frames.length,totalPngBytes,projectSha256:current.revision.sha256,frames};
     }
     case 'studio_pixel_diff': return diffRgbaFrames(args.width,args.height,args.expectedRgba,args.actualRgba);
     case 'studio_create_layer':
@@ -894,12 +918,17 @@ export async function handleMcpMessage(client, userId, message) {
             { type: 'text', text: JSON.stringify({ sha256: result.sha256, asset: metadata }) },
           ], isError: false } };
         }
-        if (name === 'studio_render_frame_readback' && result?.pngBase64) {
+        if ((name === 'studio_get_frame' || name === 'studio_render_frame_readback') && result?.pngBase64) {
           const { pngBase64, ...metadata } = result;
           return { jsonrpc: '2.0', id, result: { content: [
             { type: 'image', data: pngBase64, mimeType: 'image/png' },
             { type: 'text', text: JSON.stringify(metadata) },
           ], isError: false } };
+        }
+        if (name === 'studio_get_frames' && Array.isArray(result?.frames)) {
+          const content = result.frames.map(({ pngBase64, ...frame }) => ({ type: 'image', data: pngBase64, mimeType: 'image/png' }));
+          content.push({ type: 'text', text: JSON.stringify({ ...result, frames: result.frames.map(({ pngBase64, ...frame }) => frame) }) });
+          return { jsonrpc: '2.0', id, result: { content, isError: false } };
         }
         return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(result) }], isError: false } };
       } catch (error) {

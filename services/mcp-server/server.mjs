@@ -427,7 +427,9 @@ const tools = [
   { name: 'studio_fill_raster_cel', description: 'Four-connected flood fill with optional per-channel color tolerance.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},x:{type:'integer',minimum:0},y:{type:'integer',minimum:0},color:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:255}},tolerance:{type:'integer',minimum:0,maximum:255}},required:['name','sceneId','layerId','celId','expectedSha256','x','y','color'],additionalProperties:false } },
 { name: 'studio_duplicate_raster_cel', description: 'Duplicate an independent raster cel to another exact frame, preserving its pixel data and source frame.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},sourceFrame:{type:'integer',minimum:1,maximum:10800},targetFrame:{type:'integer',minimum:1,maximum:10800},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},replaceExisting:{type:'boolean'}},required:['name','sceneId','layerId','sourceFrame','targetFrame','expectedSha256'],additionalProperties:false } },
   { name: 'studio_delete_raster_cel', description: 'Delete one raster cel from an unlocked layer.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}},required:['name','sceneId','layerId','celId','expectedSha256'],additionalProperties:false } },
-  { name: 'studio_render_frame_readback', description: 'Render one exact frame and return native PNG image content plus RGBA readback and hashes.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},frame:{type:'integer',minimum:1,maximum:10800}},required:['name','sceneId','frame'],additionalProperties:false } },
+  { name: 'studio_get_frame', description: 'Render one exact scene frame and return it as a native PNG image with dimensions and hashes. RGBA pixels are opt-in for small frames.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},frame:{type:'integer',minimum:1,maximum:10800},includeRgba:{type:'boolean'}},required:['name','sceneId','frame'],additionalProperties:false } },
+  { name: 'studio_get_frames', description: 'Render a bounded frame range as native PNG image blocks. At most 8 frames and 3.5 MiB total PNG data are returned per call.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},fromFrame:{type:'integer',minimum:1,maximum:10800},toFrame:{type:'integer',minimum:1,maximum:10800},step:{type:'integer',minimum:1,maximum:10800}},required:['name','sceneId','fromFrame','toFrame'],additionalProperties:false } },
+  { name: 'studio_render_frame_readback', description: 'Legacy alias for one-frame PNG readback; raw RGBA is opt-in and limited to 1 MiB.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},frame:{type:'integer',minimum:1,maximum:10800},includeRgba:{type:'boolean'}},required:['name','sceneId','frame'],additionalProperties:false } },
   { name: 'studio_pixel_diff', description: 'Compare two same-sized RGBA frame buffers and report mismatch pixels/ratio, max channel difference, MAE and per-channel MAE.', inputSchema: { type:'object',properties:{width:{type:'integer',minimum:1,maximum:3840},height:{type:'integer',minimum:1,maximum:2160},expectedRgba:{type:'string',maxLength:11184812},actualRgba:{type:'string',maxLength:11184812}},required:['width','height','expectedRgba','actualRgba'],additionalProperties:false } },
   { name: 'studio_upsert_object_keyframe', description: 'Add or explicitly replace one isolated vector-object keyframe; signed scale values support mirroring.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: -100, maximum: 100 }, scaleY: { type: 'number', minimum: -100, maximum: 100 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','expectedSha256','frame','x','y','rotation','scaleX','scaleY','opacity'], additionalProperties: false } },
   { name: 'studio_update_layer', description: 'Update the name, visibility, opacity, z-order or lock state of one scene layer. Requires the latest project SHA-256.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, patch: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 120 }, visible: { type: 'boolean' }, locked: { type: 'boolean' }, opacity: { type: 'number', minimum: 0, maximum: 1 }, zIndex: { type: 'number', minimum: -100000, maximum: 100000 } }, additionalProperties: false } }, required: ['name','sceneId','layerId','expectedSha256','patch'], additionalProperties: false } },
@@ -503,6 +505,8 @@ const READ_ONLY_TOOLS = new Set([
   'studio_read_asset',
   'studio_read_raster_cel',
   'studio_render_frame_readback',
+  'studio_get_frame',
+  'studio_get_frames',
   'studio_pixel_diff',
   'render_queue_list',
   'render_job_status',
@@ -560,7 +564,7 @@ async function callToolUnlocked(name, args = {}) {
   validateToolInput(args, definition.inputSchema);
   switch (name) {
     case 'studio_capabilities':
-      return { server: 'RIM Studio Local MCP', transport: 'stdio-or-streamable-http', registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION), toolCount: tools.length, tools: tools.map(tool => ({ name: tool.name, description: tool.description })), featureDomains: ['projects','assets','characters','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','distributed-rendering'] };
+      return { server: 'RIM Studio Local MCP', transport: 'stdio-or-streamable-http', registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION), toolCount: tools.length, tools: tools.map(tool => ({ name: tool.name, description: tool.description })), featureDomains: ['projects','assets','characters','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','distributed-rendering'] };
     case 'studio_list_projects':
       return await projectFiles();
     case 'studio_list_assets': {
@@ -819,11 +823,35 @@ async function callToolUnlocked(name, args = {}) {
       const index=(layer.rasterCels??[]).findIndex(item=>item.id===args.celId);if(index<0)throw new Error('Raster cel not found');layer.rasterCels.splice(index,1);
       return {...(await commitProjectMutation(args.name,bytes,path,validateProject(project))),sceneId:scene.id,layerId:layer.id,deletedCelId:args.celId};
     }
+    case 'studio_get_frame':
     case 'studio_render_frame_readback': {
       const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
       const project=validateProject(JSON.parse(await readFile(path,'utf8'))),scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
-      if(args.frame>scene.durationFrames)throw new Error('Frame exceeds scene duration');const rendered=renderSceneFramePng(project,scene,args.frame);
-      return {frame:rendered.frame,width:rendered.width,height:rendered.height,objectCount:rendered.objectCount,rasterOperations:rendered.rasterOperations,pngBase64:rendered.png.toString('base64'),rgbaBase64:rendered.rgba,rgbaSha256:digest(Buffer.from(rendered.rgba,'base64')),pngSha256:digest(rendered.png)};
+      if(args.frame>scene.durationFrames)throw new Error('Frame exceeds scene duration');
+      const rendered=renderSceneFramePng(project,scene,args.frame);
+      if(rendered.png.length>3_500_000)throw new Error('PNG frame exceeds the 3.5 MiB MCP response budget; reduce project dimensions or use a render job');
+      const rgbaBytes=Buffer.from(rendered.rgba,'base64');
+      if(args.includeRgba===true&&rendered.png.length+rgbaBytes.length>3_500_000)throw new Error('Combined PNG and RGBA payload exceeds the 3.5 MiB MCP response budget; request PNG only');
+      const result={frame:rendered.frame,width:rendered.width,height:rendered.height,objectCount:rendered.objectCount,rasterOperations:rendered.rasterOperations,pngBase64:rendered.png.toString('base64'),rgbaSha256:digest(rgbaBytes),pngSha256:digest(rendered.png)};
+      if(args.includeRgba===true){if(rgbaBytes.length>1024*1024)throw new Error('Optional RGBA readback is limited to 1 MiB; request the PNG image without includeRgba');result.rgbaBase64=rendered.rgba;}
+      return result;
+    }
+    case 'studio_get_frames': {
+      const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
+      const project=validateProject(JSON.parse(await readFile(path,'utf8'))),scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      const step=args.step??1;
+      if(args.fromFrame>args.toFrame)throw new Error('fromFrame must not exceed toFrame');
+      if(args.toFrame>scene.durationFrames)throw new Error('toFrame exceeds scene duration');
+      const count=Math.floor((args.toFrame-args.fromFrame)/step)+1;
+      if(count>8)throw new Error('Frame range exceeds the 8-frame limit; increase step or split the request');
+      const frames=[];let totalPngBytes=0;
+      for(let frame=args.fromFrame;frame<=args.toFrame;frame+=step){
+        const rendered=renderSceneFramePng(project,scene,frame);
+        totalPngBytes+=rendered.png.length;
+        if(totalPngBytes>3_500_000)throw new Error('Frame range exceeds the 3.5 MiB total PNG response budget; increase step or split the request');
+        frames.push({frame:rendered.frame,width:rendered.width,height:rendered.height,objectCount:rendered.objectCount,rasterOperations:rendered.rasterOperations,pngBase64:rendered.png.toString('base64'),pngSha256:digest(rendered.png)});
+      }
+      return {sceneId:scene.id,fromFrame:args.fromFrame,toFrame:args.toFrame,step,frameCount:frames.length,totalPngBytes,frames};
     }
     case 'studio_pixel_diff': return diffRgbaFrames(args.width,args.height,args.expectedRgba,args.actualRgba);
     case 'studio_create_drawing_object': {
@@ -1344,12 +1372,17 @@ async function dispatch(message) {
           { type: 'text', text: JSON.stringify({ asset: metadata }) },
         ], isError: false } };
       }
-      if (params.name === 'studio_render_frame_readback' && value?.pngBase64) {
+      if ((params.name === 'studio_get_frame' || params.name === 'studio_render_frame_readback') && value?.pngBase64) {
         const { pngBase64, ...metadata } = value;
         return { jsonrpc: '2.0', id, result: { content: [
           { type: 'image', data: pngBase64, mimeType: 'image/png' },
           { type: 'text', text: JSON.stringify(metadata) },
         ], isError: false } };
+      }
+      if (params.name === 'studio_get_frames' && Array.isArray(value?.frames)) {
+        const content = value.frames.map(({ pngBase64, ...frame }) => ({ type: 'image', data: pngBase64, mimeType: 'image/png' }));
+        content.push({ type: 'text', text: JSON.stringify({ ...value, frames: value.frames.map(({ pngBase64, ...frame }) => frame) }) });
+        return { jsonrpc: '2.0', id, result: { content, isError: false } };
       }
       return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: false } };
     } catch (error) {
