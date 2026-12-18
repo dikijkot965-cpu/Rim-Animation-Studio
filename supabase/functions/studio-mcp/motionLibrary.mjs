@@ -153,3 +153,51 @@ export function applyMotionClipToProject(project, sceneId, instanceId, clipId, s
   if (poseTrack.length) instance.poseKeyframes = nextPose.sort((a, b) => a.frame - b.frame);
   return validateProject({ ...current, updatedAt: new Date().toISOString() });
 }
+/**
+ * Create a deterministic two-key transform block for one character instance.
+ * Frames are one-based; durationFrames is the distance from the start key to
+ * the end key, so a duration of 24 occupies [startFrame, startFrame + 24].
+ */
+export function animateTransformOnProject(project, sceneId, instanceId, options) {
+  const current = validateProject(project);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Transform animation options must be an object');
+  const { startFrame, durationFrames, from, to } = options;
+  if (!Number.isInteger(startFrame) || startFrame < 1 || startFrame > 10800) throw new Error('Transform startFrame must be an integer from 1 to 10,800');
+  if (!Number.isInteger(durationFrames) || durationFrames < 1 || durationFrames > 10800) throw new Error('Transform durationFrames must be an integer from 1 to 10,800');
+  const endFrame = startFrame + durationFrames;
+  const scene = current.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  if (endFrame > scene.durationFrames) throw new Error('Transform animation end frame exceeds the target scene duration');
+  const instance = scene.characters.find(item => item.id === instanceId);
+  if (!instance) throw new Error('Character instance not found in the target scene');
+  if (!current.characters.some(item => item.id === instance.characterId)) throw new Error('Character DNA not found for the target instance');
+  const easingModes = ['linear', 'ease-in', 'ease-out', 'ease-in-out'];
+  const easingMode = options.easing ?? 'linear';
+  if (!easingModes.includes(easingMode)) throw new Error('Unsupported transform easing; use linear, ease-in, ease-out or ease-in-out');
+  const normalize = (value, label) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(label + ' must be a transform object');
+    const allowed = ['x', 'y', 'rotation', 'scaleX', 'scaleY'];
+    for (const key of Object.keys(value)) if (!allowed.includes(key)) throw new Error(label + ' contains unsupported field: ' + key);
+    for (const key of allowed) if (typeof value[key] !== 'number' || !Number.isFinite(value[key])) throw new Error(label + '.' + key + ' must be a finite number');
+    return {
+      x: assertFinite(value.x, label + '.x', -100000, 100000),
+      y: assertFinite(value.y, label + '.y', -100000, 100000),
+      rotation: assertFinite(value.rotation, label + '.rotation', -360000, 360000),
+      scaleX: assertFinite(value.scaleX, label + '.scaleX', -100, 100),
+      scaleY: assertFinite(value.scaleY, label + '.scaleY', -100, 100),
+    };
+  };
+  const fromTransform = normalize(from, 'from');
+  const toTransform = normalize(to, 'to');
+  const existing = instance.keyframes ?? [];
+  const inRange = key => key.frame >= startFrame && key.frame <= endFrame;
+  const collisions = existing.filter(inRange);
+  if (collisions.length && options.replaceExisting !== true) throw new Error('Character transform track already contains keyframes in the requested animation range; set replaceExisting=true to replace them');
+  const retained = existing.filter(key => !inRange(key));
+  if (retained.length + 2 > 1000) throw new Error('Animated transform track would exceed the 1,000-keyframe limit');
+  const startKey = { id: createId(), frame: startFrame, ...fromTransform, easing: easingMode };
+  const endKey = { id: createId(), frame: endFrame, ...toTransform };
+  instance.keyframes = [...retained, startKey, endKey].sort((a, b) => a.frame - b.frame);
+  const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
+  return { project: updated, sceneId, instanceId, startFrame, endFrame, durationFrames, easing: easingMode, keyframes: [startKey, endKey], replacedKeyframes: collisions.length };
+}

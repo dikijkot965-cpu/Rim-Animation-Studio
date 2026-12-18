@@ -210,6 +210,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_upsert_object_keyframe'));
   assert.ok(names.includes('studio_upsert_character_pose_keyframe'));
   assert.ok(names.includes('studio_upsert_character_transform_keyframe'));
+  assert.ok(names.includes('studio_animate_transform'));
+  assert.equal(isReadOnlyTool('studio_animate_transform'), false);
   assert.ok(names.includes('studio_list_project_revisions'));
   assert.ok(names.includes('studio_restore_project_revision'));
   assert.ok(names.includes('studio_write_project'));

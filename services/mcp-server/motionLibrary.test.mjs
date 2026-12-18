@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, validateMotionClip } from '../../src/animation/motionLibrary.mjs';
+import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, validateMotionClip, animateTransformOnProject } from '../../src/animation/motionLibrary.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
 
 const now = '2026-12-08T00:00:00.000Z';
@@ -116,4 +116,44 @@ test('deleting a motion clip leaves already-applied animation intact', () => {
   assert.deepEqual(deleted.motionLibrary, []);
   assert.ok(deleted.scenes[0].characters[0].keyframes.some(key => key.frame === 5));
   assert.throws(() => deleteMotionClip(deleted, 'walk-cycle'), /not found/);
+});
+
+test('animateTransformOnProject creates a bounded deterministic transform block and protects existing ranges', () => {
+  const original = fixture();
+  const result = animateTransformOnProject(original, 'scene-1', 'instance-1', {
+    startFrame: 5, durationFrames: 12,
+    from: { x: 100, y: 200, rotation: 0, scaleX: 1, scaleY: 1 },
+    to: { x: 220, y: 260, rotation: 90, scaleX: 1.5, scaleY: 1 },
+    easing: 'ease-in-out',
+  });
+  assert.equal(original.scenes[0].characters[0].keyframes.length, 3, 'input project remains immutable');
+  const keys = result.project.scenes[0].characters[0].keyframes;
+  assert.deepEqual(keys.map(key => key.frame), [1, 4, 5, 17, 40]);
+  assert.equal(keys.find(key => key.frame === 5).easing, 'ease-in-out');
+  assert.equal(keys.find(key => key.frame === 17).x, 220);
+  assert.equal(result.endFrame, 17);
+  assert.equal(result.replacedKeyframes, 0);
+  assert.throws(() => animateTransformOnProject(result.project, 'scene-1', 'instance-1', {
+    startFrame: 5, durationFrames: 12,
+    from: { x: 1, y: 1, rotation: 0, scaleX: 1, scaleY: 1 },
+    to: { x: 2, y: 2, rotation: 0, scaleX: 1, scaleY: 1 },
+  }), /already contains keyframes/);
+  const replaced = animateTransformOnProject(result.project, 'scene-1', 'instance-1', {
+    startFrame: 5, durationFrames: 12,
+    from: { x: 1, y: 1, rotation: 0, scaleX: 1, scaleY: 1 },
+    to: { x: 2, y: 2, rotation: 0, scaleX: 1, scaleY: 1 },
+    replaceExisting: true,
+  });
+  assert.equal(replaced.replacedKeyframes, 2);
+  assert.deepEqual(replaced.project.scenes[0].characters[0].keyframes.map(key => key.frame), [1, 4, 5, 17, 40]);
+  assert.throws(() => animateTransformOnProject(original, 'scene-1', 'instance-1', {
+    startFrame: 40, durationFrames: 9,
+    from: { x: 1, y: 1, rotation: 0, scaleX: 1, scaleY: 1 },
+    to: { x: 2, y: 2, rotation: 0, scaleX: 1, scaleY: 1 },
+  }), /exceeds the target scene duration/);
+  assert.throws(() => animateTransformOnProject(original, 'scene-1', 'instance-1', {
+    startFrame: 5, durationFrames: 1,
+    from: { x: NaN, y: 1, rotation: 0, scaleX: 1, scaleY: 1 },
+    to: { x: 2, y: 2, rotation: 0, scaleX: 1, scaleY: 1 },
+  }), /finite number/);
 });

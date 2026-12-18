@@ -61,3 +61,38 @@ Run:
 This suite covers camera forward/inverse transforms, camera keyframe interpolation, character transform and pose parity between browser and Node, malformed/oversized tracks, timeline navigation and virtualization, deterministic scene ordering, large-scene evaluation and one-based duration bounds.
 
 Run `npm run test:all` for the full regression suite, including browser Canvas versus Node PNG parity. A passing math suite does not replace the Pixel-Diff browser/export test.
+
+
+## High-level character transform blocks
+
+`studio_animate_transform` creates a deterministic two-key transform segment for a character instance. The caller supplies explicit `from` and `to` transforms (`x`, `y`, `rotation`, `scaleX`, `scaleY`), a one-based `startFrame`, and `durationFrames`. The end key is written at `startFrame + durationFrames`; the interval is inclusive. Supported easing modes are `linear`, `ease-in`, `ease-out` and `ease-in-out`, applied from the start key toward the end key.
+
+The operation validates scene bounds, finite transform values, character identity and the 1,000-key track ceiling. Existing keys inside the inclusive interval are rejected by default. `replaceExisting=true` explicitly replaces only keys in that interval; all outside keys are preserved. Writes require the current project SHA-256 and are revision-snapshotted by the MCP mutation layer. This helper is intentionally explicit rather than inferring a start pose from a potentially sparse or discontinuous track.
+
+Example payload:
+
+```json
+{
+  "name": "episode.rimanim",
+  "sceneId": "scene-1",
+  "instanceId": "character-instance-1",
+  "expectedSha256": "<current-64-character-project-sha256>",
+  "startFrame": 48,
+  "durationFrames": 24,
+  "from": {
+    "x": 240,
+    "y": 720,
+    "rotation": 0,
+    "scaleX": 1,
+    "scaleY": 1
+  },
+  "to": {
+    "x": 720,
+    "y": 720,
+    "rotation": 0,
+    "scaleX": 1,
+    "scaleY": 1
+  },
+  "easing": "ease-in-out"
+}
+```

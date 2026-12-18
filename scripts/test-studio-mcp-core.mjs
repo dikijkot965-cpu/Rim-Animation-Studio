@@ -596,3 +596,41 @@ test('remote MCP raster cel tools support RGBA authoring, visual readback and pi
   assert.equal(deleted.deletedCelId,cel.cel.id);
   const deletedCopy=await call('studio_delete_raster_cel',{name:'raster-edge.rimanim',sceneId:'scene-1',layerId:layer.layer.id,celId:duplicate.cel.id,expectedSha256:deleted.sha256});assert.equal(deletedCopy.deletedCelId,duplicate.cel.id);
 });
+
+test('remote MCP creates revision-guarded high-level character transform blocks', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-44444444-4444-4444-8444-444444444444';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text);
+    return JSON.parse(response.result.content[0].text);
+  };
+  const fail = async (name, args = {}, pattern) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, true);
+    if (pattern) assert.match(response.result.content[0].text, pattern);
+  };
+  const project = validProject();
+  project.id = 'animate-transform-project';
+  project.characters = [{ id: 'dna-1', name: 'Test Character', description: '', palette: ['#000000'], locked: true, referenceAssetIds: [], proportions: { headScale: 1, torsoScale: 1, limbScale: 1 }, appearance: { hair: '', eyes: '', clothing: '', accessories: [] } }];
+  project.scenes[0].durationFrames = 48;
+  project.scenes[0].characters = [{ id: 'instance-1', characterId: 'dna-1', name: 'Test Character', keyframes: [{ id: 'base-1', frame: 1, x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1 }] }];
+  const created = await call('studio_write_project', { name: 'animate.rimanim', project });
+  const tool = MCP_TOOLS.find(item => item.name === 'studio_animate_transform');
+  assert.ok(tool);
+  const args = { name: 'animate.rimanim', sceneId: 'scene-1', instanceId: 'instance-1', expectedSha256: created.sha256, startFrame: 10, durationFrames: 12, from: { x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1 }, to: { x: 300, y: 240, rotation: 45, scaleX: 1.2, scaleY: 1.2 }, easing: 'ease-in-out' };
+  assert.doesNotThrow(() => validateArgs(tool, args));
+  assert.throws(() => validateArgs(tool, { ...args, to: { ...args.to, extra: true } }), /Unknown argument/);
+  const animated = await call('studio_animate_transform', args);
+  assert.equal(animated.startFrame, 10);
+  assert.equal(animated.endFrame, 22);
+  assert.equal(animated.keyframes.length, 2);
+  assert.equal(animated.keyframes[0].easing, 'ease-in-out');
+  await fail('studio_animate_transform', { ...args, expectedSha256: animated.sha256 }, /already contains keyframes/);
+  const replaced = await call('studio_animate_transform', { ...args, expectedSha256: animated.sha256, replaceExisting: true });
+  assert.equal(replaced.replacedKeyframes, 2);
+  const read = await call('studio_read_project', { name: 'animate.rimanim' });
+  assert.deepEqual(read.project.scenes[0].characters[0].keyframes.map(key => key.frame), [1, 10, 22]);
+});
