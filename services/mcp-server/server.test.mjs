@@ -1058,7 +1058,11 @@ test('MCP HTTP supports distinct read-only and write-capable credentials', async
 
   const readToolListResponse = await listTools(readToken);
   assert.equal(readToolListResponse.status, 200);
-  const readToolNames = (await readToolListResponse.json()).result.tools.map(tool => tool.name);
+  const readToolListPayload = await readToolListResponse.json();
+  const readToolNames = readToolListPayload.result.tools.map(tool => tool.name);
+  assert.equal(readToolListPayload.result._meta.registryVersion,
+    getMcpRegistryVersion(readToolListPayload.result.tools, '0.2.0'),
+    'read-only registry fingerprint describes the scoped tool list');
   assert.ok(readToolNames.includes('studio_list_projects'), 'read-only discovery includes read tools');
   assert.ok(readToolNames.includes('studio_read_project'), 'read-only discovery includes project reads');
   assert.ok(!readToolNames.includes('studio_write_project'), 'read-only discovery hides project mutations');
@@ -1066,8 +1070,11 @@ test('MCP HTTP supports distinct read-only and write-capable credentials', async
 
   const writeToolListResponse = await listTools(writeToken);
   assert.equal(writeToolListResponse.status, 200);
-  const writeToolNames = (await writeToolListResponse.json()).result.tools.map(tool => tool.name);
+  const writeToolListPayload = await writeToolListResponse.json();
+  const writeToolNames = writeToolListPayload.result.tools.map(tool => tool.name);
   assert.ok(writeToolNames.includes('studio_write_project'), 'write credentials discover write tools');
+  assert.notEqual(readToolListPayload.result._meta.registryVersion, writeToolListPayload.result._meta.registryVersion,
+    'read and write credentials receive distinct registry fingerprints');
 
   const readAllowed = await call(readToken, 'studio_list_projects');
   assert.equal(readAllowed.status, 200, 'read-only credentials can invoke project listing');
