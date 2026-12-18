@@ -108,10 +108,12 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 57);
+  assert.equal(MCP_TOOLS.length, 59);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_get_frame'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_get_frames'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_update_character_mesh'));
   assert.notEqual(getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), getMcpRegistryVersion(MCP_TOOLS.slice(1), '0.5.0'), 'registry fingerprint must change when a tool is added');
   const initialized = await handleMcpMessage(null, 'user-1', { jsonrpc: '2.0', id: 2, method: 'initialize', params: {} });
