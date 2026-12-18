@@ -138,7 +138,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 71, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 72, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
@@ -615,6 +615,14 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   });
   assert.equal(duplicateTransform.isError, true);
   assert.match(duplicateTransform.content[0].text, /already exists/);
+  const motionBlock = value('studio_animate_transform', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: transform.sha256, startFrame: 22, durationFrames: 6,
+    from: { x: 100, y: 200, rotation: 15, scaleX: 1, scaleY: 1 },
+    to: { x: 180, y: 220, rotation: 0, scaleX: 1.1, scaleY: 1.1 }, easing: 'ease-in-out',
+  });
+  assert.equal(motionBlock.keyframes.length, 2);
+  assert.equal(motionBlock.endFrame, 28);
   read = value('studio_read_project', { name: 'character.rimanim' });
   assert.equal(read.project.characters[0].name, 'Кот — revised');
   assert.equal(read.project.characters[0].locked, true);
