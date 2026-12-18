@@ -1457,6 +1457,12 @@ export function createMcpHttpServer(options = {}) {
         res.writeHead(202, { 'cache-control': 'no-store' });
         return res.end();
       }
+      // A read credential must not discover write-capable tools through tools/list.
+      // Invocation is still independently guarded above; this keeps discovery aligned
+      // with the same least-privilege boundary.
+      if (role === 'read' && message?.method === 'tools/list' && Array.isArray(response.result?.tools)) {
+        response.result.tools = response.result.tools.filter(tool => isReadOnlyTool(tool.name));
+      }
       return httpJson(res, 200, response);
     } catch (error) {
       return httpJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
