@@ -101,7 +101,7 @@ test('MCP raster cel lifecycle, pixel edit, readback and pixel diff', async t =>
   assert.equal(Buffer.from(stored.data, 'base64').length, 16 * 16 * 4);
   assert.ok(Buffer.from(stored.data, 'base64').some((value, index) => index % 4 === 0 && value === 255));
 
-  const frame = invoke(6, 'studio_render_frame_readback', { name: 'raster-test.rimanim', sceneId: 'scene-1', frame: 2 });
+  const frame = invoke(6, 'studio_render_frame_readback', { name: 'raster-test.rimanim', sceneId: 'scene-1', frame: 2, includeRgba: true });
   assert.equal(frame.width, 16);
   assert.equal(frame.height, 16);
   assert.equal(frame._hasImage, true, 'frame readback is returned as native MCP image content');

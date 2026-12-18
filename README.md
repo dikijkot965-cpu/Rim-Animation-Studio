@@ -36,7 +36,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Node.js headless PNG rendering, including procedural character rigs and weighted mesh deformation
 - Project-to-video pipeline: the trusted distributed worker validates an immutable cloud `.rimanim` snapshot, rasterizes frames with the shared Node.js renderer, encodes MP4/H.264 with FFmpeg, and publishes a private checksum-addressed artifact
 - Durable single-worker render jobs with on-disk manifests, restart reconciliation, retry, cancellation, quotas and retention
-- Full Node MCP server with 64 local tools, local stdio and stateless Streamable HTTP transports
+- Full Node MCP server with 71 local tools, local stdio and stateless Streamable HTTP transports
 - Remote Grok MCP video-export preflight (`studio_validate_video_export`) for render profile, visible content, Character DNA references and animation-track checks
 - MCP project read/write with the same full Zod schema as the editor, SHA-256 optimistic concurrency, per-project serialized mutations, immutable revisions and restore
 - AI Director scene-plan creation; MCP Character DNA creation and scene instancing, layer/vector-object creation, layer metadata controls, object geometry/style patches, isolated object and camera keyframes, and scoped object/instance deletion, SVG/MP4 rendering and render-job lifecycle
@@ -83,7 +83,7 @@ The production-quality and cloud/distributed-execution milestone is documented i
 
 ## Production deployment status (2026-12-10)
 
-- Supabase `studio-mcp`: the last recorded production deployment on 2026-12-10 was ACTIVE at version 15 with 26 tools. The current `main` source defines 57 remote MCP tool registry entries before per-token scope filtering; do not assume production is synchronized until an explicit deployment and public-endpoint verification confirm it. Authentication remains a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
+- Supabase `studio-mcp`: the last recorded production deployment on 2026-12-10 was ACTIVE at version 15 with 26 tools. The current `main` source defines 64 remote MCP tool registry entries before per-token scope filtering; do not assume production is synchronized until an explicit deployment and public-endpoint verification confirm it. Authentication remains a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
 - Supabase `studio-render`: ACTIVE, version 6; gateway JWT verification enabled, user ownership checked inside the function.
 - Supabase production migration history: 12 migrations, including source-frame cleanup tracking, owner-scoped artifact deletion and a private render-bucket MIME allowlist (`image/png`, `video/mp4`).
 - Latest validation run for the current `main` batch is pending; no passing CI result is claimed until GitHub Actions completes the test, build and container-render stages.
