@@ -40,6 +40,18 @@ Compositor ordering is ascending z-index, then ascending source order. When z-in
 - `studio_set_character_pose_by_name` writes a pose keyframe using exact bone names. Names are matched case-insensitively after trimming. Duplicate names are rejected as ambiguous; use the existing ID-based pose tool for those rigs. Joint limits and project revision guards remain enforced.
 - Readback tools require `studio:read`; pose authoring requires `studio:write`.
 
+
+## Batch character timeline editing
+
+`studio_batch_edit_character_timeline` edits the transform track, pose track or both for one scene instance. The source range is inclusive. Supported operations are:
+
+- `shift`: move selected keys by integer `offsetFrames`.
+- `scale`: scale selected frame offsets relative to `fromFrame` using `scaleFactor`.
+- `copy`: duplicate the selected range to `targetFrame`; copied keys receive new IDs.
+- `delete`: remove selected keys.
+
+Every operation checks scene bounds, duplicate target frames and the 1,000-key limit. Existing destination keys cause an error unless `replaceExisting=true`; copy cannot overlap its source range. Writes require the current project SHA-256 and create a recoverable project snapshot.
+
 ## Regression coverage
 
 Run:
