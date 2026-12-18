@@ -693,6 +693,7 @@ async function callTool(client, userId, name, args) {
     case 'studio_animate_transform':
       return await mutateProject(client, userId, args, project => {
         const result = animateTransformOnProject(project, args.sceneId, args.instanceId, args);
+        Object.assign(project, result.project);
         return { sceneId: result.sceneId, instanceId: result.instanceId, startFrame: result.startFrame, endFrame: result.endFrame, durationFrames: result.durationFrames, easing: result.easing, keyframes: result.keyframes, replacedKeyframes: result.replacedKeyframes };
       });
 
