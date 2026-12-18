@@ -159,7 +159,8 @@ function applyTimelineRangeEdit(keys,args,durationFrames,createId) {
   const movedFrames=new Set();for(const key of moved){if(movedFrames.has(key.frame))throw new Error('Timeline edit maps multiple keyframes to the same frame');movedFrames.add(key.frame);}
   const copy=args.operation==='copy';
   let base=copy?[...keys]:keys.filter(key=>!selected.includes(key));
-  const collisions=base.filter(key=>movedFrames.has(key.frame)&&!(copy&&selected.includes(key)));
+  if(copy&&selected.some(key=>movedFrames.has(key.frame)))throw new Error('copy destination overlaps source range');
+  const collisions=base.filter(key=>movedFrames.has(key.frame));
   if(collisions.length&&!args.replaceExisting)throw new Error('Timeline edit collides with existing keyframes; set replaceExisting=true to replace destination keys');
   if(args.replaceExisting)base=base.filter(key=>!movedFrames.has(key.frame)||(copy&&selected.includes(key)));
   const result=[...base,...moved].sort((a,b)=>a.frame-b.frame);
