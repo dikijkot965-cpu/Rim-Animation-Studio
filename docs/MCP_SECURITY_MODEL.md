@@ -7,6 +7,12 @@
 - Supabase service-role credentials remain inside the Edge Function environment. They must never be exposed to the editor, MCP client, project JSON, logs or tool results.
 - Project and task access is scoped to the authenticated RIM account owner. Client-supplied owner IDs are not authorization evidence.
 
+## Local HTTP transport credentials
+
+The local stateless HTTP transport supports distinct read-only, write-capable and admin bearer credentials. A read-only credential is restricted in two places: `tools/call` rejects every tool outside the explicit read-only allowlist, and `tools/list` exposes only that same allowlist. Tool discovery is therefore consistent with execution permissions; hiding a tool is not used as a substitute for the server-side invocation check.
+
+Regression coverage: `npm run test:mcp` verifies that read credentials can discover and invoke read tools, cannot discover write tools, and are still denied if they attempt a write directly. Write credentials retain the full registry and write access.
+
 ## Remote OAuth permissions
 
 The remote endpoint publishes 55 tools from `MCP_TOOLS` in `supabase/functions/studio-mcp/core.mjs`. OAuth scope registration is derived directly from that live registry in `oauth.mjs`: read and render tools are explicit allowlists; every other registered tool defaults to `studio:write`. This means a new core tool appears automatically without a second manually maintained write list, while unknown tools that are not in the core registry remain denied.
