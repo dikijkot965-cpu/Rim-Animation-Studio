@@ -625,6 +625,12 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   });
   assert.equal(motionBlock.keyframes.length, 2);
   assert.equal(motionBlock.endFrame, 23);
+  const followedCamera = value('studio_camera_follow', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: motionBlock.sha256, startFrame: 1, endFrame: 23, zoom: 1.2,
+  });
+  assert.ok(followedCamera.keyframes.length >= 2);
+  assert.equal(followedCamera.keyframes[0].zoom, 1.2);
   read = value('studio_read_project', { name: 'character.rimanim' });
   assert.equal(read.project.characters[0].name, 'Кот — revised');
   assert.equal(read.project.characters[0].locked, true);
