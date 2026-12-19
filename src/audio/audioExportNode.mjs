@@ -115,6 +115,10 @@ export function renderSceneAudioWavNode(project, sceneId, { sampleRate = DEFAULT
   const right = new Float32Array(frameCount);
   const tracks = scene.audioTracks ?? [];
   const trackById = new Map(tracks.map(track => [track.id, track]));
+  const trackAutomation = new Map(tracks.map(track => [track.id, {
+    gain: [...(track.gainAutomation ?? [])].sort((a, b) => a.frame - b.frame),
+    pan: [...(track.panAutomation ?? [])].sort((a, b) => a.frame - b.frame),
+  }]));
   const hasSolo = tracks.some(track => track.solo && !track.muted);
   const assets = new Map((project.assets ?? []).map(asset => [asset.id, asset]));
   const decodedAssets = new Map();
@@ -151,8 +155,9 @@ export function renderSceneAudioWavNode(project, sceneId, { sampleRate = DEFAULT
       let fade = 1;
       if (fadeInSeconds > 0) fade = Math.min(fade, Math.max(0, elapsed / fadeInSeconds));
       if (fadeOutSeconds > 0) fade = Math.min(fade, Math.max(0, (playableSeconds - elapsed) / fadeOutSeconds));
-      const trackGain = track ? automationValue(track.gainAutomation, frame, track.gain ?? 1) : 1;
-      const trackPan = track ? automationValue(track.panAutomation, frame, track.pan ?? 0) : 0;
+      const automation = track ? trackAutomation.get(track.id) : null;
+      const trackGain = track ? automationValue(automation?.gain, frame, track.gain ?? 1) : 1;
+      const trackPan = track ? automationValue(automation?.pan, frame, track.pan ?? 0) : 0;
       const pan = Math.max(-1, Math.min(1, trackPan + (clip.pan ?? 0)));
       const angle = (pan + 1) * Math.PI / 4;
       const leftPan = Math.cos(angle) * Math.SQRT2;
