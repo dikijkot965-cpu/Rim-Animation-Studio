@@ -19,13 +19,14 @@ type Props = {
   onMoveRasterCel: (layerId: string, fromFrame: number, toFrame: number) => void;
   onMoveAnimationLayerKeyframe: (instanceId:string,layerId:string,track:'transform'|'pose',keyframeId:string,fromFrame:number,toFrame:number)=>void;
   onMoveAudioClip: (clipId: string, toFrame: number) => void;
+  onMoveAudioAutomationKeyframe: (trackId: string, lane: 'gain' | 'pan', fromFrame: number, toFrame: number) => void;
 };
 
-type Marker = { id: string; frame: number; label: string; track?: 'transform' | 'pose'; durationFrames?: number };
+type Marker = { id: string; frame: number; label: string; track?: 'transform' | 'pose' | 'gain' | 'pan'; durationFrames?: number };
 type TrackDescriptor = {
   key: string; label: string; markers: Marker[];
   kind: 'object' | 'character-transform' | 'character-pose' | 'animation-layer' | 'camera' | 'raster' | 'audio';
-  objectId?: string; instanceId?: string; characterId?: string; layerId?: string;
+  objectId?: string; instanceId?: string; characterId?: string; layerId?: string; audioTrackId?: string;
 };
 
 function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, onMove }: {
@@ -61,7 +62,7 @@ function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, 
       {markers.map(marker => <button
         key={marker.id}
         type="button"
-        className={`${marker.durationFrames ? 'timeline-audio-clip' : 'timeline-marker'} ${marker.frame === frame ? 'current' : ''}`}
+        className={`${marker.durationFrames ? 'timeline-audio-clip' : marker.track === 'gain' ? 'timeline-audio-automation-gain' : marker.track === 'pan' ? 'timeline-audio-automation-pan' : 'timeline-marker'} ${marker.frame === frame ? 'current' : ''}`}
         style={marker.durationFrames ? { left: `${duration <= 1 ? 0 : ((marker.frame - 1) / (duration - 1)) * 100}%`, width: `${duration <= 1 ? 100 : Math.max(0.8, Math.min(100 - ((marker.frame - 1) / (duration - 1)) * 100, (marker.durationFrames / duration) * 100))}%` } : { left: `${duration <= 1 ? 0 : ((marker.frame - 1) / (duration - 1)) * 100}%` }}
         title={marker.durationFrames ? `${label}: кадры ${marker.frame}–${Math.min(duration, marker.frame + marker.durationFrames - 1)}. Перетащите клип для перемещения.` : `${label}: кадр ${marker.frame}. Перетащите для перемещения ключа.`}
         aria-label={marker.durationFrames ? `${label}, аудиоклип с кадра ${marker.frame}, длительность ${marker.durationFrames} кадров. Перетащите для перемещения.` : `${label}, ключевой кадр ${marker.frame}. Перетащите для перемещения.`}
@@ -92,7 +93,7 @@ function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, 
   </div>;
 }
 
-export function TimelinePanel({ scene, audioAssets, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe, onSelectRasterCel, onMoveRasterCel, onMoveAnimationLayerKeyframe, onMoveAudioClip }: Props) {
+export function TimelinePanel({ scene, audioAssets, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe, onSelectRasterCel, onMoveRasterCel, onMoveAnimationLayerKeyframe, onMoveAudioClip, onMoveAudioAutomationKeyframe }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 0 });
@@ -145,6 +146,10 @@ export function TimelinePanel({ scene, audioAssets, frame, selectedObjectId, sel
     const animationLayerTracks:TrackDescriptor[]=scene.characters.flatMap(instance=>(instance.animationLayers??[]).map(layer=>({key:`animation-layer:${instance.id}:${layer.id}`,label:`${instance.name} / ${layer.name} (${layer.mode})`,markers:[...layer.transformKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer transform',track:'transform' as const})),...layer.poseKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer pose',track:'pose' as const}))],kind:'animation-layer' as const,instanceId:instance.id,characterId:instance.characterId,layerId:layer.id})));
     const audioNames = new Map(audioAssets.map(asset => [asset.id, asset.name]));
     const mixerTrackNames = new Map((scene.audioTracks ?? []).map(track => [track.id, track.name]));
+    const audioAutomationTracks: TrackDescriptor[] = (scene.audioTracks ?? []).flatMap(track => [
+      { key: `audio-automation:${track.id}:gain`, label: `${track.name} / Автоматизация громкости`, markers: (track.gainAutomation ?? []).map(point => ({ id: `gain:${point.frame}`, frame: point.frame, label: 'Автоматизация громкости', track: 'gain' as const })), kind: 'audio-automation' as const, audioTrackId: track.id },
+      { key: `audio-automation:${track.id}:pan`, label: `${track.name} / Автоматизация панорамы`, markers: (track.panAutomation ?? []).map(point => ({ id: `pan:${point.frame}`, frame: point.frame, label: 'Автоматизация панорамы', track: 'pan' as const })), kind: 'audio-automation' as const, audioTrackId: track.id },
+    ]);
     const audioTracks: TrackDescriptor[] = (scene.audioClips ?? []).map(clip => ({
       key: `audio:${clip.id}`, label: `${mixerTrackNames.get(clip.trackId ?? '') ?? 'Без шины'} / ${audioNames.get(clip.assetId) ?? clip.id.slice(0, 8)}`,
       markers: [{ id: clip.id, frame: clip.startFrame, label: 'Аудиоклип', durationFrames: clip.durationFrames }],
@@ -156,7 +161,7 @@ export function TimelinePanel({ scene, audioAssets, frame, selectedObjectId, sel
       markers: scene.camera.keyframes.map(key => ({ id: key.id, frame: key.frame, label: 'Камера' })),
       kind: 'camera',
     }] : [];
-    return [...objectTracks, ...rasterTracks, ...characterTracks, ...animationLayerTracks, ...cameraTracks, ...audioTracks];
+    return [...objectTracks, ...rasterTracks, ...characterTracks, ...animationLayerTracks, ...cameraTracks, ...audioAutomationTracks, ...audioTracks];
   }, [scene, audioAssets]);
   const virtualWindow = getTimelineVirtualWindow(tracks.length, scroll.top, scroll.height, 25, 8);
   const visibleTracks = tracks.slice(virtualWindow.start, virtualWindow.end);
@@ -181,6 +186,7 @@ export function TimelinePanel({ scene, audioAssets, frame, selectedObjectId, sel
         track.kind === 'object' ? selectedObjectId === track.objectId :
         track.kind === 'camera' ? track.markers.some(marker => marker.frame === frame) :
         track.kind === 'audio' ? track.markers.some(marker => frame >= marker.frame && frame < marker.frame + (marker.durationFrames ?? 1)) :
+        track.kind === 'audio-automation' ? track.markers.some(marker => marker.frame === frame) :
         track.kind === 'animation-layer' ? selectedCharacterId === track.characterId :
         track.kind === 'raster' ? track.markers.some(marker => marker.frame === frame) :
         selectedCharacterId === track.characterId
@@ -188,7 +194,7 @@ export function TimelinePanel({ scene, audioAssets, frame, selectedObjectId, sel
       onSelect={marker => {
         if (track.kind === 'object' && track.objectId) onSelectObject(track.objectId);
         else if (track.kind === 'raster' && track.layerId) onSelectRasterCel(track.layerId, marker.id);
-        else if (track.kind !== 'camera' && track.characterId) onSelectCharacter(track.characterId);
+        else if (track.kind !== 'camera' && track.kind !== 'audio-automation' && track.characterId) onSelectCharacter(track.characterId);
         onFrameChange(marker.frame);
       }}
       onScrub={onFrameChange}
@@ -200,6 +206,7 @@ export function TimelinePanel({ scene, audioAssets, frame, selectedObjectId, sel
         else if (track.kind === 'camera') onMoveCameraKeyframe(marker.frame, toFrame);
         else if (track.kind === 'raster' && track.layerId) onMoveRasterCel(track.layerId, marker.frame, toFrame);
         else if (track.kind === 'audio') onMoveAudioClip(marker.id, toFrame);
+        else if (track.kind === 'audio-automation' && track.audioTrackId && (marker.track === 'gain' || marker.track === 'pan')) onMoveAudioAutomationKeyframe(track.audioTrackId, marker.track, marker.frame, toFrame);
       }}
     />)}
     <div aria-hidden="true" style={{ height: virtualWindow.bottomSpacer }} />
