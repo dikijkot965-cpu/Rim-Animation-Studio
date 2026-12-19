@@ -17,7 +17,7 @@ function assetBlob(asset: StudioAsset): Blob {
   const binary = atob(asset.dataBase64);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return new Blob([bytes], { type: asset.mimeType });
+  return new Blob([bytes.buffer as ArrayBuffer], { type: asset.mimeType });
 }
 
 export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onRemoveAudio }: Props) {
