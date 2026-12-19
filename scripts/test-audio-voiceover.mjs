@@ -162,3 +162,11 @@ test("speech segmentation normalizes Unicode and ignores empty input", () => {
   assert.deepEqual(splitSpeechText("  Е\u0308лка!  "), [{ text: "Ёлка!", pauseMs: 0 }]);
   assert.deepEqual(splitSpeechText("  \n  "), []);
 });
+
+
+test("speech segmentation keeps quoted punctuation and paragraph pauses", () => {
+  assert.deepEqual(splitSpeechText("Он сказал: «Да!»\\n\\nИ ушёл."), [
+    { text: "Он сказал: «Да!»", pauseMs: 420 },
+    { text: "И ушёл.", pauseMs: 0 },
+  ]);
+});
