@@ -1,4 +1,5 @@
-import type { CameraSettings, Point } from '../core/types';
+import type { CameraSettings, KeyframeEasing, Point } from '../core/types';
+import { applyEasing, parseCubicBezier } from './interpolate';
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 8;
@@ -20,13 +21,10 @@ export function resolveCamera(camera: CameraSettings | undefined, width: number,
     rotation: Number.isFinite(camera.rotation) ? clamp(camera.rotation, -360, 360) : 0 };
 }
 
-type CameraEasing = NonNullable<CameraSettings['keyframes']>[number]['easing'];
+type CameraEasing = KeyframeEasing;
 function ease(progress: number, easing: CameraEasing): number {
   const t = Number.isFinite(progress) ? clamp(progress, 0, 1) : 0;
-  if (easing === 'ease-in') return t * t;
-  if (easing === 'ease-out') return 1 - (1 - t) * (1 - t);
-  if (easing === 'ease-in-out') return t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2;
-  return t;
+  return applyEasing(t,easing??'linear');
 }
 
 /** Match the headless renderer: camera keys require unique positive integer frames. */
@@ -41,7 +39,7 @@ function normalizeCameraKeys(camera: CameraSettings | undefined): NonNullable<Ca
     }
     if (seen.has(key.frame)) throw new RangeError('Camera keyframe frames must be unique positive integers');
     seen.add(key.frame);
-    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) {
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing) && parseCubicBezier(key.easing)===null) {
       throw new TypeError('Unsupported camera keyframe easing');
     }
     if (![key.x, key.y, key.zoom, key.rotation].every(Number.isFinite) ||

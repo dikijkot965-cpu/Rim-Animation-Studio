@@ -36,7 +36,7 @@ export function evaluateCharacterAnimationLayers(instance:SceneCharacter,frame:n
 }
 
 /** Deterministic evaluation shared by editor previews and offline frame rendering. */
-export function evaluateSceneFrame(scene: Scene, characters: CharacterDNA[], requestedFrame: number, width: number, height: number): EvaluatedSceneFrame {
+export function evaluateSceneFrame(scene: Scene, characters: CharacterDNA[], requestedFrame: number, width: number, height: number, fps = 24): EvaluatedSceneFrame {
   if (!Number.isFinite(requestedFrame)) throw new TypeError('Frame must be finite');
   if (!Number.isFinite(width) || width < 1 || !Number.isFinite(height) || height < 1) throw new RangeError('Scene dimensions must be positive finite numbers');
   if (!Number.isInteger(scene.durationFrames) || scene.durationFrames < 1 || scene.durationFrames > 10_800) {
@@ -56,7 +56,7 @@ export function evaluateSceneFrame(scene: Scene, characters: CharacterDNA[], req
       x: width * (0.32 + index * 0.24), y: height * 0.72, rotation: 0, scaleX: 1, scaleY: 1,
     };
     const layered=evaluateCharacterAnimationLayers(instance,frame,transform,evaluatePoseKeyframes(instance.poseKeyframes,frame));
-    const pose=evaluateSecondaryMotion(character.skeleton,layered.pose,frame,24,instance.secondaryMotion??[]);
+    const pose=evaluateSecondaryMotion(character.skeleton,layered.pose,frame,fps,instance.secondaryMotion??[]);
     items.push({
       kind: 'character', id: instance.id, zIndex: instance.zIndex ?? scene.layers.length + index,
       sourceOrder: scene.layers.length + index, instance, character, transform:layered.transform,
