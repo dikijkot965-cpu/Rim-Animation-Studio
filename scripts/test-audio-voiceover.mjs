@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { projectSchema } from "../src/core/projectSchema.mjs";
+import { splitSpeechText } from "../src/audio/speechText.mjs";
 
 const wav = Buffer.alloc(46);
 wav.write("RIFF", 0);
@@ -132,4 +133,32 @@ test("schema rejects automation keys beyond the scene duration", () => {
   const project = projectWithAssets([asset]);
   project.scenes[0].audioTracks = [{ id: "track-1", name: "Music", gain: 1, pan: 0, muted: false, solo: false, gainAutomation: [{ frame: project.scenes[0].durationFrames + 1, value: 0.5 }] }];
   assert.equal(projectSchema.safeParse(project).success, false);
+});
+
+
+test("speech segmentation preserves punctuation and assigns sentence pauses", () => {
+  assert.deepEqual(splitSpeechText("Привет. Как дела? Хорошо!"), [
+    { text: "Привет.", pauseMs: 260 },
+    { text: "Как дела?", pauseMs: 260 },
+    { text: "Хорошо!", pauseMs: 0 },
+  ]);
+});
+
+test("speech segmentation treats blank lines as longer paragraph pauses", () => {
+  assert.deepEqual(splitSpeechText("Первая мысль.\\n\\nВторая мысль."), [
+    { text: "Первая мысль.", pauseMs: 420 },
+    { text: "Вторая мысль.", pauseMs: 0 },
+  ]);
+});
+
+test("speech segmentation does not split decimal numbers or punctuation without whitespace", () => {
+  assert.deepEqual(splitSpeechText("Версия 2.5 готова. Следующий шаг."), [
+    { text: "Версия 2.5 готова.", pauseMs: 260 },
+    { text: "Следующий шаг.", pauseMs: 0 },
+  ]);
+});
+
+test("speech segmentation normalizes Unicode and ignores empty input", () => {
+  assert.deepEqual(splitSpeechText("  Е\\u0308лка!  "), [{ text: "Ёлка!", pauseMs: 0 }]);
+  assert.deepEqual(splitSpeechText("  \\n  "), []);
 });
