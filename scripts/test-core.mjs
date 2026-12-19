@@ -2,16 +2,31 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
+import { renderSceneFramePng } from '../services/mcp-server/headlessRenderer.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const out = mkdtempSync(join(root, '.rim-animation-core-'));
 writeFileSync(join(out, 'package.json'), '{"type":"commonjs"}');
 try {
-  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/pathSmoothing.ts'), join(root, 'src/animation/rigGeometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'),
+  const compile = spawnSync('tsc', [join(root, 'src/core/types.ts'), join(root, 'src/core/starterProjects.ts'), join(root, 'src/animation/interpolate.ts'), join(root, 'src/animation/onionSkin.ts'), join(root, 'src/animation/geometry.ts'), join(root, 'src/animation/pathSmoothing.ts'), join(root, 'src/animation/rigGeometry.ts'), join(root, 'src/animation/skeleton.ts'), join(root, 'src/animation/characterSkinning.ts'), join(root, 'src/animation/meshDeformation.ts'),
     join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/animation/sceneEvaluator.ts'), join(root, 'src/animation/camera.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   copyFileSync(join(root, 'src/core/projectSchema.mjs'), join(out, 'core/projectSchema.mjs'));
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
+  const { createStarterCharacterProject } = await import(`file://${join(out, 'core/starterProjects.js')}`);
+  const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.mjs')}`);
+  const starter = createStarterCharacterProject();
+  assert.equal(projectSchema.safeParse(starter).success, true, 'starter project must satisfy the production .rimanim schema');
+  assert.equal(starter.characters.length, 1);
+  assert.equal(starter.characters[0].skeleton.bones.length, 16);
+  assert.equal(starter.scenes[0].characters[0].keyframes.length, 3);
+  assert.equal(starter.scenes[0].characters[0].poseKeyframes.length, 3);
+  for (const frame of [1, 24, 48]) {
+    const rendered = renderSceneFramePng(starter, starter.scenes[0], frame);
+    assert.ok(rendered.objectCount > 0, 'starter character must render on frame ' + frame);
+    assert.ok(rendered.png.length > 100, 'starter render must produce a PNG');
+  }
+
   const { sortCompositorItems, evaluateSceneFrame, isDrawingObjectVisibleAtFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { defaultCamera, resolveCamera, screenToWorldPoint, evaluateCamera } = await import(`file://${join(out, 'animation/camera.js')}`);
   const cameraDefault = defaultCamera(1920, 1080);
