@@ -113,3 +113,8 @@ Any change to coordinate conventions, project schema, skeleton limits, interpola
 - Character rig hit-testing uses `src/animation/rigGeometry.ts` to invert root-centred rotation and signed non-uniform scale; mirrored X/Y transforms are covered by numerical round-trip tests.
 
 Core regression tests cover transparent and filled shapes, empty path bounds, stroke tolerance, rotation, non-uniform scaling, mirrored transforms and malformed pointer input. The hit-test geometry remains a pure domain helper so the same rules can be verified without a browser.
+
+
+### Layered character animation evaluation
+
+Character transforms and poses are evaluated from the base track, then enabled animation layers in serialized array order, then deterministic secondary motion. Override layers blend toward sampled values by weight. Additive layers apply weighted position/rotation/pose offsets and multiplicative scale. Empty layer channels do not contribute default bone values. Procedural motion is evaluated from the absolute frame and project FPS, never from accumulated render ticks; this keeps editor preview, Node frame rendering, remote rendering and semantic scene diff deterministic. Cubic Bézier easing is solved by X inversion with bounded Newton iterations and a bisection fallback.

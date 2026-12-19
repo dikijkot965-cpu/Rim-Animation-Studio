@@ -129,3 +129,16 @@ npm run test:all
 ```
 
 The automated suite covers the MCP core, project ownership and revision contracts, OAuth helpers and consent-page generation, the RIM Auth handoff bridge, Cloudflare gateway behavior, and browser/headless rendering parity. A complete live OAuth sign-in still requires an interactive RIM Auth account and an external MCP client; do not infer that live account-level sign-in has passed from unit tests or a successful build.
+
+
+## Авторинг Animation Layers, Bézier, IK и Foot Plant
+
+Локальный Node MCP и удалённый Supabase MCP предоставляют одинаковые контракты:
+
+- `studio_upsert_animation_layer` — создать или заменить упорядоченный слой `override`/`additive` с независимыми transform/pose keyframes. Замена существующего ID требует `replaceExisting=true`.
+- `studio_set_bezier_curve` — назначить `cubic-bezier(x1,y1,x2,y2)` базовому transform/pose-треку или треку слоя. X ограничен [0,1], Y — [-10,10].
+- `studio_set_secondary_motion` — заменить набор детерминированных `breathing`, `idle`, `overlap` настроек с ограниченными amplitude/frequency и опциональными bone IDs.
+- `studio_solve_character_ik` — решить двухзвенную цепь и сохранить pose keyframe с `reachable`, `actualEnd` и `error`.
+- `studio_solve_foot_plant` — решить двухзвенную цепь и выровнять дочернюю кость стопы горизонтально на заданной мировой координате; ответ включает фактическую конечную точку и ошибку.
+
+Все операции записи требуют `expectedSha256`, проходят project-schema validation и создают восстанавливаемую ревизию. `studio_read_character_timeline` возвращает базовые треки, animation layers и secondary-motion настройки. `studio_capabilities` сообщает фактическую доступность этих инструментов.

@@ -120,3 +120,6 @@ Existing camera keys inside the requested range are protected by default. `repla
 
 
 Animation layers are stored per character instance and evaluated in order. `override` blends a sampled transform/pose toward the layer value by weight; `additive` treats transform position, rotation and bone rotations as offsets, with scale applied multiplicatively. Cubic Bézier easing uses `cubic-bezier(x1,y1,x2,y2)` with x controls in [0,1] and y controls in [-10,10]. Secondary motion is deterministic from absolute frame/FPS and supports breathing, idle and overlap. The existing two-bone IK solver is reused by `solveFootPlant`, which validates the upper/lower/foot chain and reports endpoint error.
+
+
+`studio_solve_foot_plant` is available alongside two-bone IK authoring. The editor's rig panel exposes target coordinates, chain selection, bend direction and a separate Foot Plant action. Foot planting constrains the foot bone to a horizontal world-space endpoint and reports the residual error; joint limits remain authoritative.
