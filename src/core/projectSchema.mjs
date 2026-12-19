@@ -239,11 +239,18 @@ const assetSchema = z.object({
   if (new Set(asset.tags.map(tag => tag.toLowerCase())).size !== asset.tags.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ['tags'], message: 'Asset tags must be unique' });
 });
 const audioClipSchema = z.object({ id: z.string().min(1).max(128), assetId: z.string().min(1).max(128), startFrame: z.number().int().positive(), durationFrames: z.number().int().positive().max(10800), gain: z.number().finite().min(0).max(2), muted: z.boolean().optional(), fadeInFrames: z.number().int().min(0).max(10800).optional(), fadeOutFrames: z.number().int().min(0).max(10800).optional(), sourceStartFrame: z.number().int().positive().max(10800).optional(), pan: z.number().finite().min(-1).max(1).optional() }).superRefine((clip, context) => { const fadeIn = clip.fadeInFrames ?? 0; const fadeOut = clip.fadeOutFrames ?? 0; if (fadeIn + fadeOut > clip.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['fadeOutFrames'], message: 'Audio fades must fit inside the clip duration' }); if ((clip.sourceStartFrame ?? 1) + clip.durationFrames - 1 > 10800) context.addIssue({ code: z.ZodIssueCode.custom, path: ['sourceStartFrame'], message: 'Audio source range exceeds the supported frame limit' }); });
-const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive().max(10800), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), assetIds: z.array(z.string().min(1)).max(100).optional(), audioClips: z.array(audioClipSchema).max(128).optional(), camera: cameraSchema.optional() }).superRefine((scene, context) => {
+const audioTrackSchema = z.object({ id: z.string().min(1).max(128), name: z.string().min(1).max(80), gain: z.number().finite().min(0).max(2), pan: z.number().finite().min(-1).max(1), muted: z.boolean(), solo: z.boolean() });
+const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive().max(10800), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), assetIds: z.array(z.string().min(1)).max(100).optional(), audioClips: z.array(audioClipSchema).max(128).optional(), audioTracks: z.array(audioTrackSchema).max(16).optional(), camera: cameraSchema.optional() }).superRefine((scene, context) => {
+  const trackIds = new Set();
+  (scene.audioTracks ?? []).forEach((track, index) => {
+    if (trackIds.has(track.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['audioTracks', index, 'id'], message: 'Audio track IDs must be unique within a scene' });
+    trackIds.add(track.id);
+  });
   const audioIds = new Set();
   (scene.audioClips ?? []).forEach((clip, index) => {
     if (audioIds.has(clip.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['audioClips', index, 'id'], message: 'Audio clip IDs must be unique within a scene' });
     audioIds.add(clip.id);
+    if (clip.trackId && !trackIds.has(clip.trackId)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['audioClips', index, 'trackId'], message: 'Audio clip references an unknown audio track' });
     if (clip.startFrame + clip.durationFrames - 1 > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['audioClips', index], message: 'Audio clip must remain inside the scene duration' });
   });
   scene.camera?.keyframes?.forEach((key, index) => { if (key.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['camera', 'keyframes', index, 'frame'], message: 'Camera keyframe must be inside the scene duration' }); });
