@@ -709,9 +709,9 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   read = value('studio_read_project', { name: 'character.rimanim' });
   assert.equal(read.project.characters[0].name, 'Кот — revised');
   assert.equal(read.project.characters[0].locked, true);
-  assert.equal(read.project.scenes[0].characters[0].poseKeyframes.length, 2);
-  assert.equal(read.project.scenes[0].characters[0].poseKeyframes[0].pose.root, -30);
-  assert.equal(read.project.scenes[0].characters[0].poseKeyframes[1].pose.root, 10);
+  assert.equal(read.project.scenes[0].characters[0].poseKeyframes.length, 4);
+  assert.equal(read.project.scenes[0].characters[0].poseKeyframes.find(key=>key.frame===12).pose.root, -30);
+  assert.equal(read.project.scenes[0].characters[0].poseKeyframes.find(key=>key.frame===18).pose.root, 10);
   assert.equal(read.project.scenes[0].characters[0].keyframes[1].x, 100);
   const removed = value('studio_remove_character_instance', {
     name: 'character.rimanim', sceneId: 'scene-character', instanceId: added.instance.id, expectedSha256: read.sha256,
