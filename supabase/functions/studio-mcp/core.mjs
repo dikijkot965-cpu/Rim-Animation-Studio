@@ -607,6 +607,14 @@ async function callTool(client, userId, name, args) {
       const characterKeyframes = instances.reduce((sum, instance) => sum + (instance.keyframes?.length ?? 0) + (instance.poseKeyframes?.length ?? 0), 0);
       const cameraKeyframes = scene.camera?.keyframes?.length ?? 0;
       const totalKeyframes = objectKeyframes + characterKeyframes + cameraKeyframes;
+      const activeAudioClips = (scene.audioClips ?? []).filter(clip => !clip.muted);
+      const audioDurationSeconds = Number.isFinite(fps) && fps > 0 ? frameCount / fps : null;
+      for (const clip of activeAudioClips) {
+        const asset = (project.assets ?? []).find(item => item.id === clip.assetId);
+        if (!asset || asset.category !== 'audio' || asset.mimeType !== 'audio/wav') blockers.push('Active audio clip ' + clip.id + ' must reference a registered PCM WAV asset.');
+      }
+      if (activeAudioClips.length && audioDurationSeconds > 300) blockers.push('Cloud MP4 audio mix is limited to five minutes; shorten the scene or remove its audio clips.');
+      if (activeAudioClips.length && (scene.audioTracks ?? []).some(track => track.effects && Object.keys(track.effects).length)) warnings.push('Cloud MP4 currently renders clip/track gain, pan, mute/solo, automation and fades; the track EQ/compressor/delay/reverb rack remains browser-mixdown only.');
       if (totalKeyframes === 0 && frameCount > 1) warnings.push('No animation keyframes were found; the export will be a still image repeated for the full scene duration.');
       if (visibleObjects.length > 5000) blockers.push('Scene exceeds the recommended 5,000 visible drawing-object export limit.');
       if (frameCount * width * height > 1_000_000_000) warnings.push('Large render workload: use a short test range or lower resolution before a full export.');
@@ -615,7 +623,7 @@ async function callTool(client, userId, name, args) {
         project: { name: args.name, sha256: current.revision.sha256, id: project.id },
         scene: { id: scene.id, name: scene.name, durationFrames: frameCount, durationSeconds: Number.isFinite(fps) && fps > 0 ? Math.round(frameCount / fps * 1000) / 1000 : null },
         profile: { width, height, fps, frameCount, format: 'MP4 / H.264' },
-        content: { visibleLayers: visibleLayers.length, visibleDrawingObjects: visibleObjects.length, characterInstances: instances.length, objectKeyframes, characterKeyframes, cameraKeyframes, totalKeyframes },
+        content: { visibleLayers: visibleLayers.length, visibleDrawingObjects: visibleObjects.length, characterInstances: instances.length, objectKeyframes, characterKeyframes, cameraKeyframes, totalKeyframes, activeAudioClips: activeAudioClips.length, audioTracks: (scene.audioTracks ?? []).length, audioMixDurationSeconds: activeAudioClips.length ? audioDurationSeconds : 0 },
         blockers, warnings,
         exportPath: 'Call studio_enqueue_scene_render with this project name, scene ID, expectedSha256 and a unique idempotencyKey. Then poll studio_get_render_job until succeeded; the result includes a signed MP4 download URL.',
         limitations: ['This preflight is read-only: it does not enqueue a job or start FFmpeg.', 'A trusted distributed Node.js/FFmpeg worker must be running to claim and process the queued project snapshot; without a worker, the job remains queued.'],
@@ -639,6 +647,12 @@ async function callTool(client, userId, name, args) {
       const characterInstances = scene.characters ?? [];
       if (!visibleObjects.length && !characterInstances.length) throw new Error('Scene is empty: add at least one visible drawing object or a Character DNA instance before rendering');
       if (visibleObjects.length > 5000) throw new Error('Scene exceeds the recommended 5,000 visible drawing-object export limit');
+      const activeAudioClips = (scene.audioClips ?? []).filter(clip => !clip.muted);
+      if (activeAudioClips.length && frameCount / fps > 300) throw new Error('Cloud MP4 audio mix is limited to five minutes; shorten the scene or remove its audio clips');
+      for (const clip of activeAudioClips) {
+        const asset = (project.assets ?? []).find(item => item.id === clip.assetId);
+        if (!asset || asset.category !== 'audio' || asset.mimeType !== 'audio/wav') throw new Error('Active audio clip ' + clip.id + ' must reference a registered PCM WAV asset');
+      }
       if (typeof args.idempotencyKey !== 'string' || !/^[A-Za-z0-9._:-]{1,160}$/.test(args.idempotencyKey)) throw new Error('Invalid render idempotency key');
       const outputPrefix = userId + '/' + project.id + '/' + scene.id + '/renders';
       const priority = args.priority ?? 0;
