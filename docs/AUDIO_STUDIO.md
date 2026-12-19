@@ -33,7 +33,7 @@ Validation prevents invalid pan values, source ranges outside the supported fram
 
 The offline renderer decodes each referenced WAV asset, schedules its source in scene time, applies source trimming, pan, gain and fade automation, sums all active clips through a master dynamics compressor, then writes stereo PCM16 WAV. It does not alter project assets.
 
-For browser memory safety, local mixdown is limited to five minutes at 44.1 kHz stereo. Longer scenes should be split into shorter sections or rendered through a future streaming/server audio pipeline. WebM export remains subject to browser MediaRecorder and Opus support. The current FFmpeg MP4 worker still renders video frames only; it does not yet mux scene audio.
+For browser memory safety, local mixdown is limited to five minutes at 44.1 kHz stereo. Longer scenes should be split into shorter sections or rendered through a future streaming/server audio pipeline. WebM export remains subject to browser MediaRecorder and Opus support. The FFmpeg MP4 worker now accepts a validated PCM WAV mix, requires it when a job declares audio, and muxes it into H.264/AAC MP4. MP4 audio rendering uses the same offline mixdown path and therefore shares its five-minute browser-memory limit.
 
 ## Deliberate next-stage work
 
