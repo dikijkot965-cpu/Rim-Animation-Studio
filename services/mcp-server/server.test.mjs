@@ -315,6 +315,38 @@ test('local MCP returns PNG frames and bounded multi-frame readback without defa
   await assert.rejects(callTool('studio_get_frame', { name, sceneId: 'scene-valid', frame: 13 }), /Frame exceeds scene duration/);
 });
 
+test('Character DNA rig readback exposes named hierarchy and rest/default world-space bone geometry', async t => {
+  const name = 'rig-readback-' + process.pid + '.rimanim';
+  const path = safeProjectPath(name);
+  await mkdir(dirname(path), { recursive: true });
+  const character = {
+    id: 'rig-character', name: 'Rig Character', description: '', palette: [],
+    locked: false, referenceAssetIds: [], revision: 3,
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
+    skeleton: { rootBoneId: 'root', bones: [
+      { id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 90, rotation: 0, minRotation: -90, maxRotation: 90 },
+      { id: 'arm', name: 'Arm', parentId: 'root', length: 8, restAngle: 0, rotation: 30, minRotation: -90, maxRotation: 90, attachment: 0.5 },
+      { id: 'hand', name: 'Hand', parentId: 'arm', length: 4, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
+    ] },
+  };
+  await writeFile(path, JSON.stringify(validProject({ id: 'rig-project', characters: [character] })));
+  t.after(async () => { await rm(path, { force: true }); });
+  const rig = await callTool('studio_read_character_rig', { name, characterId: character.id });
+  assert.equal(rig.characterRevision, 3);
+  assert.deepEqual(rig.coordinateSystem, {
+    xAxis: 'right', yAxis: 'down', positiveRotation: 'clockwise',
+    angleUnit: 'degrees', worldOrigin: 'character-root',
+  });
+  assert.equal(rig.bones.find(bone => bone.id === 'arm').parentName, 'Root');
+  assert.deepEqual(rig.bones.find(bone => bone.id === 'arm').children, ['Hand']);
+  assert.deepEqual(rig.bones.find(bone => bone.id === 'hand').chainPath, ['Root', 'Arm', 'Hand']);
+  assert.deepEqual(rig.bones.find(bone => bone.id === 'arm').restWorld.start, { x: 3.061616997868383e-16, y: 5 });
+  assert.ok(Math.abs(rig.bones.find(bone => bone.id === 'arm').defaultWorld.worldAngle - 120) < 1e-9);
+  assert.equal(rig.hierarchy[0].hierarchy[0].name, 'Arm');
+  assert.equal(rig.hierarchy[0].hierarchy[0].hierarchy[0].name, 'Hand');
+});
+
 test('local MCP reads and atomically updates weighted character meshes with revision and lock guards', async t => {
   const name = 'mesh-contract-' + process.pid + '.rimanim';
   const path = safeProjectPath(name);
