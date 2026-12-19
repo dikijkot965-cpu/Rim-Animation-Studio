@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AudioLines, Download, LoaderCircle, Trash2, Volume2, X } from "lucide-react";
 import type { AudioAutomationPoint, AudioClip, AudioTrack, RimProject, Scene, StudioAsset } from "../core/types";
 import { downloadBlob } from "../storage/projectStore";
-import { synthesizeRussianVoiceover } from "../audio/piperRuntime";
+import { RUSSIAN_VOICE_PROFILES, synthesizeRussianVoiceover, type RussianVoiceId } from "../audio/piperRuntime";
 import { exportSceneAudioWav } from "../audio/audioExport";
 import { pcmWavDurationFrames, pcmWavWaveformPeaks } from "../audio/wavMetadata.mjs";
 import { decodeAudioFileToWav } from "../audio/audioImport.mjs";
@@ -71,6 +71,8 @@ function waveformPeaks(asset: StudioAsset): number[] {
 export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onRemoveAudio, onUpdateAudioClip, onSplitAudioClip, onDuplicateAudioClip, onRemoveAudioClip, onAddAudioTrack, onUpdateAudioTrack, onRemoveAudioTrack }: Props) {
   const [text, setText] = useState("");
   const [lengthScale, setLengthScale] = useState(1);
+  const [voiceId, setVoiceId] = useState<RussianVoiceId>("ru_RU-ruslan-medium");
+  const selectedVoice = RUSSIAN_VOICE_PROFILES.find(profile => profile.id === voiceId) ?? RUSSIAN_VOICE_PROFILES[0];
   const [busy, setBusy] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
@@ -139,6 +141,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
     try {
       const result = await synthesizeRussianVoiceover(text, {
         lengthScale,
+        voiceId,
         onProgress: setStatus,
       });
       const url = URL.createObjectURL(result.wav);
@@ -173,7 +176,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
 
   return <div className="studio-modal-title voiceover-panel" role="dialog" aria-modal="true" aria-label="Локальная озвучка сцены">
     <div className="voiceover-heading">
-      <div><span>RIM STUDIO · OFFLINE AUDIO</span><h2><AudioLines size={20}/> Озвучка сцены</h2><p>Локальный Piper · русский голос · WAV · без платного API и облачного синтеза</p></div>
+      <div><span>RIM STUDIO · OFFLINE AUDIO</span><h2><AudioLines size={20}/> Озвучка сцены</h2><p>Локальный Piper · 4 русских голоса · WAV · без платного API и облачного синтеза</p></div>
       <button onClick={onClose} aria-label="Закрыть"><X size={18}/></button>
     </div>
     <div className="voiceover-body">
@@ -182,11 +185,15 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
         <textarea value={text} onChange={event => setText(event.target.value)} rows={5} maxLength={1200} placeholder="Введите реплику персонажа на русском языке…"/>
         <small>{text.length} / 1 200 символов</small>
       </label>
+      <label className="voiceover-field">Голосовой профиль
+        <select value={voiceId} onChange={event => setVoiceId(event.target.value as RussianVoiceId)} disabled={busy || exportBusy || importBusy}>{RUSSIAN_VOICE_PROFILES.map(profile => <option key={profile.id} value={profile.id}>{profile.label}</option>)}</select>
+        <small>Модель выбранного голоса загружается один раз и сохраняется локально.</small>
+      </label>
       <label className="voiceover-field">Темп речи · {lengthScale.toFixed(2)}×
         <input type="range" min="0.65" max="1.5" step="0.05" value={lengthScale} onChange={event => setLengthScale(Number(event.target.value))}/>
       </label>
       <div className="voiceover-import-row"><label className="voiceover-import-button">＋ Импорт аудио (WAV / MP3 / OGG)<input type="file" accept="audio/wav,audio/x-wav,audio/mpeg,audio/mp3,audio/ogg,audio/*" disabled={importBusy || busy || exportBusy} onChange={event => { const file = event.target.files?.[0]; void importAudio(file); event.currentTarget.value = ""; }}/></label>{importBusy && <span>Подготовка файла…</span>}</div>
-      <div className="voiceover-model-note"><Volume2 size={16}/><span>Руслан · мужской голос · Piper medium · модель около 63 MB. Первая загрузка требует интернет; после неё модель кешируется, а загруженная сессия остаётся в памяти вкладки для ускорения следующих реплик.</span></div>
+      <div className="voiceover-model-note"><Volume2 size={16}/><span>{selectedVoice.label} · Piper medium · модель около 63 MB. Каждый профиль загружается по запросу и кешируется отдельно; в памяти вкладки одновременно держится только выбранная модель.</span></div>
       {error && <div className="voiceover-error" role="alert">{error}</div>}
       {previewUrl && <div className="voiceover-preview"><strong>Предпрослушивание · {previewText.slice(0, 90)}{previewText.length > 90 ? "…" : ""}</strong><audio controls src={previewUrl}/><button onClick={() => previewBlob && downloadBlob(previewBlob, "voiceover.wav")} disabled={!previewBlob}><Download size={14}/>Скачать WAV</button><button onClick={addPreviewToProject} disabled={!previewBlob || previewAdded || busy || exportBusy}><AudioLines size={14}/>{previewAdded ? "Уже добавлено в проект" : "Добавить в проект · кадр " + frame}</button></div>}
       <button className="voiceover-mix-export" onClick={exportMix} disabled={exportBusy || busy || importBusy || !(scene.audioClips ?? []).some(clip => !clip.muted)}>{exportBusy ? <><LoaderCircle size={15} className="voiceover-spinner"/> Сведение WAV…</> : <><Download size={15}/> Свести все клипы в Stereo WAV</>}</button>
