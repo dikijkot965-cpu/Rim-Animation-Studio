@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -17,6 +17,7 @@ const DEFAULTS = {
   maxFps: 60,
   maxFrames: 10800,
   maxFrameBytes: 12 * 1024 * 1024,
+  maxAudioBytes: 64 * 1024 * 1024,
   maxJobBytes: 2 * 1024 * 1024 * 1024,
   maxOutputBytes: 2 * 1024 * 1024 * 1024,
   maxTotalBytes: 10 * 1024 * 1024 * 1024,
@@ -37,6 +38,8 @@ export function validateRenderJob(input, limits = DEFAULTS) {
     throw new HttpError(400, 'Request body must be a JSON object');
   }
   const { width, height, fps, frameCount } = input;
+  const hasAudio = input.hasAudio ?? false;
+  if (typeof hasAudio !== 'boolean') throw new HttpError(400, 'hasAudio must be a boolean');
   if (!Number.isInteger(width) || width < 16 || width > limits.maxWidth) {
     throw new HttpError(400, `width must be an integer from 16 to ${limits.maxWidth}`);
   }
@@ -55,25 +58,31 @@ export function validateRenderJob(input, limits = DEFAULTS) {
   if (!Number.isInteger(frameCount) || frameCount < 1 || frameCount > limits.maxFrames) {
     throw new HttpError(400, `frameCount must be an integer from 1 to ${limits.maxFrames}`);
   }
-  return { width, height, fps, frameCount };
+  return { width, height, fps, frameCount, hasAudio };
 }
 
 export function buildFfmpegArgs(job, inputPattern, outputPath) {
-  return [
+  const args = [
     '-hide_banner', '-loglevel', 'error', '-y',
     '-framerate', String(job.fps),
     '-start_number', '1',
     '-i', inputPattern,
+  ];
+  if (job.hasAudio) {
+    args.push('-i', join(dirname(inputPattern), 'audio.wav'), '-map', '0:v:0', '-map', '1:a:0');
+  } else {
+    args.push('-an');
+  }
+  args.push(
     '-frames:v', String(job.frameCount),
-    '-an',
     '-c:v', 'libx264',
     '-preset', 'veryfast',
     '-crf', '18',
     '-pix_fmt', 'yuv420p',
-    '-movflags', '+faststart',
-    '-fs', String(job.maxOutputBytes ?? DEFAULTS.maxOutputBytes),
-    outputPath,
-  ];
+  );
+  if (job.hasAudio) args.push('-c:a', 'aac', '-b:a', '192k', '-af', 'aresample=async=1:first_pts=0');
+  args.push('-movflags', '+faststart', '-fs', String(job.maxOutputBytes ?? DEFAULTS.maxOutputBytes), outputPath);
+  return args;
 }
 
 function json(res, status, value) {
@@ -183,6 +192,20 @@ async function readPngHeader(path) {
   } finally {
     await handle.close();
   }
+}
+
+async function validatePcmWav(path, maxBytes) {
+  const info = await stat(path);
+  if (info.size < 44 || info.size > maxBytes) throw new HttpError(413, 'WAV payload is outside the configured size range');
+  const handle = await open(path, 'r');
+  try {
+    const header = Buffer.alloc(44);
+    const { bytesRead } = await handle.read(header, 0, header.length, 0);
+    if (bytesRead !== 44 || header.toString('ascii', 0, 4) !== 'RIFF' || header.toString('ascii', 8, 12) !== 'WAVE' || header.toString('ascii', 12, 16) !== 'fmt ' || header.toString('ascii', 36, 40) !== 'data') throw new HttpError(415, 'Audio upload must be a canonical PCM WAV file');
+    const format = header.readUInt16LE(20), channels = header.readUInt16LE(22), sampleRate = header.readUInt32LE(24), bits = header.readUInt16LE(34), dataBytes = header.readUInt32LE(40);
+    if (format !== 1 || ![1, 2].includes(channels) || sampleRate < 8000 || sampleRate > 96000 || bits !== 16 || dataBytes % (channels * 2) !== 0 || dataBytes + 44 > info.size) throw new HttpError(415, 'Audio must be PCM WAV, 16-bit, mono or stereo, 8–96 kHz');
+    return { bytes: info.size, sampleRate, channels, durationSeconds: dataBytes / (sampleRate * channels * 2) };
+  } finally { await handle.close(); }
 }
 
 async function hashFile(path) {
