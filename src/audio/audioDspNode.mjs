@@ -8,13 +8,14 @@ function biquadCoefficients(type, frequency, gainDb, sampleRate) {
   const f = clamp(frequency, 10, sampleRate * 0.475);
   const w = 2 * Math.PI * f / sampleRate;
   const c = Math.cos(w), s = Math.sin(w), A = dbToGain(gainDb / 2);
-  const alpha = s / (2 * Math.SQRT1_2);
+  const alphaPeak = s / 2; // Web Audio BiquadFilterNode default Q = 1.
+  const alphaShelf = s / Math.SQRT2; // RBJ shelf slope S = 1.
   let b0, b1, b2, a0, a1, a2;
   if (type === 'peaking') {
-    b0 = 1 + alpha * A; b1 = -2 * c; b2 = 1 - alpha * A;
-    a0 = 1 + alpha / A; a1 = -2 * c; a2 = 1 - alpha / A;
+    b0 = 1 + alphaPeak * A; b1 = -2 * c; b2 = 1 - alphaPeak * A;
+    a0 = 1 + alphaPeak / A; a1 = -2 * c; a2 = 1 - alphaPeak / A;
   } else if (type === 'lowshelf') {
-    const beta = 2 * Math.sqrt(A) * alpha;
+    const beta = 2 * Math.sqrt(A) * alphaShelf;
     b0 = A * ((A + 1) - (A - 1) * c + beta);
     b1 = 2 * A * ((A - 1) - (A + 1) * c);
     b2 = A * ((A + 1) - (A - 1) * c - beta);
@@ -22,7 +23,7 @@ function biquadCoefficients(type, frequency, gainDb, sampleRate) {
     a1 = -2 * ((A - 1) + (A + 1) * c);
     a2 = (A + 1) + (A - 1) * c - beta;
   } else {
-    const beta = 2 * Math.sqrt(A) * alpha;
+    const beta = 2 * Math.sqrt(A) * alphaShelf;
     b0 = A * ((A + 1) + (A - 1) * c + beta);
     b1 = -2 * A * ((A - 1) + (A + 1) * c);
     b2 = A * ((A + 1) + (A - 1) * c - beta);
