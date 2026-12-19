@@ -6,7 +6,7 @@ The editor can render a complete scene at the project's native width and height 
 
 The browser renderer is intentionally capped at 3840×2160 and 60 FPS to reduce memory pressure and avoid locking up phones. A 1920×1080 project is supported. Export duration is approximately the scene duration plus browser scheduling/encoding overhead; mobile browsers may throttle background tabs or run out of memory on long scenes.
 
-WebM is not MP4. MediaRecorder codec support varies by browser, so the exporter selects VP9, VP8 or the browser's WebM default. The current export has no audio track.
+WebM is not MP4. MediaRecorder codec support varies by browser, so the exporter selects VP9, VP8 or the browser's WebM default. When a scene contains WAV voiceover clips, browser export mixes them into an Opus audio track and respects clip placement, mute, gain, fade-in and fade-out. Browser support for WebM audio codecs varies; export fails with an explicit error rather than silently dropping audio when no supported audio codec is available.
 
 ## Current MP4 worker and production architecture
 
