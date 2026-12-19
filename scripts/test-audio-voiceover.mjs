@@ -86,3 +86,16 @@ test("schema rejects negative audio fade durations", () => {
   const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 1, durationFrames: 24, gain: 1, fadeInFrames: -1 }];
   assert.equal(projectSchema.safeParse(project).success, false);
 });
+
+test("schema accepts source offsets and stereo pan inside supported bounds", () => {
+  const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 1, durationFrames: 24, gain: 1, sourceStartFrame: 25, pan: -0.75 }];
+  assert.equal(projectSchema.safeParse(project).success, true);
+});
+test("schema rejects stereo pan outside the normalized range", () => {
+  const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 1, durationFrames: 24, gain: 1, pan: 1.01 }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
+test("schema rejects source ranges beyond the supported frame limit", () => {
+  const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 1, durationFrames: 24, gain: 1, sourceStartFrame: 10800 }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
