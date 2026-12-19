@@ -52,7 +52,8 @@ test('semantic scene diff reports interpolated drawing, character pose, camera a
   assert.equal(report.changedCharacters[0].changes.pose.arm.delta, 60);
   assert.equal(report.cameraChanges.zoom.delta, 0.2);
   assert.equal(report.cameraChanges.rotation.delta, 20, 'rotation diff uses the shortest angular path');
-  assert.equal(report.summary.rasterCelsRemoved, 1);
+  assert.equal(report.summary.rasterCelsModified, 1, 'a stored cel changes exposure visibility between the compared frames');
+  assert.equal(report.summary.rasterCelsRemoved, 0, 'the cel remains stored in the project');
 });
 
 test('semantic scene diff rejects frames outside the scene and malformed duplicate tracks', () => {
