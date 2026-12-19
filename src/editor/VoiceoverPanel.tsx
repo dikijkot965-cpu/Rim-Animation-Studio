@@ -1,0 +1,93 @@
+import { useEffect, useMemo, useState } from "react";
+import { AudioLines, Download, LoaderCircle, Play, Trash2, Volume2, X } from "lucide-react";
+import type { RimProject, Scene, StudioAsset } from "../core/types";
+import { downloadBlob } from "../storage/projectStore";
+import { synthesizeRussianVoiceover } from "../audio/piperRuntime";
+
+type Props = {
+  project: RimProject;
+  scene: Scene;
+  frame: number;
+  onClose: () => void;
+  onAddAudio: (blob: Blob, text: string) => Promise<void>;
+  onRemoveAudio: (assetId: string) => void;
+};
+
+function assetBlob(asset: StudioAsset): Blob {
+  const binary = atob(asset.dataBase64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: asset.mimeType });
+}
+
+export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onRemoveAudio }: Props) {
+  const [text, setText] = useState("");
+  const [lengthScale, setLengthScale] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("Голосовая модель загружается только при первом синтезе и затем хранится локально.");
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const sceneAssets = useMemo(() => {
+    const ids = new Set(scene.assetIds ?? []);
+    return (project.assets ?? []).filter(asset => ids.has(asset.id) && asset.category === "audio" && asset.mimeType === "audio/wav");
+  }, [project.assets, scene.assetIds]);
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+
+  const generate = async () => {
+    setBusy(true);
+    setError("");
+    setStatus("Подготовка локальной модели…");
+    try {
+      const result = await synthesizeRussianVoiceover(text, {
+        lengthScale,
+        onProgress: setStatus,
+      });
+      const url = URL.createObjectURL(result.wav);
+      setPreviewUrl(current => { if (current) URL.revokeObjectURL(current); return url; });
+      await onAddAudio(result.wav, text.trim());
+      setStatus("Готово: " + result.durationSeconds.toFixed(1) + " с · " + Math.round(result.wav.size / 1024) + " KiB · добавлено в проект");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setStatus("Озвучка не создана");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return <div className="studio-modal-title voiceover-panel" role="dialog" aria-modal="true" aria-label="Локальная озвучка сцены">
+    <div className="voiceover-heading">
+      <div><span>RIM STUDIO · OFFLINE AUDIO</span><h2><AudioLines size={20}/> Озвучка сцены</h2><p>Локальный Piper · русский голос · WAV · без платного API и облачного синтеза</p></div>
+      <button onClick={onClose} aria-label="Закрыть"><X size={18}/></button>
+    </div>
+    <div className="voiceover-body">
+      <div className="voiceover-engine-status"><span className="voiceover-status-dot"/><span>{status}</span></div>
+      <label className="voiceover-field">Текст реплики
+        <textarea value={text} onChange={event => setText(event.target.value)} rows={5} maxLength={1200} placeholder="Введите реплику персонажа на русском языке…"/>
+        <small>{text.length} / 1 200 символов</small>
+      </label>
+      <label className="voiceover-field">Темп речи · {lengthScale.toFixed(2)}×
+        <input type="range" min="0.65" max="1.5" step="0.05" value={lengthScale} onChange={event => setLengthScale(Number(event.target.value))}/>
+      </label>
+      <div className="voiceover-model-note"><Volume2 size={16}/><span>Руслан · мужской голос · Piper medium · модель около 63 MB. При первом запуске потребуется загрузить движок и голосовой пакет; после кеширования синтез работает без интернета.</span></div>
+      {error && <div className="voiceover-error" role="alert">{error}</div>}
+      {previewUrl && <div className="voiceover-preview"><strong>Последняя реплика</strong><audio controls src={previewUrl}/><button onClick={() => downloadBlob(new Blob([], { type: "audio/wav" }), "voiceover.wav")} disabled>Скачать</button></div>}
+      <button className="voiceover-generate" onClick={generate} disabled={busy || !text.trim()}>
+        {busy ? <><LoaderCircle size={16} className="voiceover-spinner"/> Генерация…</> : <><AudioLines size={16}/> Сгенерировать и добавить в проект</>}
+      </button>
+      <div className="voiceover-library">
+        <div className="voiceover-library-title">ОЗВУЧКА ТЕКУЩЕЙ СЦЕНЫ <small>{sceneAssets.length}</small></div>
+        {sceneAssets.length === 0 && <p className="empty-hint">В этой сцене пока нет аудиореплик.</p>}
+        {sceneAssets.map(asset => {
+          const url = URL.createObjectURL(assetBlob(asset));
+          return <div className="voiceover-asset" key={asset.id}>
+            <div><strong>{asset.name}</strong><small>{asset.bytes.toLocaleString("ru-RU")} байт · {asset.description.slice(0, 100)}</small></div>
+            <audio controls src={url}/>
+            <button onClick={() => downloadBlob(assetBlob(asset), asset.name)} title="Скачать WAV"><Download size={14}/></button>
+            <button onClick={() => onRemoveAudio(asset.id)} title="Удалить из проекта"><Trash2 size={14}/></button>
+          </div>;
+        })}
+      </div>
+      <small className="voiceover-disclaimer">Голосовая модель загружается отдельно от проекта и не встраивается в .rimanim. Аудиореплики встраиваются в проект (до 2 MiB на файл и 9 MiB суммарно по действующим ограничениям формата).</small>
+    </div>
+  </div>;
+}
