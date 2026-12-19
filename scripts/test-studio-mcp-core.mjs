@@ -203,13 +203,17 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 75);
+  assert.equal(listed.result.tools.length, 79);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_read_character_mesh'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_frame'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_frames'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_batch_create_drawing_objects'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_batch_update_drawing_objects'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_batch_upsert_object_keyframes'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_batch_upsert_camera_keyframes'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_update_character_mesh'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_scene_render'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_enqueue_render'));
