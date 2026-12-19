@@ -240,6 +240,15 @@ const assetSchema = z.object({
 });
 const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive().max(10800), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), assetIds: z.array(z.string().min(1)).max(100).optional(), camera: cameraSchema.optional() }).superRefine((scene, context) => {
   scene.camera?.keyframes?.forEach((key, index) => { if (key.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['camera', 'keyframes', index, 'frame'], message: 'Camera keyframe must be inside the scene duration' }); });
+  scene.characters.forEach((instance,instanceIndex)=>{
+    instance.keyframes.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'keyframes',keyIndex,'frame'],message:'Character transform keyframe must be inside the scene duration'});});
+    instance.poseKeyframes?.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'poseKeyframes',keyIndex,'frame'],message:'Character pose keyframe must be inside the scene duration'});});
+    (instance.animationLayers??[]).forEach((layer,layerIndex)=>{
+      for(const [trackName,keys] of [['transformKeyframes',layer.transformKeyframes],['poseKeyframes',layer.poseKeyframes]]){
+        keys.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'animationLayers',layerIndex,trackName,keyIndex,'frame'],message:'Animation layer keyframe must be inside the scene duration'});});
+      }
+    });
+  });
   scene.layers.forEach((layer, layerIndex) => layer.objects.forEach((object, objectIndex) => {
     const start = object.frameStart ?? 1; const end = object.frameEnd ?? scene.durationFrames;
     if (start > end) context.addIssue({ code: z.ZodIssueCode.custom, path: ['layers', layerIndex, 'objects', objectIndex, 'frameEnd'], message: 'Drawing object frameEnd must be greater than or equal to frameStart' });
