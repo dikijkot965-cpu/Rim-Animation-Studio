@@ -24,6 +24,23 @@ function assetBlob(asset: StudioAsset): Blob {
   return new Blob([bytes.buffer as ArrayBuffer], { type: asset.mimeType });
 }
 
+function waveformPeaks(asset: StudioAsset): number[] {
+  try {
+    const binary = atob(asset.dataBase64);
+    const view = new DataView(Uint8Array.from(binary, char => char.charCodeAt(0)).buffer);
+    const dataBytes = Math.min(view.getUint32(40, true), view.byteLength - 44);
+    const sampleCount = Math.floor(dataBytes / 2);
+    const buckets = 72;
+    return Array.from({ length: buckets }, (_, bucket) => {
+      const start = Math.floor(bucket * sampleCount / buckets);
+      const end = Math.max(start + 1, Math.floor((bucket + 1) * sampleCount / buckets));
+      let peak = 0;
+      for (let index = start; index < Math.min(end, sampleCount); index += 1) peak = Math.max(peak, Math.abs(view.getInt16(44 + index * 2, true)) / 32768);
+      return peak;
+    });
+  } catch { return Array.from({ length: 72 }, () => 0.04); }
+}
+
 export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onRemoveAudio, onUpdateAudioClip, onSplitAudioClip, onDuplicateAudioClip, onRemoveAudioClip }: Props) {
   const [text, setText] = useState("");
   const [lengthScale, setLengthScale] = useState(1);
@@ -36,6 +53,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
     const ids = new Set(scene.assetIds ?? []);
     return (project.assets ?? []).filter(asset => ids.has(asset.id) && asset.category === "audio" && asset.mimeType === "audio/wav");
   }, [project.assets, scene.assetIds]);
+  const waveforms = useMemo(() => new Map(sceneAssets.map(asset => [asset.id, waveformPeaks(asset)])), [sceneAssets]);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
 
   const generate = async () => {
@@ -88,7 +106,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
           const clip = scene.audioClips?.find(item => item.assetId === asset.id);
           return <div className="voiceover-asset" key={asset.id}>
             <div><strong>{asset.name}</strong><small>{asset.bytes.toLocaleString("ru-RU")} байт · {clip ? `кадры ${clip.startFrame}–${clip.startFrame + clip.durationFrames - 1}` : "клип не размещён"} · {asset.description.slice(0, 70)}</small></div>
-            <audio controls src={url}/>
+            <div className="voiceover-waveform" role="img" aria-label="Форма волны аудиореплики">{(waveforms.get(asset.id) ?? []).map((peak, index) => <span key={index} style={{ height: `${Math.max(5, peak * 100)}%` }}/>)}</div><audio controls src={url}/>
             <button onClick={() => downloadBlob(assetBlob(asset), asset.name)} title="Скачать WAV"><Download size={14}/></button>
             <button onClick={() => onRemoveAudio(asset.id)} title="Удалить из проекта"><Trash2 size={14}/></button>
             {clip && <div className="voiceover-clip-controls">
