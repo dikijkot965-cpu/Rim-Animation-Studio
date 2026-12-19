@@ -103,16 +103,28 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
         {sceneAssets.length === 0 && <p className="empty-hint">В этой сцене пока нет аудиореплик.</p>}
         {sceneAssets.map(asset => {
           const url = "data:audio/wav;base64," + asset.dataBase64;
-          const clip = scene.audioClips?.find(item => item.assetId === asset.id);
+          const clips = (scene.audioClips ?? []).filter(item => item.assetId === asset.id);
+          const binary = atob(asset.dataBase64);
+          const wavView = new DataView(Uint8Array.from(binary, char => char.charCodeAt(0)).buffer);
+          const sampleRate = wavView.getUint32(24, true);
+          const sourceFrames = sampleRate > 0 ? Math.max(1, Math.ceil((wavView.getUint32(40, true) / 2 / sampleRate) * project.settings.fps)) : 1;
           return <div className="voiceover-asset" key={asset.id}>
-            <div><strong>{asset.name}</strong><small>{asset.bytes.toLocaleString("ru-RU")} байт · {clip ? `кадры ${clip.startFrame}–${clip.startFrame + clip.durationFrames - 1}` : "клип не размещён"} · {asset.description.slice(0, 70)}</small></div>
-            <div className="voiceover-waveform" role="img" aria-label="Форма волны аудиореплики">{(waveforms.get(asset.id) ?? []).map((peak, index) => <span key={index} style={{ height: `${Math.max(5, peak * 100)}%` }}/>)}</div><audio controls src={url}/>
+            <div><strong>{asset.name}</strong><small>{asset.bytes.toLocaleString("ru-RU")} байт · {clips.length} клип(ов) · {asset.description.slice(0, 70)}</small></div>
+            <div className="voiceover-waveform" role="img" aria-label="Форма волны аудиореплики">{(waveforms.get(asset.id) ?? []).map((peak, index) => <span key={index} style={{ height: `${Math.max(5, peak * 100)}%` }}/>)}</div>
+            <audio controls src={url}/>
             <button onClick={() => downloadBlob(assetBlob(asset), asset.name)} title="Скачать WAV"><Download size={14}/></button>
-            <button onClick={() => onRemoveAudio(asset.id)} title="Удалить из проекта"><Trash2 size={14}/></button>
-            {clip && <div className="voiceover-clip-controls">
+            <button onClick={() => onRemoveAudio(asset.id)} title="Удалить аудиоресурс и все его клипы"><Trash2 size={14}/></button>
+            {clips.map(clip => <div className="voiceover-clip-controls" key={clip.id}>
+              <strong className="voiceover-clip-title">Клип · кадры {clip.startFrame}–{clip.startFrame + clip.durationFrames - 1} · источник с кадра {clip.sourceStartFrame ?? 1}</strong>
+              <label>Начало источника · {clip.sourceStartFrame ?? 1} <input aria-label="Начало исходного аудио" type="range" min="1" max={Math.max(1, sourceFrames - clip.durationFrames + 1)} step="1" value={clip.sourceStartFrame ?? 1} onChange={event => onUpdateAudioClip(clip.id, { sourceStartFrame: Number(event.target.value) })}/></label>
+              <label>Длительность · {clip.durationFrames} кадров <input aria-label="Длительность аудиоклипа" type="range" min="1" max={Math.max(1, sourceFrames - (clip.sourceStartFrame ?? 1) + 1)} step="1" value={clip.durationFrames} onChange={event => onUpdateAudioClip(clip.id, { durationFrames: Number(event.target.value), fadeInFrames: Math.min(clip.fadeInFrames ?? 0, Number(event.target.value)), fadeOutFrames: Math.min(clip.fadeOutFrames ?? 0, Number(event.target.value) - (clip.fadeInFrames ?? 0)) })}/></label>
               <label>Громкость · {Math.round(clip.gain * 100)}% <input aria-label="Громкость аудиоклипа" type="range" min="0" max="2" step="0.05" value={clip.gain} onChange={event => onUpdateAudioClip(clip.id, { gain: Number(event.target.value) })}/></label>
-              <label>Панорама · {Math.round((clip.pan ?? 0) * 100)}% <input aria-label="Стереопанорама аудиоклипа" type="range" min="-1" max="1" step="0.05" value={clip.pan ?? 0} onChange={event => onUpdateAudioClip(clip.id, { pan: Number(event.target.value) })}/></label><label className="voiceover-mute"><input type="checkbox" checked={clip.muted ?? false} onChange={event => onUpdateAudioClip(clip.id, { muted: event.target.checked })}/> Без звука</label><label>Плавное начало · {clip.fadeInFrames ?? 0} кадров <input aria-label="Длительность плавного входа" type="range" min="0" max={Math.min(120, clip.durationFrames)} step="1" value={clip.fadeInFrames ?? 0} onChange={event => onUpdateAudioClip(clip.id, { fadeInFrames: Number(event.target.value), fadeOutFrames: Math.min(clip.fadeOutFrames ?? 0, clip.durationFrames - Number(event.target.value)) })}/></label><label>Затухание · {clip.fadeOutFrames ?? 0} кадров <input aria-label="Длительность затухания" type="range" min="0" max={Math.min(120, clip.durationFrames - (clip.fadeInFrames ?? 0))} step="1" value={clip.fadeOutFrames ?? 0} onChange={event => onUpdateAudioClip(clip.id, { fadeOutFrames: Number(event.target.value) })}/></label><div className="voiceover-clip-actions"><button onClick={() => onSplitAudioClip(clip.id)} title="Разделить в позиции курсора">Разделить на курсоре</button><button onClick={() => onDuplicateAudioClip(clip.id)} title="Создать копию после клипа">Дублировать</button><button onClick={() => onRemoveAudioClip(clip.id)} title="Удалить только этот клип">Удалить клип</button></div>
-            </div>}
+              <label>Панорама · {Math.round((clip.pan ?? 0) * 100)}% <input aria-label="Стереопанорама аудиоклипа" type="range" min="-1" max="1" step="0.05" value={clip.pan ?? 0} onChange={event => onUpdateAudioClip(clip.id, { pan: Number(event.target.value) })}/></label>
+              <label className="voiceover-mute"><input type="checkbox" checked={clip.muted ?? false} onChange={event => onUpdateAudioClip(clip.id, { muted: event.target.checked })}/> Без звука</label>
+              <label>Плавное начало · {clip.fadeInFrames ?? 0} кадров <input aria-label="Длительность плавного входа" type="range" min="0" max={Math.min(120, clip.durationFrames)} step="1" value={clip.fadeInFrames ?? 0} onChange={event => onUpdateAudioClip(clip.id, { fadeInFrames: Number(event.target.value), fadeOutFrames: Math.min(clip.fadeOutFrames ?? 0, clip.durationFrames - Number(event.target.value)) })}/></label>
+              <label>Затухание · {clip.fadeOutFrames ?? 0} кадров <input aria-label="Длительность затухания" type="range" min="0" max={Math.min(120, clip.durationFrames - (clip.fadeInFrames ?? 0))} step="1" value={clip.fadeOutFrames ?? 0} onChange={event => onUpdateAudioClip(clip.id, { fadeOutFrames: Number(event.target.value) })}/></label>
+              <div className="voiceover-clip-actions"><button onClick={() => onSplitAudioClip(clip.id)} title="Разделить в позиции курсора">Разделить на курсоре</button><button onClick={() => onDuplicateAudioClip(clip.id)} title="Создать копию после клипа">Дублировать</button><button onClick={() => onRemoveAudioClip(clip.id)} title="Удалить только этот клип">Удалить клип</button></div>
+            </div>)}
           </div>;
         })}
       </div>
