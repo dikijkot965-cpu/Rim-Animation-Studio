@@ -2,6 +2,7 @@ import type { CharacterDNA, RimProject, Scene, DrawingObject } from '../core/typ
 import { drawCharacter } from './characterSkinning';
 import { evaluateDrawingObject, evaluateSceneFrame } from './sceneEvaluator';
 import { applyCameraTransform } from './camera';
+import { exportSceneAudioWav } from '../audio/audioExport';
 
 const MAX_BROWSER_RENDER_WIDTH = 3840;
 const MAX_BROWSER_RENDER_HEIGHT = 2160;
@@ -137,6 +138,7 @@ export async function renderScenePngFrames(
 export type RenderWorkerConfig = { baseUrl: string; token: string; pollIntervalMs?: number; timeoutMs?: number };
 export type RenderWorkerProgress =
   | { phase: 'upload'; frame: number; total: number }
+  | { phase: 'audio' }
   | { phase: 'encode' }
   | { phase: 'download' };
 
@@ -215,6 +217,12 @@ export async function renderSceneToMp4(
   const { width, height, fps } = project.settings;
   if (!Number.isInteger(fps)) throw new Error('FFmpeg export requires an integer FPS value');
   validateBrowserRenderSettings(width, height, fps, scene.durationFrames);
+  const mixerTracks = scene.audioTracks ?? [];
+  const hasSoloTrack = mixerTracks.some(track => track.solo);
+  const hasAudio = (scene.audioClips ?? []).some(clip => {
+    const track = mixerTracks.find(candidate => candidate.id === clip.trackId);
+    return !clip.muted && !track?.muted && (!hasSoloTrack || Boolean(track?.solo));
+  });
   const api = `${baseUrl}/v1/jobs`;
   let jobId: string | null = null;
   let outputDownloaded = false;
@@ -226,7 +234,7 @@ export async function renderSceneToMp4(
     const created = await workerRequest(api, token, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ width, height, fps, frameCount: scene.durationFrames }),
+      body: JSON.stringify({ width, height, fps, frameCount: scene.durationFrames, hasAudio }),
     }, signal);
     const createdBody = await created.json() as { id?: string };
     if (!createdBody.id || !/^[0-9a-f-]{36}$/i.test(createdBody.id)) throw new Error('Render worker returned an invalid job identifier');
@@ -241,6 +249,11 @@ export async function renderSceneToMp4(
     }, undefined, signal);
 
     throwIfWorkerAborted(signal);
+    if (hasAudio) {
+      onProgress?.({ phase: 'audio' });
+      const mix = await exportSceneAudioWav(project, sceneId, { signal });
+      await workerRequest(`${api}/${jobId}/audio`, token, { method: 'PUT', headers: { 'content-type': 'audio/wav' }, body: mix }, signal);
+    }
     await workerRequest(`${api}/${jobId}/complete`, token, { method: 'POST' }, signal);
     onProgress?.({ phase: 'encode' });
     const timeoutMs = Math.max(10_000, Math.min(config.timeoutMs ?? 31 * 60_000, 35 * 60_000));
