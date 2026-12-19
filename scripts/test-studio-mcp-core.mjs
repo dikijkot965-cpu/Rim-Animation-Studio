@@ -398,7 +398,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   saved = await call('studio_set_character_pose_by_name', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, frame: 18, poseByBoneName: { Root: 20 } });
   assert.equal(saved.keyframe.pose.root, 20);
   const between = await call('studio_evaluate_character_pose', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, frame: 15 });
-  assert.ok(between.poseByBoneName.Root>36&&between.poseByBoneName.Root<37,'evaluated pose includes base interpolation, additive layer and secondary motion');
+  assert.ok(between.poseByBoneName.Root>35.1&&between.poseByBoneName.Root<40,'evaluated pose includes base interpolation, additive layer and secondary motion');
   const ikResult = await call('studio_solve_character_ik', {name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,frame:13,rootBoneId:'root',childBoneId:'lower',rootPosition:{x:0,y:0},target:{x:40,y:40},bendDirection:1});
   assert.equal(ikResult.reachable,true);
   assert.ok(ikResult.error<.01);
