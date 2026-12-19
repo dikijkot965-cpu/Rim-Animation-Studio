@@ -280,3 +280,7 @@ body{background:#0b101a;color:#e8edf7}
 .animation-layer-card input[type="range"]{width:100%}
 .animation-layer-card select,.animation-layer-card input[type="number"]{min-width:0;width:100%}
 .animation-layer-card .property-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+
+.ik-authoring-panel{display:grid;gap:8px;margin:12px 0;padding:10px;border:1px solid var(--panel-border,#34413d);border-radius:8px;background:var(--panel-raised,rgba(255,255,255,.025))}
+.ik-authoring-panel>label{display:grid;gap:4px;font-size:12px;color:var(--muted,#aab4af)}
+.ik-authoring-panel select,.ik-authoring-panel input{width:100%;min-width:0}
