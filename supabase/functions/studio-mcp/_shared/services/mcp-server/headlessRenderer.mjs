@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { deflateSync } from 'node:zlib';
-import { renderCharacterRaster, evaluateCharacterPose } from './headlessCharacterRenderer.mjs';
+import { renderCharacterRaster, evaluateCharacterPose, evaluateSecondaryMotion } from './headlessCharacterRenderer.mjs';
 import { compositeRasterCel } from '../../src/core/rasterCel.mjs';
 import { decodePngRgba } from '../../src/core/pngDecoder.mjs';
 
@@ -403,7 +403,7 @@ export function evaluateCameraSettings(camera, width, height, frame = 1) {
   for (const key of keys) {
     if (!Number.isInteger(key.frame) || key.frame < 1 || seenFrames.has(key.frame)) throw new Error('Camera keyframe frames must be unique positive integers');
     seenFrames.add(key.frame);
-    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) throw new Error('Unsupported camera keyframe easing');
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing) && cubicBezier(.5,key.easing)===null) throw new Error('Unsupported camera keyframe easing');
     finite(key.x, 'Camera keyframe x', -100000, 100000);
     finite(key.y, 'Camera keyframe y', -100000, 100000);
     finite(key.zoom, 'Camera keyframe zoom', 0.1, 8);
