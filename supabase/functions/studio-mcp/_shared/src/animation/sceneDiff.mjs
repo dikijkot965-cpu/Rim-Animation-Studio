@@ -77,7 +77,9 @@ function numericChanges(before, after, angular = false) {
   for (const key of new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])) {
     const a = before?.[key], b = after?.[key];
     if (typeof a === 'number' && typeof b === 'number') {
-      const delta = angular || key === 'rotation' ? angleDelta(a, b) : b - a;
+      const rawDelta = angular || key === 'rotation' ? angleDelta(a, b) : b - a;
+      // Stable report values avoid exposing binary floating-point noise (for example 1.2 - 1).
+      const delta = Number(rawDelta.toFixed(12));
       if (Math.abs(delta) > EPSILON) changes[key] = { before: a, after: b, delta };
     } else if (!same(a, b)) changes[key] = { before: a ?? null, after: b ?? null };
   }
