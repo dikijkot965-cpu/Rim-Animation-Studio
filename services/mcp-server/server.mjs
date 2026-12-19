@@ -580,6 +580,7 @@ const READ_ONLY_TOOLS = new Set([
   'studio_render_frame_readback',
   'studio_get_frame',
   'studio_get_frames',
+  'studio_diff_scene_frames',
   'studio_pixel_diff',
   'render_queue_list',
   'render_job_status',
