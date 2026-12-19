@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { evaluateAudioAutomation, scheduleAudioAutomation } from "../src/audio/audioAutomation.mjs";
+
+test("empty automation preserves the static mixer value", () => {
+  assert.equal(evaluateAudioAutomation(undefined, 20, 0.75), 0.75);
+  assert.equal(evaluateAudioAutomation([], 20, -0.25), -0.25);
+});
+
+test("automation holds endpoints and interpolates linearly in frame space", () => {
+  const keys = [{ frame: 41, value: 1 }, { frame: 1, value: 0 }, { frame: 81, value: 2 }];
+  assert.equal(evaluateAudioAutomation(keys, 1, 0.5), 0);
+  assert.equal(evaluateAudioAutomation(keys, 21, 0.5), 0.5);
+  assert.equal(evaluateAudioAutomation(keys, 61, 0.5), 1.5);
+  assert.equal(evaluateAudioAutomation(keys, 120, 0.5), 2);
+});
+
+test("live scheduling starts at the playhead and schedules only in-clip keys", () => {
+  const calls = [];
+  const parameter = {
+    setValueAtTime(value, time) { calls.push(["set", value, time]); },
+    linearRampToValueAtTime(value, time) { calls.push(["ramp", value, time]); },
+  };
+  const keys = [{ frame: 1, value: 0.2 }, { frame: 25, value: 1 }, { frame: 49, value: 0.4 }, { frame: 90, value: 1.8 }];
+  const initial = scheduleAudioAutomation(parameter, keys, 0.8, 10, 70, 20, 5, 24, 0, 1, 0, 2);
+  assert.equal(initial, 0.575);
+  assert.deepEqual(calls, [["set", 0.575, 5], ["ramp", 1, 5 + 5 / 24], ["ramp", 0.4, 5 + 29 / 24]]);
+});
+
+test("pan automation applies clip offset and clamps the final pan", () => {
+  const calls = [];
+  const parameter = {
+    setValueAtTime(value, time) { calls.push(["set", value, time]); },
+    linearRampToValueAtTime(value, time) { calls.push(["ramp", value, time]); },
+  };
+  scheduleAudioAutomation(parameter, [{ frame: 1, value: 0.75 }, { frame: 20, value: -0.75 }], 0, 1, 30, 1, 2, 30, 0.5, 1, -1, 1);
+  assert.deepEqual(calls, [["set", 1, 2], ["ramp", -0.25, 2 + 19 / 30]]);
+});
+
+test("automation at clip start is applied immediately and keys after clip end are ignored", () => {
+  const calls = [];
+  const parameter = {
+    setValueAtTime(value, time) { calls.push(["set", value, time]); },
+    linearRampToValueAtTime(value, time) { calls.push(["ramp", value, time]); },
+  };
+  scheduleAudioAutomation(parameter, [{ frame: 10, value: 0.4 }, { frame: 20, value: 0.8 }, { frame: 30, value: 1.2 }], 1, 10, 25, 10, 0, 25);
+  assert.deepEqual(calls, [["set", 0.4, 0], ["ramp", 0.8, 10 / 25]]);
+});
