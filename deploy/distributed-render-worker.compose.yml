@@ -3,7 +3,7 @@ services:
     build:
       context: ..
       dockerfile: services/render-worker/Dockerfile.distributed
-    image: rim-animation-distributed-render-worker:1.0.0
+    image: rim-animation-distributed-render-worker:1.0.1
     restart: unless-stopped
     environment:
       SUPABASE_URL: ${SUPABASE_URL:?Set SUPABASE_URL}
