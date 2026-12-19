@@ -5,6 +5,7 @@ import { downloadBlob } from "../storage/projectStore";
 import { synthesizeRussianVoiceover } from "../audio/piperRuntime";
 import { exportSceneAudioWav } from "../audio/audioExport";
 import { pcmWavDurationFrames, pcmWavWaveformPeaks } from "../audio/wavMetadata.mjs";
+import { decodeAudioFileToWav } from "../audio/audioImport.mjs";
 
 type Props = {
   project: RimProject;
@@ -64,6 +65,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
   const [lengthScale, setLengthScale] = useState(1);
   const [busy, setBusy] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
+  const [importBusy, setImportBusy] = useState(false);
   const [status, setStatus] = useState("Голосовая модель загружается только при первом синтезе и затем хранится локально.");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
@@ -103,6 +105,23 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
       setError(cause instanceof Error ? cause.message : String(cause));
       setStatus("Stem не экспортирован");
     } finally { setExportBusy(false); }
+  };
+
+  const importAudio = async (file?: File) => {
+    if (!file) return;
+    setImportBusy(true);
+    setError("");
+    setStatus("Импорт аудио · декодирование и подготовка WAV…");
+    try {
+      const wav = await decodeAudioFileToWav(file);
+      await onAddAudio(wav, "Импорт: " + file.name);
+      setStatus("Аудиофайл импортирован в текущую сцену · " + file.name);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setStatus("Импорт аудио не выполнен");
+    } finally {
+      setImportBusy(false);
+    }
   };
 
   const generate = async () => {
@@ -158,11 +177,12 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
       <label className="voiceover-field">Темп речи · {lengthScale.toFixed(2)}×
         <input type="range" min="0.65" max="1.5" step="0.05" value={lengthScale} onChange={event => setLengthScale(Number(event.target.value))}/>
       </label>
+      <div className="voiceover-import-row"><label className="voiceover-import-button">＋ Импорт аудио (WAV / MP3 / OGG)<input type="file" accept="audio/wav,audio/x-wav,audio/mpeg,audio/mp3,audio/ogg,audio/*" disabled={importBusy || busy || exportBusy} onChange={event => { const file = event.target.files?.[0]; void importAudio(file); event.currentTarget.value = ""; }}/></label>{importBusy && <span>Подготовка файла…</span>}</div>
       <div className="voiceover-model-note"><Volume2 size={16}/><span>Руслан · мужской голос · Piper medium · модель около 63 MB. Первая загрузка требует интернет; после неё модель кешируется, а загруженная сессия остаётся в памяти вкладки для ускорения следующих реплик.</span></div>
       {error && <div className="voiceover-error" role="alert">{error}</div>}
       {previewUrl && <div className="voiceover-preview"><strong>Предпрослушивание · {previewText.slice(0, 90)}{previewText.length > 90 ? "…" : ""}</strong><audio controls src={previewUrl}/><button onClick={() => previewBlob && downloadBlob(previewBlob, "voiceover.wav")} disabled={!previewBlob}><Download size={14}/>Скачать WAV</button><button onClick={addPreviewToProject} disabled={!previewBlob || previewAdded || busy || exportBusy}><AudioLines size={14}/>{previewAdded ? "Уже добавлено в проект" : "Добавить в проект · кадр " + frame}</button></div>}
-      <button className="voiceover-mix-export" onClick={exportMix} disabled={exportBusy || busy || !(scene.audioClips ?? []).some(clip => !clip.muted)}>{exportBusy ? <><LoaderCircle size={15} className="voiceover-spinner"/> Сведение WAV…</> : <><Download size={15}/> Свести все клипы в Stereo WAV</>}</button>
-      <button className="voiceover-generate" onClick={generate} disabled={busy || exportBusy || !text.trim()}>
+      <button className="voiceover-mix-export" onClick={exportMix} disabled={exportBusy || busy || importBusy || !(scene.audioClips ?? []).some(clip => !clip.muted)}>{exportBusy ? <><LoaderCircle size={15} className="voiceover-spinner"/> Сведение WAV…</> : <><Download size={15}/> Свести все клипы в Stereo WAV</>}</button>
+      <button className="voiceover-generate" onClick={generate} disabled={busy || exportBusy || importBusy || !text.trim()}>
         {busy ? <><LoaderCircle size={16} className="voiceover-spinner"/> Генерация…</> : <><AudioLines size={16}/> Создать предпрослушивание</>}
       </button>
       <div className="voiceover-mixer"><div className="voiceover-library-title">МИКШЕР ДОРОЖЕК <small>{(scene.audioTracks ?? []).length}/16</small><button onClick={onAddAudioTrack} disabled={(scene.audioTracks ?? []).length >= 16}>+ Дорожка</button></div>{(scene.audioTracks ?? []).map(track => <div className="voiceover-track" key={track.id}><label className="voiceover-track-name">Имя <input aria-label="Название аудиодорожки" value={track.name} maxLength={80} onChange={event => onUpdateAudioTrack(track.id, { name: event.target.value || "Дорожка" })}/></label><label>Шина · {Math.round(track.gain * 100)}% <input aria-label="Громкость аудиодорожки" type="range" min="0" max="2" step="0.05" value={track.gain} onChange={event => onUpdateAudioTrack(track.id, { gain: Number(event.target.value) })}/></label><label>Панорама · {Math.round(track.pan * 100)}% <input aria-label="Панорама аудиодорожки" type="range" min="-1" max="1" step="0.05" value={track.pan} onChange={event => onUpdateAudioTrack(track.id, { pan: Number(event.target.value) })}/></label><label className="voiceover-mute"><input type="checkbox" checked={track.muted} onChange={event => onUpdateAudioTrack(track.id, { muted: event.target.checked })}/> Mute</label><label className="voiceover-mute"><input type="checkbox" checked={track.solo} onChange={event => onUpdateAudioTrack(track.id, { solo: event.target.checked })}/> Solo</label><div className="voiceover-automation"><div className="voiceover-automation-head"><strong>АВТОМАТИЗАЦИЯ</strong><button onClick={() => exportStem(track)} disabled={exportBusy || busy}>Экспорт Stem WAV</button><button onClick={() => onRemoveAudioTrack(track.id)} title="Удалить дорожку; клипы останутся в проекте без маршрутизации">Удалить дорожку</button><button onClick={() => onUpdateAudioTrack(track.id, { gainAutomation: upsertAutomationPoint(track.gainAutomation, frame, track.gain) })}>+ Ключ громкости · кадр {frame}</button><button onClick={() => onUpdateAudioTrack(track.id, { panAutomation: upsertAutomationPoint(track.panAutomation, frame, track.pan) })}>+ Ключ панорамы · кадр {frame}</button></div><div className="voiceover-automation-lane"><span>ГРОМКОСТЬ</span><AutomationGraph points={track.gainAutomation} durationFrames={scene.durationFrames} minimum={0} maximum={2} label="Кривая автоматизации громкости"/></div><div className="voiceover-automation-lane"><span>ПАНОРАМА</span><AutomationGraph points={track.panAutomation} durationFrames={scene.durationFrames} minimum={-1} maximum={1} label="Кривая автоматизации панорамы"/></div><div className="voiceover-effects-rack"><strong>FX · ОБРАБОТКА ДОРОЖКИ</strong><div className="voiceover-effects-grid">
