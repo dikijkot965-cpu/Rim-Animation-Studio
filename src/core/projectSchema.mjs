@@ -340,6 +340,12 @@ export const projectSchema = z.object({
           }
         }
       });
+      (instance.animationLayers??[]).forEach((animationLayer,layerIndex)=>{
+        if(animationLayer.poseKeyframes.length&&!character.skeleton)context.addIssue({code:z.ZodIssueCode.custom,path:['scenes',sceneIndex,'characters',instanceIndex,'animationLayers',layerIndex,'poseKeyframes'],message:'Animation layer pose tracks require a Character DNA skeleton'});
+        if(character.skeleton){const boneIds=new Set(character.skeleton.bones.map(bone=>bone.id));animationLayer.poseKeyframes.forEach((keyframe,keyIndex)=>{for(const boneId of Object.keys(keyframe.pose)){if(!boneIds.has(boneId))context.addIssue({code:z.ZodIssueCode.custom,path:['scenes',sceneIndex,'characters',instanceIndex,'animationLayers',layerIndex,'poseKeyframes',keyIndex,'pose',boneId],message:'Unknown bone id in animation layer pose: '+boneId});}});}
+      });
+      (instance.secondaryMotion??[]).forEach((setting,settingIndex)=>{if(character.skeleton){const boneIds=new Set(character.skeleton.bones.map(bone=>bone.id));setting.boneIds?.forEach((boneId,boneIndex)=>{if(!boneIds.has(boneId))context.addIssue({code:z.ZodIssueCode.custom,path:['scenes',sceneIndex,'characters',instanceIndex,'secondaryMotion',settingIndex,'boneIds',boneIndex],message:'Unknown bone id in secondary motion: '+boneId});});}});
+
     });
   const assets = new Map();
   project.assets?.forEach((asset, index) => {

@@ -671,6 +671,11 @@ try {
   assert.equal(projectSchema.safeParse(layeredProject).success,true,'animation layers and secondary motion validate in a complete project');
   const lateLayerProject=structuredClone(layeredProject);lateLayerProject.scenes[0].characters[0].animationLayers[0].transformKeyframes[0].frame=13;
   assert.equal(projectSchema.safeParse(lateLayerProject).success,false,'animation-layer keyframes beyond scene duration are rejected');
+  const badLayerBoneProject=structuredClone(layeredProject);badLayerBoneProject.scenes[0].characters[0].animationLayers[0].poseKeyframes[0].pose={ghost:10};
+  assert.equal(projectSchema.safeParse(badLayerBoneProject).success,false,'unknown bones in animation-layer poses are rejected');
+  const badSecondaryBoneProject=structuredClone(layeredProject);badSecondaryBoneProject.scenes[0].characters[0].secondaryMotion[0].boneIds=['ghost'];
+  assert.equal(projectSchema.safeParse(badSecondaryBoneProject).success,false,'unknown bones in secondary motion are rejected');
+
   const {diffSceneFrames}=await import(`file://${join(root,'src/animation/sceneDiff.mjs')}`);
   const layerDiff=diffSceneFrames(layeredProject,layeredProject.scenes[0],1,2);
   assert.ok(layerDiff.summary.characters>0,'scene diff reports effective secondary motion across frames');
