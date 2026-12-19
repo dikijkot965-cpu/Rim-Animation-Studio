@@ -3,6 +3,7 @@ import { AudioLines, Download, LoaderCircle, Trash2, Volume2, X } from "lucide-r
 import type { AudioClip, RimProject, Scene, StudioAsset } from "../core/types";
 import { downloadBlob } from "../storage/projectStore";
 import { synthesizeRussianVoiceover } from "../audio/piperRuntime";
+import { exportSceneAudioWav } from "../audio/audioExport";
 
 type Props = {
   project: RimProject;
@@ -45,6 +46,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
   const [text, setText] = useState("");
   const [lengthScale, setLengthScale] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
   const [status, setStatus] = useState("Голосовая модель загружается только при первом синтезе и затем хранится локально.");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
@@ -55,6 +57,19 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
   }, [project.assets, scene.assetIds]);
   const waveforms = useMemo(() => new Map(sceneAssets.map(asset => [asset.id, waveformPeaks(asset)])), [sceneAssets]);
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+
+  const exportMix = async () => {
+    setExportBusy(true);
+    setError("");
+    try {
+      const wav = await exportSceneAudioWav(project, scene.id, { onProgress: setStatus });
+      const safeName = scene.name.replace(/[\\/:*?"<>|]+/g, "-").trim() || "scene";
+      downloadBlob(wav, safeName + "-mix.wav");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setStatus("Сведение не выполнено");
+    } finally { setExportBusy(false); }
+  };
 
   const generate = async () => {
     setBusy(true);
@@ -95,6 +110,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
       <div className="voiceover-model-note"><Volume2 size={16}/><span>Руслан · мужской голос · Piper medium · модель около 63 MB. При первом запуске потребуется загрузить движок и голосовой пакет; после кеширования синтез работает без интернета.</span></div>
       {error && <div className="voiceover-error" role="alert">{error}</div>}
       {previewUrl && <div className="voiceover-preview"><strong>Последняя реплика</strong><audio controls src={previewUrl}/><button onClick={() => previewBlob && downloadBlob(previewBlob, "voiceover.wav")} disabled={!previewBlob}><Download size={14}/>Скачать WAV</button></div>}
+      <button className="voiceover-mix-export" onClick={exportMix} disabled={exportBusy || busy || !(scene.audioClips ?? []).some(clip => !clip.muted)}>{exportBusy ? <><LoaderCircle size={15} className="voiceover-spinner"/> Сведение WAV…</> : <><Download size={15}/> Свести все клипы в Stereo WAV</>}</button>
       <button className="voiceover-generate" onClick={generate} disabled={busy || !text.trim()}>
         {busy ? <><LoaderCircle size={16} className="voiceover-spinner"/> Генерация…</> : <><AudioLines size={16}/> Сгенерировать и добавить в проект</>}
       </button>
