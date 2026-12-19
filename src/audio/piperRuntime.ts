@@ -189,24 +189,26 @@ export async function synthesizeRussianVoiceover(
       "--input", JSON.stringify([{ text: normalized }]),
     ]);
     if (exitCode !== 0 || !output.length) throw new Error("Фонемизатор не смог обработать русский текст");
-    const phonemeIds = output[0].phoneme_ids as number[] | undefined;
-    if (!Array.isArray(phonemeIds) || !phonemeIds.length) throw new Error("Фонемизатор вернул пустую последовательность");
-    const eos = config.phoneme_id_map["$"]?.[0] ?? 2;
-    const sentences: number[][] = [];
-    let current: number[] = [];
-    for (const id of phonemeIds) {
-      current.push(id);
-      if (id === eos) { sentences.push(current); current = []; }
-    }
-    if (current.length) sentences.push(current);
     const sampleRate = config.audio?.sample_rate ?? 22050;
     const inference = config.inference ?? {};
     const lengthScale = Math.max(0.65, Math.min(1.5, options.lengthScale ?? 1));
     const chunks: Float32Array[] = [];
-    const silence = new Float32Array(Math.round(sampleRate * 0.18));
+    const segments = splitSpeechText(normalized);
     progress?.("Синтез речи на устройстве…");
-    for (const ids of sentences) {
-      const input = BigInt64Array.from(ids.map(value => BigInt(value)));
+    for (let index = 0; index < segments.length; index += 1) {
+      const segment = segments[index];
+      progress?.("Синтез фразы " + (index + 1) + " из " + segments.length + "…");
+      runtime.resetOutput();
+      const exitCode = runtime.phonemizer.callMain([
+        "--espeak_data", "/espeak-ng-data",
+        "--language", config.espeak.voice,
+        "--input", JSON.stringify([{ text: segment.text }]),
+      ]);
+      const segmentOutput = runtime.getOutput();
+      if (exitCode !== 0 || !segmentOutput.length) throw new Error("Фонемизатор не смог обработать фразу " + (index + 1));
+      const phonemeIds = segmentOutput[0].phoneme_ids as number[] | undefined;
+      if (!Array.isArray(phonemeIds) || !phonemeIds.length) throw new Error("Фонемизатор вернул пустую последовательность для фразы " + (index + 1));
+      const input = BigInt64Array.from(phonemeIds.map(value => BigInt(value)));
       const feeds: Record<string, unknown> = {
         input: new runtime.ort.Tensor("int64", input, [1, input.length]),
         input_lengths: new runtime.ort.Tensor("int64", BigInt64Array.from([BigInt(input.length)]), [1]),
@@ -215,7 +217,8 @@ export async function synthesizeRussianVoiceover(
         ]), [3]),
       };
       const result = await session.run(feeds);
-      chunks.push(result.output.data, silence);
+      chunks.push(result.output.data);
+      if (segment.pauseMs > 0) chunks.push(new Float32Array(Math.round(sampleRate * segment.pauseMs / 1000)));
     }
     const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
     if (!total) throw new Error("Модель не создала аудиоданные");
