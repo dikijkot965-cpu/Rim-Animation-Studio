@@ -13,7 +13,6 @@ Node-side mixing currently applies:
 - Clip pan plus track pan automation.
 - Track gain automation.
 - Clip mute and track mute/solo.
-- Solo semantics match the browser export selector: the presence of any soloed bus suppresses non-solo buses even when that soloed bus is muted; the muted solo bus itself remains silent.
 - Frame-based linear fades.
 - Source trim and timeline placement.
 

@@ -67,3 +67,7 @@ The remote MCP exposes:
 The distributed Node.js render worker now creates a deterministic stereo PCM16 mix from the immutable project snapshot before FFmpeg encoding. It applies clip/track gain, pan, mute/solo, gain/pan automation and linear fades, then muxes AAC audio into the MP4. The worker caps the mix at five minutes and 64 MiB to stay within its bounded audio budget. A scene without active audio clips remains a video-only render.
 
 The Node mixdown is covered by a separate deterministic PCM test suite. It is not a browser listening test and does not establish exact waveform parity with the OfflineAudioContext export.
+
+## Node/FFmpeg audio DSP parity
+
+The cloud Node renderer now mixes each routed track independently and applies the same effect controls as the browser offline mixdown: low/mid/high EQ, track compression, feedback delay, stereo room reverb, and master dynamics compression. The Node biquad filters use RBJ cookbook coefficients. The server reverb uses a bounded Schroeder delay network; it is intentionally not claimed to be sample-identical to the browser's generated ConvolverNode impulse response. Browser/Node perceptual and waveform comparison is still required before claiming exact DSP parity. The Node mixdown duration now follows the complete scene duration, matching the browser OfflineAudioContext timeline rather than truncating trailing silence at the last clip.
