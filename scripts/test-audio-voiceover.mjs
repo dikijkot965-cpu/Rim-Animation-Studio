@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { projectSchema } from "../src/core/projectSchema.mjs";
 import { splitSpeechText } from "../src/audio/speechText.mjs";
+import { pcmWavDurationFrames } from "../src/audio/wavMetadata.mjs";
 
 const wav = Buffer.alloc(46);
 wav.write("RIFF", 0);
@@ -169,4 +170,33 @@ test("speech segmentation keeps quoted punctuation and paragraph pauses", () => 
     { text: "Он сказал: «Да!»", pauseMs: 420 },
     { text: "И ушёл.", pauseMs: 0 },
   ]);
+});
+
+
+test("PCM WAV duration uses channel count for mono and stereo assets", () => {
+  const makeWav = (channels, sampleRate, frames) => {
+    const dataBytes = channels * 2 * frames;
+    const bytes = Buffer.alloc(44 + dataBytes);
+    bytes.write("RIFF", 0); bytes.writeUInt32LE(36 + dataBytes, 4);
+    bytes.write("WAVE", 8); bytes.write("fmt ", 12);
+    bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20);
+    bytes.writeUInt16LE(channels, 22); bytes.writeUInt32LE(sampleRate, 24);
+    bytes.writeUInt32LE(sampleRate * channels * 2, 28);
+    bytes.writeUInt16LE(channels * 2, 32); bytes.writeUInt16LE(16, 34);
+    bytes.write("data", 36); bytes.writeUInt32LE(dataBytes, 40);
+    return bytes.toString("base64");
+  };
+  const mono = makeWav(1, 22050, 22050);
+  const stereo = makeWav(2, 44100, 44100);
+  assert.equal(pcmWavDurationFrames(mono, 24), 24);
+  assert.equal(pcmWavDurationFrames(stereo, 24), 24);
+});
+
+test("PCM WAV duration rejects invalid channel layout and malformed payload length", () => {
+  const bytes = Buffer.alloc(46);
+  bytes.write("RIFF", 0); bytes.writeUInt32LE(38, 4); bytes.write("WAVE", 8);
+  bytes.write("fmt ", 12); bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(3, 22); bytes.writeUInt32LE(22050, 24);
+  bytes.writeUInt16LE(16, 34); bytes.write("data", 36); bytes.writeUInt32LE(2, 40);
+  assert.throws(() => pcmWavDurationFrames(bytes.toString("base64"), 24), /mono or stereo/);
 });
