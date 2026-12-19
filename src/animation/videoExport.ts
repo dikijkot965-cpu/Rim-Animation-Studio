@@ -319,41 +319,82 @@ export async function exportSceneVideo(
   canvas.height = height;
   const context = canvas.getContext('2d', { alpha: false });
   if (!context) throw new Error('Не удалось создать контекст рендеринга');
-  let stream = canvas.captureStream(0);
-  let videoTrack = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
-  if (!videoTrack || typeof videoTrack.requestFrame !== 'function') {
-    stream.getTracks().forEach((track) => track.stop());
-    stream = canvas.captureStream(fps);
-    videoTrack = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
-  }
-  if (!videoTrack) {
-    stream.getTracks().forEach((track) => track.stop());
-    throw new Error('Браузер не создал видеодорожку для экспорта');
-  }
-  const mimeType = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
-    .find((candidate) => MediaRecorder.isTypeSupported(candidate));
-  let recorder: MediaRecorder;
-  try {
-    recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
-  } catch (error) {
-    stream.getTracks().forEach((track) => track.stop());
-    canvas.width = 0;
-    throw new Error(error instanceof Error ? `Не удалось создать видеокодировщик: ${error.message}` : 'Не удалось создать видеокодировщик');
-  }
-  const chunks: BlobPart[] = [];
+
+  let stream: MediaStream | undefined;
+  let audioContext: AudioContext | undefined;
+  let recorder: MediaRecorder | undefined;
+  const audioSources: AudioBufferSourceNode[] = [];
+  const scheduledAudio: Array<{ source: AudioBufferSourceNode; delaySeconds: number; offsetSeconds: number; durationSeconds: number }> = [];
 
   try {
+    stream = canvas.captureStream(0);
+    let videoTrack = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+    if (!videoTrack || typeof videoTrack.requestFrame !== 'function') {
+      stream.getTracks().forEach((track) => track.stop());
+      stream = canvas.captureStream(fps);
+      videoTrack = stream.getVideoTracks()[0] as (MediaStreamTrack & { requestFrame?: () => void }) | undefined;
+    }
+    if (!videoTrack) throw new Error('Браузер не создал видеодорожку для экспорта');
+
+    const activeAudioClips = (scene.audioClips ?? []).filter((clip) => !clip.muted);
+    if (activeAudioClips.length) {
+      if (typeof AudioContext === 'undefined') throw new Error('Этот браузер не поддерживает Web Audio: экспорт с озвучкой невозможен.');
+      audioContext = new AudioContext();
+      await audioContext.resume();
+      const destination = audioContext.createMediaStreamDestination();
+      for (const clip of activeAudioClips) {
+        const asset = project.assets?.find((candidate) => candidate.id === clip.assetId && candidate.category === 'audio' && candidate.mimeType === 'audio/wav');
+        if (!asset) throw new Error('Аудиоклип ' + clip.id + ' ссылается на отсутствующий WAV-ресурс.');
+        const binary = atob(asset.dataBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+        const buffer = await audioContext.decodeAudioData(bytes.buffer.slice(0));
+        throwIfAborted(signal);
+        const clipDuration = Math.min(buffer.duration, clip.durationFrames / fps);
+        if (clipDuration <= 0) continue;
+        const source = audioContext.createBufferSource();
+        const gain = audioContext.createGain();
+        source.buffer = buffer;
+        gain.gain.value = clip.gain;
+        source.connect(gain);
+        gain.connect(destination);
+        audioSources.push(source);
+        scheduledAudio.push({
+          source,
+          delaySeconds: (clip.startFrame - 1) / fps,
+          offsetSeconds: 0,
+          durationSeconds: clipDuration,
+        });
+      }
+      const audioTrack = destination.stream.getAudioTracks()[0];
+      if (!audioTrack) throw new Error('Web Audio не создал аудиодорожку для WebM.');
+      stream.addTrack(audioTrack);
+    }
+
+    const audioMimeTypes = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    const videoMimeTypes = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+    const candidates = activeAudioClips.length ? audioMimeTypes : videoMimeTypes;
+    const mimeType = candidates.find((candidate) => MediaRecorder.isTypeSupported(candidate));
+    if (activeAudioClips.length && !mimeType) throw new Error('Браузер не поддерживает WebM с аудиокодеком Opus.');
+    recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    const chunks: BlobPart[] = [];
     const result = new Promise<Blob>((resolve, reject) => {
-      recorder.ondataavailable = (event) => { if (event.data.size > 0) chunks.push(event.data); };
-      recorder.onerror = () => reject(new Error('Ошибка кодирования видеопотока'));
-      recorder.onstop = () => {
-        const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+      recorder!.ondataavailable = (event) => { if (event.data.size > 0) chunks.push(event.data); };
+      recorder!.onerror = () => reject(new Error('Ошибка кодирования видеопотока'));
+      recorder!.onstop = () => {
+        const blob = new Blob(chunks, { type: recorder!.mimeType || 'video/webm' });
         if (blob.size === 0) reject(new Error('Рендерер вернул пустой видеофайл'));
         else resolve(blob);
       };
     });
     void result.catch(() => {});
+    const audioStartAt = audioContext ? audioContext.currentTime + 0.06 : 0;
     recorder.start(1000);
+    for (const item of scheduledAudio) {
+      item.source.start(audioStartAt + item.delaySeconds, item.offsetSeconds, item.durationSeconds);
+    }
+    if (audioContext) await waitForFrame(60, signal);
+
     const frameDelay = 1000 / fps;
     for (let frame = 1; frame <= scene.durationFrames; frame += 1) {
       throwIfAborted(signal);
@@ -366,10 +407,12 @@ export async function exportSceneVideo(
     recorder.stop();
     return await result;
   } catch (error) {
-    if (recorder.state !== 'inactive') recorder.stop();
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
     throw error;
   } finally {
-    stream.getTracks().forEach((track) => track.stop());
+    audioSources.forEach((source) => { try { source.stop(); } catch { /* Source may already have ended. */ } });
+    if (audioContext) await audioContext.close().catch(() => {});
+    stream?.getTracks().forEach((track) => track.stop());
     canvas.width = 0;
     canvas.height = 0;
   }

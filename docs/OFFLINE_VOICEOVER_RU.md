@@ -30,7 +30,7 @@ The initial configuration uses the Russian ru_RU-ruslan-medium model from rhassp
 - Synchronized scene playback through the browser Web Audio API; playback starts at the current playhead and schedules unmuted clips at their frame positions.
 - Model/runtime caching in IndexedDB.
 
-Not yet implemented: audio mixing into the WebM/MP4 export, clip trimming/fades, lip-sync generation, multiple voice selection, and per-character voice profiles.
+Not yet implemented: audio mixing into the server-side MP4/H.264 export, clip trimming/fades, lip-sync generation, multiple voice selection, and per-character voice profiles. The local browser WebM export includes scheduled scene WAV clips and their gain/mute settings.
 
 ## Verification
 
