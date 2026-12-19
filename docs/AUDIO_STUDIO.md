@@ -47,3 +47,23 @@ The current system is a functional integrated voiceover, clip editor, mixer and 
 - `npm run test:all`: includes all three audio-focused suites and syntax checks.
 
 Unit tests with a fake Web Audio graph validate deterministic node wiring and parameter bounds. They do not replace real browser playback, device-performance checks or listening tests.
+
+## Russian voice profiles and MCP
+
+The local Piper voiceover engine now exposes four independently cached Russian medium profiles: Ruslan, Irina, Dmitri and Denis. The model and matching JSON config are downloaded on demand from the MIT-licensed Piper voice collection; only the currently selected ONNX session stays loaded in memory, while downloaded model files remain in IndexedDB for later offline use. The UI offers voice selection, speech-rate control, preview, WAV download and project insertion. Switching voices releases the previous inference session before loading the next one.
+
+The remote MCP exposes:
+- `studio_audio_voiceover_status` — exact runtime boundary and available profiles.
+- `studio_audio_read_timeline` — clips, asset metadata, routing, fades, automation and mixer state.
+- `studio_audio_create_track`, `studio_audio_update_track`, `studio_audio_delete_track`.
+- `studio_audio_create_clip`, `studio_audio_update_clip`, `studio_audio_delete_clip`.
+- `studio_audio_batch_update_clips` — up to 128 bounded clip edits in one revision.
+- `studio_audio_attach_voiceover` — atomically register an already-generated WAV and place its clip, retaining the chosen voice ID and text metadata.
+
+**Important boundary:** Piper inference is still executed in the Studio browser. Remote MCP cannot reach into a browser tab and start that local ONNX session. MCP can import a generated WAV, edit its timeline, route it through the mixer and include it in server MP4 rendering; it does not pretend that browser-only TTS is remotely callable.
+
+## Cloud MP4 audio
+
+The distributed Node.js render worker now creates a deterministic stereo PCM16 mix from the immutable project snapshot before FFmpeg encoding. It applies clip/track gain, pan, mute/solo, gain/pan automation and linear fades, then muxes AAC audio into the MP4. The worker caps the mix at five minutes and 64 MiB to stay within its bounded audio budget. A scene without active audio clips remains a video-only render.
+
+The Node mixdown is covered by a separate deterministic PCM test suite. It is not a browser listening test and does not establish exact waveform parity with the OfflineAudioContext export.
