@@ -76,6 +76,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
   const [previewText, setPreviewText] = useState("");
+  const [previewAdded, setPreviewAdded] = useState(false);
   const [error, setError] = useState("");
   const sceneAssets = useMemo(() => {
     const ids = new Set(scene.assetIds ?? []);
@@ -124,6 +125,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
       const url = URL.createObjectURL(result.wav);
       setPreviewBlob(result.wav);
       setPreviewText(text.trim());
+      setPreviewAdded(false);
       setPreviewUrl(current => { if (current) URL.revokeObjectURL(current); return url; });
       setStatus("Предпрослушивание готово: " + result.durationSeconds.toFixed(1) + " с · " + Math.round(result.wav.size / 1024) + " KiB · можно добавить в проект");
     } catch (cause) {
@@ -140,6 +142,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
     setError("");
     try {
       await onAddAudio(previewBlob, previewText);
+      setPreviewAdded(true);
       setStatus("Готово: реплика добавлена в проект на кадре " + frame);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -165,7 +168,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
       </label>
       <div className="voiceover-model-note"><Volume2 size={16}/><span>Руслан · мужской голос · Piper medium · модель около 63 MB. При первом запуске потребуется загрузить движок и голосовой пакет; после кеширования синтез работает без интернета.</span></div>
       {error && <div className="voiceover-error" role="alert">{error}</div>}
-      {previewUrl && <div className="voiceover-preview"><strong>Предпрослушивание · {previewText.slice(0, 90)}{previewText.length > 90 ? "…" : ""}</strong><audio controls src={previewUrl}/><button onClick={() => previewBlob && downloadBlob(previewBlob, "voiceover.wav")} disabled={!previewBlob}><Download size={14}/>Скачать WAV</button><button onClick={addPreviewToProject} disabled={!previewBlob || busy || exportBusy}><AudioLines size={14}/>Добавить в проект · кадр {frame}</button></div>}
+      {previewUrl && <div className="voiceover-preview"><strong>Предпрослушивание · {previewText.slice(0, 90)}{previewText.length > 90 ? "…" : ""}</strong><audio controls src={previewUrl}/><button onClick={() => previewBlob && downloadBlob(previewBlob, "voiceover.wav")} disabled={!previewBlob}><Download size={14}/>Скачать WAV</button><button onClick={addPreviewToProject} disabled={!previewBlob || previewAdded || busy || exportBusy}><AudioLines size={14}/>{previewAdded ? "Уже добавлено в проект" : "Добавить в проект · кадр " + frame}</button></div>}
       <button className="voiceover-mix-export" onClick={exportMix} disabled={exportBusy || busy || !(scene.audioClips ?? []).some(clip => !clip.muted)}>{exportBusy ? <><LoaderCircle size={15} className="voiceover-spinner"/> Сведение WAV…</> : <><Download size={15}/> Свести все клипы в Stereo WAV</>}</button>
       <button className="voiceover-generate" onClick={generate} disabled={busy || !text.trim()}>
         {busy ? <><LoaderCircle size={16} className="voiceover-spinner"/> Генерация…</> : <><AudioLines size={16}/> Создать предпрослушивание</>}
