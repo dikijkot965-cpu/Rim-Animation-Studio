@@ -7,6 +7,8 @@ A modular 2D animation production environment built with React, TypeScript, Canv
 ## Documentation
 
 - [Animation evaluation contract](docs/ANIMATION.md)
+- [Audio Studio capabilities and limits](docs/AUDIO_STUDIO.md)
+- [Offline Russian voiceover](docs/OFFLINE_VOICEOVER_RU.md)
 
 ## Live application
 
@@ -29,7 +31,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Native full-frame RGBA8 raster cels with transparency, per-frame exposure, onion-skin display, pixel-region patching, brush/erase/flood-fill MCP tools, and visual frame readback
 - Versioned `.rimanim` JSON projects, Zod validation, IndexedDB persistence, import/export and PNG frame export
 - Browser WebM export (subject to browser/device limits)
-- Offline Russian Piper voiceover generation, local runtime/model cache, WAV preview and project-embedded audio assets (`docs/OFFLINE_VOICEOVER_RU.md`); timeline mixing and lip sync remain follow-up work
+- Integrated Audio Studio: offline Russian Piper voiceover, audio import, non-destructive timeline clips, up to 16 mixer buses, gain/pan automation, track EQ/compressor/delay/reverb, isolated stem export, stereo WAV mixdown and audio-enabled WebM/MP4 export (see `docs/AUDIO_STUDIO.md` and `docs/OFFLINE_VOICEOVER_RU.md`); advanced DAW features and lip-sync authoring remain follow-up work
 
 ## Implemented production services
 
@@ -73,7 +75,7 @@ The local HTTP Render Worker remains single-instance. The Supabase-backed distri
 
 For the Grok-first-video workflow, follow [`docs/MCP_GROK_SETUP_RU.md`](docs/MCP_GROK_SETUP_RU.md): Grok authors and validates the cloud `.rimanim`, then calls `studio_enqueue_scene_render`. The worker validates the queued immutable snapshot, rasterizes frames server-side and encodes MP4 with FFmpeg. Browser-generated PNG uploads remain a supported compatibility path, but are not required for this direct scene-render workflow.
 
-The current implementation is not yet RIM Animation Studio 1.0. Remaining work includes a full professional Character Studio (multi-view model sheets, face/part editing and facial rigging), advanced drawing tools (Bezier editing, masks and raster brushes), a complete Scene/Camera Studio, browser E2E on mobile input, character/mesh visual-regression fixtures, tighter cross-renderer pixel parity, background/automatic cloud synchronization and complete media-library sync, plus production deployment of multi-worker orchestration. Audio and lip sync remain outside the current milestone.
+The current implementation is not yet RIM Animation Studio 1.0. Remaining work includes a full professional Character Studio (multi-view model sheets, face/part editing and facial rigging), advanced drawing tools (Bezier editing, masks and raster brushes), a complete Scene/Camera Studio, browser E2E on mobile input, character/mesh visual-regression fixtures, tighter cross-renderer pixel parity, background/automatic cloud synchronization and complete media-library sync, plus production deployment of multi-worker orchestration. Audio Studio is integrated but still lacks live FX monitoring, sample-accurate editing, streaming mixdown beyond the browser limit and lip-sync authoring.
 
 ## Latest engineering audit (2026-12-18)
 
