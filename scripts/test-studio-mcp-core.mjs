@@ -856,3 +856,83 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   assert.equal(duplicate.result?.isError, true);
   assert.match(duplicate.result.content[0].text, /Project changed since it was read/);
 });
+
+
+test('remote MCP voiceover and mixer tools complete an optimistic-concurrency audio workflow', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text ?? name + ' failed');
+    return JSON.parse(response.result.content[0].text);
+  };
+  const fail = async (name, args = {}, pattern) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, true);
+    if (pattern) assert.match(response.result.content[0].text, pattern);
+  };
+  const wav = Buffer.alloc(46);
+  wav.write('RIFF', 0, 'ascii'); wav.writeUInt32LE(38, 4); wav.write('WAVE', 8, 'ascii');
+  wav.write('fmt ', 12, 'ascii'); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22); wav.writeUInt32LE(22050, 24); wav.writeUInt32LE(44100, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36, 'ascii');
+  wav.writeUInt32LE(2, 40); wav.writeInt16LE(12000, 44);
+  const project = validProject();
+  project.id = 'audio-mcp-project';
+  project.scenes[0].durationFrames = 48;
+  const created = await call('studio_write_project', { name: 'audio-mcp.rimanim', project });
+  const track = await call('studio_audio_create_track', {
+    name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: created.sha256, trackName: 'Dialogue',
+  });
+  const updatedTrack = await call('studio_audio_update_track', {
+    name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: track.sha256,
+    trackId: track.track.id, patch: { effects: { lowDb: 2, midHz: 2400 } },
+  });
+  assert.equal(updatedTrack.track.effects.lowDb, 2);
+  assert.equal(updatedTrack.track.effects.midHz, 2400);
+  const attached = await call('studio_audio_attach_voiceover', {
+    name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: updatedTrack.sha256,
+    assetName: 'Dialogue line 1', text: 'Здравствуйте. Это тестовая реплика.', wavBase64: wav.toString('base64'),
+    startFrame: 3, trackId: track.track.id,
+  });
+  assert.equal(attached.clip.startFrame, 3);
+  assert.equal(attached.clip.durationFrames, 1);
+  assert.equal(attached.asset.mimeType, 'audio/wav');
+  const timeline = await call('studio_audio_read_timeline', { name: 'audio-mcp.rimanim', sceneId: 'scene-1' });
+  assert.equal(timeline.clipCount, 1);
+  assert.equal(timeline.clips[0].trackId, track.track.id);
+  assert.equal(timeline.tracks[0].effects.lowDb, 2);
+  const moved = await call('studio_audio_update_clip', {
+    name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: timeline.projectSha256,
+    clipId: attached.clip.id, patch: { startFrame: 8, gain: 0.75 },
+  });
+  assert.equal(moved.clip.startFrame, 8);
+  const batch = await call('studio_audio_batch_update_clips', {
+    name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: moved.sha256,
+    updates: [{ clipId: attached.clip.id, patch: { pan: -0.25 } }],
+  });
+  assert.equal(batch.updatedClips[0].pan, -0.25);
+  await fail('studio_audio_update_track', {
+    name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: batch.sha256,
+    trackId: track.track.id, patch: { ownerId: 'not-allowed' },
+  }, /unsupported fields/);
+  const removedTrack = await call('studio_audio_delete_track', {
+    name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: batch.sha256, trackId: track.track.id,
+  });
+  assert.deepEqual(removedTrack.detachedClipIds, [attached.clip.id]);
+  const detached = await call('studio_audio_read_timeline', { name: 'audio-mcp.rimanim', sceneId: 'scene-1' });
+  assert.equal(detached.clips[0].trackId, undefined);
+  const removedClip = await call('studio_audio_delete_clip', {
+    name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: detached.projectSha256, clipId: attached.clip.id,
+  });
+  assert.equal(removedClip.deletedClipId, attached.clip.id);
+  const status = await call('studio_audio_voiceover_status');
+  assert.equal(status.engine, 'Piper VITS + ONNX Runtime Web');
+  assert.equal(status.mcpCanSynthesize, false);
+  assert.equal(status.mcpCanImportGeneratedWav, true);
+  for (const name of ['studio_audio_voiceover_status','studio_audio_read_timeline','studio_audio_create_track','studio_audio_update_track','studio_audio_delete_track','studio_audio_create_clip','studio_audio_update_clip','studio_audio_delete_clip','studio_audio_batch_update_clips','studio_audio_attach_voiceover']) {
+    assert.ok(MCP_TOOLS.some(tool => tool.name === name), 'missing remote MCP tool ' + name);
+  }
+});
