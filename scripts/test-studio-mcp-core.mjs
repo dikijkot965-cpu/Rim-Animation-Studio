@@ -144,9 +144,9 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.bezierCurves, true);
   assert.equal(catalog.featureFlags.secondaryMotion, true);
   assert.equal(catalog.featureFlags.ikPoseAuthoring, true);
-  assert.equal(catalog.featureFlags.bezierCurves, false);
-  assert.equal(catalog.featureFlags.secondaryMotion, false);
-  assert.equal(catalog.featureFlags.ikPoseAuthoring, false);
+  assert.equal(catalog.featureFlags.bezierCurves, true);
+  assert.equal(catalog.featureFlags.secondaryMotion, true);
+  assert.equal(catalog.featureFlags.ikPoseAuthoring, true);
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_create_drawing_object'));
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_animate_transform'));
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_follow'));
