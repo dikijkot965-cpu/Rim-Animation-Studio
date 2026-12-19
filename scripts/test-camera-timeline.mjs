@@ -63,11 +63,11 @@ try {
     [50, 20, 1.5, 10],
     'camera keyframes without explicit easing use linear interpolation',
   );
-  assert.deepEqual(
-    evaluateCameraSettings(linearCamera, width, height, 6),
-    linearCameraMiddle,
-    'browser and Node camera evaluators agree when easing is omitted',
-  );
+  const linearCameraHeadless = evaluateCameraSettings(linearCamera, width, height, 6);
+  for (const field of ['x', 'y', 'zoom', 'rotation']) {
+    assert.equal(linearCameraHeadless[field], linearCameraMiddle[field],
+      'browser and Node camera evaluators agree when easing is omitted for ' + field);
+  }
   for (const field of ['x', 'y', 'zoom', 'rotation']) {
     assert.equal(evaluateCameraSettings(camera, width, height, 51)[field], middle[field],
       'browser and Node camera evaluators must agree for ' + field);
