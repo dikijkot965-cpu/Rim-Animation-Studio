@@ -905,6 +905,10 @@ test('remote MCP voiceover and mixer tools complete an optimistic-concurrency au
   assert.equal(timeline.clipCount, 1);
   assert.equal(timeline.clips[0].trackId, track.track.id);
   assert.equal(timeline.tracks[0].effects.lowDb, 2);
+  const preflight = await call('studio_validate_video_export', { name: 'audio-mcp.rimanim', sceneId: 'scene-1' });
+  assert.equal(preflight.content.activeAudioClips, 1);
+  assert.equal(preflight.content.audioTracks, 1);
+  assert.equal(preflight.content.audioMixDurationSeconds, 2);
   const moved = await call('studio_audio_update_clip', {
     name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: timeline.projectSha256,
     clipId: attached.clip.id, patch: { startFrame: 8, gain: 0.75 },
