@@ -73,3 +73,16 @@ test("schema rejects audio clip gain outside the supported linear range", () => 
   const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 1, durationFrames: 24, gain: 2.1 }];
   assert.equal(projectSchema.safeParse(project).success, false);
 });
+
+test("schema accepts bounded audio fade-in and fade-out envelopes", () => {
+  const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 1, durationFrames: 24, gain: 1, fadeInFrames: 6, fadeOutFrames: 6 }];
+  assert.equal(projectSchema.safeParse(project).success, true);
+});
+test("schema rejects audio fades whose combined duration exceeds the clip", () => {
+  const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 1, durationFrames: 24, gain: 1, fadeInFrames: 16, fadeOutFrames: 9 }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
+test("schema rejects negative audio fade durations", () => {
+  const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 1, durationFrames: 24, gain: 1, fadeInFrames: -1 }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
