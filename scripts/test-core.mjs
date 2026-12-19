@@ -670,6 +670,10 @@ try {
   const layeredInstance={id:'layered-instance',characterId:'rig-character',name:'Layered',keyframes:[{id:'base-a',frame:1,x:10,y:20,rotation:0,scaleX:1,scaleY:1}],poseKeyframes:[{id:'base-p',frame:1,pose:{torso:0}}],animationLayers:[{id:'layer-add',name:'Additive',mode:'additive',weight:.5,enabled:true,transformKeyframes:[{id:'layer-a',frame:1,x:20,y:0,rotation:0,scaleX:1,scaleY:1}],poseKeyframes:[{id:'layer-p',frame:1,pose:{torso:10}}]}],secondaryMotion:[{type:'breathing',amplitude:2,frequency:.25,boneIds:['torso']}]};
   const layeredFrame=evaluateSceneFrame({id:'layer-scene',name:'Layer scene',durationFrames:12,background:'#000',layers:[],characters:[layeredInstance]},[rigDNA],1,100,100);
   assert.equal(layeredFrame.items[0].transform.x,20,'additive layer adds weighted transform offsets');
+  const poseOnlyInstance={...layeredInstance,animationLayers:[{id:'pose-only',name:'Pose only',mode:'override',weight:.5,enabled:true,transformKeyframes:[],poseKeyframes:[{id:'pose-only-key',frame:1,pose:{torso:10}}]}]};
+  const poseOnlyFrame=evaluateSceneFrame({id:'pose-only-scene',name:'Pose only',durationFrames:1,background:'#000',layers:[],characters:[poseOnlyInstance]},[rigDNA],1,100,100).items[0];
+  assert.equal(poseOnlyFrame.transform.x,10,'pose-only layer does not alter the character transform');
+
   assert.equal(layeredFrame.items[0].pose.torso,5,'additive layer adds weighted pose offsets before secondary motion');
   const angleDNA={...rigDNA,id:'angle-rig',skeleton:{rootBoneId:'root',bones:[{id:'root',name:'Root',parentId:null,length:10,restAngle:0,rotation:0,minRotation:-180,maxRotation:180}]}};
   const angleInstance={id:'angle-instance',characterId:'angle-rig',name:'Angle',keyframes:[],poseKeyframes:[{id:'angle-base',frame:1,pose:{root:179}}],animationLayers:[{id:'angle-override',name:'Angle override',mode:'override',weight:.5,enabled:true,transformKeyframes:[],poseKeyframes:[{id:'angle-layer',frame:1,pose:{root:-179}}]}]};
