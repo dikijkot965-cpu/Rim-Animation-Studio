@@ -108,7 +108,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 74);
+  assert.equal(MCP_TOOLS.length, 75);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
@@ -121,6 +121,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_batch_edit_character_timeline'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_get_frame'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_get_frames'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_create_starter_project'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_update_character_mesh'));
   assert.notEqual(getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), getMcpRegistryVersion(MCP_TOOLS.slice(1), '0.5.0'), 'registry fingerprint must change when a tool is added');
   const initialized = await handleMcpMessage(null, 'user-1', { jsonrpc: '2.0', id: 2, method: 'initialize', params: {} });
@@ -131,6 +132,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.toolCount, MCP_TOOLS.length);
   assert.equal(catalog.featureFlags.frameReadback, true);
   assert.equal(catalog.featureFlags.frameRangeReadback, true);
+  assert.equal(catalog.featureFlags.starterProjectBootstrap, true);
   assert.equal(catalog.featureFlags.characterRigReadback, true);
   assert.equal(catalog.featureFlags.namedBonePoseAuthoring, true);
   assert.equal(catalog.featureFlags.timelineBatchEditing, true);
@@ -197,7 +199,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 74);
+  assert.equal(listed.result.tools.length, 75);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
@@ -713,4 +715,61 @@ test('remote MCP creates a revision-guarded camera-follow track from character m
   await fail('studio_camera_follow', { ...args, expectedSha256: followed.sha256 }, /already contains keyframes/);
   const replaced = await call('studio_camera_follow', { ...args, expectedSha256: followed.sha256, replaceExisting: true }); assert.equal(replaced.replacedKeyframes, 2);
   const read = await call('studio_read_project', { name: 'camera.rimanim' }); assert.deepEqual(read.project.scenes[0].camera.keyframes.map(key => key.frame), [10, 22]);
+});
+
+
+test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starter project', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-22222222-2222-4222-8222-222222222222';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text);
+    return JSON.parse(response.result.content[0].text);
+  };
+
+  const created = await call('studio_create_starter_project', {
+    name: 'starter-character.rimanim',
+    projectTitle: 'Starter Character — Cloud',
+  });
+  assert.equal(created.starterTemplate, 'humanoid-16-bone-v1');
+  assert.equal(created.boneCount, 16);
+  assert.equal(created.transformKeyframeCount, 3);
+  assert.equal(created.poseKeyframeCount, 3);
+  assert.ok(created.sha256);
+  assert.ok(created.revisionId);
+
+  const read = await call('studio_read_project', { name: 'starter-character.rimanim' });
+  assert.equal(read.project.name, 'Starter Character — Cloud');
+  assert.equal(read.project.settings.width, 640);
+  assert.equal(read.project.settings.height, 360);
+  assert.equal(read.project.scenes[0].durationFrames, 48);
+  assert.equal(read.project.characters[0].skeleton.bones.length, 16);
+  assert.equal(read.project.scenes[0].characters.length, 1);
+  assert.equal(read.project.scenes[0].characters[0].secondaryMotion[0].type, 'breathing');
+
+  const rig = await call('studio_read_character_rig', {
+    name: 'starter-character.rimanim', characterId: created.characterId,
+  });
+  assert.equal(rig.bones.length, 16);
+  assert.equal(rig.rootBoneId, 'pelvis');
+  assert.equal(rig.hierarchy[0].name, 'Таз');
+
+  const timeline = await call('studio_read_character_timeline', {
+    name: 'starter-character.rimanim', sceneId: created.sceneId, instanceId: created.instanceId,
+  });
+  assert.equal(timeline.transformKeyframes.length, 3);
+  assert.equal(timeline.poseKeyframes.length, 3);
+  assert.equal(timeline.secondaryMotion.length, 1);
+
+  const projects = await call('studio_list_projects', {});
+  assert.equal(projects.length, 1);
+  assert.equal(projects[0].name, 'starter-character.rimanim');
+
+  const duplicate = await handleMcpMessage(client, userId, request('studio_create_starter_project', {
+    name: 'starter-character.rimanim',
+  }));
+  assert.equal(duplicate.result?.isError, true);
+  assert.match(duplicate.result.content[0].text, /Project changed since it was read/);
 });
