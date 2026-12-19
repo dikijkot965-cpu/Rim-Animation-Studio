@@ -35,7 +35,7 @@ window.renderRimPixelDiffFrames = () => fixtures.flatMap(fixture =>
     context.fillStyle = scene.background;
     context.fillRect(0, 0, width, height);
 
-    const evaluated = evaluateSceneFrame(scene, project.characters, frame, width, height);
+    const evaluated = evaluateSceneFrame(scene, project.characters, frame, width, height, project.settings.fps);
     const layers = evaluated.items.filter(item => item.kind === 'layer').map(item => item.layer);
     const rigs = evaluated.items.filter(item => item.kind === 'character').map(item => ({
       characterId: item.character.id,
