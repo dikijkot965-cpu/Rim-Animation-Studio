@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { AUDIO_MCP_TOOLS, dispatchAudioTool } from './audioTools.mjs';
 import { getMcpRegistryVersion } from './_shared/src/core/mcpRegistryVersion.mjs';
 import { diffSceneFrames } from './_shared/src/animation/sceneDiff.mjs';
 import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from './_shared/src/core/assetPipeline.mjs';
@@ -226,6 +227,7 @@ export const MCP_TOOLS = [
   { name: 'studio_task_fail_stage', description: 'Pause a production task after a stage failure and store a bounded diagnostic message.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: REMOTE_TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, error: { type: 'string' } }, required: ['taskId','stage','expectedRevision','error'], additionalProperties: false } },
   { name: 'studio_task_cancel', description: 'Cancel a non-terminal production task using optimistic revision control.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','expectedRevision'], additionalProperties: false } },
 ];
+MCP_TOOLS.push(...AUDIO_MCP_TOOLS);
 
 export function validateProjectName(name) {
   if (typeof name !== 'string' || !PROJECT_NAME.test(name) || name.includes('..')) {
@@ -406,6 +408,7 @@ async function callTool(client, userId, name, args) {
   const definition = MCP_TOOLS.find(tool => tool.name === name);
   if (!definition) throw new Error('Unknown tool: ' + name);
   validateArgs(definition, args);
+  if (name.startsWith('studio_audio_')) return await dispatchAudioTool(client, userId, name, args, { currentProject, mutateProject });
   switch (name) {
     case 'studio_capabilities':
       return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(MCP_TOOLS), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','starter-projects','batch-vector-authoring','batch-object-timeline','batch-vector-updates','batch-camera-timeline'] };
