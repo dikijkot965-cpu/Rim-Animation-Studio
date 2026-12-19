@@ -104,20 +104,22 @@ async function initializeRuntime(progress?: (message: string) => void) {
     try {
       if (!window.ort) await scriptFromBlob(blobs[keys.indexOf("ortScript")]);
       if (!window.createPiperPhonemize) await scriptFromBlob(blobs[keys.indexOf("phonemizerScript")]);
-      if (!window.ort || !window.createPiperPhonemize) throw new Error("TTS runtime не экспортировал необходимые API");
-      window.ort.env.wasm.numThreads = 1;
-      window.ort.env.wasm.wasmPaths = {
+      const ort = window.ort;
+      const phonemizerFactory = window.createPiperPhonemize;
+      if (!ort || !phonemizerFactory) throw new Error("TTS runtime не экспортировал необходимые API");
+      ort.env.wasm.numThreads = 1;
+      ort.env.wasm.wasmPaths = {
         "ort-wasm.wasm": urls.ortWasm,
         "ort-wasm-simd.wasm": urls.ortWasmSimd,
       };
       let output: Array<Record<string, unknown>> = [];
-      const phonemizer = await window.createPiperPhonemize({
+      const phonemizer = await phonemizerFactory({
         print: (line: string) => { try { output.push(JSON.parse(line)); } catch { /* ignore non-JSON runtime output */ } },
         printErr: (line: string) => console.warn("[RIM TTS phonemizer]", line),
         locateFile: (file: string) => file.endsWith(".data") ? urls.phonemizerData : urls.phonemizerWasm,
       });
       return {
-        ort: window.ort,
+        ort,
         phonemizer,
         urls,
         getOutput: () => output,
@@ -179,8 +181,8 @@ export async function synthesizeRussianVoiceover(
   const session = await runtime.ort.InferenceSession.create(await modelBlob.arrayBuffer(), { executionProviders: ["wasm"] });
   try {
     progress?.("Преобразование текста в фонемы…");
-    const output = runtime.getOutput();
     runtime.resetOutput();
+    const output = runtime.getOutput();
     const exitCode = runtime.phonemizer.callMain([
       "--espeak_data", "/espeak-ng-data",
       "--language", config.espeak.voice,
