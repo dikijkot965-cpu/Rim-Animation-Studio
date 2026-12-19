@@ -52,7 +52,7 @@ The server filters `tools/list` to the scopes granted to the client and checks t
 
 ## Remote tool surface
 
-The Supabase Edge Function currently publishes 75 tools in source (verify the deployed registry fingerprint before assuming production has the same revision). The OAuth scope registry is derived from this list, so new tools are surfaced without maintaining a second tool-name list:
+The Supabase Edge Function currently publishes 79 tools in source (verify the deployed registry fingerprint before assuming production has the same revision). The OAuth scope registry is derived from this list, so new tools are surfaced without maintaining a second tool-name list:
 
 - Registry discovery and fingerprint (`studio_capabilities`).
 - Project list, cloud starter-project creation, read, write, revision list and revision restore.
@@ -64,7 +64,8 @@ The Supabase Edge Function currently publishes 75 tools in source (verify the de
 - Character pose and transform keyframes.
 - Layer create/update.
 - Drawing object create/update/delete, inclusive frame exposure bounds and object keyframes.
-- Camera keyframes.
+- Atomic batch vector creation (`studio_batch_create_drawing_objects`, up to 128 objects), batch style/geometry/exposure updates (`studio_batch_update_drawing_objects`, up to 128 objects), and batch object transform keys (`studio_batch_upsert_object_keyframes`, up to 256 keys). Each batch validates fully before committing one immutable project revision; duplicate IDs/frames and invalid members reject the whole operation.
+- Camera keyframes and atomic camera-keyframe batches (`studio_batch_upsert_camera_keyframes`, up to 256 keys).
 - Compact project summary and deterministic AI Director production planning.
 - Proposal-only QC repair planning from a bounded report; no automatic scene mutation.
 - Motion Library list, validated save, apply-to-character-instance and delete operations with optimistic revision checks.
