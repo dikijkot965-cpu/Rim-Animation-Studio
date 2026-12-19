@@ -139,7 +139,7 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
         totalBytes+=audioWav.byteLength;
         if(totalBytes>config.maxJobBytes) throw new Error('Distributed render source frames and audio exceed the job byte limit');
         await writeFile(join(directory,'audio.wav'),audioWav,{flag:'wx',mode:0o600});
-        audioInfo={bytes:audioWav.byteLength,durationSeconds:sourceScene.durationFrames/sourceProject.settings.fps};
+        audioInfo={bytes:audioWav.byteLength,durationSeconds:(audioWav.byteLength-44)/(44100*4)};
       }
     }
     const jobConfig={...render,hasAudio:Boolean(audioInfo),maxOutputBytes};
