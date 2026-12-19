@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AUDIO_EFFECT_DEFAULTS, normalizeAudioEffects, createAudioTrackEffectChain } from "../src/audio/audioEffects.mjs";
+import { projectSchema } from "../src/core/projectSchema.mjs";
 
 function createFakeContext(sampleRate = 48000) {
   const nodes = [];
@@ -120,4 +121,25 @@ test("fully wet controls never create unbounded feedback and normalized input re
       if (value && typeof value === "object" && "value" in value) assert.ok(Number.isFinite(value.value));
     }
   }
+});
+
+test("project schema preserves partial mixer FX patches instead of stripping them", () => {
+  const timestamp = "2026-12-20T00:00:00.000Z";
+  const project = {
+    format: "rimanim", schemaVersion: 1, id: "audio-schema-project", name: "Audio schema",
+    createdAt: timestamp, updatedAt: timestamp,
+    settings: { width: 640, height: 360, fps: 24 },
+    characters: [],
+    scenes: [{
+      id: "scene-1", name: "Scene", durationFrames: 24, background: "#ffffff",
+      layers: [], characters: [],
+      audioTracks: [{ id: "track-1", name: "Voice", gain: 1, pan: 0, muted: false, solo: false, effects: { lowDb: 3, midHz: 2400 } }],
+    }],
+  };
+  const parsed = projectSchema.safeParse(project);
+  assert.equal(parsed.success, true, parsed.success ? "" : parsed.error.message);
+  assert.deepEqual(parsed.data.scenes[0].audioTracks[0].effects, { lowDb: 3, midHz: 2400 });
+  const invalid = structuredClone(project);
+  invalid.scenes[0].audioTracks[0].effects.lowDb = 99;
+  assert.equal(projectSchema.safeParse(invalid).success, false);
 });
