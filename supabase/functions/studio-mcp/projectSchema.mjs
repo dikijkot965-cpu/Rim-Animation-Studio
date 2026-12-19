@@ -238,7 +238,14 @@ const assetSchema = z.object({
   if (asset.extension !== expected) context.addIssue({ code: z.ZodIssueCode.custom, path: ['extension'], message: 'Asset extension does not match MIME type' });
   if (new Set(asset.tags.map(tag => tag.toLowerCase())).size !== asset.tags.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ['tags'], message: 'Asset tags must be unique' });
 });
-const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive().max(10800), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), assetIds: z.array(z.string().min(1)).max(100).optional(), camera: cameraSchema.optional() }).superRefine((scene, context) => {
+const audioClipSchema = z.object({ id: z.string().min(1).max(128), assetId: z.string().min(1).max(128), startFrame: z.number().int().positive(), durationFrames: z.number().int().positive().max(10800), gain: z.number().finite().min(0).max(2), muted: z.boolean().optional() });
+const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), durationFrames: z.number().int().positive().max(10800), background: z.string(), layers: z.array(layerSchema), characters: z.array(sceneCharacterSchema), assetIds: z.array(z.string().min(1)).max(100).optional(), audioClips: z.array(audioClipSchema).max(128).optional(), camera: cameraSchema.optional() }).superRefine((scene, context) => {
+  const audioIds = new Set();
+  (scene.audioClips ?? []).forEach((clip, index) => {
+    if (audioIds.has(clip.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['audioClips', index, 'id'], message: 'Audio clip IDs must be unique within a scene' });
+    audioIds.add(clip.id);
+    if (clip.startFrame + clip.durationFrames - 1 > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['audioClips', index], message: 'Audio clip must remain inside the scene duration' });
+  });
   scene.camera?.keyframes?.forEach((key, index) => { if (key.frame > scene.durationFrames) context.addIssue({ code: z.ZodIssueCode.custom, path: ['camera', 'keyframes', index, 'frame'], message: 'Camera keyframe must be inside the scene duration' }); });
   scene.characters.forEach((instance,instanceIndex)=>{
     instance.keyframes.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'keyframes',keyIndex,'frame'],message:'Character transform keyframe must be inside the scene duration'});});
@@ -358,6 +365,12 @@ export const projectSchema = z.object({
     if (!assets.has(assetId)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['characters', index, 'referenceAssetIds', refIndex], message: 'Unknown Character DNA reference asset ID' });
   }));
   project.scenes.forEach((scene, index) => {
+    (scene.audioClips ?? []).forEach((clip, clipIndex) => {
+      const asset = assets.get(clip.assetId);
+      if (!asset) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', index, 'audioClips', clipIndex, 'assetId'], message: 'Audio clip references an unknown asset' });
+      else if (asset.category !== 'audio' || asset.mimeType !== 'audio/wav') context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', index, 'audioClips', clipIndex, 'assetId'], message: 'Voiceover clips require an audio/wav asset' });
+      if (!(scene.assetIds ?? []).includes(clip.assetId)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', index, 'audioClips', clipIndex, 'assetId'], message: 'Audio clip asset must also be linked to the scene asset registry' });
+    });
     const sceneAssetIds = scene.assetIds ?? [];
     if (new Set(sceneAssetIds).size !== sceneAssetIds.length) context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', index, 'assetIds'], message: 'Scene asset references must be unique' });
     sceneAssetIds.forEach((assetId, refIndex) => {
