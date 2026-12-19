@@ -1,5 +1,5 @@
 export type Point = { x: number; y: number };
-export type KeyframeEasing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
+export type KeyframeEasing = 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' | `cubic-bezier(${number},${number},${number},${number})`;
 export type ObjectKeyframe = { id: string; frame: number; x: number; y: number; rotation: number; scaleX: number; scaleY: number; opacity: number; easing?: KeyframeEasing };
 export type DrawingObject = {
   id: string; kind: 'path' | 'ellipse' | 'rect' | 'image'; assetId?: string; points?: Point[];
@@ -52,7 +52,9 @@ export type RasterCel =
   | { id: string; frame: number; width: number; height: number; format: 'rgba8-tiles'; tileSize: 128; tiles: RasterTile[] };
 export type Layer = { id: string; name: string; visible: boolean; locked: boolean; opacity: number; objects: DrawingObject[]; rasterCels?: RasterCel[]; /** Optional compositor depth; lower values render behind higher values. */ zIndex?: number };
 export type Keyframe = { id: string; frame: number; x: number; y: number; rotation: number; scaleX: number; scaleY: number; easing?: KeyframeEasing };
-export type SceneCharacter = { id: string; characterId: string; name: string; keyframes: Keyframe[]; poseKeyframes?: SkeletonPoseKeyframe[]; /** Optional compositor depth; lower values render behind higher values. */ zIndex?: number };
+export type AnimationLayer = { id:string; name:string; mode:'override'|'additive'; weight:number; enabled:boolean; transformKeyframes:Keyframe[]; poseKeyframes:SkeletonPoseKeyframe[] };
+export type SecondaryMotionSetting = { type:'breathing'|'idle'|'overlap'; amplitude:number; frequency:number; phase?:number; boneIds?:string[] };
+export type SceneCharacter = { id: string; characterId: string; name: string; keyframes: Keyframe[]; poseKeyframes?: SkeletonPoseKeyframe[]; animationLayers?:AnimationLayer[]; secondaryMotion?:SecondaryMotionSetting[]; /** Optional compositor depth; lower values render behind higher values. */ zIndex?: number };
 export type CameraKeyframe = { id: string; frame: number; x: number; y: number; zoom: number; rotation: number; easing?: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' };
 export type CameraSettings = { x: number; y: number; zoom: number; rotation: number; keyframes?: CameraKeyframe[] };
 export type Scene = { id: string; name: string; durationFrames: number; background: string; layers: Layer[]; characters: SceneCharacter[]; /** Project asset IDs used by this scene; binary remains in the project asset registry. */ assetIds?: string[]; /** Optional camera metadata keeps schema-v1 legacy projects compatible. */ camera?: CameraSettings };

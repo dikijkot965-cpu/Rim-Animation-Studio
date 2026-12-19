@@ -1,6 +1,6 @@
 import type { CharacterDNA, DrawingObject, Keyframe, Layer, Scene, SceneCharacter, SkeletonPose } from '../core/types';
 import { interpolateKeyframes, interpolateObjectKeyframes, type Transform } from './interpolate';
-import { evaluatePoseKeyframes } from './skeleton';
+import { evaluatePoseKeyframes, evaluateSecondaryMotion, interpolateSkeletonPose } from './skeleton';
 
 export type EvaluatedObject = { object: DrawingObject; transform: Transform };
 export type EvaluatedLayer = { kind: 'layer'; id: string; zIndex: number; sourceOrder: number; layer: Layer; objects: EvaluatedObject[] };
@@ -29,6 +29,12 @@ export function evaluateDrawingObject(object: DrawingObject, frame: number): Eva
   }) };
 }
 
+export function evaluateCharacterAnimationLayers(instance:SceneCharacter,frame:number,baseTransform:Omit<Keyframe,'id'|'frame'>,basePose:SkeletonPose){
+ let transform={...baseTransform},pose={...basePose};
+ for(const layer of instance.animationLayers??[]){if(!layer.enabled||layer.weight===0)continue;if(!Number.isFinite(layer.weight)||layer.weight<0||layer.weight>1)throw new RangeError('Animation layer weight must be between 0 and 1');const sample=interpolateKeyframes(layer.transformKeyframes,frame);if(sample){const w=layer.weight;if(layer.mode==='additive')transform={x:transform.x+sample.x*w,y:transform.y+sample.y*w,rotation:transform.rotation+sample.rotation*w,scaleX:transform.scaleX*Math.pow(Math.max(.01,Math.abs(sample.scaleX)),w),scaleY:transform.scaleY*Math.pow(Math.max(.01,Math.abs(sample.scaleY)),w)};else{const mix=(a:number,b:number)=>a+(b-a)*w;transform={x:mix(transform.x,sample.x),y:mix(transform.y,sample.y),rotation:mix(transform.rotation,sample.rotation),scaleX:mix(transform.scaleX,sample.scaleX),scaleY:mix(transform.scaleY,sample.scaleY)};}}const p=evaluatePoseKeyframes(layer.poseKeyframes,frame);if(layer.mode==='additive'){for(const [id,a] of Object.entries(p))pose[id]=(pose[id]??0)+a*layer.weight;}else if(Object.keys(p).length)pose=interpolateSkeletonPose(pose,p,layer.weight);}
+ return{transform,pose};
+}
+
 /** Deterministic evaluation shared by editor previews and offline frame rendering. */
 export function evaluateSceneFrame(scene: Scene, characters: CharacterDNA[], requestedFrame: number, width: number, height: number): EvaluatedSceneFrame {
   if (!Number.isFinite(requestedFrame)) throw new TypeError('Frame must be finite');
@@ -49,10 +55,12 @@ export function evaluateSceneFrame(scene: Scene, characters: CharacterDNA[], req
     const transform = interpolateKeyframes(instance.keyframes, frame) ?? {
       x: width * (0.32 + index * 0.24), y: height * 0.72, rotation: 0, scaleX: 1, scaleY: 1,
     };
+    const layered=evaluateCharacterAnimationLayers(instance,frame,transform,evaluatePoseKeyframes(instance.poseKeyframes,frame));
+    const pose=evaluateSecondaryMotion(character.skeleton,layered.pose,frame,24,instance.secondaryMotion??[]);
     items.push({
       kind: 'character', id: instance.id, zIndex: instance.zIndex ?? scene.layers.length + index,
-      sourceOrder: scene.layers.length + index, instance, character, transform,
-      pose: evaluatePoseKeyframes(instance.poseKeyframes, frame),
+      sourceOrder: scene.layers.length + index, instance, character, transform:layered.transform,
+      pose,
     });
   });
   return { frame, items: sortCompositorItems(items) };

@@ -21,7 +21,7 @@ type Props = {
 type Marker = { id: string; frame: number; label: string };
 type TrackDescriptor = {
   key: string; label: string; markers: Marker[];
-  kind: 'object' | 'character-transform' | 'character-pose' | 'camera' | 'raster';
+  kind: 'object' | 'character-transform' | 'character-pose' | 'animation-layer' | 'camera' | 'raster';
   objectId?: string; instanceId?: string; characterId?: string; layerId?: string;
 };
 
@@ -139,13 +139,14 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
         kind: 'character-pose' as const, instanceId: instance.id, characterId: instance.characterId,
       },
     ]);
+    const animationLayerTracks:TrackDescriptor[]=scene.characters.flatMap(instance=>(instance.animationLayers??[]).map(layer=>({key:`animation-layer:${instance.id}:${layer.id}`,label:`${instance.name} / ${layer.name} (${layer.mode})`,markers:[...layer.transformKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer transform'})),...layer.poseKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer pose'}))],kind:'animation-layer' as const,instanceId:instance.id,characterId:instance.characterId})));
     const cameraTracks: TrackDescriptor[] = scene.camera?.keyframes?.length ? [{
       key: 'camera:scene',
       label: 'Камера / Положение',
       markers: scene.camera.keyframes.map(key => ({ id: key.id, frame: key.frame, label: 'Камера' })),
       kind: 'camera',
     }] : [];
-    return [...objectTracks, ...rasterTracks, ...characterTracks, ...cameraTracks];
+    return [...objectTracks, ...rasterTracks, ...characterTracks, ...animationLayerTracks, ...cameraTracks];
   }, [scene]);
   const virtualWindow = getTimelineVirtualWindow(tracks.length, scroll.top, scroll.height, 25, 8);
   const visibleTracks = tracks.slice(virtualWindow.start, virtualWindow.end);
@@ -169,6 +170,7 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
       active={
         track.kind === 'object' ? selectedObjectId === track.objectId :
         track.kind === 'camera' ? track.markers.some(marker => marker.frame === frame) :
+        track.kind === 'animation-layer' ? selectedCharacterId === track.characterId :
         track.kind === 'raster' ? track.markers.some(marker => marker.frame === frame) :
         selectedCharacterId === track.characterId
       }
@@ -183,6 +185,7 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
         if (track.kind === 'object' && track.objectId) onMoveObjectKeyframe(track.objectId, marker.frame, toFrame);
         else if (track.kind === 'character-transform' && track.instanceId) onMoveCharacterTransformKeyframe(track.instanceId, marker.frame, toFrame);
         else if (track.kind === 'character-pose' && track.instanceId) onMoveCharacterPoseKeyframe(track.instanceId, marker.frame, toFrame);
+        else if (track.kind === 'animation-layer' && track.instanceId) onSelectCharacter(track.characterId!);
         else if (track.kind === 'camera') onMoveCameraKeyframe(marker.frame, toFrame);
         else if (track.kind === 'raster' && track.layerId) onMoveRasterCel(track.layerId, marker.frame, toFrame);
       }}

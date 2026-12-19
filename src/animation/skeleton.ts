@@ -4,6 +4,7 @@ import type {
   SkeletonPose,
   SkeletonPoseKeyframe,
   SkeletonRig,
+  SecondaryMotionSetting,
 } from '../core/types';
 import { applyEasing } from './interpolate';
 
@@ -397,7 +398,7 @@ export function evaluatePoseKeyframes(
         throw new TypeError('Pose keyframe contains an invalid bone identifier or rotation');
       }
     }
-    if (keyframe.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(keyframe.easing)) {
+    if (keyframe.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(keyframe.easing) && !(typeof keyframe.easing==='string' && /^cubic-bezier\(\s*-?(?:\d+\.?\d*|\.\d+)\s*,\s*-?(?:\d+\.?\d*|\.\d+)\s*,\s*-?(?:\d+\.?\d*|\.\d+)\s*,\s*-?(?:\d+\.?\d*|\.\d+)\s*\)$/.test(keyframe.easing))) {
       throw new TypeError('Unsupported pose keyframe easing');
     }
   }
@@ -410,4 +411,17 @@ export function evaluatePoseKeyframes(
   const right = ordered[rightIndex];
   const progress = (frame - left.frame) / (right.frame - left.frame);
   return interpolateSkeletonPose(left.pose, right.pose, progress, left.easing ?? 'linear');
+}
+
+export function evaluateSecondaryMotion(rig:SkeletonRig,basePose:SkeletonPose,frame:number,fps:number,settings:readonly SecondaryMotionSetting[]=[]):SkeletonPose{
+ if(!Number.isFinite(frame)||frame<1||!Number.isFinite(fps)||fps<=0||fps>120)throw new RangeError('Secondary motion requires a positive frame and FPS in (0, 120]');
+ if(!Array.isArray(settings)||settings.length>16)throw new RangeError('At most 16 secondary motion layers are supported');
+ const byId=new Map(rig.bones.map(b=>[b.id,b])),result={...basePose};
+ for(const s of settings){if(!['breathing','idle','overlap'].includes(s.type)||!Number.isFinite(s.amplitude)||s.amplitude<0||s.amplitude>20||!Number.isFinite(s.frequency)||s.frequency<=0||s.frequency>8)throw new RangeError('Invalid secondary motion settings');for(const id of s.boneIds?.length?s.boneIds:rig.bones.map(b=>b.id)){const bone=byId.get(id);if(!bone)throw new RangeError('Unknown secondary motion bone: '+id);let depth=0,parent=bone;while(parent.parentId){const next=byId.get(parent.parentId);if(!next)break;depth++;parent=next;}const gain=s.type==='breathing'?(id.includes('torso')||id.includes('chest')?1:id.includes('head')?.25:.12):s.type==='idle'?.45:1/(1+depth*.35),lag=s.type==='overlap'?depth*.22:0;result[id]=(result[id]??0)+Math.sin(((frame-1)/fps)*Math.PI*2*s.frequency+(s.phase??0)-lag)*s.amplitude*gain;}}
+ for(const b of rig.bones)result[b.id]=clamp(result[b.id]??b.rotation,b.minRotation,b.maxRotation);return result;
+}
+export function solveFootPlant(rig:SkeletonRig,upperBoneId:string,lowerBoneId:string,footBoneId:string,rootPosition:Point,plantedTarget:Point,currentPose:SkeletonPose={},bendDirection:1|-1=1):IKResult{
+ const foot=rig.bones.find(b=>b.id===footBoneId),lower=rig.bones.find(b=>b.id===lowerBoneId);if(!foot||foot.parentId!==lowerBoneId||!lower||lower.parentId!==upperBoneId)throw new RangeError('Foot plant requires a direct upper/lower/foot bone chain');
+ const ankle={x:plantedTarget.x-foot.length,y:plantedTarget.y},solved=solveTwoBoneIK(rig,upperBoneId,lowerBoneId,rootPosition,ankle,currentPose,bendDirection),lowerWorld=evaluateSkeleton(rig,rootPosition,solved.pose).find(b=>b.boneId===lowerBoneId)!,rotation=clamp(normalizeDegrees(-lowerWorld.worldAngle-foot.restAngle),foot.minRotation,foot.maxRotation),pose={...solved.pose,[footBoneId]:rotation},actualEnd=evaluateSkeleton(rig,rootPosition,pose).find(b=>b.boneId===footBoneId)!,error=distance(actualEnd.end,plantedTarget);
+ return{...solved,pose,actualEnd:actualEnd.end,requestedTarget:{...plantedTarget},error,reachable:solved.reachable&&error<.01};
 }
