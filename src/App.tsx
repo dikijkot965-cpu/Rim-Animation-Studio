@@ -139,7 +139,7 @@ export default function App(){
   applyProject(next);setNotice('Озвучка добавлена в ресурсы текущей сцены');
  };
  const removeVoiceoverAudio=(assetId:string)=>{
-  const current=projectRef.current,nextScenes=current.scenes.map(item=>({...item,assetIds:(item.assetIds??[]).filter(id=>id!==assetId)}));
+  const current=projectRef.current,nextScenes=current.scenes.map(item=>item.id===sceneId?{...item,assetIds:(item.assetIds??[]).filter(id=>id!==assetId)}:item);
   const stillReferenced=nextScenes.some(item=>(item.assetIds??[]).includes(assetId))||current.characters.some(item=>item.referenceAssetIds.includes(assetId));
   applyProject({...current,scenes:nextScenes,assets:stillReferenced?current.assets:current.assets?.filter(asset=>asset.id!==assetId)});
   setNotice('Аудиоресурс удалён из сцены');
