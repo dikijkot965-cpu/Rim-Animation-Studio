@@ -200,7 +200,7 @@ async function loadVoiceSession(runtime: PiperRuntime, voiceId: RussianVoiceId, 
   }
   activeVoiceId = voiceId;
   const modelUrl = VOICE_BASE_URL + profile.modelPath + "?download=true";
-  const configUrl = modelUrl + ".json";
+  const configUrl = VOICE_BASE_URL + profile.modelPath + ".json?download=true";
   const modelKey = voiceId + ".onnx";
   const configKey = voiceId + ".onnx.json";
   const pending = (async () => {
@@ -290,7 +290,7 @@ function encodeWav(samples: Float32Array, sampleRate: number): Blob {
   return new Blob([buffer], { type: "audio/wav" });
 }
 
-export type VoiceoverResult = { wav: Blob; durationSeconds: number; sampleRate: number };
+export type VoiceoverResult = { wav: Blob; durationSeconds: number; sampleRate: number; voiceId: RussianVoiceId };
 
 async function synthesizeRussianVoiceoverInternal(
   text: string,
