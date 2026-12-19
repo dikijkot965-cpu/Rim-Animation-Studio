@@ -37,8 +37,8 @@ const scene = {
     ],
   }],
   camera: { x: 320, y: 180, zoom: 1, rotation: 0, keyframes: [
-    { id: 'cam1', frame: 1, x: 320, y: 180, zoom: 1, rotation: 0 },
-    { id: 'cam2', frame: 24, x: 300, y: 180, zoom: 1.2, rotation: 0 },
+    { id: 'cam1', frame: 1, x: 320, y: 180, zoom: 1, rotation: 350 },
+    { id: 'cam2', frame: 24, x: 300, y: 180, zoom: 1.2, rotation: -350 },
   ] },
 };
 
@@ -51,6 +51,7 @@ test('semantic scene diff reports interpolated drawing, character pose, camera a
   assert.equal(report.changedCharacters[0].changes.transform.x.delta, 100);
   assert.equal(report.changedCharacters[0].changes.pose.arm.delta, 60);
   assert.equal(report.cameraChanges.zoom.delta, 0.2);
+  assert.equal(report.cameraChanges.rotation.delta, 20, 'rotation diff uses the shortest angular path');
   assert.equal(report.summary.rasterCelsRemoved, 1);
 });
 

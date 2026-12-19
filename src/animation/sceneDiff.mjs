@@ -15,7 +15,8 @@ function ease(value, mode) {
 }
 
 function angleDelta(from, to) {
-  return ((to - from + 540) % 360) - 180;
+  const delta = ((to - from) % 360 + 360) % 360;
+  return delta > 180 ? delta - 360 : delta;
 }
 
 function evaluateTrack(keysValue, frame, fallback, label) {
@@ -92,7 +93,7 @@ function same(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function numericChanges(before, after) {
+function numericChanges(before, after, angular = false) {
   const changes = {};
   for (const key of new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])) {
     const a = before?.[key], b = after?.[key];
@@ -182,7 +183,7 @@ export function diffSceneFrames(project, scene, fromFrame, toFrame) {
     if (a.zIndex !== b.zIndex) changes.zIndex = { before: a.zIndex, after: b.zIndex };
     const transform = numericChanges(a.transform, b.transform);
     if (Object.keys(transform).length) changes.transform = transform;
-    const pose = numericChanges(a.pose, b.pose);
+    const pose = numericChanges(a.pose, b.pose, true);
     if (Object.keys(pose).length) changes.pose = pose;
     return changes;
   });
