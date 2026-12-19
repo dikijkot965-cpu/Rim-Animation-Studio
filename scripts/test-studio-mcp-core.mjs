@@ -763,6 +763,15 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   assert.equal(timeline.poseKeyframes.length, 3);
   assert.equal(timeline.secondaryMotion.length, 1);
 
+  const preview = await handleMcpMessage(client, userId, request('studio_get_frames', {
+    name: 'starter-character.rimanim', sceneId: created.sceneId, fromFrame: 1, toFrame: 48, step: 47,
+  }));
+  assert.equal(preview.result?.isError, false, preview.result?.content?.at(-1)?.text);
+  assert.equal(preview.result.content[0].type, 'image', 'starter project must render to native PNG images');
+  const previewMetadata = JSON.parse(preview.result.content.at(-1).text);
+  assert.equal(previewMetadata.frames.length, 2);
+  assert.ok(previewMetadata.frames.every(frame => frame.width === 640 && frame.height === 360 && /^[0-9a-f]{64}$/.test(frame.pngSha256)));
+
   const projects = await call('studio_list_projects', {});
   assert.equal(projects.length, 1);
   assert.equal(projects[0].name, 'starter-character.rimanim');
