@@ -16,9 +16,10 @@ type Props = {
   onMoveCameraKeyframe: (fromFrame: number, toFrame: number) => void;
   onSelectRasterCel: (layerId: string, celId: string) => void;
   onMoveRasterCel: (layerId: string, fromFrame: number, toFrame: number) => void;
+  onMoveAnimationLayerKeyframe: (instanceId:string,layerId:string,track:'transform'|'pose',keyframeId:string,fromFrame:number,toFrame:number)=>void;
 };
 
-type Marker = { id: string; frame: number; label: string };
+type Marker = { id: string; frame: number; label: string; track?: 'transform' | 'pose' };
 type TrackDescriptor = {
   key: string; label: string; markers: Marker[];
   kind: 'object' | 'character-transform' | 'character-pose' | 'animation-layer' | 'camera' | 'raster';
@@ -89,7 +90,7 @@ function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, 
   </div>;
 }
 
-export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe, onSelectRasterCel, onMoveRasterCel }: Props) {
+export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe, onSelectRasterCel, onMoveRasterCel, onMoveAnimationLayerKeyframe }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 0 });
@@ -139,7 +140,7 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
         kind: 'character-pose' as const, instanceId: instance.id, characterId: instance.characterId,
       },
     ]);
-    const animationLayerTracks:TrackDescriptor[]=scene.characters.flatMap(instance=>(instance.animationLayers??[]).map(layer=>({key:`animation-layer:${instance.id}:${layer.id}`,label:`${instance.name} / ${layer.name} (${layer.mode})`,markers:[...layer.transformKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer transform'})),...layer.poseKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer pose'}))],kind:'animation-layer' as const,instanceId:instance.id,characterId:instance.characterId})));
+    const animationLayerTracks:TrackDescriptor[]=scene.characters.flatMap(instance=>(instance.animationLayers??[]).map(layer=>({key:`animation-layer:${instance.id}:${layer.id}`,label:`${instance.name} / ${layer.name} (${layer.mode})`,markers:[...layer.transformKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer transform',track:'transform' as const})),...layer.poseKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer pose',track:'pose' as const}))],kind:'animation-layer' as const,instanceId:instance.id,characterId:instance.characterId,layerId:layer.id})));
     const cameraTracks: TrackDescriptor[] = scene.camera?.keyframes?.length ? [{
       key: 'camera:scene',
       label: 'Камера / Положение',
@@ -185,7 +186,7 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
         if (track.kind === 'object' && track.objectId) onMoveObjectKeyframe(track.objectId, marker.frame, toFrame);
         else if (track.kind === 'character-transform' && track.instanceId) onMoveCharacterTransformKeyframe(track.instanceId, marker.frame, toFrame);
         else if (track.kind === 'character-pose' && track.instanceId) onMoveCharacterPoseKeyframe(track.instanceId, marker.frame, toFrame);
-        else if (track.kind === 'animation-layer' && track.instanceId) onSelectCharacter(track.characterId!);
+        else if (track.kind === 'animation-layer' && track.instanceId && track.layerId && marker.track) onMoveAnimationLayerKeyframe(track.instanceId,track.layerId,marker.track,marker.id,marker.frame,toFrame);
         else if (track.kind === 'camera') onMoveCameraKeyframe(marker.frame, toFrame);
         else if (track.kind === 'raster' && track.layerId) onMoveRasterCel(track.layerId, marker.frame, toFrame);
       }}
