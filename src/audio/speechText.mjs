@@ -24,10 +24,13 @@ export function splitSpeechText(input) {
       let end = index + 1;
       while (end < text.length && closingQuotes.has(text[end])) end += 1;
       if (end === text.length || /\s/u.test(text[end])) {
+        let next = end;
+        while (next < text.length && /\s/u.test(text[next])) next += 1;
+        const gap = text.slice(end, next);
+        const pauseMs = /\n\s*\n/u.test(gap) ? 420 : 260;
         const phrase = text.slice(start, end).replace(/\s+/g, " ").trim();
-        if (phrase) result.push({ text: phrase, pauseMs: 260 });
-        index = end;
-        while (index < text.length && /\s/u.test(text[index])) index += 1;
+        if (phrase) result.push({ text: phrase, pauseMs });
+        index = next;
         start = index;
         continue;
       }
