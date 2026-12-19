@@ -336,7 +336,12 @@ export async function exportSceneVideo(
     }
     if (!videoTrack) throw new Error('Браузер не создал видеодорожку для экспорта');
 
-    const activeAudioClips = (scene.audioClips ?? []).filter((clip) => !clip.muted);
+    const mixerTracks = scene.audioTracks ?? [];
+    const hasSoloTrack = mixerTracks.some((track) => track.solo);
+    const activeAudioClips = (scene.audioClips ?? []).filter((clip) => {
+      const track = mixerTracks.find((candidate) => candidate.id === clip.trackId);
+      return !clip.muted && !track?.muted && (!hasSoloTrack || Boolean(track?.solo));
+    });
     if (activeAudioClips.length) {
       if (typeof AudioContext === 'undefined') throw new Error('Этот браузер не поддерживает Web Audio: экспорт с озвучкой невозможен.');
       audioContext = new AudioContext();
@@ -356,6 +361,8 @@ export async function exportSceneVideo(
         const source = audioContext.createBufferSource();
         const gain = audioContext.createGain();
         const panner = audioContext.createStereoPanner();
+        const track = mixerTracks.find((candidate) => candidate.id === clip.trackId);
+        panner.pan.value = Math.max(-1, Math.min(1, (clip.pan ?? 0) + (track?.pan ?? 0)));
         source.buffer = buffer;
         const fadeInSeconds = Math.min((clip.fadeInFrames ?? 0) / fps, clipDuration);
         const fadeOutSeconds = Math.min((clip.fadeOutFrames ?? 0) / fps, Math.max(0, clipDuration - fadeInSeconds));
@@ -370,8 +377,8 @@ export async function exportSceneVideo(
           delaySeconds: (clip.startFrame - 1) / fps,
           offsetSeconds: sourceOffsetSeconds,
           durationSeconds: clipDuration,
-          gainValue: clip.gain,
-          pan: clip.pan ?? 0,
+          gainValue: clip.gain * (track?.gain ?? 1),
+          pan: Math.max(-1, Math.min(1, (clip.pan ?? 0) + (track?.pan ?? 0))),
           fadeInSeconds,
           fadeOutSeconds,
         });
