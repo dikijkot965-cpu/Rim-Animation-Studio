@@ -15,7 +15,7 @@ Regression coverage: `npm run test:mcp` verifies that read credentials can disco
 
 ## Remote OAuth permissions
 
-The remote endpoint publishes 75 tools from `MCP_TOOLS` in `supabase/functions/studio-mcp/core.mjs`. OAuth scope registration is derived directly from that live registry in `oauth.mjs`: read and render tools are explicit allowlists; every other registered tool defaults to `studio:write`. This means a new core tool appears automatically without a second manually maintained write list, while unknown tools that are not in the core registry remain denied.
+The remote endpoint publishes 79 tools from `MCP_TOOLS` in `supabase/functions/studio-mcp/core.mjs`. OAuth scope registration is derived directly from that live registry in `oauth.mjs`: read and render tools are explicit allowlists; every other registered tool defaults to `studio:write`. This means a new core tool appears automatically without a second manually maintained write list, while unknown tools that are not in the core registry remain denied.
 
 | Permission | Intended capability |
 |---|---|
