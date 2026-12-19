@@ -134,7 +134,7 @@ export default function App(){
   const bytes=new Uint8Array(await blob.arrayBuffer()),digest=await crypto.subtle.digest('SHA-256',bytes);
   let binary='';for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
   const sha256=Array.from(new Uint8Array(digest)).map(value=>value.toString(16).padStart(2,'0')).join('');
-  const id=uid(),asset={id,name:'voiceover-'+new Date().toISOString().replace(/[:.]/g,'-')+'.wav',category:'audio' as const,mimeType:'audio/wav' as const,extension:'wav',bytes:bytes.length,sha256,dataBase64:btoa(binary),description:text.slice(0,2000),tags:['voiceover','piper','ru'],createdAt:new Date().toISOString()};
+  const id=uid(),asset={id,name:'voiceover-'+new Date().toISOString().replace(/[:.]/g,'-')+'.wav',category:'audio' as const,mimeType:'audio/wav' as const,extension:'wav' as const,bytes:bytes.length,sha256,dataBase64:btoa(binary),description:text.slice(0,2000),tags:['voiceover','piper','ru'],createdAt:new Date().toISOString()};
   const next={...current,assets:[...existing,asset],scenes:current.scenes.map(item=>item.id===sceneId?{...item,assetIds:[...new Set([...(item.assetIds??[]),id])]}:item)};
   applyProject(next);setNotice('Озвучка добавлена в ресурсы текущей сцены');
  };
