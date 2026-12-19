@@ -356,3 +356,7 @@ body{background:#0b101a;color:#e8edf7}
 .voiceover-import-button:hover{background:#403322;border-color:#d3a45e}
 .voiceover-import-button input{display:none}
 .voiceover-import-row>span{font-size:10px;color:#d3a45e}
+
+.voiceover-effects-presets{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0}
+.voiceover-effects-presets button{border:1px solid #49433a;border-radius:4px;background:#282722;color:#d9c39d;padding:5px 8px;font-size:9px;cursor:pointer}
+.voiceover-effects-presets button:hover{border-color:#d3a45e;background:#3a3022;color:#fff0d6}
