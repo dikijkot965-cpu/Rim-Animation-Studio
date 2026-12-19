@@ -48,16 +48,53 @@ const ASSETS = {
 let databasePromise: Promise<IDBDatabase> | undefined;
 type PiperRuntime = { ort: PiperOrt; phonemizer: PiperPhonemizer; urls: Record<string, string>; getOutput: () => Array<Record<string, unknown>>; resetOutput: () => void };
 let runtimePromise: Promise<PiperRuntime> | undefined;
+type CachedVoiceSession = { session: PiperSession; config: PiperConfig };
+let voiceSessionPromise: Promise<CachedVoiceSession> | undefined;
+let synthesisQueue: Promise<void> = Promise.resolve();
+
+function enqueueRuntimeOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const task = synthesisQueue.then(operation);
+  synthesisQueue = task.then(() => undefined, () => undefined);
+  return task;
+}
+const MAX_VOICEOVER_BYTES = 2 * 1024 * 1024;
+const MAX_VOICEOVER_SAMPLES = Math.floor((MAX_VOICEOVER_BYTES - 44) / 2);
 
 function openCache(): Promise<IDBDatabase> {
   if (databasePromise) return databasePromise;
-  databasePromise = new Promise((resolve, reject) => {
+  const pending = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(CACHE_DB, 1);
+    let settled = false;
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(CACHE_STORE)) request.result.createObjectStore(CACHE_STORE);
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Не удалось открыть локальный кеш озвучки"));
+    request.onsuccess = () => {
+      const db = request.result;
+      if (settled) {
+        db.close();
+        return;
+      }
+      settled = true;
+      db.onversionchange = () => {
+        db.close();
+        databasePromise = undefined;
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      if (settled) return;
+      settled = true;
+      reject(request.error ?? new Error("Не удалось открыть локальный кеш озвучки"));
+    };
+    request.onblocked = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("Локальный кеш озвучки заблокирован другой вкладкой. Закройте старую вкладку RIM Studio и повторите попытку."));
+    };
+  });
+  databasePromise = pending.catch(error => {
+    databasePromise = undefined;
+    throw error;
   });
   return databasePromise;
 }
@@ -145,6 +182,28 @@ async function scriptFromBlob(blob: Blob): Promise<void> {
   }
 }
 
+async function loadVoiceSession(runtime: PiperRuntime, progress?: (message: string) => void): Promise<CachedVoiceSession> {
+  if (voiceSessionPromise) return voiceSessionPromise;
+  const pending = (async () => {
+    const modelBlob = await cachedAsset("ru_RU-ruslan-medium.onnx", MODEL_URL, progress, 60 * 1024 * 1024);
+    const configBlob = await cachedAsset("ru_RU-ruslan-medium.onnx.json", CONFIG_URL, progress, 1024);
+    const config = JSON.parse(await configBlob.text()) as PiperConfig;
+    if (!config.phoneme_id_map || !config.espeak?.voice) throw new Error("Конфигурация голосовой модели повреждена");
+    const sampleRate = config.audio?.sample_rate ?? 22050;
+    if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000) {
+      throw new Error("Голосовая модель объявила неподдерживаемую частоту дискретизации");
+    }
+    progress?.("Загрузка русской голосовой модели в память…");
+    const session = await runtime.ort.InferenceSession.create(await modelBlob.arrayBuffer(), { executionProviders: ["wasm"] });
+    return { session, config };
+  })();
+  voiceSessionPromise = pending.catch(error => {
+    voiceSessionPromise = undefined;
+    throw error;
+  });
+  return voiceSessionPromise;
+}
+
 async function initializeRuntime(progress?: (message: string) => void): Promise<PiperRuntime> {
   if (runtimePromise) return runtimePromise;
   runtimePromise = (async () => {
@@ -213,7 +272,7 @@ function encodeWav(samples: Float32Array, sampleRate: number): Blob {
 
 export type VoiceoverResult = { wav: Blob; durationSeconds: number; sampleRate: number };
 
-export async function synthesizeRussianVoiceover(
+async function synthesizeRussianVoiceoverInternal(
   text: string,
   options: { lengthScale?: number; onProgress?: (message: string) => void } = {},
 ): Promise<VoiceoverResult> {
@@ -223,18 +282,18 @@ export async function synthesizeRussianVoiceover(
   const progress = options.onProgress;
   progress?.("Подготовка локального движка Piper…");
   const runtime = await initializeRuntime(progress);
-  const modelBlob = await cachedAsset("ru_RU-ruslan-medium.onnx", MODEL_URL, progress, 60 * 1024 * 1024);
-  const configBlob = await cachedAsset("ru_RU-ruslan-medium.onnx.json", CONFIG_URL, progress, 1024);
-  const config = JSON.parse(await configBlob.text()) as PiperConfig;
-  if (!config.phoneme_id_map || !config.espeak?.voice) throw new Error("Конфигурация голосовой модели повреждена");
-  progress?.("Загрузка русской голосовой модели в память…");
-  const session = await runtime.ort.InferenceSession.create(await modelBlob.arrayBuffer(), { executionProviders: ["wasm"] });
-  try {
-    progress?.("Подготовка фраз и пауз…");
+  const { session, config } = await loadVoiceSession(runtime, progress);
+  progress?.("Подготовка фраз и пауз…");
     const sampleRate = config.audio?.sample_rate ?? 22050;
+    if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000) {
+      throw new Error("Голосовая модель объявила неподдерживаемую частоту дискретизации");
+    }
     const inference = config.inference ?? {};
-    const lengthScale = Math.max(0.65, Math.min(1.5, options.lengthScale ?? 1));
+    const requestedLengthScale = options.lengthScale ?? 1;
+    if (!Number.isFinite(requestedLengthScale)) throw new Error("Темп речи должен быть конечным числом");
+    const lengthScale = Math.max(0.65, Math.min(1.5, requestedLengthScale));
     const chunks: Float32Array[] = [];
+    let totalSamples = 0;
     const segments = splitSpeechText(normalized);
     progress?.("Синтез речи на устройстве…");
     for (let index = 0; index < segments.length; index += 1) {
@@ -258,32 +317,74 @@ export async function synthesizeRussianVoiceover(
           inference.noise_scale ?? 0.667, lengthScale, inference.noise_w ?? 0.8,
         ]), [3]),
       };
-      const result = await session.run(feeds);
-      chunks.push(result.output.data);
-      if (segment.pauseMs > 0) chunks.push(new Float32Array(Math.round(sampleRate * segment.pauseMs / 1000)));
+      let result: { output: PiperTensor };
+      try {
+        result = await session.run(feeds);
+      } catch (error) {
+        // A failed inference may leave a WASM session unusable. Drop it so the
+        // next queued request can initialize a clean session.
+        voiceSessionPromise = undefined;
+        session.release();
+        throw error;
+      }
+      const audio = result.output.data;
+      const pauseSamples = Math.round(sampleRate * segment.pauseMs / 1000);
+      if (!(audio instanceof Float32Array) || audio.length === 0) {
+        throw new Error("Модель вернула пустой или неподдерживаемый аудиобуфер для фразы " + (index + 1));
+      }
+      if (totalSamples + audio.length + pauseSamples > MAX_VOICEOVER_SAMPLES) {
+        throw new Error("Реплика превысит лимит 2 MiB. Разделите текст на более короткие реплики.");
+      }
+      chunks.push(audio);
+      totalSamples += audio.length;
+      if (pauseSamples > 0) {
+        chunks.push(new Float32Array(pauseSamples));
+        totalSamples += pauseSamples;
+      }
     }
-    const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    const total = totalSamples;
     if (!total) throw new Error("Модель не создала аудиоданные");
     const pcm = new Float32Array(total);
     let offset = 0;
     for (const chunk of chunks) { pcm.set(chunk, offset); offset += chunk.length; }
     const wav = encodeWav(pcm, sampleRate);
-    if (wav.size > 2 * 1024 * 1024) throw new Error("Реплика получилась больше лимита встроенного аудиоассета 2 MiB. Разделите текст на более короткие реплики.");
+    if (wav.size > MAX_VOICEOVER_BYTES) throw new Error("Реплика получилась больше лимита встроенного аудиоассета 2 MiB. Разделите текст на более короткие реплики.");
     progress?.("Озвучка готова");
     return { wav, durationSeconds: pcm.length / sampleRate, sampleRate };
+}
+
+export function synthesizeRussianVoiceover(
+  text: string,
+  options: { lengthScale?: number; onProgress?: (message: string) => void } = {},
+): Promise<VoiceoverResult> {
+  // The phonemizer instance has mutable stdout state. Serialize all access to it.
+  return enqueueRuntimeOperation(() => synthesizeRussianVoiceoverInternal(text, options));
+}
+
+async function clearOfflineTtsCacheInternal(): Promise<void> {
+  const voice = await voiceSessionPromise?.catch(() => undefined);
+  voice?.session.release();
+  voiceSessionPromise = undefined;
+  const runtime = await runtimePromise?.catch(() => undefined);
+  if (runtime) Object.values(runtime.urls).forEach(URL.revokeObjectURL);
+  runtimePromise = undefined;
+  const db = await openCache();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(CACHE_STORE, "readwrite");
+      transaction.objectStore(CACHE_STORE).clear();
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error ?? new Error("Не удалось очистить кеш озвучки"));
+    });
   } finally {
-    session.release();
+    db.close();
+    databasePromise = undefined;
   }
 }
 
-export async function clearOfflineTtsCache(): Promise<void> {
-  const db = await openCache();
-  await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(CACHE_STORE, "readwrite");
-    transaction.objectStore(CACHE_STORE).clear();
-    transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error);
-  });
-  runtimePromise = undefined;
-  databasePromise = undefined;
+export function clearOfflineTtsCache(): Promise<void> {
+  // Cache invalidation shares the same queue, so it cannot revoke runtime URLs
+  // while a synthesis is using them and later synthesis waits for the clear.
+  return enqueueRuntimeOperation(clearOfflineTtsCacheInternal);
 }

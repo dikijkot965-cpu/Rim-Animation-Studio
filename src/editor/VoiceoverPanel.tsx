@@ -4,7 +4,7 @@ import type { AudioAutomationPoint, AudioClip, AudioTrack, RimProject, Scene, St
 import { downloadBlob } from "../storage/projectStore";
 import { synthesizeRussianVoiceover } from "../audio/piperRuntime";
 import { exportSceneAudioWav } from "../audio/audioExport";
-import { pcmWavDurationFrames } from "../audio/wavMetadata.mjs";
+import { pcmWavDurationFrames, pcmWavWaveformPeaks } from "../audio/wavMetadata.mjs";
 
 type Props = {
   project: RimProject;
@@ -52,19 +52,11 @@ function assetBlob(asset: StudioAsset): Blob {
 
 function waveformPeaks(asset: StudioAsset): number[] {
   try {
-    const binary = atob(asset.dataBase64);
-    const view = new DataView(Uint8Array.from(binary, char => char.charCodeAt(0)).buffer);
-    const dataBytes = Math.min(view.getUint32(40, true), view.byteLength - 44);
-    const sampleCount = Math.floor(dataBytes / 2);
-    const buckets = 72;
-    return Array.from({ length: buckets }, (_, bucket) => {
-      const start = Math.floor(bucket * sampleCount / buckets);
-      const end = Math.max(start + 1, Math.floor((bucket + 1) * sampleCount / buckets));
-      let peak = 0;
-      for (let index = start; index < Math.min(end, sampleCount); index += 1) peak = Math.max(peak, Math.abs(view.getInt16(44 + index * 2, true)) / 32768);
-      return peak;
-    });
-  } catch { return Array.from({ length: 72 }, () => 0.04); }
+    return pcmWavWaveformPeaks(asset.dataBase64, 72);
+  } catch {
+    // Invalid metadata is shown as silence, never as a fabricated waveform.
+    return Array.from({ length: 72 }, () => 0);
+  }
 }
 
 export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onRemoveAudio, onUpdateAudioClip, onSplitAudioClip, onDuplicateAudioClip, onRemoveAudioClip, onAddAudioTrack, onUpdateAudioTrack, onRemoveAudioTrack }: Props) {
@@ -166,7 +158,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
       <label className="voiceover-field">Темп речи · {lengthScale.toFixed(2)}×
         <input type="range" min="0.65" max="1.5" step="0.05" value={lengthScale} onChange={event => setLengthScale(Number(event.target.value))}/>
       </label>
-      <div className="voiceover-model-note"><Volume2 size={16}/><span>Руслан · мужской голос · Piper medium · модель около 63 MB. При первом запуске потребуется загрузить движок и голосовой пакет; после кеширования синтез работает без интернета.</span></div>
+      <div className="voiceover-model-note"><Volume2 size={16}/><span>Руслан · мужской голос · Piper medium · модель около 63 MB. Первая загрузка требует интернет; после неё модель кешируется, а загруженная сессия остаётся в памяти вкладки для ускорения следующих реплик.</span></div>
       {error && <div className="voiceover-error" role="alert">{error}</div>}
       {previewUrl && <div className="voiceover-preview"><strong>Предпрослушивание · {previewText.slice(0, 90)}{previewText.length > 90 ? "…" : ""}</strong><audio controls src={previewUrl}/><button onClick={() => previewBlob && downloadBlob(previewBlob, "voiceover.wav")} disabled={!previewBlob}><Download size={14}/>Скачать WAV</button><button onClick={addPreviewToProject} disabled={!previewBlob || previewAdded || busy || exportBusy}><AudioLines size={14}/>{previewAdded ? "Уже добавлено в проект" : "Добавить в проект · кадр " + frame}</button></div>}
       <button className="voiceover-mix-export" onClick={exportMix} disabled={exportBusy || busy || !(scene.audioClips ?? []).some(clip => !clip.muted)}>{exportBusy ? <><LoaderCircle size={15} className="voiceover-spinner"/> Сведение WAV…</> : <><Download size={15}/> Свести все клипы в Stereo WAV</>}</button>

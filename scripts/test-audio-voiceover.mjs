@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { projectSchema } from "../src/core/projectSchema.mjs";
 import { splitSpeechText } from "../src/audio/speechText.mjs";
-import { pcmWavDurationFrames } from "../src/audio/wavMetadata.mjs";
+import { pcmWavDurationFrames, pcmWavWaveformPeaks } from "../src/audio/wavMetadata.mjs";
+import { selectAudioClipsForExport } from "../src/audio/audioRouting.mjs";
 
 const wav = Buffer.alloc(46);
 wav.write("RIFF", 0);
@@ -213,4 +214,65 @@ test("PCM WAV duration scans past ancillary RIFF chunks", () => {
   const withJunk = Buffer.concat([pcm.subarray(0, 36), junk, pcm.subarray(36)]);
   withJunk.writeUInt32LE(withJunk.length - 8, 4);
   assert.equal(pcmWavDurationFrames(withJunk.toString("base64"), 24), 24);
+});
+
+
+test("WAV waveform reads every channel and scans past odd-sized ancillary RIFF chunks", () => {
+  const frames = 8;
+  const data = Buffer.alloc(frames * 2 * 2);
+  for (let frame = 0; frame < frames; frame += 1) {
+    data.writeInt16LE(1000, frame * 4);
+    data.writeInt16LE(frame === 6 ? 24000 : 2000, frame * 4 + 2);
+  }
+  const fmt = Buffer.alloc(24);
+  fmt.write("fmt ", 0); fmt.writeUInt32LE(16, 4); fmt.writeUInt16LE(1, 8);
+  fmt.writeUInt16LE(2, 10); fmt.writeUInt32LE(22050, 12); fmt.writeUInt32LE(88200, 16);
+  fmt.writeUInt16LE(4, 20); fmt.writeUInt16LE(16, 22);
+  const junk = Buffer.from([0x4a, 0x55, 0x4e, 0x4b, 3, 0, 0, 0, 7, 8, 9, 0]);
+  const dataHeader = Buffer.alloc(8); dataHeader.write("data", 0); dataHeader.writeUInt32LE(data.length, 4);
+  const body = Buffer.concat([fmt, junk, dataHeader, data]);
+  const header = Buffer.alloc(12); header.write("RIFF", 0); header.writeUInt32LE(body.length + 4, 4); header.write("WAVE", 8);
+  const peaks = pcmWavWaveformPeaks(Buffer.concat([header, body]).toString("base64"), 2);
+  assert.equal(peaks.length, 2);
+  assert.ok(Math.abs(peaks[1] - (24000 / 32768)) < 1e-6);
+});
+
+test("WAV waveform rejects invalid bucket counts and malformed RIFF chunks", () => {
+  assert.throws(() => pcmWavWaveformPeaks(dataBase64, 0), /bucket count/);
+  const malformed = Buffer.from("RIFF", "ascii").toString("base64");
+  assert.throws(() => pcmWavWaveformPeaks(malformed), /header is incomplete/);
+});
+
+test("audio stem export excludes clips on muted tracks and accepts only known tracks", () => {
+  const scene = {
+    audioTracks: [
+      { id: "dialogue", muted: false, solo: false },
+      { id: "music", muted: true, solo: false },
+    ],
+    audioClips: [
+      { id: "voice", trackId: "dialogue", muted: false },
+      { id: "bed", trackId: "music", muted: false },
+      { id: "muted-voice", trackId: "dialogue", muted: true },
+    ],
+  };
+  assert.deepEqual(selectAudioClipsForExport(scene, "dialogue").map(clip => clip.id), ["voice"]);
+  assert.deepEqual(selectAudioClipsForExport(scene, "music"), []);
+  assert.deepEqual(selectAudioClipsForExport(scene, "missing"), []);
+});
+
+test("full mix respects muted and soloed buses and does not leak unassigned clips into a solo mix", () => {
+  const scene = {
+    audioTracks: [
+      { id: "dialogue", muted: false, solo: true },
+      { id: "music", muted: false, solo: false },
+      { id: "fx", muted: true, solo: false },
+    ],
+    audioClips: [
+      { id: "voice", trackId: "dialogue", muted: false },
+      { id: "bed", trackId: "music", muted: false },
+      { id: "effect", trackId: "fx", muted: false },
+      { id: "unrouted", muted: false },
+    ],
+  };
+  assert.deepEqual(selectAudioClipsForExport(scene).map(clip => clip.id), ["voice"]);
 });

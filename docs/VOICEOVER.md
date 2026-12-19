@@ -26,10 +26,13 @@ The UI generates a preview first. The user can listen to it or download the WAV 
 - Each runtime asset is limited to 128 MiB.
 - The Russian ONNX model must be at least 60 MiB and its JSON configuration at least 1 KiB; undersized cached entries are discarded and fetched again.
 - A first-run network connection is still required. "Offline" means local inference after successful asset caching, not a zero-download installation.
+- The ONNX inference session is retained in memory for the lifetime of the tab and reused across sequential voiceover requests; this avoids reloading the ~63 MiB model for every line.
+- The shared Piper phonemizer has mutable output state, so synthesis and cache invalidation are serialized through one runtime queue. Cache clearing releases the retained ONNX session and runtime object URLs only after earlier synthesis work has completed.
+- IndexedDB open failures are retryable. A blocked open reports a useful message, and a late success after that rejection closes its database connection instead of leaking it.
 
 ## WAV timeline metadata
 
-`pcmWavDurationFrames` scans RIFF chunks instead of assuming that audio data always starts at byte 44. It reads PCM format, channel count, sample rate, bit depth and data-chunk length. Duration is calculated using interleaved channel count, so equivalent mono and stereo recordings map to the same timeline duration.
+`pcmWavDurationFrames` and `pcmWavWaveformPeaks` share a RIFF-aware PCM parser instead of assuming that audio data always starts at byte 44. The parser validates format, channel count, sample rate, bit depth, block alignment, chunk boundaries and duplicate metadata/data chunks. Waveform generation includes every channel and handles ancillary chunks (including odd-sized chunks with RIFF padding). Invalid metadata is shown as silence rather than a synthetic placeholder waveform.
 
 Unsupported or malformed WAV metadata does not crash the voiceover panel; the panel falls back to the currently known clip duration.
 
@@ -39,6 +42,6 @@ Generated WAV files become project assets and scene clips. The surrounding audio
 
 ## Validation
 
-Focused tests in `scripts/test-audio-voiceover.mjs` cover project-schema audio assets and clips, speech segmentation, Unicode normalization, sentence and paragraph pauses, mono/stereo duration parity, malformed channel layouts and RIFF files containing ancillary chunks.
+Focused tests in `scripts/test-audio-voiceover.mjs` cover project-schema audio assets and clips, speech segmentation, Unicode normalization, sentence and paragraph pauses, mono/stereo duration parity, malformed channel layouts, odd-sized ancillary RIFF chunks, multichannel waveform peak detection, full-mix solo/mute routing and isolated-stem mute handling. `scripts/test-audio-automation.mjs` covers automation interpolation and scheduling.
 
-The pure speech-segmentation and WAV-metadata tests were also executed locally with Node's test runner during the current engineering session. The full repository test suite, TypeScript/Vite build and real browser Piper synthesis still require the corresponding GitHub Actions/browser verification; they must not be inferred from the focused helper tests.
+The local helper tests are part of the repository's `test:audio-voiceover` and `test:audio-automation` scripts. GitHub Actions must still confirm the complete test suite and TypeScript/Vite build; successful compilation does not replace a real browser synthesis check on a device with the required model assets.

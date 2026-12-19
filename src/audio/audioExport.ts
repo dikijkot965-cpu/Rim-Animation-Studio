@@ -1,5 +1,6 @@
 import type { RimProject } from "../core/types";
 import { scheduleAudioAutomation } from "./audioAutomation.mjs";
+import { selectAudioClipsForExport } from "./audioRouting.mjs";
 
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
@@ -47,12 +48,7 @@ export async function exportSceneAudioWav(
   const scene = project.scenes.find(item => item.id === sceneId);
   if (!scene) throw new Error("Сцена не найдена");
   const tracks = scene.audioTracks ?? [];
-  const hasSoloTrack = tracks.some(track => track.solo);
-  const clips = (scene.audioClips ?? []).filter(clip => {
-    const track = tracks.find(candidate => candidate.id === clip.trackId);
-    if (options.trackId) return clip.trackId === options.trackId && !clip.muted;
-    return !clip.muted && !track?.muted && (!hasSoloTrack || Boolean(track?.solo));
-  });
+  const clips = selectAudioClipsForExport(scene, options.trackId);
   if (!clips.length) throw new Error("В сцене нет активных аудиоклипов для сведения");
   const sampleRate = 44100;
   const durationSeconds = scene.durationFrames / project.settings.fps;
