@@ -113,7 +113,7 @@ export function renderSceneAudioWavNode(project, sceneId, { sampleRate = DEFAULT
     gain: [...(track.gainAutomation ?? [])].sort((a, b) => a.frame - b.frame),
     pan: [...(track.panAutomation ?? [])].sort((a, b) => a.frame - b.frame),
   }]));
-  const hasSolo = tracks.some(track => track.solo && !track.muted);
+  const hasSolo = tracks.some(track => track.solo);
   const assets = new Map((project.assets ?? []).map(asset => [asset.id, asset]));
   const decodedAssets = new Map();
   const renderClips = [];
