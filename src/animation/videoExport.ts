@@ -3,6 +3,7 @@ import { drawCharacter } from './characterSkinning';
 import { evaluateDrawingObject, evaluateSceneFrame } from './sceneEvaluator';
 import { applyCameraTransform } from './camera';
 import { exportSceneAudioWav } from '../audio/audioExport';
+import { scheduleAudioAutomation } from '../audio/audioAutomation.mjs';
 
 const MAX_BROWSER_RENDER_WIDTH = 3840;
 const MAX_BROWSER_RENDER_HEIGHT = 2160;
@@ -337,7 +338,7 @@ export async function exportSceneVideo(
   let audioContext: AudioContext | undefined;
   let recorder: MediaRecorder | undefined;
   const audioSources: AudioBufferSourceNode[] = [];
-  const scheduledAudio: Array<{ source: AudioBufferSourceNode; gain: GainNode; panner: StereoPannerNode; delaySeconds: number; offsetSeconds: number; durationSeconds: number; gainValue: number; pan: number; fadeInSeconds: number; fadeOutSeconds: number }> = [];
+  const scheduledAudio: Array<{ source: AudioBufferSourceNode; gain: GainNode; trackGain: GainNode; panner: StereoPannerNode; delaySeconds: number; offsetSeconds: number; durationSeconds: number; gainValue: number; trackGainValue: number; trackPan: number; clipPan: number; gainAutomation?: Array<{ frame: number; value: number }>; panAutomation?: Array<{ frame: number; value: number }>; startFrame: number; endFrame: number; fadeInSeconds: number; fadeOutSeconds: number }> = [];
 
   try {
     stream = canvas.captureStream(0);
@@ -376,6 +377,7 @@ export async function exportSceneVideo(
         if (clipDuration <= 0) continue;
         const source = audioContext.createBufferSource();
         const gain = audioContext.createGain();
+        const trackGain = audioContext.createGain();
         const panner = audioContext.createStereoPanner();
         const track = mixerTracks.find((candidate) => candidate.id === clip.trackId);
         panner.pan.value = Math.max(-1, Math.min(1, (clip.pan ?? 0) + (track?.pan ?? 0)));
@@ -384,17 +386,25 @@ export async function exportSceneVideo(
         const fadeOutSeconds = Math.min((clip.fadeOutFrames ?? 0) / fps, Math.max(0, clipDuration - fadeInSeconds));
         source.connect(panner);
         panner.connect(gain);
-        gain.connect(master);
+        gain.connect(trackGain);
+        trackGain.connect(master);
         audioSources.push(source);
         scheduledAudio.push({
           source,
           gain,
+          trackGain,
           panner,
           delaySeconds: (clip.startFrame - 1) / fps,
           offsetSeconds: sourceOffsetSeconds,
           durationSeconds: clipDuration,
-          gainValue: clip.gain * (track?.gain ?? 1),
-          pan: Math.max(-1, Math.min(1, (clip.pan ?? 0) + (track?.pan ?? 0))),
+          gainValue: clip.gain,
+          trackGainValue: track?.gain ?? 1,
+          trackPan: track?.pan ?? 0,
+          clipPan: clip.pan ?? 0,
+          gainAutomation: track?.gainAutomation,
+          panAutomation: track?.panAutomation,
+          startFrame: clip.startFrame,
+          endFrame: clip.startFrame + clip.durationFrames,
           fadeInSeconds,
           fadeOutSeconds,
         });
@@ -426,8 +436,9 @@ export async function exportSceneVideo(
     for (const item of scheduledAudio) {
       const clipStartAt = audioStartAt + item.delaySeconds;
       const fadeOutAt = item.durationSeconds - item.fadeOutSeconds;
+      scheduleAudioAutomation(item.trackGain.gain, item.gainAutomation, item.trackGainValue, item.startFrame, item.endFrame, item.startFrame, clipStartAt, fps, 0, 1, 0, 2);
+      scheduleAudioAutomation(item.panner.pan, item.panAutomation, item.trackPan, item.startFrame, item.endFrame, item.startFrame, clipStartAt, fps, item.clipPan, 1, -1, 1);
       item.gain.gain.setValueAtTime(item.fadeInSeconds > 0 ? 0 : item.gainValue, clipStartAt);
-      item.panner.pan.setValueAtTime(item.pan, clipStartAt);
       if (item.fadeInSeconds > 0) item.gain.gain.linearRampToValueAtTime(item.gainValue, clipStartAt + item.fadeInSeconds);
       if (item.fadeOutSeconds > 0) {
         if (fadeOutAt > 0) item.gain.gain.setValueAtTime(item.gainValue, clipStartAt + fadeOutAt);
