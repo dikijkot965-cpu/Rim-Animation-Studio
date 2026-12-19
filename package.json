@@ -42,6 +42,7 @@
     "test:image-compositor": "node --test scripts/test-image-compositor.mjs",
     "test:scene-diff": "node --test scripts/test-scene-diff.mjs",
     "test:audio-voiceover": "node --test scripts/test-audio-voiceover.mjs",
+    "test:audio-effects": "node --test scripts/test-audio-effects.mjs",
     "test:audio-automation": "node --test scripts/test-audio-automation.mjs"
   },
   "dependencies": {
