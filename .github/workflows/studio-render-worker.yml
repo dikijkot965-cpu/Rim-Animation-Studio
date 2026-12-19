@@ -12,6 +12,7 @@ name: RIM Studio Distributed Render Worker
       - 'package.json'
       - 'package-lock.json'
       - 'deploy/distributed-render-worker.compose.yml'
+      - '.github/workflows/studio-render-worker.yml'
   schedule:
     - cron: '*/5 * * * *'
 
@@ -41,13 +42,9 @@ jobs:
         shell: bash
         run: |
           if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_SERVICE_ROLE_KEY" ]]; then
-            if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
-              echo "::notice::Scheduled worker skipped: configure RIM_STUDIO_SUPABASE_URL and RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY in repository Actions secrets."
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "::error::Configure RIM_STUDIO_SUPABASE_URL and RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY in repository Actions secrets."
-            exit 1
+            echo "::notice::Distributed worker skipped: configure RIM_STUDIO_SUPABASE_URL and RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY in repository Actions secrets, or run the persistent Docker Compose worker."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           if [[ "$SUPABASE_URL" != https://*.supabase.co ]]; then
             echo "::error::SUPABASE_URL must be an HTTPS Supabase project URL."
