@@ -200,3 +200,17 @@ test("PCM WAV duration rejects invalid channel layout and malformed payload leng
   bytes.writeUInt16LE(16, 34); bytes.write("data", 36); bytes.writeUInt32LE(2, 40);
   assert.throws(() => pcmWavDurationFrames(bytes.toString("base64"), 24), /mono or stereo/);
 });
+
+
+test("PCM WAV duration scans past ancillary RIFF chunks", () => {
+  const pcm = Buffer.alloc(44 + 22050 * 2);
+  pcm.write("RIFF", 0); pcm.writeUInt32LE(pcm.length - 8 + 12, 4); pcm.write("WAVE", 8);
+  pcm.write("fmt ", 12); pcm.writeUInt32LE(16, 16); pcm.writeUInt16LE(1, 20);
+  pcm.writeUInt16LE(1, 22); pcm.writeUInt32LE(22050, 24); pcm.writeUInt32LE(44100, 28);
+  pcm.writeUInt16LE(2, 32); pcm.writeUInt16LE(16, 34); pcm.write("data", 36);
+  pcm.writeUInt32LE(22050 * 2, 40);
+  const junk = Buffer.from([0x4a, 0x55, 0x4e, 0x4b, 4, 0, 0, 0, 1, 2, 3, 4]);
+  const withJunk = Buffer.concat([pcm.subarray(0, 36), junk, pcm.subarray(36)]);
+  withJunk.writeUInt32LE(withJunk.length - 8, 4);
+  assert.equal(pcmWavDurationFrames(withJunk.toString("base64"), 24), 24);
+});
