@@ -12,6 +12,7 @@ const fixtureDefinitions = [
   { path: '/fixtures/first-test-cartoon.rimanim', frames: [1, 24, 60, 120] },
   { path: '/fixtures/pixel-diff-1920x1080.rimanim', frames: [1, 60, 120] },
   { path: '/fixtures/pixel-diff-character-mesh.rimanim', frames: [1, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120] },
+  { path: '/fixtures/pixel-diff-animation-layers.rimanim', frames: [1, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120] },
   { path: '/fixtures/raster-cel-parity.rimanim', frames: [1, 2] }
 ];
 const fixtures = await Promise.all(fixtureDefinitions.map(async definition => {

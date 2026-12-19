@@ -239,7 +239,7 @@ try {
   const browserResult = await cdp('Runtime.evaluate', { expression: 'window.renderRimPixelDiffFrames()', awaitPromise: true, returnByValue: true });
   if (browserResult.exceptionDetails) throw new Error(browserResult.exceptionDetails.text ?? 'Browser Canvas rendering failed');
   const browserFrames = browserResult.result.value;
-  const expectedFrames = 35;
+  const expectedFrames = 46;
   assert.equal(browserFrames.length, expectedFrames, 'Browser rendered all vector, raster and character reference frames');
   const reports = [];
   for (const browserFrame of browserFrames) {
@@ -265,11 +265,13 @@ try {
   const characterReports = reports.filter(item => item.fixture === 'fixtures/first-test-cartoon.rimanim' || item.fixture === highResolutionFixturePath);
   const highResolutionReports = reports.filter(item => item.fixture === highResolutionFixturePath);
   const meshReports = reports.filter(item => item.fixture === 'fixtures/pixel-diff-character-mesh.rimanim' || item.fixture === highResolutionFixturePath);
+  const layeredAnimationReports = reports.filter(item => item.fixture === 'fixtures/pixel-diff-animation-layers.rimanim');
   assert.equal(vectorReports.length, 15, 'All 15 vector/alpha regression frames are present');
   assert.equal(characterReports.length, 7, 'All four standard and three high-resolution character/camera regression frames are present');
   assert.equal(highResolutionReports.length, 3, 'All three 1920×1080 character/camera frames are present');
   assert.ok(highResolutionReports.every(item => item.width === 1920 && item.height === 1080), 'every high-resolution comparison uses native 1920×1080 PNGs');
   assert.equal(meshReports.length, 14, 'All eleven standard and three native 1920×1080 weighted-mesh/camera frames are present');
+  assert.equal(layeredAnimationReports.length, 11, 'All eleven layered-animation, Bézier and secondary-motion frames are compared');
   const worst = items => ({
     differentPixelPercent: Math.max(...items.map(item => item.differentPixelPercent)),
     meanAbsoluteChannelError: Math.max(...items.map(item => item.meanAbsoluteChannelError)),
@@ -291,6 +293,7 @@ try {
       highResolutionCharacter: { maxDiffPixelPercent: maxCharacterDiffPixelPercent, maxMeanChannelError: maxCharacterMeanChannelError, maxChannelError: maxCharacterChannelError, width: 1920, height: 1080 },
       highResolutionMesh: { maxDiffPixelPercent: maxMeshDiffPixelPercent, maxMeanChannelError: maxMeshMeanChannelError, maxChannelError: maxMeshChannelError, width: 1920, height: 1080 },
       mesh: { maxDiffPixelPercent: maxMeshDiffPixelPercent, maxMeanChannelError: maxMeshMeanChannelError, maxChannelError: maxMeshChannelError },
+      layeredAnimation: { maxDiffPixelPercent: maxCharacterDiffPixelPercent, maxMeanChannelError: maxCharacterMeanChannelError, maxChannelError: maxCharacterChannelError },
       pixelChannelDeltaIgnoredForTolerantCount: 2,
       colorComparison: 'premultiplied-alpha RGB plus straight alpha',
     },
@@ -302,6 +305,7 @@ try {
       highResolutionCharacterRegressionGate: worst(highResolutionReports),
       highResolutionMeshRegressionGate: worst(highResolutionReports),
       meshRegressionGate: worst(meshReports),
+      layeredAnimationRegressionGate: worst(layeredAnimationReports),
       overall: worst(reports),
     },
   };
@@ -349,6 +353,10 @@ try {
     'Mesh mean channel error ' + meshGate.meanAbsoluteChannelError + ' exceeds ' + maxMeshMeanChannelError + '; see ' + reportPath);
   assert.ok(meshGate.maxChannelError <= maxMeshChannelError,
     'Mesh maximum channel error ' + meshGate.maxChannelError + ' exceeds ' + maxMeshChannelError + '; see ' + reportPath);
+  const layeredAnimationGate=report.summary.layeredAnimationRegressionGate;
+  assert.ok(layeredAnimationGate.differentPixelPercent<=maxCharacterDiffPixelPercent,'Layered-animation pixel-diff percentage '+layeredAnimationGate.differentPixelPercent+'% exceeds '+maxCharacterDiffPixelPercent+'%; see '+reportPath);
+  assert.ok(layeredAnimationGate.meanAbsoluteChannelError<=maxCharacterMeanChannelError,'Layered-animation mean channel error '+layeredAnimationGate.meanAbsoluteChannelError+' exceeds '+maxCharacterMeanChannelError+'; see '+reportPath);
+  assert.ok(layeredAnimationGate.maxChannelError<=maxCharacterChannelError,'Layered-animation maximum channel error '+layeredAnimationGate.maxChannelError+' exceeds '+maxCharacterChannelError+'; see '+reportPath);
   console.log('PASS: browser Canvas and Node headless renderers compared pixel-by-pixel; report: ' + reportPath);
 } finally {
   if (socket?.readyState === WebSocket.OPEN) socket.close();
