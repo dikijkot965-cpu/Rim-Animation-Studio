@@ -2,6 +2,16 @@ name: RIM Studio Distributed Render Worker
 
 'on':
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'services/render-worker/**'
+      - 'src/audio/audioExportNode.mjs'
+      - 'src/core/projectSchema.mjs'
+      - 'services/mcp-server/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'deploy/distributed-render-worker.compose.yml'
   schedule:
     - cron: '*/5 * * * *'
 
