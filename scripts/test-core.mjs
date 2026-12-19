@@ -179,7 +179,7 @@ try {
   assert.equal(hitTestDrawingObject(mirroredPath, 1, { x: 250, y: 300 }), true, 'negative object scale is inverted with its sign preserved');
   assert.equal(hitTestDrawingObject(pathHit, 1, { x: Number.NaN, y: 0 }), false, 'non-finite pointer coordinates are rejected');
 
-  const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
+  const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, solveFootPlant, evaluateSecondaryMotion, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { evaluateObjectTransform, renderSceneFramePng } = await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
   const { evaluateCharacterPose } = await import(`file://${join(root, 'services/mcp-server/headlessCharacterRenderer.mjs')}`);
   const rasterCelProject = createProject('Raster cel parity');
@@ -199,7 +199,7 @@ try {
   assert.deepEqual(celBefore.png, celAfter.png, 'headless output is identical outside the cel exposure');
   assert.notDeepEqual(celBefore.png, celMiddle.png, 'headless output changes only when the cel is exposed');
 
-  const animationEasings = ['linear', 'ease-in', 'ease-out', 'ease-in-out'];
+  const animationEasings = ['linear', 'ease-in', 'ease-out', 'ease-in-out', 'cubic-bezier(0.25,0.1,0.25,1)', 'cubic-bezier(0.42,0,0.58,1)'];
   const anglePairs = [[350, 10], [10, 350], [170, -170], [-170, 170], [15, 275]];
   for (const easing of animationEasings) {
     for (const [from, to] of anglePairs) {
@@ -645,6 +645,14 @@ try {
   assert.ok(limitedIK.pose.upper <= 10);
 
   const rigDNA = { ...dna, id: 'rig-character', locked: true, skeleton: humanoid };
+  const layeredInstance={id:'layered-instance',characterId:'rig-character',name:'Layered',keyframes:[{id:'base-a',frame:1,x:10,y:20,rotation:0,scaleX:1,scaleY:1}],poseKeyframes:[{id:'base-p',frame:1,pose:{torso:0}}],animationLayers:[{id:'layer-add',name:'Additive',mode:'additive',weight:.5,enabled:true,transformKeyframes:[{id:'layer-a',frame:1,x:20,y:0,rotation:0,scaleX:1.21,scaleY:1}],poseKeyframes:[{id:'layer-p',frame:1,pose:{torso:10}}]}],secondaryMotion:[{type:'breathing',amplitude:2,frequency:.25,boneIds:['torso']}]};
+  const layeredFrame=evaluateSceneFrame({id:'layer-scene',name:'Layer scene',durationFrames:12,background:'#000',layers:[],characters:[layeredInstance]},[rigDNA],1,100,100);
+  assert.equal(layeredFrame.items[0].transform.x,20,'additive layer adds weighted transform offsets');
+  assert.equal(layeredFrame.items[0].pose.torso,5,'additive layer adds weighted pose offsets before deterministic secondary motion');
+  assert.equal(evaluateSecondaryMotion(humanoid,{},7,24,[{type:'breathing',amplitude:4,frequency:.25}]).torso,
+    evaluateSecondaryMotion(humanoid,{},7,24,[{type:'breathing',amplitude:4,frequency:.25}]).torso,'secondary motion is deterministic for an absolute frame');
+  assert.throws(()=>evaluateSecondaryMotion(humanoid,{},1,24,[{type:'idle',amplitude:99,frequency:1}]),/amplitude/,'secondary motion rejects out-of-range amplitude');
+
   const meshCharacter = {
     ...rigDNA,
     mesh: {

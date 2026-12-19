@@ -108,7 +108,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 69);
+  assert.equal(MCP_TOOLS.length, 73);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
@@ -140,7 +140,10 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.rasterCelAuthoring, true);
   assert.equal(catalog.featureFlags.renderJobs, true);
   assert.equal(catalog.featureFlags.sceneDiff, true);
-  assert.equal(catalog.featureFlags.animationLayers, false);
+  assert.equal(catalog.featureFlags.animationLayers, true);
+  assert.equal(catalog.featureFlags.bezierCurves, true);
+  assert.equal(catalog.featureFlags.secondaryMotion, true);
+  assert.equal(catalog.featureFlags.ikPoseAuthoring, true);
   assert.equal(catalog.featureFlags.bezierCurves, false);
   assert.equal(catalog.featureFlags.secondaryMotion, false);
   assert.equal(catalog.featureFlags.ikPoseAuthoring, false);
@@ -373,11 +376,19 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     expectedSha256: added.sha256, frame: 12, pose: { root: 45 },
   });
   assert.equal(saved.keyframe.pose.root, 45);
+  saved = await call('studio_upsert_animation_layer', {name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,layer:{id:'layer-1',name:'Pose polish',mode:'additive',weight:.5,enabled:true,transformKeyframes:[{id:'layer-transform-1',frame:12,x:0,y:0,rotation:0,scaleX:1,scaleY:1}],poseKeyframes:[{id:'layer-pose-1',frame:12,pose:{root:5}}]}});
+  assert.equal(saved.layerCount,1);
+  saved = await call('studio_set_bezier_curve', {name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,track:'layer-transform',layerId:'layer-1',keyframeId:'layer-transform-1',x1:.25,y1:.1,x2:.25,y2:1});
+  assert.equal(saved.keyframe.easing,'cubic-bezier(0.25,0.1,0.25,1)');
+  saved = await call('studio_set_secondary_motion', {name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,settings:[{type:'breathing',amplitude:2,frequency:.25,boneIds:['root']}]});
+  assert.equal(saved.secondaryMotion[0].type,'breathing');
   const rig = await call('studio_read_character_rig', { name: 'episode.rimanim', characterId: character.id });
   assert.equal(rig.rootBoneId, 'root');
   assert.equal(rig.bones[0].name, 'Root');
   assert.equal(rig.bones[0].minRotation, -90);
   const timeline = await call('studio_read_character_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id });
+  assert.equal(timeline.animationLayers.length,1);
+  assert.equal(timeline.secondaryMotion.length,1);
   assert.equal(timeline.poseKeyCount, 1);
   assert.deepEqual(timeline.poseKeyframes.map(key => key.frame), [12]);
   const evaluated = await call('studio_evaluate_character_pose', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, frame: 12 });

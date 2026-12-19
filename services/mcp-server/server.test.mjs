@@ -138,7 +138,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 76, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 80, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
@@ -172,10 +172,10 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.equal(capabilityCatalog.featureFlags.motionLibrary, true);
   assert.equal(capabilityCatalog.featureFlags.rasterCelAuthoring, true);
   assert.equal(capabilityCatalog.featureFlags.sceneDiff, true);
-  assert.equal(capabilityCatalog.featureFlags.animationLayers, false);
-  assert.equal(capabilityCatalog.featureFlags.bezierCurves, false);
-  assert.equal(capabilityCatalog.featureFlags.secondaryMotion, false);
-  assert.equal(capabilityCatalog.featureFlags.ikPoseAuthoring, false);
+  assert.equal(capabilityCatalog.featureFlags.animationLayers, true);
+  assert.equal(capabilityCatalog.featureFlags.bezierCurves, true);
+  assert.equal(capabilityCatalog.featureFlags.secondaryMotion, true);
+  assert.equal(capabilityCatalog.featureFlags.ikPoseAuthoring, true);
   assert.ok(names.includes('studio_read_project'));
   assert.ok(names.includes('studio_project_summary'));
   assert.ok(names.includes('studio_read_scene'));
@@ -224,6 +224,10 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(objectPatchTool.inputSchema.properties.patch.properties.points.items.required.includes('y'));
   assert.ok(names.includes('studio_upsert_object_keyframe'));
   assert.ok(names.includes('studio_upsert_character_pose_keyframe'));
+  assert.ok(names.includes('studio_upsert_animation_layer'));
+  assert.ok(names.includes('studio_set_bezier_curve'));
+  assert.ok(names.includes('studio_set_secondary_motion'));
+  assert.ok(names.includes('studio_solve_character_ik'));
   assert.ok(names.includes('studio_upsert_character_transform_keyframe'));
   assert.ok(names.includes('studio_animate_transform'));
   assert.ok(names.includes('studio_camera_follow'));
@@ -604,6 +608,13 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
     expectedSha256: pose.sha256, frame: 12, pose: { root: -30 }, replaceExisting: true,
   });
   assert.equal(pose.keyframe.pose.root, -30);
+  let animationLayer = value('studio_upsert_animation_layer', {name:'character.rimanim',sceneId:'scene-character',instanceId:'instance-kot',expectedSha256:pose.sha256,layer:{id:'layer-1',name:'Pose polish',mode:'additive',weight:.5,enabled:true,transformKeyframes:[{id:'layer-t',frame:12,x:0,y:0,rotation:0,scaleX:1,scaleY:1}],poseKeyframes:[{id:'layer-p',frame:12,pose:{root:5}}]}});
+  assert.equal(animationLayer.layerCount,1);
+  animationLayer = value('studio_set_bezier_curve', {name:'character.rimanim',sceneId:'scene-character',instanceId:'instance-kot',expectedSha256:animationLayer.sha256,track:'layer-transform',layerId:'layer-1',keyframeId:'layer-t',x1:.25,y1:.1,x2:.25,y2:1});
+  assert.equal(animationLayer.keyframe.easing,'cubic-bezier(0.25,0.1,0.25,1)');
+  animationLayer = value('studio_set_secondary_motion', {name:'character.rimanim',sceneId:'scene-character',instanceId:'instance-kot',expectedSha256:animationLayer.sha256,settings:[{type:'idle',amplitude:1,frequency:.5,boneIds:['root']}]});
+  assert.equal(animationLayer.secondaryMotion[0].type,'idle');
+
   const invalidBone = invoke('studio_upsert_character_pose_keyframe', {
     name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
     expectedSha256: pose.sha256, frame: 18, pose: { missing: 10 },
