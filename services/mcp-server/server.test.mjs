@@ -660,7 +660,7 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
 
   const invalidBone = invoke('studio_upsert_character_pose_keyframe', {
     name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
-    expectedSha256: animationLayer.sha256, frame: 18, pose: { missing: 10 },
+    expectedSha256: footPlant.sha256, frame: 18, pose: { missing: 10 },
   });
   assert.equal(invalidBone.isError, true);
   assert.match(invalidBone.content[0].text, /unknown skeleton bone/);
