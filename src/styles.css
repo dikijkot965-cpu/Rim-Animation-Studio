@@ -291,3 +291,7 @@ body{background:#0b101a;color:#e8edf7}
 .rig-bone-inspector span{font-size:10px;color:var(--muted,#aab4af);text-transform:uppercase;letter-spacing:.04em}
 .rig-bone-inspector strong,.rig-bone-inspector code{font-size:12px;overflow-wrap:anywhere}
 @media(max-width:640px){.rig-bone-inspector{grid-template-columns:1fr 1fr}}
+
+.bezier-editor{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px;border:1px solid var(--panel-border,#34413d);border-radius:7px;background:var(--panel-raised,rgba(255,255,255,.025))}
+.bezier-editor label{display:grid;gap:3px;font-size:10px;color:var(--muted,#aab4af)}
+.bezier-editor input{width:100%;min-width:0;font-variant-numeric:tabular-nums}
