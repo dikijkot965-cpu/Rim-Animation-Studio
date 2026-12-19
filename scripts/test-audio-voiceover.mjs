@@ -145,7 +145,7 @@ test("speech segmentation preserves punctuation and assigns sentence pauses", ()
 });
 
 test("speech segmentation treats blank lines as longer paragraph pauses", () => {
-  assert.deepEqual(splitSpeechText("Первая мысль.\\n\\nВторая мысль."), [
+  assert.deepEqual(splitSpeechText("Первая мысль.\n\nВторая мысль."), [
     { text: "Первая мысль.", pauseMs: 420 },
     { text: "Вторая мысль.", pauseMs: 0 },
   ]);
@@ -159,6 +159,6 @@ test("speech segmentation does not split decimal numbers or punctuation without 
 });
 
 test("speech segmentation normalizes Unicode and ignores empty input", () => {
-  assert.deepEqual(splitSpeechText("  Е\\u0308лка!  "), [{ text: "Ёлка!", pauseMs: 0 }]);
-  assert.deepEqual(splitSpeechText("  \\n  "), []);
+  assert.deepEqual(splitSpeechText("  Е\u0308лка!  "), [{ text: "Ёлка!", pauseMs: 0 }]);
+  assert.deepEqual(splitSpeechText("  \n  "), []);
 });
