@@ -50,6 +50,10 @@ test('MCP tool permission classification follows read, write and render boundari
   assert.equal(requiredScopeForTool('toString'), null);
   assert.equal(requiredScopeForTool('constructor'), null);
   assert.equal(requiredScopeForTool('studio_capabilities'), 'studio:read');
+  assert.equal(requiredScopeForTool('studio_audio_voiceover_status'), 'studio:read');
+  assert.equal(requiredScopeForTool('studio_audio_read_timeline'), 'studio:read');
+  assert.equal(requiredScopeForTool('studio_audio_update_clip'), 'studio:write');
+  assert.equal(requiredScopeForTool('studio_audio_attach_voiceover'), 'studio:write');
 });
 
 test('tools/list filtering exposes only explicitly granted capabilities', () => {
