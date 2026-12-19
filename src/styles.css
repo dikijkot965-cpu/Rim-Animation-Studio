@@ -273,3 +273,10 @@ body{background:#0b101a;color:#e8edf7}
 @media(max-width:1100px){.topbar{padding:0 12px}.workspace{grid-template-columns:50px minmax(0,1fr) 250px}.brand{min-width:200px}}
 @media(max-width:820px){.workspace{grid-template-columns:44px minmax(0,1fr)}.right-panel{grid-column:1/-1;background:#111a29;border-top:1px solid #2b3a51}.main-area{min-height:620px}.topbar{background:#101a2a}.timeline{height:auto;min-height:220px}}
 @media(max-width:640px){.right-panel{display:none}.topbar{padding:9px 10px}.brand{min-width:0}.top-actions button{font-size:9px;padding:7px 8px}.top-account-button{display:flex!important}.stage-wrap{border-radius:7px}}
+
+.animation-layer-editor{display:grid;gap:10px}
+.animation-layer-card{display:grid;gap:8px;padding:10px;border:1px solid var(--panel-border,#34413d);border-radius:8px;background:var(--panel-raised,rgba(255,255,255,.025))}
+.animation-layer-card>label{display:grid;gap:4px;font-size:12px;color:var(--muted,#aab4af)}
+.animation-layer-card input[type="range"]{width:100%}
+.animation-layer-card select,.animation-layer-card input[type="number"]{min-width:0;width:100%}
+.animation-layer-card .property-row{display:flex;align-items:center;justify-content:space-between;gap:8px}

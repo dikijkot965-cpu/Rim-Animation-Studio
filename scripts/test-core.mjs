@@ -32,6 +32,8 @@ try {
   assert.equal(evaluatedCamera.x, 880);
   assert.equal(evaluatedCamera.zoom, 1.5);
   assert.equal(evaluatedCamera.rotation, 360, 'camera rotation interpolates along the shortest angular path');
+  const bezierCamera=evaluateCamera({...animatedCamera,keyframes:[{...animatedCamera.keyframes[0],easing:'cubic-bezier(0.25,0.1,0.25,1)'},animatedCamera.keyframes[1]]},1920,1080,5);
+  assert.ok(bezierCamera.x>880&&bezierCamera.x<960,'camera evaluator supports cubic Bézier easing');
   assert.equal(evaluateCamera(animatedCamera, 1920, 1080, 20).x, 960, 'camera holds its last keyframe after the track ends');
   const painterItems = sortCompositorItems([
     { id: 'front-character', zIndex: 30, sourceOrder: 4 },
