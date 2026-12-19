@@ -12,7 +12,7 @@ type Props = {
   scene: Scene;
   frame: number;
   onClose: () => void;
-  onAddAudio: (blob: Blob, text: string) => Promise<void>;
+  onAddAudio: (blob: Blob, text: string, voiceId?: RussianVoiceId) => Promise<void>;
   onRemoveAudio: (assetId: string) => void;
   onUpdateAudioClip: (clipId: string, patch: Partial<Pick<AudioClip, "gain" | "muted" | "fadeInFrames" | "fadeOutFrames" | "pan" | "sourceStartFrame" | "durationFrames" | "trackId">>) => void;
   onSplitAudioClip: (clipId: string) => void;
@@ -163,7 +163,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
     setBusy(true);
     setError("");
     try {
-      await onAddAudio(previewBlob, previewText);
+      await onAddAudio(previewBlob, previewText, voiceId);
       setPreviewAdded(true);
       setStatus("Готово: реплика добавлена в проект на кадре " + frame);
     } catch (cause) {
@@ -195,7 +195,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
       <div className="voiceover-import-row"><label className="voiceover-import-button">＋ Импорт аудио (WAV / MP3 / OGG)<input type="file" accept="audio/wav,audio/x-wav,audio/mpeg,audio/mp3,audio/ogg,audio/*" disabled={importBusy || busy || exportBusy} onChange={event => { const file = event.target.files?.[0]; void importAudio(file); event.currentTarget.value = ""; }}/></label>{importBusy && <span>Подготовка файла…</span>}</div>
       <div className="voiceover-model-note"><Volume2 size={16}/><span>{selectedVoice.label} · Piper medium · модель около 63 MB. Каждый профиль загружается по запросу и кешируется отдельно; в памяти вкладки одновременно держится только выбранная модель.</span></div>
       {error && <div className="voiceover-error" role="alert">{error}</div>}
-      {previewUrl && <div className="voiceover-preview"><strong>Предпрослушивание · {previewText.slice(0, 90)}{previewText.length > 90 ? "…" : ""}</strong><audio controls src={previewUrl}/><button onClick={() => previewBlob && downloadBlob(previewBlob, "voiceover.wav")} disabled={!previewBlob}><Download size={14}/>Скачать WAV</button><button onClick={addPreviewToProject} disabled={!previewBlob || previewAdded || busy || exportBusy}><AudioLines size={14}/>{previewAdded ? "Уже добавлено в проект" : "Добавить в проект · кадр " + frame}</button></div>}
+      {previewUrl && <div className="voiceover-preview"><strong>Предпрослушивание · {selectedVoice.label} · {previewText.slice(0, 90)}{previewText.length > 90 ? "…" : ""}</strong><audio controls src={previewUrl}/><button onClick={() => previewBlob && downloadBlob(previewBlob, "voiceover.wav")} disabled={!previewBlob}><Download size={14}/>Скачать WAV</button><button onClick={addPreviewToProject} disabled={!previewBlob || previewAdded || busy || exportBusy}><AudioLines size={14}/>{previewAdded ? "Уже добавлено в проект" : "Добавить в проект · кадр " + frame}</button></div>}
       <button className="voiceover-mix-export" onClick={exportMix} disabled={exportBusy || busy || importBusy || !(scene.audioClips ?? []).some(clip => !clip.muted)}>{exportBusy ? <><LoaderCircle size={15} className="voiceover-spinner"/> Сведение WAV…</> : <><Download size={15}/> Свести все клипы в Stereo WAV</>}</button>
       <button className="voiceover-generate" onClick={generate} disabled={busy || exportBusy || importBusy || !text.trim()}>
         {busy ? <><LoaderCircle size={16} className="voiceover-spinner"/> Генерация…</> : <><AudioLines size={16}/> Создать предпрослушивание</>}
