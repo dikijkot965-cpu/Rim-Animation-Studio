@@ -50,6 +50,24 @@ try {
     ],
   };
   const middle = evaluateCamera(camera, width, height, 51);
+  const linearCamera = {
+    x: 0, y: 0, zoom: 1, rotation: 0,
+    keyframes: [
+      { id: 'linear-start', frame: 1, x: 0, y: 10, zoom: 1, rotation: 0 },
+      { id: 'linear-end', frame: 11, x: 100, y: 30, zoom: 2, rotation: 20 },
+    ],
+  };
+  const linearCameraMiddle = evaluateCamera(linearCamera, width, height, 6);
+  assert.deepEqual(
+    [linearCameraMiddle.x, linearCameraMiddle.y, linearCameraMiddle.zoom, linearCameraMiddle.rotation],
+    [50, 20, 1.5, 10],
+    'camera keyframes without explicit easing use linear interpolation',
+  );
+  assert.deepEqual(
+    evaluateCameraSettings(linearCamera, width, height, 6),
+    linearCameraMiddle,
+    'browser and Node camera evaluators agree when easing is omitted',
+  );
   for (const field of ['x', 'y', 'zoom', 'rotation']) {
     assert.equal(evaluateCameraSettings(camera, width, height, 51)[field], middle[field],
       'browser and Node camera evaluators must agree for ' + field);
