@@ -99,3 +99,21 @@ test("schema rejects source ranges beyond the supported frame limit", () => {
   const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 1, durationFrames: 24, gain: 1, sourceStartFrame: 10800 }];
   assert.equal(projectSchema.safeParse(project).success, false);
 });
+
+test("schema accepts named audio mixer tracks and routed clips", () => {
+  const project = projectWithAssets([asset]);
+  project.scenes[0].audioTracks = [{ id: "track-dialogue", name: "Диалоги", gain: 0.8, pan: -0.1, muted: false, solo: true }];
+  project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, trackId: "track-dialogue", startFrame: 1, durationFrames: 24, gain: 1 }];
+  assert.equal(projectSchema.safeParse(project).success, true);
+});
+test("schema rejects clips routed to an unknown audio track", () => {
+  const project = projectWithAssets([asset]);
+  project.scenes[0].audioTracks = [{ id: "track-dialogue", name: "Диалоги", gain: 1, pan: 0, muted: false, solo: false }];
+  project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, trackId: "missing-track", startFrame: 1, durationFrames: 24, gain: 1 }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
+test("schema rejects duplicate audio track IDs", () => {
+  const project = projectWithAssets([asset]);
+  project.scenes[0].audioTracks = [1, 2].map(() => ({ id: "same-track", name: "Track", gain: 1, pan: 0, muted: false, solo: false }));
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
