@@ -131,6 +131,30 @@ function finiteNumber(value, label, min = -100000, max = 100000) {
   if (!Number.isFinite(value) || value < min || value > max) throw new Error(label + ' must be a finite number from ' + min + ' to ' + max);
   return value;
 }
+function capabilityFlags(registry) {
+  const names = new Set(registry.map(tool => tool.name));
+  const has = (...required) => required.every(name => names.has(name));
+  const hasAny = (...candidates) => candidates.some(name => names.has(name));
+  return {
+    frameReadback: has('studio_get_frame'),
+    frameRangeReadback: has('studio_get_frames'),
+    characterRigReadback: has('studio_read_character_rig'),
+    namedBonePoseAuthoring: has('studio_set_character_pose_by_name'),
+    characterTimelineReadback: has('studio_read_character_timeline'),
+    timelineBatchEditing: has('studio_batch_edit_character_timeline'),
+    transformBlocks: has('studio_animate_transform'),
+    cameraFollow: has('studio_camera_follow'),
+    motionLibrary: has('studio_list_motion_clips', 'studio_save_motion_clip', 'studio_apply_motion_clip', 'studio_delete_motion_clip'),
+    rasterCelAuthoring: has('studio_create_raster_cel', 'studio_read_raster_cel', 'studio_patch_raster_cel', 'studio_brush_raster_cel', 'studio_fill_raster_cel', 'studio_duplicate_raster_cel', 'studio_delete_raster_cel'),
+    renderJobs: hasAny('studio_enqueue_scene_render', 'studio_enqueue_render') && has('studio_get_render_job', 'studio_cancel_render_job'),
+    sceneDiff: has('studio_scene_diff'),
+    animationLayers: has('studio_create_animation_layer'),
+    bezierCurves: has('studio_set_bezier_curve'),
+    secondaryMotion: has('studio_add_secondary_motion'),
+    ikPoseAuthoring: has('studio_solve_character_ik'),
+  };
+}
+
 const SAFE_NAMED_COLORS = new Set(['black', 'white', 'red', 'green', 'blue', 'yellow', 'gray', 'grey', 'silver', 'maroon', 'purple', 'fuchsia', 'lime', 'olive', 'navy', 'teal', 'aqua', 'orange', 'transparent']);
 function safeSvgColor(value, label) {
   if (typeof value !== 'string' || value.length > 64 ||
@@ -614,7 +638,7 @@ async function callToolUnlocked(name, args = {}) {
   validateToolInput(args, definition.inputSchema);
   switch (name) {
     case 'studio_capabilities':
-      return { server: 'RIM Studio Local MCP', transport: 'stdio-or-streamable-http', registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION), toolCount: tools.length, tools: tools.map(tool => ({ name: tool.name, description: tool.description })), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','distributed-rendering'] };
+      return { server: 'RIM Studio Local MCP', transport: 'stdio-or-streamable-http', registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION), toolCount: tools.length, tools: tools.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(tools), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','distributed-rendering'] };
     case 'studio_list_projects':
       return await projectFiles();
     case 'studio_list_assets': {

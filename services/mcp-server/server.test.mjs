@@ -161,6 +161,18 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   const capabilityCatalog = await callTool('studio_capabilities', {});
   assert.equal(capabilityCatalog.toolCount, mcpTools.length);
   assert.equal(capabilityCatalog.registryVersion, getMcpRegistryVersion(mcpTools, '0.2.0'));
+  assert.equal(capabilityCatalog.featureFlags.frameReadback, true);
+  assert.equal(capabilityCatalog.featureFlags.frameRangeReadback, true);
+  assert.equal(capabilityCatalog.featureFlags.characterRigReadback, true);
+  assert.equal(capabilityCatalog.featureFlags.namedBonePoseAuthoring, true);
+  assert.equal(capabilityCatalog.featureFlags.timelineBatchEditing, true);
+  assert.equal(capabilityCatalog.featureFlags.motionLibrary, true);
+  assert.equal(capabilityCatalog.featureFlags.rasterCelAuthoring, true);
+  assert.equal(capabilityCatalog.featureFlags.sceneDiff, false);
+  assert.equal(capabilityCatalog.featureFlags.animationLayers, false);
+  assert.equal(capabilityCatalog.featureFlags.bezierCurves, false);
+  assert.equal(capabilityCatalog.featureFlags.secondaryMotion, false);
+  assert.equal(capabilityCatalog.featureFlags.ikPoseAuthoring, false);
   assert.ok(names.includes('studio_read_project'));
   assert.ok(names.includes('studio_project_summary'));
   assert.ok(names.includes('studio_read_scene'));

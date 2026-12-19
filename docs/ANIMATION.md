@@ -32,6 +32,10 @@ The scene evaluator clamps valid requested frames to the scene duration. Scene d
 Compositor ordering is ascending z-index, then ascending source order. When z-index comparison is non-finite, source order provides the deterministic fallback, matching the Node compositor.
 
 
+## MCP capability discovery
+
+Both local and remote MCP expose `studio_capabilities`. In addition to the live tool list and registry fingerprint, the response now contains a `featureFlags` map derived from the actual registered tool names. A false flag means the corresponding tool contract is not exposed by that endpoint; it must not be inferred from editor-only code or from a feature domain label. Current source-level gaps include semantic scene diff, animation-layer mixing, Bézier curve authoring, secondary-motion generation and MCP IK pose authoring.
+
 ## MCP: rig, pose and character timeline readback
 
 - `studio_read_character_rig` returns the complete bone catalog, parent/child links, rest angles, default rotations, joint limits and attachment fractions. Coordinates use +X right, +Y down; positive angles are clockwise. The current schema does not store a separate bind-pose object: `restAngle` is the rest orientation and `rotation` is the default local offset.

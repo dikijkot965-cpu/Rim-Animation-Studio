@@ -54,6 +54,30 @@ function evaluateCharacterPoseAtFrame(character, instance, requestedFrame, durat
   return {frame:requestedFrame,poseByBoneId};
 }
 
+function capabilityFlags(registry) {
+  const names = new Set(registry.map(tool => tool.name));
+  const has = (...required) => required.every(name => names.has(name));
+  const hasAny = (...candidates) => candidates.some(name => names.has(name));
+  return {
+    frameReadback: has('studio_get_frame'),
+    frameRangeReadback: has('studio_get_frames'),
+    characterRigReadback: has('studio_read_character_rig'),
+    namedBonePoseAuthoring: has('studio_set_character_pose_by_name'),
+    characterTimelineReadback: has('studio_read_character_timeline'),
+    timelineBatchEditing: has('studio_batch_edit_character_timeline'),
+    transformBlocks: has('studio_animate_transform'),
+    cameraFollow: has('studio_camera_follow'),
+    motionLibrary: has('studio_list_motion_clips', 'studio_save_motion_clip', 'studio_apply_motion_clip', 'studio_delete_motion_clip'),
+    rasterCelAuthoring: has('studio_create_raster_cel', 'studio_read_raster_cel', 'studio_patch_raster_cel', 'studio_brush_raster_cel', 'studio_fill_raster_cel', 'studio_duplicate_raster_cel', 'studio_delete_raster_cel'),
+    renderJobs: hasAny('studio_enqueue_scene_render', 'studio_enqueue_render') && has('studio_get_render_job', 'studio_cancel_render_job'),
+    sceneDiff: has('studio_scene_diff'),
+    animationLayers: has('studio_create_animation_layer'),
+    bezierCurves: has('studio_set_bezier_curve'),
+    secondaryMotion: has('studio_add_secondary_motion'),
+    ikPoseAuthoring: has('studio_solve_character_ik'),
+  };
+}
+
 export const MCP_TOOLS = [
   { name: 'studio_capabilities', description: 'Discover the current remote RIM Studio MCP tool registry, version fingerprint and supported feature domains.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'studio_list_projects', description: 'List projects owned by the authenticated Supabase user.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
@@ -305,7 +329,7 @@ async function callTool(client, userId, name, args) {
   validateArgs(definition, args);
   switch (name) {
     case 'studio_capabilities':
-      return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks'] };
+      return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(MCP_TOOLS), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks'] };
     case 'studio_project_summary': {
       const current = await currentProject(client, userId, args.name);
       if (!current) throw new Error('Project not found');
