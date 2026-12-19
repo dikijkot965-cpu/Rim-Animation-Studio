@@ -1,0 +1,241 @@
+type PiperTensor = { data: Float32Array };
+type PiperSession = {
+  run(feeds: Record<string, unknown>): Promise<{ output: PiperTensor }>;
+  release(): void;
+};
+type PiperOrt = {
+  env: { wasm: { wasmPaths: Record<string, string>; numThreads: number } };
+  InferenceSession: { create(model: ArrayBuffer, options: { executionProviders: string[] }): Promise<PiperSession> };
+  Tensor: new (type: string, data: BigInt64Array | Float32Array, dims: number[]) => unknown;
+};
+type PiperPhonemizer = {
+  callMain(args: string[]): number;
+};
+type PiperFactory = (options: Record<string, unknown>) => Promise<PiperPhonemizer>;
+type PiperConfig = {
+  audio?: { sample_rate?: number };
+  espeak?: { voice?: string };
+  inference?: { noise_scale?: number; length_scale?: number; noise_w?: number };
+  phoneme_id_map: Record<string, number[]>;
+};
+declare global {
+  interface Window {
+    ort?: PiperOrt;
+    createPiperPhonemize?: PiperFactory;
+  }
+}
+
+const CACHE_DB = "rim-studio-offline-tts";
+const CACHE_STORE = "runtime-assets";
+const MODEL_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx?download=true";
+const CONFIG_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx.json?download=true";
+const ASSETS = {
+  ortScript: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.min.js",
+  ortWasm: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort-wasm.wasm",
+  ortWasmSimd: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort-wasm-simd.wasm",
+  phonemizerScript: "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.js",
+  phonemizerWasm: "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.wasm",
+  phonemizerData: "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.data",
+} as const;
+
+let databasePromise: Promise<IDBDatabase> | undefined;
+let runtimePromise: Promise<{ ort: PiperOrt; phonemizer: PiperPhonemizer; urls: Record<string, string> }> | undefined;
+
+function openCache(): Promise<IDBDatabase> {
+  if (databasePromise) return databasePromise;
+  databasePromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(CACHE_DB, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(CACHE_STORE)) request.result.createObjectStore(CACHE_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Не удалось открыть локальный кеш озвучки"));
+  });
+  return databasePromise;
+}
+
+async function cachedAsset(key: string, url: string, progress?: (message: string) => void): Promise<Blob> {
+  const db = await openCache();
+  const cached = await new Promise<Blob | undefined>((resolve, reject) => {
+    const request = db.transaction(CACHE_STORE, "readonly").objectStore(CACHE_STORE).get(key);
+    request.onsuccess = () => resolve(request.result as Blob | undefined);
+    request.onerror = () => reject(request.error);
+  });
+  if (cached instanceof Blob && cached.size > 0) return cached;
+  progress?.("Загрузка компонента: " + key);
+  const response = await fetch(url, { mode: "cors", credentials: "omit" });
+  if (!response.ok) throw new Error("Не удалось загрузить " + key + ": HTTP " + response.status);
+  const blob = await response.blob();
+  if (!blob.size) throw new Error("Получен пустой файл " + key);
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(CACHE_STORE, "readwrite");
+    transaction.objectStore(CACHE_STORE).put(blob, key);
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error ?? new Error("Не удалось сохранить " + key));
+  });
+  return blob;
+}
+
+async function scriptFromBlob(blob: Blob): Promise<void> {
+  const url = URL.createObjectURL(blob);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const script = document.createElement("script");
+      script.async = true;
+      script.src = url;
+      script.onload = () => { script.remove(); resolve(); };
+      script.onerror = () => { script.remove(); reject(new Error("Не удалось инициализировать локальный TTS runtime")); };
+      document.head.appendChild(script);
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function initializeRuntime(progress?: (message: string) => void) {
+  if (runtimePromise) return runtimePromise;
+  runtimePromise = (async () => {
+    const keys = Object.keys(ASSETS) as Array<keyof typeof ASSETS>;
+    const blobs = await Promise.all(keys.map(key => cachedAsset(key, ASSETS[key], progress)));
+    const urls: Record<string, string> = {};
+    keys.forEach((key, index) => { urls[key] = URL.createObjectURL(blobs[index]); });
+    try {
+      if (!window.ort) await scriptFromBlob(blobs[keys.indexOf("ortScript")]);
+      if (!window.createPiperPhonemize) await scriptFromBlob(blobs[keys.indexOf("phonemizerScript")]);
+      if (!window.ort || !window.createPiperPhonemize) throw new Error("TTS runtime не экспортировал необходимые API");
+      window.ort.env.wasm.numThreads = 1;
+      window.ort.env.wasm.wasmPaths = {
+        "ort-wasm.wasm": urls.ortWasm,
+        "ort-wasm-simd.wasm": urls.ortWasmSimd,
+      };
+      let output: Array<Record<string, unknown>> = [];
+      const phonemizer = await window.createPiperPhonemize({
+        print: (line: string) => { try { output.push(JSON.parse(line)); } catch { /* ignore non-JSON runtime output */ } },
+        printErr: (line: string) => console.warn("[RIM TTS phonemizer]", line),
+        locateFile: (file: string) => file.endsWith(".data") ? urls.phonemizerData : urls.phonemizerWasm,
+      });
+      return {
+        ort: window.ort,
+        phonemizer,
+        urls,
+        getOutput: () => output,
+        resetOutput: () => { output = []; },
+      };
+    } catch (error) {
+      Object.values(urls).forEach(URL.revokeObjectURL);
+      runtimePromise = undefined;
+      throw error;
+    }
+  })();
+  return runtimePromise;
+}
+
+function encodeWav(samples: Float32Array, sampleRate: number): Blob {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const write = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
+  };
+  write(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  write(8, "WAVE");
+  write(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  write(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  for (let index = 0; index < samples.length; index += 1) {
+    const sample = Math.max(-1, Math.min(1, samples[index]));
+    view.setInt16(44 + index * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
+
+export type VoiceoverResult = { wav: Blob; durationSeconds: number; sampleRate: number };
+
+export async function synthesizeRussianVoiceover(
+  text: string,
+  options: { lengthScale?: number; onProgress?: (message: string) => void } = {},
+): Promise<VoiceoverResult> {
+  const normalized = text.trim();
+  if (!normalized) throw new Error("Введите текст для озвучивания");
+  if (normalized.length > 1200) throw new Error("Одна реплика ограничена 1 200 символами. Длинный текст разделяйте на отдельные реплики.");
+  const progress = options.onProgress;
+  progress?.("Подготовка локального движка Piper…");
+  const runtime = await initializeRuntime(progress);
+  const modelBlob = await cachedAsset("ru_RU-ruslan-medium.onnx", MODEL_URL, progress);
+  const configBlob = await cachedAsset("ru_RU-ruslan-medium.onnx.json", CONFIG_URL, progress);
+  if (modelBlob.size < 1024 * 1024) throw new Error("Файл голосовой модели подозрительно мал");
+  const config = JSON.parse(await configBlob.text()) as PiperConfig;
+  if (!config.phoneme_id_map || !config.espeak?.voice) throw new Error("Конфигурация голосовой модели повреждена");
+  progress?.("Загрузка русской голосовой модели в память…");
+  const session = await runtime.ort.InferenceSession.create(await modelBlob.arrayBuffer(), { executionProviders: ["wasm"] });
+  try {
+    progress?.("Преобразование текста в фонемы…");
+    const output = runtime.getOutput();
+    runtime.resetOutput();
+    const exitCode = runtime.phonemizer.callMain([
+      "--espeak_data", "/espeak-ng-data",
+      "--language", config.espeak.voice,
+      "--input", JSON.stringify([{ text: normalized }]),
+    ]);
+    if (exitCode !== 0 || !output.length) throw new Error("Фонемизатор не смог обработать русский текст");
+    const phonemeIds = output[0].phoneme_ids as number[] | undefined;
+    if (!Array.isArray(phonemeIds) || !phonemeIds.length) throw new Error("Фонемизатор вернул пустую последовательность");
+    const eos = config.phoneme_id_map["$"]?.[0] ?? 2;
+    const sentences: number[][] = [];
+    let current: number[] = [];
+    for (const id of phonemeIds) {
+      current.push(id);
+      if (id === eos) { sentences.push(current); current = []; }
+    }
+    if (current.length) sentences.push(current);
+    const sampleRate = config.audio?.sample_rate ?? 22050;
+    const inference = config.inference ?? {};
+    const lengthScale = Math.max(0.65, Math.min(1.5, options.lengthScale ?? 1));
+    const chunks: Float32Array[] = [];
+    const silence = new Float32Array(Math.round(sampleRate * 0.18));
+    progress?.("Синтез речи на устройстве…");
+    for (const ids of sentences) {
+      const input = BigInt64Array.from(ids.map(value => BigInt(value)));
+      const feeds: Record<string, unknown> = {
+        input: new runtime.ort.Tensor("int64", input, [1, input.length]),
+        input_lengths: new runtime.ort.Tensor("int64", BigInt64Array.from([BigInt(input.length)]), [1]),
+        scales: new runtime.ort.Tensor("float32", Float32Array.from([
+          inference.noise_scale ?? 0.667, lengthScale, inference.noise_w ?? 0.8,
+        ]), [3]),
+      };
+      const result = await session.run(feeds);
+      chunks.push(result.output.data, silence);
+    }
+    const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    if (!total) throw new Error("Модель не создала аудиоданные");
+    const pcm = new Float32Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { pcm.set(chunk, offset); offset += chunk.length; }
+    const wav = encodeWav(pcm, sampleRate);
+    if (wav.size > 2 * 1024 * 1024) throw new Error("Реплика получилась больше лимита встроенного аудиоассета 2 MiB. Разделите текст на более короткие реплики.");
+    progress?.("Озвучка готова");
+    return { wav, durationSeconds: pcm.length / sampleRate, sampleRate };
+  } finally {
+    session.release();
+  }
+}
+
+export async function clearOfflineTtsCache(): Promise<void> {
+  const db = await openCache();
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(CACHE_STORE, "readwrite");
+    transaction.objectStore(CACHE_STORE).clear();
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
+  });
+  runtimePromise = undefined;
+  databasePromise = undefined;
+}
