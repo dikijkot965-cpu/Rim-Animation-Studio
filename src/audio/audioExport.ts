@@ -66,7 +66,8 @@ export async function exportSceneAudioWav(
   master.attack.value = 0.003;
   master.release.value = 0.18;
   master.connect(context.destination);
-  const trackInputs = new Map(tracks.map(track => [track.id, createAudioTrackEffectChain(context, master, track.effects)]));
+  const trackInputs = new Map<string, GainNode>();
+  for (const track of tracks) trackInputs.set(track.id, createAudioTrackEffectChain(context, master, track.effects));
 
   for (let index = 0; index < clips.length; index += 1) {
     throwIfAborted(options.signal);
