@@ -324,7 +324,7 @@ export async function exportSceneVideo(
   let audioContext: AudioContext | undefined;
   let recorder: MediaRecorder | undefined;
   const audioSources: AudioBufferSourceNode[] = [];
-  const scheduledAudio: Array<{ source: AudioBufferSourceNode; delaySeconds: number; offsetSeconds: number; durationSeconds: number }> = [];
+  const scheduledAudio: Array<{ source: AudioBufferSourceNode; gain: GainNode; delaySeconds: number; offsetSeconds: number; durationSeconds: number; gainValue: number; fadeInSeconds: number; fadeOutSeconds: number }> = [];
 
   try {
     stream = canvas.captureStream(0);
@@ -355,15 +355,20 @@ export async function exportSceneVideo(
         const source = audioContext.createBufferSource();
         const gain = audioContext.createGain();
         source.buffer = buffer;
-        gain.gain.value = clip.gain;
+        const fadeInSeconds = Math.min((clip.fadeInFrames ?? 0) / fps, clipDuration);
+        const fadeOutSeconds = Math.min((clip.fadeOutFrames ?? 0) / fps, Math.max(0, clipDuration - fadeInSeconds));
         source.connect(gain);
         gain.connect(destination);
         audioSources.push(source);
         scheduledAudio.push({
           source,
+          gain,
           delaySeconds: (clip.startFrame - 1) / fps,
           offsetSeconds: 0,
           durationSeconds: clipDuration,
+          gainValue: clip.gain,
+          fadeInSeconds,
+          fadeOutSeconds,
         });
       }
       const audioTrack = destination.stream.getAudioTracks()[0];
@@ -391,7 +396,15 @@ export async function exportSceneVideo(
     const audioStartAt = audioContext ? audioContext.currentTime + 0.06 : 0;
     recorder.start(1000);
     for (const item of scheduledAudio) {
-      item.source.start(audioStartAt + item.delaySeconds, item.offsetSeconds, item.durationSeconds);
+      const clipStartAt = audioStartAt + item.delaySeconds;
+      const fadeOutAt = item.durationSeconds - item.fadeOutSeconds;
+      item.gain.gain.setValueAtTime(item.fadeInSeconds > 0 ? 0 : item.gainValue, clipStartAt);
+      if (item.fadeInSeconds > 0) item.gain.gain.linearRampToValueAtTime(item.gainValue, clipStartAt + item.fadeInSeconds);
+      if (item.fadeOutSeconds > 0) {
+        if (fadeOutAt > 0) item.gain.gain.setValueAtTime(item.gainValue, clipStartAt + fadeOutAt);
+        item.gain.gain.linearRampToValueAtTime(0, clipStartAt + item.durationSeconds);
+      }
+      item.source.start(clipStartAt, item.offsetSeconds, item.durationSeconds);
     }
     if (audioContext) await waitForFrame(60, signal);
 
