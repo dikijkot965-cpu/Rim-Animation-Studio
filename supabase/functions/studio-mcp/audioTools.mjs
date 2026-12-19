@@ -17,7 +17,7 @@ const tool = (name, description, properties, required) => ({
 
 export const AUDIO_MCP_TOOLS = [
   tool('studio_audio_voiceover_status',
-    'Report the real voiceover runtime boundary: Piper Ruslan is synthesized locally in the browser; MCP can attach generated WAV and manage its complete timeline but cannot invoke the browser-only inference session.',
+    'Report the real voiceover runtime boundary: four Russian Piper profiles are synthesized locally in the browser; MCP can attach generated WAV and manage its complete timeline but cannot invoke browser inference.',
     {}, []),
   tool('studio_audio_read_timeline',
     'Read the complete scene audio timeline: WAV asset metadata, clip trims/fades/gain/pan, mixer routing, automation and per-track FX.',
@@ -52,7 +52,7 @@ export const AUDIO_MCP_TOOLS = [
     ['name','sceneId','expectedSha256','updates']),
   tool('studio_audio_attach_voiceover',
     'Atomically import an already-generated local Piper WAV as a project asset and timeline clip. MCP does not run browser TTS inference.',
-    { ...projectArgs, assetName: { type: 'string', minLength: 1, maxLength: 120 }, text: { type: 'string', minLength: 1, maxLength: 1200 }, wavBase64: { type: 'string', minLength: 60, maxLength: 2796204 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, trackId: { type: 'string' }, gain: { type: 'number', minimum: 0, maximum: 2 } },
+    { ...projectArgs, assetName: { type: 'string', minLength: 1, maxLength: 120 }, text: { type: 'string', minLength: 1, maxLength: 1200 }, voiceId: { type: 'string', enum: ['ru_RU-ruslan-medium','ru_RU-irina-medium','ru_RU-dmitri-medium','ru_RU-denis-medium'] }, wavBase64: { type: 'string', minLength: 60, maxLength: 2796204 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, trackId: { type: 'string' }, gain: { type: 'number', minimum: 0, maximum: 2 } },
     ['name','sceneId','expectedSha256','assetName','text','wavBase64','startFrame']),
 ];
 
@@ -94,6 +94,7 @@ export async function dispatchAudioTool(client, userId, name, args, { currentPro
     return {
       synthesis: 'browser-local', engine: 'Piper VITS + ONNX Runtime Web',
       voice: 'ru_RU-ruslan-medium', language: 'ru-RU',
+      voices: [{ id: 'ru_RU-ruslan-medium', label: 'Руслан' }, { id: 'ru_RU-irina-medium', label: 'Ирина' }, { id: 'ru_RU-dmitri-medium', label: 'Дмитрий' }, { id: 'ru_RU-denis-medium', label: 'Денис' }],
       firstUseRequiresNetwork: true, cachedUseOffline: true,
       maxTextCharacters: 1200, maxEmbeddedWavBytes: 2 * 1024 * 1024,
       mcpCanSynthesize: false, mcpCanImportGeneratedWav: true,
@@ -219,7 +220,7 @@ export async function dispatchAudioTool(client, userId, name, args, { currentPro
       const scene = requireScene(project, args.sceneId);
       const asset = buildAssetRecord({
         name: args.assetName, category: 'audio', mimeType: 'audio/wav',
-        dataBase64: args.wavBase64, description: args.text, tags: ['voiceover','piper','ru-RU'],
+        dataBase64: args.wavBase64, description: (args.voiceId ?? 'ru_RU-ruslan-medium') + ': ' + args.text, tags: ['voiceover','piper','ru-RU',args.voiceId ?? 'ru_RU-ruslan-medium'],
       }, crypto.randomUUID());
       const durationFrames = args.durationFrames ?? wavDurationFrames(args.wavBase64, project.settings.fps);
       const existing = (project.assets ?? []).find(item => item.sha256 === asset.sha256 && item.category === 'audio' && item.mimeType === 'audio/wav');
@@ -242,7 +243,7 @@ export async function dispatchAudioTool(client, userId, name, args, { currentPro
         durationFrames, gain: args.gain ?? 1, ...(args.trackId ? { trackId: args.trackId } : {}),
       };
       scene.audioClips.push(clip);
-      return { sceneId: scene.id, asset: publicAssetMetadata(selectedAsset), clip, reusedExistingAsset: Boolean(existing), text: args.text };
+      return { sceneId: scene.id, asset: publicAssetMetadata(selectedAsset), clip, reusedExistingAsset: Boolean(existing), text: args.text, voiceId: args.voiceId ?? 'ru_RU-ruslan-medium' };
     });
   }
   throw new Error('Unknown audio tool: ' + name);
