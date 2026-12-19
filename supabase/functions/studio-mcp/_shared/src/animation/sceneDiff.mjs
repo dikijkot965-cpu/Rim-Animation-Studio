@@ -115,8 +115,9 @@ function frameState(project, scene, frame) {
         transform,
       });
     }
+    // A frame diff reports cels exposed on that exact frame, not every stored cel.
     for (const cel of layer.rasterCels ?? []) {
-      rasterCels.set(cel.id, { layerId: layer.id, frame: cel.frame, visibleAtFrame: cel.frame === frame, width: cel.width, height: cel.height, format: cel.format });
+      if (cel.frame === frame) rasterCels.set(cel.id, { layerId: layer.id, frame: cel.frame, width: cel.width, height: cel.height, format: cel.format });
     }
   });
   const characterById = new Map((project.characters ?? []).map(character => [character.id, character]));
