@@ -4,6 +4,7 @@ import type { AudioAutomationPoint, AudioClip, AudioTrack, RimProject, Scene, St
 import { downloadBlob } from "../storage/projectStore";
 import { synthesizeRussianVoiceover } from "../audio/piperRuntime";
 import { exportSceneAudioWav } from "../audio/audioExport";
+import { pcmWavDurationFrames } from "../audio/wavMetadata.mjs";
 
 type Props = {
   project: RimProject;
@@ -162,8 +163,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
           const clips = (scene.audioClips ?? []).filter(item => item.assetId === asset.id);
           const binary = atob(asset.dataBase64);
           const wavView = new DataView(Uint8Array.from(binary, char => char.charCodeAt(0)).buffer);
-          const sampleRate = wavView.getUint32(24, true);
-          const sourceFrames = sampleRate > 0 ? Math.max(1, Math.ceil((wavView.getUint32(40, true) / 2 / sampleRate) * project.settings.fps)) : 1;
+          const sourceFrames = pcmWavDurationFrames(asset.dataBase64, project.settings.fps);
           return <div className="voiceover-asset" key={asset.id}>
             <div><strong>{asset.name}</strong><small>{asset.bytes.toLocaleString("ru-RU")} байт · {clips.length} клип(ов) · {asset.description.slice(0, 70)}</small></div>
             <div className="voiceover-waveform" role="img" aria-label="Форма волны аудиореплики">{(waveforms.get(asset.id) ?? []).map((peak, index) => <span key={index} style={{ height: `${Math.max(5, peak * 100)}%` }}/>)}</div>
