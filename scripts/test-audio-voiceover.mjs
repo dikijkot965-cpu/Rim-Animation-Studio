@@ -117,3 +117,19 @@ test("schema rejects duplicate audio track IDs", () => {
   project.scenes[0].audioTracks = [1, 2].map(() => ({ id: "same-track", name: "Track", gain: 1, pan: 0, muted: false, solo: false }));
   assert.equal(projectSchema.safeParse(project).success, false);
 });
+
+test("schema accepts gain and pan automation inside the scene", () => {
+  const project = projectWithAssets([asset]);
+  project.scenes[0].audioTracks = [{ id: "track-1", name: "Music", gain: 1, pan: 0, muted: false, solo: false, gainAutomation: [{ frame: 1, value: 0.2 }, { frame: 48, value: 1.4 }], panAutomation: [{ frame: 1, value: -1 }, { frame: 48, value: 1 }] }];
+  assert.equal(projectSchema.safeParse(project).success, true);
+});
+test("schema rejects duplicate automation frames and out-of-range values", () => {
+  const project = projectWithAssets([asset]);
+  project.scenes[0].audioTracks = [{ id: "track-1", name: "Music", gain: 1, pan: 0, muted: false, solo: false, gainAutomation: [{ frame: 1, value: 0.5 }, { frame: 1, value: 0.8 }], panAutomation: [{ frame: 1, value: 1.1 }] }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
+test("schema rejects automation keys beyond the scene duration", () => {
+  const project = projectWithAssets([asset]);
+  project.scenes[0].audioTracks = [{ id: "track-1", name: "Music", gain: 1, pan: 0, muted: false, solo: false, gainAutomation: [{ frame: project.scenes[0].durationFrames + 1, value: 0.5 }] }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
