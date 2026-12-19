@@ -142,3 +142,6 @@ The automated suite covers the MCP core, project ownership and revision contract
 - `studio_solve_foot_plant` — решить двухзвенную цепь и выровнять дочернюю кость стопы горизонтально на заданной мировой координате; ответ включает фактическую конечную точку и ошибку.
 
 Все операции записи требуют `expectedSha256`, проходят project-schema validation и создают восстанавливаемую ревизию. `studio_read_character_timeline` возвращает базовые треки, animation layers и secondary-motion настройки. `studio_capabilities` сообщает фактическую доступность этих инструментов.
+
+
+IK coordinate contract: `rootPosition` and `target` are expressed in the character-local rig coordinate system. The editor converts scene-space target inputs through the inverse character transform (translation, rotation and scale) before solving. Foot Plant keeps the foot horizontal in scene space by compensating for the character's current rotation.
