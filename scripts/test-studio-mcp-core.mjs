@@ -152,6 +152,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
 
 test('remote MCP bundles stay byte-identical to their source dependencies', async () => {
   const pairs = [
+    ['../src/animation/sceneDiff.mjs', '../supabase/functions/studio-mcp/_shared/src/animation/sceneDiff.mjs'],
     ['../src/core/mcpRegistryVersion.mjs', '../supabase/functions/studio-mcp/_shared/src/core/mcpRegistryVersion.mjs'],
     ['../src/core/assetPipeline.mjs', '../supabase/functions/studio-mcp/_shared/src/core/assetPipeline.mjs'],
     ['../src/core/rasterCel.mjs', '../supabase/functions/studio-mcp/_shared/src/core/rasterCel.mjs'],
@@ -601,8 +602,7 @@ test('remote MCP raster cel tools support RGBA authoring, visual readback and pi
   const range=await call('studio_get_frames',{name:'raster-edge.rimanim',sceneId:'scene-1',fromFrame:1,toFrame:5,step:2});
   assert.equal(range._imageCount,3);assert.deepEqual(range.frames.map(item=>item.frame),[1,3,5]);
   const semanticDiff=await call('studio_diff_scene_frames',{name:'raster-edge.rimanim',sceneId:'scene-1',fromFrame:2,toFrame:3});
-  assert.equal(semanticDiff.summary.rasterCelsAdded,1);
-  assert.equal(semanticDiff.summary.rasterCelsRemoved,1);
+  assert.equal(semanticDiff.summary.rasterCelsModified,2);
   assert.equal(semanticDiff.changedRasterCels.length,2);
   await fail('studio_get_frames',{name:'raster-edge.rimanim',sceneId:'scene-1',fromFrame:1,toFrame:12},/8-frame limit/);
   const frame=await call('studio_render_frame_readback',{name:'raster-edge.rimanim',sceneId:'scene-1',frame:2,includeRgba:true});
