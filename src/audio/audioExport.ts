@@ -1,6 +1,7 @@
 import type { RimProject } from "../core/types";
 import { scheduleAudioAutomation } from "./audioAutomation.mjs";
 import { selectAudioClipsForExport } from "./audioRouting.mjs";
+import { createAudioTrackEffectChain } from "./audioEffects.mjs";
 
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
@@ -65,6 +66,7 @@ export async function exportSceneAudioWav(
   master.attack.value = 0.003;
   master.release.value = 0.18;
   master.connect(context.destination);
+  const trackInputs = new Map(tracks.map(track => [track.id, createAudioTrackEffectChain(context, master, track.effects)]));
 
   for (let index = 0; index < clips.length; index += 1) {
     throwIfAborted(options.signal);
@@ -105,7 +107,8 @@ export async function exportSceneAudioWav(
     source.connect(panner);
     panner.connect(gain);
     gain.connect(trackGain);
-    trackGain.connect(master);
+    const trackInput = clip.trackId ? trackInputs.get(clip.trackId) : undefined;
+    trackGain.connect(trackInput ?? master);
     source.start(startAt, sourceOffset, playableDuration);
   }
 
