@@ -35,10 +35,10 @@ function formatBytes(bytes: number): string {
     : (bytes / 1024).toFixed(0) + " KiB";
 }
 export const RUSSIAN_VOICE_PROFILES = [
-  { id: "ru_RU-ruslan-medium", label: "Руслан · мужской", modelPath: "ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx" },
-  { id: "ru_RU-irina-medium", label: "Ирина · женский", modelPath: "ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx" },
-  { id: "ru_RU-dmitri-medium", label: "Дмитрий · мужской", modelPath: "ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx" },
-  { id: "ru_RU-denis-medium", label: "Денис · мужской", modelPath: "ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx" },
+  { id: "ru_RU-ruslan-medium", label: "Руслан", modelPath: "ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx" },
+  { id: "ru_RU-irina-medium", label: "Ирина", modelPath: "ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx" },
+  { id: "ru_RU-dmitri-medium", label: "Дмитрий", modelPath: "ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx" },
+  { id: "ru_RU-denis-medium", label: "Денис", modelPath: "ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx" },
 ] as const;
 export type RussianVoiceId = typeof RUSSIAN_VOICE_PROFILES[number]["id"];
 const VOICE_BASE_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/";
