@@ -9,7 +9,7 @@ import { createServer as createNetServer } from 'node:net';
 import { inflateSync } from 'node:zlib';
 import { renderSceneFramePng, rasterLine, rasterPolygon, evaluateObjectTransform } from './headlessRenderer.mjs';
 import { createRenderWorkerServer } from '../render-worker/server.mjs';
-import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer, isReadOnlyTool, callTool } from './server.mjs';
+import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer, isReadOnlyTool, isProjectMutationTool, callTool } from './server.mjs';
 import { getMcpRegistryVersion } from '../../src/core/mcpRegistryVersion.mjs';
 
 function pngHeader(width, height) {
@@ -28,6 +28,34 @@ async function listen(server) {
 async function close(server) {
   if (server.listening) await new Promise(resolve => server.close(resolve));
 }
+
+test('all project-writing MCP tools use per-project optimistic-concurrency serialization', () => {
+  const writes = [
+    'studio_write_project', 'studio_register_asset', 'studio_set_scene_asset',
+    'studio_create_character_dna', 'studio_add_character_to_scene',
+    'studio_remove_character_instance', 'studio_update_character_dna',
+    'studio_set_character_lock', 'studio_update_character_mesh',
+    'studio_create_layer', 'studio_update_layer', 'studio_upsert_camera_keyframe',
+    'studio_create_drawing_object', 'studio_update_drawing_object',
+    'studio_delete_drawing_object', 'studio_create_raster_cel',
+    'studio_duplicate_raster_cel', 'studio_patch_raster_cel',
+    'studio_brush_raster_cel', 'studio_batch_raster_strokes',
+    'studio_fill_raster_cel', 'studio_delete_raster_cel',
+    'studio_upsert_object_keyframe', 'studio_upsert_character_pose_keyframe',
+    'studio_upsert_character_transform_keyframe', 'studio_animate_transform',
+    'studio_camera_follow', 'studio_create_scene_from_plan',
+    'studio_save_motion_clip', 'studio_apply_motion_clip',
+    'studio_delete_motion_clip', 'studio_restore_project_revision',
+    'studio_set_character_reference_asset', 'studio_batch_edit_character_timeline',
+    'studio_batch_edit_layer_timeline', 'studio_set_character_pose_by_name',
+    'studio_upsert_animation_layer', 'studio_set_secondary_motion',
+    'studio_set_bezier_curve', 'studio_solve_character_ik',
+  ];
+  for (const name of writes) assert.equal(isProjectMutationTool(name), true, name + ' must be serialized');
+  for (const name of ['studio_read_project', 'studio_read_character_rig', 'studio_read_character_timeline', 'studio_get_frames', 'studio_list_assets', 'studio_read_asset']) {
+    assert.equal(isProjectMutationTool(name), false, name + ' must remain read-only');
+  }
+});
 
 function validProject(overrides = {}) {
   const timestamp = '2026-12-07T00:00:00.000Z';
