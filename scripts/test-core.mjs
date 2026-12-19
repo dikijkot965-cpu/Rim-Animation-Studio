@@ -648,6 +648,11 @@ try {
   assert.ok(ik.error < 0.01, `reachable IK target error: ${ik.error}`);
   assert.ok(Math.abs(ik.actualEnd.x - 10) < 0.01);
   assert.ok(Math.abs(ik.actualEnd.y - 10) < 0.01);
+  const footRig={...twoBoneRig,bones:[...twoBoneRig.bones,{id:'foot',name:'Foot',parentId:'lower',length:5,restAngle:0,rotation:0,minRotation:-180,maxRotation:180}]};
+  const planted=solveFootPlant(footRig,'upper','lower','foot',{x:0,y:0},{x:10,y:10});
+  assert.equal(planted.reachable,true,'foot plant keeps a reachable endpoint on the requested ground target');
+  assert.ok(planted.error<.01,'foot plant reports sub-pixel endpoint error');
+
   const unreachableIK = solveTwoBoneIK(twoBoneRig, 'upper', 'lower', { x: 0, y: 0 }, { x: 50, y: 0 });
   assert.equal(unreachableIK.reachable, false);
   assert.ok(unreachableIK.error > 20);
