@@ -143,7 +143,7 @@ export default function App(){
  };
 
 
- const addVoiceoverAudio=async(blob:Blob,text:string)=>{
+ const addVoiceoverAudio=async(blob:Blob,text:string,voiceId?:string)=>{
   if(blob.type!=='audio/wav'||blob.size<44||blob.size>2*1024*1024)throw new Error('WAV-файл должен быть от 44 байт до 2 MiB');
   const bytes=new Uint8Array(await blob.arrayBuffer());const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);const ascii=(offset:number)=>String.fromCharCode(bytes[offset],bytes[offset+1],bytes[offset+2],bytes[offset+3]);
   const channels=view.getUint16(22,true),sampleRate=view.getUint32(24,true),bits=view.getUint16(34,true),dataBytes=view.getUint32(40,true);
@@ -154,7 +154,7 @@ export default function App(){
   if(startFrame+durationFrames-1>10800)throw new Error('Аудиоклип выходит за максимальную длительность сцены 10 800 кадров');
   const digest=await crypto.subtle.digest('SHA-256',bytes);let binary='';for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
   const sha256=Array.from(new Uint8Array(digest)).map(value=>value.toString(16).padStart(2,'0')).join(''),id=uid(),clipId=uid();
-  const asset={id,name:'voiceover-'+new Date().toISOString().replace(/[:.]/g,'-')+'.wav',category:'audio' as const,mimeType:'audio/wav' as const,extension:'wav' as const,bytes:bytes.length,sha256,dataBase64:btoa(binary),description:text.slice(0,2000),tags:['voiceover','piper','ru'],createdAt:new Date().toISOString()};
+  const asset={id,name:'voiceover-'+new Date().toISOString().replace(/[:.]/g,'-')+'.wav',category:'audio' as const,mimeType:'audio/wav' as const,extension:'wav' as const,bytes:bytes.length,sha256,dataBase64:btoa(binary),description:(voiceId?voiceId+': ':'')+text.slice(0,1900),tags:['voiceover','piper','ru',...(voiceId?[voiceId]:[])],createdAt:new Date().toISOString()};
   const next={...current,assets:[...existing,asset],scenes:current.scenes.map(item=>item.id===sceneId?{...item,durationFrames:Math.max(item.durationFrames,startFrame+durationFrames-1),assetIds:[...new Set([...(item.assetIds??[]),id])],audioTracks, audioClips:[...(item.audioClips??[]),{id:clipId,assetId:id,trackId:dialogueTrack.id,startFrame,durationFrames,gain:1,muted:false,sourceStartFrame:1,pan:0}]}:item)};
   applyProject(next);setNotice(`Озвучка размещена на Timeline · кадр ${startFrame} · ${durationFrames} кадров`);
  };
