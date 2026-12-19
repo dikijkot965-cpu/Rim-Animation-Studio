@@ -30,8 +30,8 @@ The initial configuration uses the Russian ru_RU-ruslan-medium model from rhassp
 - Synchronized scene playback through the browser Web Audio API; playback starts at the current playhead and schedules unmuted clips at their frame positions.
 - Model/runtime caching in IndexedDB.
 
-Not yet implemented: audio mixing into the server-side MP4/H.264 export, clip trimming/fades, lip-sync generation, multiple voice selection, and per-character voice profiles. The local browser WebM export includes scheduled scene WAV clips and their gain/mute settings.
+The wider Audio Studio now provides non-destructive source trimming and fades, up to 16 mixer buses, gain/pan automation, per-track EQ/compressor/delay/algorithmic reverb, isolated stem export, offline stereo WAV mixdown, WebM audio scheduling and a validated WAV-to-MP4 mux path. The offline MP4 mix path shares the five-minute browser mixdown limit. Still not implemented: live monitoring of the track FX rack, multiple voice selection, per-character voice profiles, dialogue transcription, phoneme alignment and lip-sync authoring. See `docs/AUDIO_STUDIO.md` for the integrated mixer architecture and limitations.
 
 ## Verification
 
-Run npm run test:audio-voiceover to validate the .rimanim WAV-asset contract, clip timing bounds, unique clip IDs, and scene asset references. The browser ONNX inference path still requires a real browser smoke test on target devices; schema tests do not prove model inference works.
+Run `npm run test:audio-voiceover`, `npm run test:audio-automation` and `npm run test:audio-effects` for the project WAV contract, speech segmentation, RIFF metadata, routing, automation and effects-graph checks. All three are included in `npm run test:all`. The browser ONNX inference path and real-time audio output still require smoke tests on target devices; Node unit tests do not prove device-level inference or listening quality.
