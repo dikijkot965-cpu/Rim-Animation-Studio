@@ -81,6 +81,6 @@ test('silent/muted scenes return no audio stream and invalid WAV assets fail clo
 });
 
 test('server audio render refuses scenes exceeding the five-minute worker quota', () => {
-  const project = projectFor({ clips: [{ id: 'clip-1', assetId: 'wav-1', startFrame: 1, durationFrames: 24, gain: 1 }], durationFrames: 7201 });
+  const project = projectFor({ clips: [{ id: 'clip-1', assetId: 'wav-1', startFrame: 7200, durationFrames: 24, gain: 1 }], durationFrames: 7223 });
   assert.throws(() => renderSceneAudioWavNode(project, 'scene-1'), /five minutes/);
 });
