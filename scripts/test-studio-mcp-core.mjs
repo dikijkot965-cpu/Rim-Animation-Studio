@@ -419,7 +419,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   const layerObjectKey = await call('studio_upsert_object_keyframe', { name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id, objectId: objectResult.object.id, expectedSha256: layerUpdate.sha256, frame: 12, x: 120, y: 80, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1, replaceExisting: true });
   const layerTimeline = await call('studio_read_layer_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id });
   assert.equal(layerTimeline.objectCount, 3);
-  assert.deepEqual(layerTimeline.objects.find(item => item.id === objectResult.object.id).keyframes.map(key => key.frame), [12, 16, 20]);
+  assert.deepEqual(layerTimeline.objects.find(item => item.objectId === objectResult.object.id).keyframes.map(key => key.frame), [12, 16, 20]);
   const objectTimelineEdit = await call('studio_batch_edit_layer_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id, objectId: objectResult.object.id, expectedSha256: layerObjectKey.sha256, operation: 'copy', fromFrame: 12, toFrame: 12, targetFrame: 18 });
   assert.equal(objectTimelineEdit.trackResult.inserted, 1);
   assert.deepEqual(objectTimelineEdit.trackResult.keys.map(key => key.frame), [12, 16, 18, 20]);
