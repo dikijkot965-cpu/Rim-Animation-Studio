@@ -49,7 +49,7 @@ test('clip pan, gain automation and fades are applied in project-frame time', ()
   });
   project.scenes[0].audioClips[0].trackId = 'voice';
   const wav = renderSceneAudioWavNode(project, 'scene-1');
-  assert.ok(Math.abs(sample(wav, 10, 0)) > 0.1);
+  assert.ok(Math.abs(sample(wav, 10000, 0)) > 0.1);
   assert.equal(sample(wav, 10, 1), 0);
   assert.ok(Math.abs(sample(wav, 0, 0)) < 0.002, 'fade-in starts at silence');
   assert.ok(Math.abs(sample(wav, 44099, 0)) < 0.002, 'fade-out ends at silence');
