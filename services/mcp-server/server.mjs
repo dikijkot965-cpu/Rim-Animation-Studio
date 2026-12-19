@@ -812,7 +812,8 @@ async function callToolUnlocked(name, args = {}) {
     case 'studio_audio_read_timeline': {
       const path = safeProjectPath(args.name), info = await lstat(path);
       if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
-      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      const projectBytes = await readFile(path);
+      const project = validateProject(JSON.parse(projectBytes.toString('utf8')));
       const scene = project.scenes.find(item => item.id === args.sceneId);
       if (!scene) throw new Error('Scene not found');
       const { pcmWavDurationFrames, pcmWavWaveformPeaks } = await import('../../src/audio/wavMetadata.mjs');
@@ -826,7 +827,7 @@ async function callToolUnlocked(name, args = {}) {
         }
         return { ...clip, startSeconds: (clip.startFrame - 1) / project.settings.fps, durationSeconds: clip.durationFrames / project.settings.fps, asset: asset ? publicAssetMetadata(asset) : null, audio };
       }).sort((a,b) => a.startFrame - b.startFrame || a.id.localeCompare(b.id));
-      return { projectName: args.name, projectSha256: digest(await readFile(path)), sceneId: scene.id, sceneName: scene.name, fps: project.settings.fps, durationFrames: scene.durationFrames, durationSeconds: scene.durationFrames / project.settings.fps, tracks: scene.audioTracks ?? [], clips, clipCount: clips.length, trackCount: (scene.audioTracks ?? []).length, voiceoverRuntime: { engine: 'Piper VITS + ONNX Runtime Web', voice: 'ru_RU-ruslan-medium', inferenceLocation: 'browser-local', mcpSynthesisAvailable: false } };
+      return { projectName: args.name, projectSha256: digest(projectBytes), sceneId: scene.id, sceneName: scene.name, fps: project.settings.fps, durationFrames: scene.durationFrames, durationSeconds: scene.durationFrames / project.settings.fps, tracks: scene.audioTracks ?? [], clips, clipCount: clips.length, trackCount: (scene.audioTracks ?? []).length, voiceoverRuntime: { engine: 'Piper VITS + ONNX Runtime Web', voice: 'ru_RU-ruslan-medium', inferenceLocation: 'browser-local', mcpSynthesisAvailable: false } };
     }
     case 'studio_audio_create_track': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
@@ -924,7 +925,7 @@ async function callToolUnlocked(name, args = {}) {
       if (!scene) throw new Error('Scene not found');
       const { pcmWavDurationFrames } = await import('../../src/audio/wavMetadata.mjs');
       const asset = buildAssetRecord({ name: args.assetName, category: 'audio', mimeType: 'audio/wav', dataBase64: args.wavBase64, description: args.text, tags: ['voiceover','piper','ru-RU'] }, randomUUID());
-      const existing = (project.assets ?? []).find(item => item.sha256 === asset.sha256 && item.category === 'audio');
+      const existing = (project.assets ?? []).find(item => item.sha256 === asset.sha256 && item.category === 'audio' && item.mimeType === 'audio/wav');
       const selectedAsset = existing ?? asset;
       if (!existing) {
         if ((project.assets ?? []).length >= MAX_PROJECT_ASSETS) throw new Error('Project asset count exceeds the 100-asset limit');
@@ -935,7 +936,7 @@ async function callToolUnlocked(name, args = {}) {
       scene.audioClips ??= [];
       if (scene.audioClips.length >= 128) throw new Error('Scene audio timeline is limited to 128 clips');
       if (args.trackId && !(scene.audioTracks ?? []).some(track => track.id === args.trackId)) throw new Error('Target audio track not found');
-      const durationFrames = args.durationFrames ?? pcmWavDurationFrames(selectedAsset.dataBase64, project.settings.fps);
+      const durationFrames = args.durationFrames ?? Math.max(1, pcmWavDurationFrames(selectedAsset.dataBase64, project.settings.fps));
       const clip = { id: randomUUID(), assetId: selectedAsset.id, startFrame: args.startFrame, durationFrames, gain: args.gain ?? 1, ...(args.trackId ? { trackId: args.trackId } : {}) };
       scene.audioClips.push(clip);
       const validated = validateProject(project);
