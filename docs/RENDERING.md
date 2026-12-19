@@ -8,20 +8,22 @@ The browser audio path uses exportSceneAudioWav and OfflineAudioContext at 44.1 
 
 For renderMode: project, the worker validates and renders the immutable .rimanim snapshot, then calls renderSceneAudioWavNode for active scene audio clips. The mixer produces stereo PCM16 WAV at 44.1 kHz. FFmpeg receives the rendered PNG sequence and audio.wav, maps video and audio streams, and encodes AAC at 192 kbit/s.
 
-Node-side mixing currently applies:
+Node-side mixing applies:
 - Clip and track gain.
 - Clip pan plus track pan automation.
 - Track gain automation.
-- Clip mute and track mute/solo.
-- Solo semantics match the browser export selector: the presence of any soloed bus suppresses non-solo buses even when that soloed bus is muted; the muted solo bus itself remains silent.
+- Clip mute and track mute/solo, including browser-compatible muted-solo semantics.
 - Frame-based linear fades.
 - Source trim and timeline placement.
+- Per-track low/mid/high EQ using RBJ biquad filters.
+- Per-track compression, feedback delay and bounded stereo room reverb.
+- Master dynamics compression.
 
-The Node renderer stops the WAV at the last audible source sample rather than padding it to the full scene duration. Scenes with no active audio clips remain video-only. The cloud audio mix is bounded to five minutes and 64 MiB; MCP export preflight reports the active audio clip count, track count and expected mix extent.
+The Node renderer pads the mix to the complete scene duration, matching the browser OfflineAudioContext timeline. Scenes with no active audio clips remain video-only. Scenes with no active audio clips remain video-only. The cloud audio mix is bounded to five minutes and 64 MiB; MCP export preflight reports the active audio clip count, track count and expected mix extent.
 
 ## Parity and limitations
 
-The browser and Node paths do not yet have waveform-level parity. In particular, the Node renderer does not currently apply the browser EQ/compressor/delay/reverb rack. The worker's deterministic PCM tests validate WAV structure, routing, pan, automation, fades, mute/solo and quota behavior; they do not prove subjective listening equivalence.
+The browser and Node paths do not yet have sample-identical waveform parity. The Node path now applies the same effect controls, but uses a deterministic Schroeder-style room network instead of the browser's generated ConvolverNode impulse response; compressor detector behavior can also differ from the browser implementation. DSP tests validate bounded, deterministic processing and the worker tests validate WAV structure and routing, but browser-vs-Node perceptual and waveform comparisons are still required before claiming exact parity.
 
 Supported source audio for project clips is registered audio/wav PCM16 mono/stereo at 8–96 kHz. The project asset pipeline retains its existing per-asset and aggregate asset limits.
 
