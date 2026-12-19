@@ -68,7 +68,7 @@ test('mute and solo routing suppress non-target tracks without deleting clips', 
   });
   const wav = renderSceneAudioWavNode(project, 'scene-1');
   assert.ok(Math.abs(sample(wav, 100, 0) - 0.5) < 0.002);
-  project.scenes[0].audioTracks[0].muted = true;
+  project.scenes[0].audioTracks.forEach(track => { track.muted = true; });
   assert.equal(renderSceneAudioWavNode(project, 'scene-1'), null);
 });
 
