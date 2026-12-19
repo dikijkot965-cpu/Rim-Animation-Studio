@@ -11,7 +11,10 @@ type Props = {
   onClose: () => void;
   onAddAudio: (blob: Blob, text: string) => Promise<void>;
   onRemoveAudio: (assetId: string) => void;
-  onUpdateAudioClip: (clipId: string, patch: Partial<Pick<AudioClip, "gain" | "muted" | "fadeInFrames" | "fadeOutFrames">>) => void;
+  onUpdateAudioClip: (clipId: string, patch: Partial<Pick<AudioClip, "gain" | "muted" | "fadeInFrames" | "fadeOutFrames" | "pan">>) => void;
+  onSplitAudioClip: (clipId: string) => void;
+  onDuplicateAudioClip: (clipId: string) => void;
+  onRemoveAudioClip: (clipId: string) => void;
 };
 
 function assetBlob(asset: StudioAsset): Blob {
@@ -21,7 +24,7 @@ function assetBlob(asset: StudioAsset): Blob {
   return new Blob([bytes.buffer as ArrayBuffer], { type: asset.mimeType });
 }
 
-export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onRemoveAudio, onUpdateAudioClip }: Props) {
+export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onRemoveAudio, onUpdateAudioClip, onSplitAudioClip, onDuplicateAudioClip, onRemoveAudioClip }: Props) {
   const [text, setText] = useState("");
   const [lengthScale, setLengthScale] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -90,7 +93,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
             <button onClick={() => onRemoveAudio(asset.id)} title="Удалить из проекта"><Trash2 size={14}/></button>
             {clip && <div className="voiceover-clip-controls">
               <label>Громкость · {Math.round(clip.gain * 100)}% <input aria-label="Громкость аудиоклипа" type="range" min="0" max="2" step="0.05" value={clip.gain} onChange={event => onUpdateAudioClip(clip.id, { gain: Number(event.target.value) })}/></label>
-              <label className="voiceover-mute"><input type="checkbox" checked={clip.muted ?? false} onChange={event => onUpdateAudioClip(clip.id, { muted: event.target.checked })}/> Без звука</label><label>Плавное начало · {clip.fadeInFrames ?? 0} кадров <input aria-label="Длительность плавного входа" type="range" min="0" max={Math.min(120, clip.durationFrames)} step="1" value={clip.fadeInFrames ?? 0} onChange={event => onUpdateAudioClip(clip.id, { fadeInFrames: Number(event.target.value), fadeOutFrames: Math.min(clip.fadeOutFrames ?? 0, clip.durationFrames - Number(event.target.value)) })}/></label><label>Затухание · {clip.fadeOutFrames ?? 0} кадров <input aria-label="Длительность затухания" type="range" min="0" max={Math.min(120, clip.durationFrames - (clip.fadeInFrames ?? 0))} step="1" value={clip.fadeOutFrames ?? 0} onChange={event => onUpdateAudioClip(clip.id, { fadeOutFrames: Number(event.target.value) })}/></label>
+              <label>Панорама · {Math.round((clip.pan ?? 0) * 100)}% <input aria-label="Стереопанорама аудиоклипа" type="range" min="-1" max="1" step="0.05" value={clip.pan ?? 0} onChange={event => onUpdateAudioClip(clip.id, { pan: Number(event.target.value) })}/></label><label className="voiceover-mute"><input type="checkbox" checked={clip.muted ?? false} onChange={event => onUpdateAudioClip(clip.id, { muted: event.target.checked })}/> Без звука</label><label>Плавное начало · {clip.fadeInFrames ?? 0} кадров <input aria-label="Длительность плавного входа" type="range" min="0" max={Math.min(120, clip.durationFrames)} step="1" value={clip.fadeInFrames ?? 0} onChange={event => onUpdateAudioClip(clip.id, { fadeInFrames: Number(event.target.value), fadeOutFrames: Math.min(clip.fadeOutFrames ?? 0, clip.durationFrames - Number(event.target.value)) })}/></label><label>Затухание · {clip.fadeOutFrames ?? 0} кадров <input aria-label="Длительность затухания" type="range" min="0" max={Math.min(120, clip.durationFrames - (clip.fadeInFrames ?? 0))} step="1" value={clip.fadeOutFrames ?? 0} onChange={event => onUpdateAudioClip(clip.id, { fadeOutFrames: Number(event.target.value) })}/></label><div className="voiceover-clip-actions"><button onClick={() => onSplitAudioClip(clip.id)} title="Разделить в позиции курсора">Разделить на курсоре</button><button onClick={() => onDuplicateAudioClip(clip.id)} title="Создать копию после клипа">Дублировать</button><button onClick={() => onRemoveAudioClip(clip.id)} title="Удалить только этот клип">Удалить клип</button></div>
             </div>}
           </div>;
         })}
