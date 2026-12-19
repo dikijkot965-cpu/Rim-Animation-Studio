@@ -295,3 +295,8 @@ body{background:#0b101a;color:#e8edf7}
 .bezier-editor{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:8px;border:1px solid var(--panel-border,#34413d);border-radius:7px;background:var(--panel-raised,rgba(255,255,255,.025))}
 .bezier-editor label{display:grid;gap:3px;font-size:10px;color:var(--muted,#aab4af)}
 .bezier-editor input{width:100%;min-width:0;font-variant-numeric:tabular-nums}
+
+.layer-keyframe-fields{margin-top:6px}
+.layer-pose-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-height:220px;overflow:auto;padding:6px;border:1px solid var(--panel-border,#34413d);border-radius:7px}
+.layer-pose-fields label{display:grid;gap:3px;font-size:10px;color:var(--muted,#aab4af)}
+.layer-pose-fields input{width:100%;min-width:0}
