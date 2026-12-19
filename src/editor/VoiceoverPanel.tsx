@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AudioLines, Download, LoaderCircle, Play, Trash2, Volume2, X } from "lucide-react";
+import { AudioLines, Download, LoaderCircle, Trash2, Volume2, X } from "lucide-react";
 import type { RimProject, Scene, StudioAsset } from "../core/types";
 import { downloadBlob } from "../storage/projectStore";
 import { synthesizeRussianVoiceover } from "../audio/piperRuntime";
