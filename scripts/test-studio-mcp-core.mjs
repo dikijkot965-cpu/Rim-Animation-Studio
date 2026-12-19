@@ -448,7 +448,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.deepEqual(meshSaved.counts, { vertices: 3, polygons: 1, polygonReferences: 3 });
   const meshRead = await call('studio_read_character_mesh', { name: 'episode.rimanim', characterId: character.id });
   assert.deepEqual(meshRead.mesh, mesh);
-  assert.deepEqual(meshRead.skeleton.bones.map(bone => bone.id), ['root']);
+  assert.deepEqual(meshRead.skeleton.bones.map(bone => bone.id), ['root','lower']);
   await fail('studio_update_character_mesh', {
     name: 'episode.rimanim', characterId: character.id, expectedSha256: meshSaved.sha256,
     expectedCharacterRevision: 1, mesh,
