@@ -196,7 +196,7 @@ try {
   assert.equal(hitTestDrawingObject(pathHit, 1, { x: Number.NaN, y: 0 }), false, 'non-finite pointer coordinates are rejected');
 
   const { createHumanoidSkeleton, validateSkeleton, evaluateSkeleton, solveTwoBoneIK, solveFootPlant, evaluateSecondaryMotion, interpolateSkeletonPose, evaluatePoseKeyframes, SkeletonValidationError } = await import(`file://${join(out, 'animation/skeleton.js')}`);
-  const { evaluateObjectTransform, renderSceneFramePng } = await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
+  const { evaluateObjectTransform } = await import(`file://${join(root, 'services/mcp-server/headlessRenderer.mjs')}`);
   const { evaluateCharacterPose } = await import(`file://${join(root, 'services/mcp-server/headlessCharacterRenderer.mjs')}`);
   const rasterCelProject = createProject('Raster cel parity');
   rasterCelProject.settings = { width: 64, height: 64, fps: 24 };
