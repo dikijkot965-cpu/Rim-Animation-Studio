@@ -161,8 +161,6 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
         {sceneAssets.map(asset => {
           const url = "data:audio/wav;base64," + asset.dataBase64;
           const clips = (scene.audioClips ?? []).filter(item => item.assetId === asset.id);
-          const binary = atob(asset.dataBase64);
-          const wavView = new DataView(Uint8Array.from(binary, char => char.charCodeAt(0)).buffer);
           const sourceFrames = pcmWavDurationFrames(asset.dataBase64, project.settings.fps);
           return <div className="voiceover-asset" key={asset.id}>
             <div><strong>{asset.name}</strong><small>{asset.bytes.toLocaleString("ru-RU")} байт · {clips.length} клип(ов) · {asset.description.slice(0, 70)}</small></div>
