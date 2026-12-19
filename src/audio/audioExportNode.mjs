@@ -106,13 +106,7 @@ export function renderSceneAudioWavNode(project, sceneId, { sampleRate = DEFAULT
   const fps = project.settings?.fps;
   if (!Number.isInteger(fps) || fps < 1 || fps > 60) throw new Error('Project FPS is outside the audio renderer limits');
   if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000) throw new Error('Audio output sample rate is invalid');
-  const durationSeconds = scene.durationFrames / fps;
-  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > maxDurationSeconds) {
-    throw new Error('Server MP4 audio mix is limited to five minutes by the render worker WAV quota');
-  }
-  const frameCount = Math.ceil(durationSeconds * sampleRate);
-  const left = new Float32Array(frameCount);
-  const right = new Float32Array(frameCount);
+  const sceneDurationSeconds = scene.durationFrames / fps;
   const tracks = scene.audioTracks ?? [];
   const trackById = new Map(tracks.map(track => [track.id, track]));
   const trackAutomation = new Map(tracks.map(track => [track.id, {
@@ -122,7 +116,7 @@ export function renderSceneAudioWavNode(project, sceneId, { sampleRate = DEFAULT
   const hasSolo = tracks.some(track => track.solo && !track.muted);
   const assets = new Map((project.assets ?? []).map(asset => [asset.id, asset]));
   const decodedAssets = new Map();
-  let activeClips = 0;
+  const renderClips = [];
 
   for (const clip of clips) {
     if (clip.muted) continue;
@@ -139,14 +133,28 @@ export function renderSceneAudioWavNode(project, sceneId, { sampleRate = DEFAULT
     const timelineStartSeconds = (clip.startFrame - 1) / fps;
     const clipDurationSeconds = clip.durationFrames / fps;
     const availableSeconds = Math.max(0, decoded.frames / decoded.sampleRate - sourceStartSeconds);
-    const playableSeconds = Math.min(clipDurationSeconds, availableSeconds, durationSeconds - timelineStartSeconds);
-    if (playableSeconds <= 0 || timelineStartSeconds >= durationSeconds) continue;
+    const playableSeconds = Math.min(clipDurationSeconds, availableSeconds, sceneDurationSeconds - timelineStartSeconds);
+    if (playableSeconds <= 0 || timelineStartSeconds >= sceneDurationSeconds) continue;
+    renderClips.push({ clip, track, decoded, sourceStartSeconds, timelineStartSeconds, playableSeconds });
+  }
+
+  if (!renderClips.length) return null;
+  const durationSeconds = Math.max(...renderClips.map(item => item.timelineStartSeconds + item.playableSeconds));
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0 || durationSeconds > maxDurationSeconds) {
+    throw new Error('Server MP4 audio mix is limited to five minutes by the render worker WAV quota');
+  }
+  const frameCount = Math.ceil(durationSeconds * sampleRate);
+  const left = new Float32Array(frameCount);
+  const right = new Float32Array(frameCount);
+
+  for (const item of renderClips) {
+    const { clip, track, decoded, sourceStartSeconds, timelineStartSeconds, playableSeconds } = item;
     const outputStart = Math.max(0, Math.floor(timelineStartSeconds * sampleRate));
     const outputEnd = Math.min(frameCount, Math.ceil((timelineStartSeconds + playableSeconds) * sampleRate));
     const fadeInSeconds = Math.min((clip.fadeInFrames ?? 0) / fps, playableSeconds);
     const fadeOutSeconds = Math.min((clip.fadeOutFrames ?? 0) / fps, Math.max(0, playableSeconds - fadeInSeconds));
     const clipGain = clip.gain ?? 1;
-    activeClips += 1;
+    const automation = track ? trackAutomation.get(track.id) : null;
 
     for (let outputIndex = outputStart; outputIndex < outputEnd; outputIndex += 1) {
       const elapsed = outputIndex / sampleRate - timelineStartSeconds;
@@ -155,7 +163,6 @@ export function renderSceneAudioWavNode(project, sceneId, { sampleRate = DEFAULT
       let fade = 1;
       if (fadeInSeconds > 0) fade = Math.min(fade, Math.max(0, elapsed / fadeInSeconds));
       if (fadeOutSeconds > 0) fade = Math.min(fade, Math.max(0, (playableSeconds - elapsed) / fadeOutSeconds));
-      const automation = track ? trackAutomation.get(track.id) : null;
       const trackGain = track ? automationValue(automation?.gain, frame, track.gain ?? 1) : 1;
       const trackPan = track ? automationValue(automation?.pan, frame, track.pan ?? 0) : 0;
       const pan = Math.max(-1, Math.min(1, trackPan + (clip.pan ?? 0)));
@@ -169,7 +176,6 @@ export function renderSceneAudioWavNode(project, sceneId, { sampleRate = DEFAULT
       right[outputIndex] += sourceRight * gain * rightPan;
     }
   }
-  if (!activeClips) return null;
   return encodeStereoPcm16(left, right, sampleRate);
 }
 
