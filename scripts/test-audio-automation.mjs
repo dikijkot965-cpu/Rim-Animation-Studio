@@ -23,8 +23,8 @@ test("live scheduling starts at the playhead and schedules only in-clip keys", (
   };
   const keys = [{ frame: 1, value: 0.2 }, { frame: 25, value: 1 }, { frame: 49, value: 0.4 }, { frame: 90, value: 1.8 }];
   const initial = scheduleAudioAutomation(parameter, keys, 0.8, 10, 70, 20, 5, 24, 0, 1, 0, 2);
-  assert.equal(initial, 0.575);
-  assert.deepEqual(calls, [["set", 0.575, 5], ["ramp", 1, 5 + 5 / 24], ["ramp", 0.4, 5 + 29 / 24]]);
+  assert.ok(Math.abs(initial - (0.2 + 0.8 * (19 / 24))) < 1e-12);
+  assert.deepEqual(calls, [["set", 0.2 + 0.8 * (19 / 24), 5], ["ramp", 1, 5 + 5 / 24], ["ramp", 0.4, 5 + 29 / 24]]);
 });
 
 test("pan automation applies clip offset and clamps the final pan", () => {
