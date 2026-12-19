@@ -137,6 +137,8 @@ function capabilityFlags(registry) {
     secondaryMotion: has('studio_set_secondary_motion'),
     ikPoseAuthoring: has('studio_solve_character_ik'),
     footPlant: has('studio_solve_foot_plant'),
+    batchVectorAuthoring: has('studio_batch_create_drawing_objects'),
+    batchObjectTimeline: has('studio_batch_upsert_object_keyframes'),
   };
 }
 
@@ -402,7 +404,7 @@ async function callTool(client, userId, name, args) {
   validateArgs(definition, args);
   switch (name) {
     case 'studio_capabilities':
-      return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(MCP_TOOLS), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','starter-projects'] };
+      return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(MCP_TOOLS), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','starter-projects','batch-vector-authoring','batch-object-timeline'] };
     case 'studio_project_summary': {
       const current = await currentProject(client, userId, args.name);
       if (!current) throw new Error('Project not found');
