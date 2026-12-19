@@ -40,6 +40,10 @@ Unsupported or malformed WAV metadata does not crash the voiceover panel; the pa
 
 Generated WAV files become project assets and scene clips. The surrounding audio editor provides non-destructive source trimming, clip gain/pan/mute/fades, timeline split/duplicate/remove, up to 16 mixer buses, track gain/pan automation, isolated bus Stem WAV export, scene WAV mixdown and audio inclusion in video export.
 
+## Track effects rack
+
+Each mixer bus can optionally store a backwards-compatible effects object: three-band EQ (low/high shelves and a parametric mid band), compressor, feedback delay and locally generated algorithmic reverb. The rack is applied per bus in offline export and shared by every clip routed to that bus. Defaults are neutral, so legacy projects retain their sound. All parameters are clamped before graph construction. This is an integrated track-FX stage, not a claim of parity with a dedicated DAW; live monitoring, plugin hosting, LUFS mastering and advanced spectral tools remain future work.
+
 ## Validation
 
 Focused tests in `scripts/test-audio-voiceover.mjs` cover project-schema audio assets and clips, speech segmentation, Unicode normalization, sentence and paragraph pauses, mono/stereo duration parity, malformed channel layouts, odd-sized ancillary RIFF chunks, multichannel waveform peak detection, full-mix solo/mute routing and isolated-stem mute handling. `scripts/test-audio-automation.mjs` covers automation interpolation and scheduling.
