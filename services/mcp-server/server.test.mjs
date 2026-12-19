@@ -166,7 +166,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 80, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 81, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
@@ -204,6 +204,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.equal(capabilityCatalog.featureFlags.bezierCurves, true);
   assert.equal(capabilityCatalog.featureFlags.secondaryMotion, true);
   assert.equal(capabilityCatalog.featureFlags.ikPoseAuthoring, true);
+  assert.equal(capabilityCatalog.featureFlags.footPlant, true);
   assert.ok(names.includes('studio_read_project'));
   assert.ok(names.includes('studio_project_summary'));
   assert.ok(names.includes('studio_read_scene'));
@@ -256,6 +257,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_set_bezier_curve'));
   assert.ok(names.includes('studio_set_secondary_motion'));
   assert.ok(names.includes('studio_solve_character_ik'));
+  assert.ok(names.includes('studio_solve_foot_plant'));
   assert.ok(names.includes('studio_upsert_animation_layer'));
   assert.ok(names.includes('studio_set_bezier_curve'));
   assert.ok(names.includes('studio_set_secondary_motion'));
@@ -325,6 +327,7 @@ test('local MCP reads and atomically updates weighted character meshes with revi
     skeleton: { rootBoneId: 'root', bones: [
       { id: 'root', name: 'Root', parentId: null, length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
       { id: 'lower', name: 'Lower', parentId: 'root', length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
+      { id: 'foot', name: 'Foot', parentId: 'lower', length: 10, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
     ] },
   };
   await writeFile(path, JSON.stringify(validProject({ id: 'mesh-project', characters: [character] })));
@@ -651,6 +654,9 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   const ikResult=value('studio_solve_character_ik',{name:'character.rimanim',sceneId:'scene-character',instanceId:'instance-kot',expectedSha256:animationLayer.sha256,frame:13,rootBoneId:'root',childBoneId:'lower',rootPosition:{x:0,y:0},target:{x:40,y:40},bendDirection:1});
   assert.equal(ikResult.reachable,true);
   assert.ok(ikResult.error<.01);
+  const footPlant=value('studio_solve_foot_plant',{name:'character.rimanim',sceneId:'scene-character',instanceId:'instance-kot',expectedSha256:ikResult.sha256,frame:14,rootBoneId:'root',childBoneId:'lower',footBoneId:'foot',rootPosition:{x:0,y:0},target:{x:50,y:40},bendDirection:1});
+  assert.equal(footPlant.reachable,true);
+  assert.ok(footPlant.error<.01);
 
   const invalidBone = invoke('studio_upsert_character_pose_keyframe', {
     name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
@@ -659,7 +665,7 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   assert.equal(invalidBone.isError, true);
   assert.match(invalidBone.content[0].text, /unknown skeleton bone/);
   saved = value('studio_set_character_lock', {
-    name: 'character.rimanim', characterId: character.id, expectedSha256: ikResult.sha256,
+    name: 'character.rimanim', characterId: character.id, expectedSha256: footPlant.sha256,
     expectedLocked: false, locked: true,
   });
   const lockedPose = value('studio_upsert_character_pose_keyframe', {

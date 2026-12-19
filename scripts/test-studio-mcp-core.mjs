@@ -108,7 +108,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 73);
+  assert.equal(MCP_TOOLS.length, 74);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
@@ -144,6 +144,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.bezierCurves, true);
   assert.equal(catalog.featureFlags.secondaryMotion, true);
   assert.equal(catalog.featureFlags.ikPoseAuthoring, true);
+  assert.equal(catalog.featureFlags.footPlant, true);
   assert.equal(catalog.featureFlags.bezierCurves, true);
   assert.equal(catalog.featureFlags.secondaryMotion, true);
   assert.equal(catalog.featureFlags.ikPoseAuthoring, true);
@@ -196,7 +197,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 73);
+  assert.equal(listed.result.tools.length, 74);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
@@ -361,6 +362,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     skeleton: { rootBoneId: 'root', bones: [
       { id: 'root', name: 'Root', parentId: null, length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
       { id: 'lower', name: 'Lower', parentId: 'root', length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
+      { id: 'foot', name: 'Foot', parentId: 'lower', length: 10, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
     ] },
   };
   let saved = await call('studio_create_character_dna', {
@@ -403,6 +405,10 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(ikResult.reachable,true);
   assert.ok(ikResult.error<.01);
   saved=ikResult;
+  const footPlant = await call('studio_solve_foot_plant',{name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,frame:14,rootBoneId:'root',childBoneId:'lower',footBoneId:'foot',rootPosition:{x:0,y:0},target:{x:50,y:40},bendDirection:1});
+  assert.equal(footPlant.reachable,true);
+  assert.ok(footPlant.error<.01);
+  saved=footPlant;
   saved = await call('studio_batch_edit_character_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, track: 'pose', operation: 'copy', fromFrame: 12, toFrame: 12, targetFrame: 20 });
   assert.equal(saved.trackResults.pose.inserted, 1);
   saved = await call('studio_batch_edit_character_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, track: 'pose', operation: 'shift', fromFrame: 20, toFrame: 20, offsetFrames: 1 });
@@ -448,7 +454,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.deepEqual(meshSaved.counts, { vertices: 3, polygons: 1, polygonReferences: 3 });
   const meshRead = await call('studio_read_character_mesh', { name: 'episode.rimanim', characterId: character.id });
   assert.deepEqual(meshRead.mesh, mesh);
-  assert.deepEqual(meshRead.skeleton.bones.map(bone => bone.id), ['root','lower']);
+  assert.deepEqual(meshRead.skeleton.bones.map(bone => bone.id), ['root','lower','foot']);
   await fail('studio_update_character_mesh', {
     name: 'episode.rimanim', characterId: character.id, expectedSha256: meshSaved.sha256,
     expectedCharacterRevision: 1, mesh,
