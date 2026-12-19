@@ -360,6 +360,9 @@ export async function exportSceneVideo(
       audioContext = new AudioContext();
       await audioContext.resume();
       const destination = audioContext.createMediaStreamDestination();
+      const master = audioContext.createDynamicsCompressor();
+      master.threshold.value = -1; master.knee.value = 0; master.ratio.value = 12; master.attack.value = 0.003; master.release.value = 0.18;
+      master.connect(destination);
       for (const clip of activeAudioClips) {
         const asset = project.assets?.find((candidate) => candidate.id === clip.assetId && candidate.category === 'audio' && candidate.mimeType === 'audio/wav');
         if (!asset) throw new Error('Аудиоклип ' + clip.id + ' ссылается на отсутствующий WAV-ресурс.');
@@ -381,7 +384,7 @@ export async function exportSceneVideo(
         const fadeOutSeconds = Math.min((clip.fadeOutFrames ?? 0) / fps, Math.max(0, clipDuration - fadeInSeconds));
         source.connect(panner);
         panner.connect(gain);
-        gain.connect(destination);
+        gain.connect(master);
         audioSources.push(source);
         scheduledAudio.push({
           source,
