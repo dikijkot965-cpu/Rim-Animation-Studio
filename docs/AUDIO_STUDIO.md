@@ -9,6 +9,7 @@ The Audio Studio is a local, non-destructive audio workflow inside RIM Animation
 - **Waveform overview:** the voiceover library computes a compact peak envelope from the PCM payload for visual inspection.
 - **Non-destructive source trim:** each clip stores a source start frame and a timeline duration. Changing either value does not rewrite the WAV asset.
 - **Timeline editing:** audio clips can be moved on the scene timeline, split at the playhead, duplicated after the source clip, or removed without deleting the source asset.
+- **Multi-track mixer:** up to 16 named audio buses with independent gain, pan, mute and solo; clips can be routed between buses.
 - **Clip mixer:** per-clip gain, stereo pan, mute, fade-in and fade-out.
 - **Real-time preview:** playback schedules clips against the scene playhead and applies source offsets, gain, pan and fades through Web Audio.
 - **WebM video export:** active scene clips are mixed into an Opus audio track with their clip timing and mixer settings.
