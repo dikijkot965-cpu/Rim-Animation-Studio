@@ -153,7 +153,7 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
     await storage.uploadFile(objectPath,outputPath,{contentType:'video/mp4',signal,maxBytes:maxOutputBytes});
     uploadedObjectPath=objectPath;
     await heartbeat(99);
-    return {bucket:storage.bucket,path:objectPath,bytes:outputInfo.size,sha256,width:render.width,height:render.height,fps:render.fps,frameCount:render.frameCount,audioIncluded:Boolean(audioInfo),audioBytes:audioInfo?.bytes??0,audioDurationSeconds:audioInfo?.durationSeconds??0};
+    return {bucket:storage.bucket,path:objectPath,bytes:outputInfo.size,sha256,width:render.width,height:render.height,fps:render.fps,frameCount:render.frameCount,audioIncluded:Boolean(audioInfo),audioFormat:audioInfo?'pcm_s16le_stereo_44100':null,audioCodec:audioInfo?'aac':null,audioBytes:audioInfo?.bytes??0,audioDurationSeconds:audioInfo?.durationSeconds??0};
   } catch(error) {
     if(uploadedObjectPath&&typeof storage.deleteObjects==='function') {
       try { await storage.deleteObjects([uploadedObjectPath]); }
