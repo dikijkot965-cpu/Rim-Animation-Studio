@@ -34,8 +34,14 @@ function formatBytes(bytes: number): string {
     ? (bytes / (1024 * 1024)).toFixed(1) + " MiB"
     : (bytes / 1024).toFixed(0) + " KiB";
 }
-const MODEL_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx?download=true";
-const CONFIG_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx.json?download=true";
+export const RUSSIAN_VOICE_PROFILES = [
+  { id: "ru_RU-ruslan-medium", label: "Руслан · мужской", modelPath: "ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx" },
+  { id: "ru_RU-irina-medium", label: "Ирина · женский", modelPath: "ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx" },
+  { id: "ru_RU-dmitri-medium", label: "Дмитрий · мужской", modelPath: "ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx" },
+  { id: "ru_RU-denis-medium", label: "Денис · мужской", modelPath: "ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx" },
+] as const;
+export type RussianVoiceId = typeof RUSSIAN_VOICE_PROFILES[number]["id"];
+const VOICE_BASE_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/";
 const ASSETS = {
   ortScript: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.min.js",
   ortWasm: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort-wasm.wasm",
@@ -50,6 +56,7 @@ type PiperRuntime = { ort: PiperOrt; phonemizer: PiperPhonemizer; urls: Record<s
 let runtimePromise: Promise<PiperRuntime> | undefined;
 type CachedVoiceSession = { session: PiperSession; config: PiperConfig };
 let voiceSessionPromise: Promise<CachedVoiceSession> | undefined;
+let activeVoiceId: RussianVoiceId | undefined;
 let synthesisQueue: Promise<void> = Promise.resolve();
 
 function enqueueRuntimeOperation<T>(operation: () => Promise<T>): Promise<T> {
@@ -182,23 +189,36 @@ async function scriptFromBlob(blob: Blob): Promise<void> {
   }
 }
 
-async function loadVoiceSession(runtime: PiperRuntime, progress?: (message: string) => void): Promise<CachedVoiceSession> {
-  if (voiceSessionPromise) return voiceSessionPromise;
+async function loadVoiceSession(runtime: PiperRuntime, voiceId: RussianVoiceId, progress?: (message: string) => void): Promise<CachedVoiceSession> {
+  const profile = RUSSIAN_VOICE_PROFILES.find(item => item.id === voiceId);
+  if (!profile) throw new Error("Выбран неизвестный профиль русского голоса");
+  if (voiceSessionPromise && activeVoiceId === voiceId) return voiceSessionPromise;
+  if (voiceSessionPromise) {
+    const previous = await voiceSessionPromise.catch(() => undefined);
+    previous?.session.release();
+    voiceSessionPromise = undefined;
+  }
+  activeVoiceId = voiceId;
+  const modelUrl = VOICE_BASE_URL + profile.modelPath + "?download=true";
+  const configUrl = modelUrl + ".json";
+  const modelKey = voiceId + ".onnx";
+  const configKey = voiceId + ".onnx.json";
   const pending = (async () => {
-    const modelBlob = await cachedAsset("ru_RU-ruslan-medium.onnx", MODEL_URL, progress, 60 * 1024 * 1024);
-    const configBlob = await cachedAsset("ru_RU-ruslan-medium.onnx.json", CONFIG_URL, progress, 1024);
+    const modelBlob = await cachedAsset(modelKey, modelUrl, progress, 60 * 1024 * 1024);
+    const configBlob = await cachedAsset(configKey, configUrl, progress, 1024);
     const config = JSON.parse(await configBlob.text()) as PiperConfig;
     if (!config.phoneme_id_map || !config.espeak?.voice) throw new Error("Конфигурация голосовой модели повреждена");
     const sampleRate = config.audio?.sample_rate ?? 22050;
     if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000) {
       throw new Error("Голосовая модель объявила неподдерживаемую частоту дискретизации");
     }
-    progress?.("Загрузка русской голосовой модели в память…");
+    progress?.("Загрузка голоса " + profile.label + " в память…");
     const session = await runtime.ort.InferenceSession.create(await modelBlob.arrayBuffer(), { executionProviders: ["wasm"] });
     return { session, config };
   })();
   voiceSessionPromise = pending.catch(error => {
     voiceSessionPromise = undefined;
+    activeVoiceId = undefined;
     throw error;
   });
   return voiceSessionPromise;
@@ -274,7 +294,7 @@ export type VoiceoverResult = { wav: Blob; durationSeconds: number; sampleRate: 
 
 async function synthesizeRussianVoiceoverInternal(
   text: string,
-  options: { lengthScale?: number; onProgress?: (message: string) => void } = {},
+  options: { lengthScale?: number; voiceId?: RussianVoiceId; onProgress?: (message: string) => void } = {},
 ): Promise<VoiceoverResult> {
   const normalized = text.trim();
   if (!normalized) throw new Error("Введите текст для озвучивания");
@@ -282,7 +302,8 @@ async function synthesizeRussianVoiceoverInternal(
   const progress = options.onProgress;
   progress?.("Подготовка локального движка Piper…");
   const runtime = await initializeRuntime(progress);
-  const { session, config } = await loadVoiceSession(runtime, progress);
+  const voiceId = options.voiceId ?? RUSSIAN_VOICE_PROFILES[0].id;
+   const { session, config } = await loadVoiceSession(runtime, voiceId, progress);
   progress?.("Подготовка фраз и пауз…");
     const sampleRate = config.audio?.sample_rate ?? 22050;
     if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000) {
@@ -350,12 +371,12 @@ async function synthesizeRussianVoiceoverInternal(
     const wav = encodeWav(pcm, sampleRate);
     if (wav.size > MAX_VOICEOVER_BYTES) throw new Error("Реплика получилась больше лимита встроенного аудиоассета 2 MiB. Разделите текст на более короткие реплики.");
     progress?.("Озвучка готова");
-    return { wav, durationSeconds: pcm.length / sampleRate, sampleRate };
+    return { wav, durationSeconds: pcm.length / sampleRate, sampleRate, voiceId };
 }
 
 export function synthesizeRussianVoiceover(
   text: string,
-  options: { lengthScale?: number; onProgress?: (message: string) => void } = {},
+  options: { lengthScale?: number; voiceId?: RussianVoiceId; onProgress?: (message: string) => void } = {},
 ): Promise<VoiceoverResult> {
   // The phonemizer instance has mutable stdout state. Serialize all access to it.
   return enqueueRuntimeOperation(() => synthesizeRussianVoiceoverInternal(text, options));
@@ -365,6 +386,7 @@ async function clearOfflineTtsCacheInternal(): Promise<void> {
   const voice = await voiceSessionPromise?.catch(() => undefined);
   voice?.session.release();
   voiceSessionPromise = undefined;
+  activeVoiceId = undefined;
   const runtime = await runtimePromise?.catch(() => undefined);
   if (runtime) Object.values(runtime.urls).forEach(URL.revokeObjectURL);
   runtimePromise = undefined;
