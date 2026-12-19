@@ -180,15 +180,7 @@ export async function synthesizeRussianVoiceover(
   progress?.("Загрузка русской голосовой модели в память…");
   const session = await runtime.ort.InferenceSession.create(await modelBlob.arrayBuffer(), { executionProviders: ["wasm"] });
   try {
-    progress?.("Преобразование текста в фонемы…");
-    runtime.resetOutput();
-    const output = runtime.getOutput();
-    const exitCode = runtime.phonemizer.callMain([
-      "--espeak_data", "/espeak-ng-data",
-      "--language", config.espeak.voice,
-      "--input", JSON.stringify([{ text: normalized }]),
-    ]);
-    if (exitCode !== 0 || !output.length) throw new Error("Фонемизатор не смог обработать русский текст");
+    progress?.("Подготовка фраз и пауз…");
     const sampleRate = config.audio?.sample_rate ?? 22050;
     const inference = config.inference ?? {};
     const lengthScale = Math.max(0.65, Math.min(1.5, options.lengthScale ?? 1));
