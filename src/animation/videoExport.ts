@@ -324,7 +324,7 @@ export async function exportSceneVideo(
   let audioContext: AudioContext | undefined;
   let recorder: MediaRecorder | undefined;
   const audioSources: AudioBufferSourceNode[] = [];
-  const scheduledAudio: Array<{ source: AudioBufferSourceNode; gain: GainNode; delaySeconds: number; offsetSeconds: number; durationSeconds: number; gainValue: number; fadeInSeconds: number; fadeOutSeconds: number }> = [];
+  const scheduledAudio: Array<{ source: AudioBufferSourceNode; gain: GainNode; panner: StereoPannerNode; delaySeconds: number; offsetSeconds: number; durationSeconds: number; gainValue: number; pan: number; fadeInSeconds: number; fadeOutSeconds: number }> = [];
 
   try {
     stream = canvas.captureStream(0);
@@ -350,23 +350,28 @@ export async function exportSceneVideo(
         for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
         const buffer = await audioContext.decodeAudioData(bytes.buffer.slice(0));
         throwIfAborted(signal);
-        const clipDuration = Math.min(buffer.duration, clip.durationFrames / fps);
+        const sourceOffsetSeconds = ((clip.sourceStartFrame ?? 1) - 1) / fps;
+        const clipDuration = Math.min(Math.max(0, buffer.duration - sourceOffsetSeconds), clip.durationFrames / fps);
         if (clipDuration <= 0) continue;
         const source = audioContext.createBufferSource();
         const gain = audioContext.createGain();
+        const panner = audioContext.createStereoPanner();
         source.buffer = buffer;
         const fadeInSeconds = Math.min((clip.fadeInFrames ?? 0) / fps, clipDuration);
         const fadeOutSeconds = Math.min((clip.fadeOutFrames ?? 0) / fps, Math.max(0, clipDuration - fadeInSeconds));
-        source.connect(gain);
+        source.connect(panner);
+        panner.connect(gain);
         gain.connect(destination);
         audioSources.push(source);
         scheduledAudio.push({
           source,
           gain,
+          panner,
           delaySeconds: (clip.startFrame - 1) / fps,
-          offsetSeconds: 0,
+          offsetSeconds: sourceOffsetSeconds,
           durationSeconds: clipDuration,
           gainValue: clip.gain,
+          pan: clip.pan ?? 0,
           fadeInSeconds,
           fadeOutSeconds,
         });
@@ -399,6 +404,7 @@ export async function exportSceneVideo(
       const clipStartAt = audioStartAt + item.delaySeconds;
       const fadeOutAt = item.durationSeconds - item.fadeOutSeconds;
       item.gain.gain.setValueAtTime(item.fadeInSeconds > 0 ? 0 : item.gainValue, clipStartAt);
+      item.panner.pan.setValueAtTime(item.pan, clipStartAt);
       if (item.fadeInSeconds > 0) item.gain.gain.linearRampToValueAtTime(item.gainValue, clipStartAt + item.fadeInSeconds);
       if (item.fadeOutSeconds > 0) {
         if (fadeOutAt > 0) item.gain.gain.setValueAtTime(item.gainValue, clipStartAt + fadeOutAt);
