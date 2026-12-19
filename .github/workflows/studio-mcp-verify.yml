@@ -79,11 +79,13 @@ jobs:
       - name: Sync shared runtime dependencies into Edge Function bundle
         run: |
           mkdir -p supabase/functions/studio-mcp/_shared/src/core
+          mkdir -p supabase/functions/studio-mcp/_shared/src/animation
           mkdir -p supabase/functions/studio-mcp/_shared/services/mcp-server
           cp src/core/mcpRegistryVersion.mjs supabase/functions/studio-mcp/_shared/src/core/mcpRegistryVersion.mjs
           cp src/core/assetPipeline.mjs supabase/functions/studio-mcp/_shared/src/core/assetPipeline.mjs
           cp src/core/rasterCel.mjs supabase/functions/studio-mcp/_shared/src/core/rasterCel.mjs
           cp src/core/pngDecoder.mjs supabase/functions/studio-mcp/_shared/src/core/pngDecoder.mjs
+          cp src/animation/sceneDiff.mjs supabase/functions/studio-mcp/_shared/src/animation/sceneDiff.mjs
           cp services/mcp-server/headlessRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessRenderer.mjs
           cp services/mcp-server/headlessCharacterRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessCharacterRenderer.mjs
       - name: Deploy updated remote Studio MCP registry
