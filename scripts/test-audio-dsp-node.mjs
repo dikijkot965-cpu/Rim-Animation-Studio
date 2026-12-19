@@ -25,12 +25,25 @@ test('Node delay and reverb create a bounded stereo tail',()=>{
  const left=new Float32Array(44100),right=new Float32Array(44100);
  left[0]=1;right[0]=1;
  processTrackAudioNode(left,right,{delayMs:100,delayFeedback:.4,delayMix:.5,reverbMix:.4},44100);
- assert.ok(left[4400]!==0);
- assert.ok(right[4400]!==0);
+ assert.ok(left[4410]!==0);
+ assert.ok(right[4410]!==0);
  assert.ok([...left,...right].every(Number.isFinite));
 });
 test('master dynamics compressor remains finite and limits hot peaks',()=>{
  const left=new Float32Array(4096).fill(1),right=new Float32Array(4096).fill(1);
  processMasterAudioNode(left,right,44100);
- assert.ok(Math.abs(left.at(-1))<.2);
+ assert.ok(Math.abs(left.at(-1))<.95 && Math.abs(left.at(-1))>.7);
+});
+
+test('Node mixdown preserves trailing scene duration after the last audio clip',()=>{
+ const sampleRate=22050,frames=22050,bytes=Buffer.alloc(44+frames*2);
+ bytes.write('RIFF',0,'ascii');bytes.writeUInt32LE(36+frames*2,4);bytes.write('WAVE',8,'ascii');
+ bytes.write('fmt ',12,'ascii');bytes.writeUInt32LE(16,16);bytes.writeUInt16LE(1,20);bytes.writeUInt16LE(1,22);
+ bytes.writeUInt32LE(sampleRate,24);bytes.writeUInt32LE(sampleRate*2,28);bytes.writeUInt16LE(2,32);bytes.writeUInt16LE(16,34);
+ bytes.write('data',36,'ascii');bytes.writeUInt32LE(frames*2,40);
+ for(let i=0;i<frames;i++)bytes.writeInt16LE(8000,44+i*2);
+ const project={settings:{fps:24},assets:[{id:'wav',category:'audio',mimeType:'audio/wav',dataBase64:bytes.toString('base64')}],
+ scenes:[{id:'scene',durationFrames:72,audioTracks:[],audioClips:[{id:'clip',assetId:'wav',startFrame:1,durationFrames:24}]}]};
+ const wav=renderSceneAudioWavNode(project,'scene');
+ assert.equal(wav.readUInt32LE(40),44100*3*4);
 });

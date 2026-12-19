@@ -118,6 +118,7 @@ export function processTrackAudioNode(left,right,settings={},sampleRate=44100) {
   }
   applyCompressor(left,right,sampleRate,{threshold:fx.compressorThreshold,ratio:fx.compressorRatio,knee:8,attack:.008,release:.16});
   applyDelay(left,right,fx,sampleRate);
+  if(fx.delayMs<=0||fx.delayMix<=0){const dry=1-Math.max(fx.delayMix,fx.reverbMix)*.12;for(let i=0;i<left.length;i++){left[i]*=dry;right[i]*=dry;}}
   applyReverb(left,right,fx.reverbMix,sampleRate);
   return {left,right};
 }
