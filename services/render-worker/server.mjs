@@ -244,6 +244,11 @@ export async function recoverRenderJobs(rootDir) {
         contiguous += 1;
         totalBytes += frameStat.size;
       }
+      const audioStat = await stat(join(directory, 'audio.wav')).catch(() => null);
+      const audioBytes = audioStat?.size ?? 0;
+      if (audioBytes > 0) totalBytes += audioBytes;
+      job.audioBytes = audioBytes;
+      job.audioUploaded = audioBytes > 0;
       // Remove only temporary artifacts; accepted PNG frames are the durable source of truth.
       for (const file of await readdir(directory)) {
         if (file.endsWith('.tmp') || file === 'output.tmp.mp4' || file.startsWith('.frame-')) {
@@ -373,6 +378,7 @@ export function createRenderWorkerServer(options = {}) {
           const currentJob = await readJob(directory);
           if (!['failed', 'uploading'].includes(currentJob.status)) throw new HttpError(409, 'Job cannot be retried in its current state');
           if (currentJob.uploadedFrames !== currentJob.frameCount) throw new HttpError(409, 'Not all source frames are available');
+          if (currentJob.hasAudio && !currentJob.audioUploaded) throw new HttpError(409, 'The audio mix must be uploaded before encoding');
           currentJob.status = 'encoding';
           currentJob.error = undefined;
           currentJob.updatedAt = new Date().toISOString();
@@ -401,7 +407,7 @@ export function createRenderWorkerServer(options = {}) {
           const directory = join(rootDir, id);
           await mkdir(directory, { mode: 0o700 });
           const job = {
-            id, ...config, maxOutputBytes: limits.maxOutputBytes, status: 'uploading', uploadedFrames: 0, totalBytes: 0,
+            id, ...config, maxOutputBytes: limits.maxOutputBytes, status: 'uploading', uploadedFrames: 0, totalBytes: 0, audioBytes: 0, audioUploaded: false,
             createdAt: new Date().toISOString(),
           };
           await saveJob(directory, job);
@@ -483,11 +489,58 @@ export function createRenderWorkerServer(options = {}) {
         });
       }
 
+      if (req.method === 'PUT' && parts.length === 4 && parts[3] === 'audio') {
+        return await acquireLock(locks, id, async () => {
+          const currentJob = await readJob(directory);
+          if (currentJob.status !== 'uploading') throw new HttpError(409, 'Job is not accepting audio');
+          if (!currentJob.hasAudio) throw new HttpError(409, 'This render job was created without an audio stream');
+          if (req.headers['content-type']?.split(';')[0] !== 'audio/wav') throw new HttpError(415, 'Audio must be uploaded as audio/wav');
+          if (Number(req.headers['content-length'] || 0) > limits.maxAudioBytes) throw new HttpError(413, 'Audio mix exceeds the per-job audio upload limit');
+          const temporaryPath = join(directory, `.audio-${randomUUID()}.tmp`);
+          const finalPath = join(directory, 'audio.wav');
+          const hash = createHash('sha256');
+          let bytes = 0;
+          const limiter = new Transform({
+            transform(chunk, encoding, callback) {
+              bytes += chunk.length;
+              if (bytes > limits.maxAudioBytes) return callback(new HttpError(413, 'Audio mix exceeds the per-job audio upload limit'));
+              hash.update(chunk);
+              callback(null, chunk);
+            },
+          });
+          try {
+            await pipeline(req, limiter, createWriteStream(temporaryPath, { flags: 'wx', mode: 0o600 }));
+            const wav = await validatePcmWav(temporaryPath, limits.maxAudioBytes);
+            const digest = hash.digest('hex');
+            if (currentJob.audioUploaded) {
+              const existing = await stat(finalPath).catch(() => null);
+              if (!existing || existing.size !== bytes || currentJob.audioSha256 !== digest) throw new HttpError(409, 'A different audio mix is already attached to this render job');
+              await rm(temporaryPath, { force: true });
+              return json(res, 200, { id, audioUploaded: true, idempotent: true, audioBytes: bytes });
+            }
+            if (currentJob.totalBytes + bytes > limits.maxJobBytes) throw new HttpError(413, 'Render job upload quota exceeded by audio mix');
+            await rename(temporaryPath, finalPath);
+            currentJob.audioUploaded = true;
+            currentJob.audioBytes = bytes;
+            currentJob.audioSha256 = digest;
+            currentJob.audioDurationSeconds = wav.durationSeconds;
+            currentJob.totalBytes += bytes;
+            currentJob.updatedAt = new Date().toISOString();
+            await saveJob(directory, currentJob);
+            return json(res, 201, { id, audioUploaded: true, audioBytes: bytes, durationSeconds: wav.durationSeconds, sha256: digest });
+          } catch (error) {
+            await rm(temporaryPath, { force: true });
+            throw error;
+          }
+        });
+      }
+
       if (req.method === 'POST' && parts.length === 4 && parts[3] === 'complete') {
         return await acquireLock(locks, id, async () => {
           const currentJob = await readJob(directory);
           if (currentJob.status !== 'uploading') throw new HttpError(409, 'Job is not in the uploading state');
           if (currentJob.uploadedFrames !== currentJob.frameCount) throw new HttpError(409, `Uploaded ${currentJob.uploadedFrames} of ${currentJob.frameCount} frames`);
+          if (currentJob.hasAudio && !currentJob.audioUploaded) throw new HttpError(409, 'The audio mix must be uploaded before encoding');
           currentJob.status = 'encoding';
           currentJob.updatedAt = new Date().toISOString();
           await saveJob(directory, currentJob);
