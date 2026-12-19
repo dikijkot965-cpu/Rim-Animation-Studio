@@ -14,7 +14,7 @@ try {
   copyFileSync(join(root, 'src/core/projectSchema.mjs'), join(out, 'core/projectSchema.mjs'));
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
   const { createStarterCharacterProject } = await import(`file://${join(out, 'core/starterProjects.js')}`);
-  const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.mjs')}`);
+  const projectSchema = schemaModule.projectSchema;
   const starter = createStarterCharacterProject();
   assert.equal(projectSchema.safeParse(starter).success, true, 'starter project must satisfy the production .rimanim schema');
   assert.equal(starter.characters.length, 1);
