@@ -357,7 +357,7 @@ export async function exportSceneVideo(
     const frameDelay = 1000 / fps;
     for (let frame = 1; frame <= scene.durationFrames; frame += 1) {
       throwIfAborted(signal);
-      renderSceneFrame(context, scene, width, height, frame, project.characters);
+      renderSceneFrame(context, scene, width, height, frame, project.characters, project.settings.fps);
       videoTrack.requestFrame?.();
       onProgress?.(frame, scene.durationFrames);
       await waitForFrame(frameDelay, signal);
