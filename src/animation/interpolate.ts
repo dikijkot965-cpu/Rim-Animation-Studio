@@ -66,7 +66,8 @@ const finiteObjectTransform = (key: ObjectKeyframe): boolean =>
   [key.x, key.y, key.rotation].every(value => Number.isFinite(value) && Math.abs(value) <= 100_000) &&
   [key.scaleX, key.scaleY].every(value => Number.isFinite(value) && Math.abs(value) >= 0.01 && Math.abs(value) <= 100) &&
   Number.isFinite(key.opacity) && key.opacity >= 0 && key.opacity <= 1 &&
-  (key.easing === undefined || ['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing));
+  (key.easing === undefined || ['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing) ||
+    (typeof key.easing === 'string' && parseCubicBezier(key.easing) !== null));
 
 export function interpolateObjectKeyframes(keys: ObjectKeyframe[] | undefined, frame: number, fallback: Transform): Transform {
   if (!Array.isArray(keys) || keys.length === 0) return fallback;
