@@ -608,7 +608,8 @@ async function callTool(client, userId, name, args) {
       const cameraKeyframes = scene.camera?.keyframes?.length ?? 0;
       const totalKeyframes = objectKeyframes + characterKeyframes + cameraKeyframes;
       const activeAudioClips = (scene.audioClips ?? []).filter(clip => !clip.muted);
-      const audioDurationSeconds = Number.isFinite(fps) && fps > 0 ? frameCount / fps : null;
+      const audioEndFrame = activeAudioClips.reduce((maximum, clip) => Math.max(maximum, Math.min(frameCount, clip.startFrame + clip.durationFrames - 1)), 0);
+      const audioDurationSeconds = Number.isFinite(fps) && fps > 0 ? audioEndFrame / fps : null;
       for (const clip of activeAudioClips) {
         const asset = (project.assets ?? []).find(item => item.id === clip.assetId);
         if (!asset || asset.category !== 'audio' || asset.mimeType !== 'audio/wav') blockers.push('Active audio clip ' + clip.id + ' must reference a registered PCM WAV asset.');
@@ -648,7 +649,8 @@ async function callTool(client, userId, name, args) {
       if (!visibleObjects.length && !characterInstances.length) throw new Error('Scene is empty: add at least one visible drawing object or a Character DNA instance before rendering');
       if (visibleObjects.length > 5000) throw new Error('Scene exceeds the recommended 5,000 visible drawing-object export limit');
       const activeAudioClips = (scene.audioClips ?? []).filter(clip => !clip.muted);
-      if (activeAudioClips.length && frameCount / fps > 300) throw new Error('Cloud MP4 audio mix is limited to five minutes; shorten the scene or remove its audio clips');
+      const audioEndFrame = activeAudioClips.reduce((maximum, clip) => Math.max(maximum, Math.min(frameCount, clip.startFrame + clip.durationFrames - 1)), 0);
+      if (activeAudioClips.length && audioEndFrame / fps > 300) throw new Error('Cloud MP4 audio mix is limited to five minutes; shorten or move the audio clips');
       for (const clip of activeAudioClips) {
         const asset = (project.assets ?? []).find(item => item.id === clip.assetId);
         if (!asset || asset.category !== 'audio' || asset.mimeType !== 'audio/wav') throw new Error('Active audio clip ' + clip.id + ' must reference a registered PCM WAV asset');
