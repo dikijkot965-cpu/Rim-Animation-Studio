@@ -40,6 +40,65 @@ function applyTimelineRangeEdit(keys,args,durationFrames,createId) {
   if(result.length>1000)throw new Error('Timeline track would exceed the 1,000-keyframe limit');
   return {keys:result,affected:selected.length,inserted:moved.length,deleted:copy?0:selected.length};
 }
+function buildCharacterRigReadback(character) {
+  const rig = character?.skeleton;
+  if (!rig?.bones?.length) throw new Error('Character DNA has no skeleton rig');
+  const bones = rig.bones;
+  const byId = new Map(bones.map(bone => [bone.id, bone]));
+  const childrenById = new Map(bones.map(bone => [bone.id, []]));
+  for (const bone of bones) if (bone.parentId) childrenById.get(bone.parentId)?.push(bone.id);
+  const evaluate = pose => {
+    const cache = new Map();
+    const visit = id => {
+      if (cache.has(id)) return cache.get(id);
+      const bone = byId.get(id);
+      if (!bone) throw new Error('Rig hierarchy references a missing parent: ' + id);
+      const parent = bone.parentId ? visit(bone.parentId) : null;
+      const localRotation = pose ? (pose[id] ?? bone.rotation) : 0;
+      const worldAngle = (parent?.worldAngle ?? 0) + bone.restAngle + localRotation;
+      const start = parent
+        ? { x: parent.start.x + Math.cos(parent.worldAngle * Math.PI / 180) * byId.get(bone.parentId).length * (bone.attachment ?? 1),
+            y: parent.start.y + Math.sin(parent.worldAngle * Math.PI / 180) * byId.get(bone.parentId).length * (bone.attachment ?? 1) }
+        : { x: 0, y: 0 };
+      const end = { x: start.x + Math.cos(worldAngle * Math.PI / 180) * bone.length,
+        y: start.y + Math.sin(worldAngle * Math.PI / 180) * bone.length };
+      const result = { start, end, worldAngle, localRotation };
+      cache.set(id, result);
+      return result;
+    };
+    for (const bone of bones) visit(bone.id);
+    return cache;
+  };
+  const restWorld = evaluate(null);
+  const defaultPose = Object.fromEntries(bones.map(bone => [bone.id, bone.rotation]));
+  const defaultWorld = evaluate(defaultPose);
+  const describe = (bone, depth, ancestors) => {
+    const childIds = childrenById.get(bone.id) ?? [];
+    const path = [...ancestors, bone.name];
+    return { ...bone, parentName: bone.parentId ? byId.get(bone.parentId)?.name ?? null : null,
+      children: childIds.map(id => byId.get(id).name), childIds, depth, chainPath: path,
+      restWorld: restWorld.get(bone.id), defaultWorld: defaultWorld.get(bone.id),
+      hierarchy: childIds.map(id => describe(byId.get(id), depth + 1, path)) };
+  };
+  const roots = bones.filter(bone => !bone.parentId);
+  return {
+    rootBoneId: rig.rootBoneId,
+    coordinateSystem: { xAxis: 'right', yAxis: 'down', positiveRotation: 'clockwise', angleUnit: 'degrees', worldOrigin: 'character-root' },
+    restPose: Object.fromEntries(bones.map(bone => [bone.id, bone.restAngle])),
+    defaultPose,
+    bones: bones.map(bone => ({
+      ...bone,
+      parentName: bone.parentId ? byId.get(bone.parentId)?.name ?? null : null,
+      children: (childrenById.get(bone.id) ?? []).map(id => byId.get(id).name),
+      childIds: childrenById.get(bone.id) ?? [],
+      depth: (() => { let n = 0, current = bone; while (current.parentId) { n++; current = byId.get(current.parentId); } return n; })(),
+      chainPath: (() => { const path = []; let current = bone; while (current) { path.unshift(current.name); current = current.parentId ? byId.get(current.parentId) : null; } return path; })(),
+      restWorld: restWorld.get(bone.id), defaultWorld: defaultWorld.get(bone.id),
+    })),
+    hierarchy: roots.map(root => describe(root, 0, [])),
+  };
+}
+
 function evaluateCharacterPoseAtFrame(character, instance, requestedFrame, durationFrames, fps = 24) {
   const rig=character?.skeleton;if(!rig?.bones?.length)throw new Error('Character DNA has no skeleton rig');
   if(!Number.isInteger(requestedFrame)||requestedFrame<1||requestedFrame>durationFrames)throw new Error('Pose evaluation frame must be inside the scene duration');
@@ -582,8 +641,8 @@ async function callTool(client, userId, name, args) {
       const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');
       const character=current.project.characters.find(item=>item.id===args.characterId);if(!character)throw new Error('Character DNA not found');
       if(!character.skeleton)throw new Error('Character DNA has no skeleton rig');
-      const bones=character.skeleton.bones.map(bone=>({...bone,children:character.skeleton.bones.filter(child=>child.parentId===bone.id).map(child=>child.id)}));
-      return {characterId:character.id,characterName:character.name,characterRevision:character.revision??1,locked:character.locked,coordinateSystem:{xAxis:'right',yAxis:'down',positiveRotation:'clockwise',angleUnit:'degrees'},rootBoneId:character.skeleton.rootBoneId,restPose:Object.fromEntries(bones.map(bone=>[bone.id,bone.restAngle])),defaultPose:Object.fromEntries(bones.map(bone=>[bone.id,bone.rotation])),bones};
+      const rig = buildCharacterRigReadback(character);
+      return { characterId: character.id, characterName: character.name, characterRevision: character.revision ?? 1, locked: character.locked, ...rig };
     }
     case 'studio_read_character_timeline': {
       const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');
