@@ -65,6 +65,8 @@ function capabilityFlags(registry) {
     characterRigReadback: has('studio_read_character_rig'),
     namedBonePoseAuthoring: has('studio_set_character_pose_by_name'),
     characterTimelineReadback: has('studio_read_character_timeline'),
+    layerTimelineReadback: has('studio_read_layer_timeline'),
+    layerTimelineBatchEditing: has('studio_batch_edit_layer_timeline'),
     timelineBatchEditing: has('studio_batch_edit_character_timeline'),
     transformBlocks: has('studio_animate_transform'),
     cameraFollow: has('studio_camera_follow'),
@@ -97,6 +99,8 @@ export const MCP_TOOLS = [
   { name: 'studio_read_character', description: 'Read one Character DNA record from an owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name','characterId'], additionalProperties: false } },
   { name: 'studio_read_character_rig', description: 'Read the complete named Character DNA rig: parent hierarchy, rest angles, default rotations, joint limits and attachment points.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name','characterId'], additionalProperties: false } },
   { name: 'studio_read_character_timeline', description: 'Read every transform and pose keyframe for one character instance in chronological order.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' } }, required: ['name','sceneId','instanceId'], additionalProperties: false } },
+  { name: 'studio_read_layer_timeline', description: 'Read all drawing-object transform keyframes and raster cel frame exposures for one scene layer in chronological order.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' } }, required: ['name','sceneId','layerId'], additionalProperties: false } },
+  { name: 'studio_batch_edit_layer_timeline', description: 'Apply a bounded shift, time-scale, copy or delete operation to one drawing-object transform track. Frame ranges are inclusive; collisions require replaceExisting.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, operation: { type: 'string', enum: ['shift','scale','copy','delete'] }, fromFrame: { type: 'integer', minimum: 1, maximum: 10800 }, toFrame: { type: 'integer', minimum: 1, maximum: 10800 }, offsetFrames: { type: 'integer', minimum: -10800, maximum: 10800 }, scaleFactor: { type: 'number', minimum: 0.01, maximum: 100 }, targetFrame: { type: 'integer', minimum: 1, maximum: 10800 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','expectedSha256','operation','fromFrame','toFrame'], additionalProperties: false } },
   { name: 'studio_evaluate_character_pose', description: 'Evaluate the interpolated skeleton pose at an exact one-based frame, returning named and ID-keyed bone rotations.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, frame: { type: 'integer', minimum: 1, maximum: 10800 } }, required: ['name','sceneId','instanceId','frame'], additionalProperties: false } },
   { name: 'studio_set_character_pose_by_name', description: 'Create or replace a skeleton pose keyframe using exact bone names. Ambiguous duplicate names are rejected; use the ID-based pose tool for those rigs.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, poseByBoneName: { type: 'object', maxProperties: 256, additionalProperties: { type: 'number' } }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','frame','poseByBoneName'], additionalProperties: false } },
   { name: 'studio_read_character_mesh', description: 'Read one character weighted mesh and compact skeleton bone catalog. Returns character/project revisions, lock state, topology counts and the full mesh.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name','characterId'], additionalProperties: false } },
@@ -585,6 +589,17 @@ async function callTool(client, userId, name, args) {
       const character=current.project.characters.find(item=>item.id===instance.characterId);if(!character)throw new Error('Character DNA referenced by the scene is missing');
       return {sceneId:scene.id,sceneDurationFrames:scene.durationFrames,instanceId:instance.id,characterId:character.id,characterName:character.name,transformKeyframes:[...(instance.keyframes??[])].sort((a,b)=>a.frame-b.frame),poseKeyframes:[...(instance.poseKeyframes??[])].sort((a,b)=>a.frame-b.frame),transformKeyCount:(instance.keyframes??[]).length,poseKeyCount:(instance.poseKeyframes??[]).length};
     }
+    case 'studio_read_layer_timeline': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      const scene = current.project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const layer = scene.layers.find(item => item.id === args.layerId);
+      if (!layer) throw new Error('Layer not found');
+      const objects = layer.objects.map(object => ({ objectId: object.id, kind: object.kind, name: object.name ?? object.id, keyframes: [...(object.keyframes ?? [])].sort((a,b)=>a.frame-b.frame), keyframeCount: (object.keyframes ?? []).length })).sort((a,b)=>a.objectId.localeCompare(b.objectId));
+      const rasterCels = [...(layer.rasterCels ?? [])].sort((a,b)=>a.frame-b.frame).map(cel=>({celId:cel.id,frame:cel.frame,width:cel.width,height:cel.height,format:cel.format}));
+      return {sceneId:scene.id,sceneDurationFrames:scene.durationFrames,layerId:layer.id,layerName:layer.name,locked:layer.locked,objects,objectCount:objects.length,keyframeCount:objects.reduce((sum,item)=>sum+item.keyframeCount,0),rasterCels,rasterCelCount:rasterCels.length};
+    }
     case 'studio_evaluate_character_pose': {
       const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');
       const scene=current.project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
@@ -690,6 +705,19 @@ async function callTool(client, userId, name, args) {
         const tracks=args.track==='both'?['transform','pose']:[args.track],trackResults={};
         for(const track of tracks){const field=track==='transform'?'keyframes':'poseKeyframes',before=instance[field]??[];const edit=applyTimelineRangeEdit(before,args,scene.durationFrames,()=>crypto.randomUUID());instance[field]=edit.keys;trackResults[track]=edit;}
         return {sceneId:scene.id,instanceId:instance.id,trackResults};
+      });
+    case 'studio_batch_edit_layer_timeline':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        if (!scene) throw new Error('Scene not found');
+        const layer = scene.layers.find(item => item.id === args.layerId);
+        if (!layer) throw new Error('Layer not found');
+        if (layer.locked) throw new Error('Target layer is locked');
+        const object = layer.objects.find(item => item.id === args.objectId);
+        if (!object) throw new Error('Drawing object not found in the target layer');
+        const edit = applyTimelineRangeEdit(object.keyframes ?? [], args, scene.durationFrames, () => crypto.randomUUID());
+        object.keyframes = edit.keys;
+        return { sceneId: scene.id, layerId: layer.id, objectId: object.id, trackResult: edit };
       });
     case 'studio_upsert_character_pose_keyframe':
       return await mutateProject(client, userId, args, project => {
