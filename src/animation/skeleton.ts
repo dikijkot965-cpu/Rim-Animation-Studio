@@ -414,12 +414,71 @@ export function evaluatePoseKeyframes(
   return interpolateSkeletonPose(left.pose, right.pose, progress, left.easing ?? 'linear');
 }
 
-export function evaluateSecondaryMotion(rig:SkeletonRig,basePose:SkeletonPose,frame:number,fps:number,settings:readonly SecondaryMotionSetting[]=[]):SkeletonPose{
- if(!Number.isFinite(frame)||frame<1||!Number.isFinite(fps)||fps<=0||fps>120)throw new RangeError('Secondary motion requires a positive frame and FPS in (0, 120]');
- if(!Array.isArray(settings)||settings.length>16)throw new RangeError('At most 16 secondary motion layers are supported');
- const byId=new Map(rig.bones.map(b=>[b.id,b])),result={...basePose};
- for(const s of settings){if(!['breathing','idle','overlap'].includes(s.type)||!Number.isFinite(s.amplitude)||s.amplitude<0||s.amplitude>20||!Number.isFinite(s.frequency)||s.frequency<=0||s.frequency>8)throw new RangeError('Invalid secondary motion settings');for(const id of s.boneIds?.length?s.boneIds:rig.bones.map(b=>b.id)){const bone=byId.get(id);if(!bone)throw new RangeError('Unknown secondary motion bone: '+id);let depth=0,parent=bone;while(parent.parentId){const next=byId.get(parent.parentId);if(!next)break;depth++;parent=next;}const gain=s.type==='breathing'?(id.includes('torso')||id.includes('chest')?1:id.includes('head')?.25:.12):s.type==='idle'?.45:1/(1+depth*.35),lag=s.type==='overlap'?depth*.22:0;result[id]=(result[id]??0)+Math.sin(((frame-1)/fps)*Math.PI*2*s.frequency+(s.phase??0)-lag)*s.amplitude*gain;}}
- for(const b of rig.bones)result[b.id]=clamp(result[b.id]??b.rotation,b.minRotation,b.maxRotation);return result;
+export function evaluateSecondaryMotion(
+  rig: SkeletonRig,
+  basePose: SkeletonPose,
+  frame: number,
+  fps: number,
+  settings: readonly SecondaryMotionSetting[] = [],
+): SkeletonPose {
+  if (!Number.isFinite(frame) || frame < 1 || !Number.isFinite(fps) || fps <= 0 || fps > 120) {
+    throw new RangeError('Secondary motion requires a positive frame and FPS in (0, 120]');
+  }
+  if (!Array.isArray(settings) || settings.length > 16) {
+    throw new RangeError('At most 16 secondary motion layers are supported');
+  }
+
+  const byId = new Map(rig.bones.map((bone) => [bone.id, bone]));
+  const result = { ...basePose };
+
+  for (const setting of settings) {
+    if (!setting || !['breathing', 'idle', 'overlap'].includes(setting.type)) {
+      throw new TypeError('Secondary motion type must be breathing, idle, or overlap');
+    }
+    if (!Number.isFinite(setting.amplitude) || setting.amplitude < 0 || setting.amplitude > 20) {
+      throw new RangeError('Secondary motion amplitude must be finite and between 0 and 20 degrees');
+    }
+    if (!Number.isFinite(setting.frequency) || setting.frequency <= 0 || setting.frequency > 8) {
+      throw new RangeError('Secondary motion frequency must be finite and in (0, 8] Hz');
+    }
+    if (setting.phase !== undefined && !Number.isFinite(setting.phase)) {
+      throw new RangeError('Secondary motion phase must be finite when provided');
+    }
+    if (setting.boneIds !== undefined && (!Array.isArray(setting.boneIds) ||
+        new Set(setting.boneIds).size !== setting.boneIds.length)) {
+      throw new TypeError('Secondary motion boneIds must be an array of unique bone identifiers');
+    }
+
+    const selectedBoneIds = setting.boneIds?.length ? setting.boneIds : rig.bones.map((bone) => bone.id);
+    for (const id of selectedBoneIds) {
+      const bone = byId.get(id);
+      if (!bone) throw new RangeError('Unknown secondary motion bone: ' + id);
+
+      let depth = 0;
+      let parent = bone;
+      while (parent.parentId) {
+        const next = byId.get(parent.parentId);
+        if (!next) break;
+        depth += 1;
+        parent = next;
+      }
+
+      const gain = setting.type === 'breathing'
+        ? (id.includes('torso') || id.includes('chest') ? 1 : id.includes('head') ? 0.25 : 0.12)
+        : setting.type === 'idle'
+          ? 0.45
+          : 1 / (1 + depth * 0.35);
+      const lag = setting.type === 'overlap' ? depth * 0.22 : 0;
+      const phase = ((frame - 1) / fps) * Math.PI * 2 * setting.frequency +
+        (setting.phase ?? 0) - lag;
+      result[id] = (result[id] ?? 0) + Math.sin(phase) * setting.amplitude * gain;
+    }
+  }
+
+  for (const bone of rig.bones) {
+    result[bone.id] = clamp(result[bone.id] ?? bone.rotation, bone.minRotation, bone.maxRotation);
+  }
+  return result;
 }
 export function solveFootPlant(rig:SkeletonRig,upperBoneId:string,lowerBoneId:string,footBoneId:string,rootPosition:Point,plantedTarget:Point,currentPose:SkeletonPose={},bendDirection:1|-1=1):IKResult{
  const foot=rig.bones.find(b=>b.id===footBoneId),lower=rig.bones.find(b=>b.id===lowerBoneId);if(!foot||foot.parentId!==lowerBoneId||!lower||lower.parentId!==upperBoneId)throw new RangeError('Foot plant requires a direct upper/lower/foot bone chain');
