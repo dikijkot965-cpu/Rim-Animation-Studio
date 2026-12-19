@@ -45,7 +45,12 @@ export async function exportSceneAudioWav(
 ): Promise<Blob> {
   const scene = project.scenes.find(item => item.id === sceneId);
   if (!scene) throw new Error("Сцена не найдена");
-  const clips = (scene.audioClips ?? []).filter(clip => !clip.muted);
+  const tracks = scene.audioTracks ?? [];
+  const hasSoloTrack = tracks.some(track => track.solo);
+  const clips = (scene.audioClips ?? []).filter(clip => {
+    const track = tracks.find(candidate => candidate.id === clip.trackId);
+    return !clip.muted && !track?.muted && (!hasSoloTrack || Boolean(track?.solo));
+  });
   if (!clips.length) throw new Error("В сцене нет активных аудиоклипов для сведения");
   const sampleRate = 44100;
   const durationSeconds = scene.durationFrames / project.settings.fps;
@@ -84,15 +89,17 @@ export async function exportSceneAudioWav(
     const source = context.createBufferSource();
     const panner = context.createStereoPanner();
     const gain = context.createGain();
+    const track = tracks.find(candidate => candidate.id === clip.trackId);
     source.buffer = decoded;
-    panner.pan.value = clip.pan ?? 0;
+    panner.pan.value = Math.max(-1, Math.min(1, (clip.pan ?? 0) + (track?.pan ?? 0)));
     const fadeIn = Math.min((clip.fadeInFrames ?? 0) / project.settings.fps, playableDuration);
     const fadeOut = Math.min((clip.fadeOutFrames ?? 0) / project.settings.fps, Math.max(0, playableDuration - fadeIn));
-    gain.gain.setValueAtTime(fadeIn > 0 ? 0 : clip.gain, startAt);
-    if (fadeIn > 0) gain.gain.linearRampToValueAtTime(clip.gain, startAt + fadeIn);
+    const clipGain = clip.gain * (track?.gain ?? 1);
+    gain.gain.setValueAtTime(fadeIn > 0 ? 0 : clipGain, startAt);
+    if (fadeIn > 0) gain.gain.linearRampToValueAtTime(clipGain, startAt + fadeIn);
     if (fadeOut > 0) {
       const fadeOutAt = startAt + playableDuration - fadeOut;
-      if (fadeOutAt > startAt) gain.gain.setValueAtTime(clip.gain, fadeOutAt);
+      if (fadeOutAt > startAt) gain.gain.setValueAtTime(clipGain, fadeOutAt);
       gain.gain.linearRampToValueAtTime(0, startAt + playableDuration);
     }
     source.connect(panner);
