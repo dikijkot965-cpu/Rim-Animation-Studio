@@ -25,10 +25,13 @@ The initial configuration uses the Russian ru_RU-ruslan-medium model from rhassp
 - Speech tempo control through lengthScale.
 - WAV preview and download.
 - Embedding generated WAV files into the current .rimanim project.
+- Placing generated lines as duration-bearing audio clips on the scene timeline at the current playhead.
+- Dragging audio clips along the timeline; clip positions, gain and mute metadata are stored in the scene.
+- Synchronized scene playback through the browser Web Audio API; playback starts at the current playhead and schedules unmuted clips at their frame positions.
 - Model/runtime caching in IndexedDB.
 
-Not yet implemented: editable audio clips on the main timeline, lip-sync generation, mixing voiceover into the WebM/MP4 export, multiple voice selection, and per-character voice profiles.
+Not yet implemented: audio mixing into the WebM/MP4 export, clip trimming/fades, lip-sync generation, multiple voice selection, and per-character voice profiles.
 
 ## Verification
 
-Run npm run test:audio-voiceover to validate the .rimanim WAV-asset contract, payload-size validation, and scene asset references. The browser ONNX inference path still requires a real browser smoke test on target devices; schema tests do not prove model inference works.
+Run npm run test:audio-voiceover to validate the .rimanim WAV-asset contract, clip timing bounds, unique clip IDs, and scene asset references. The browser ONNX inference path still requires a real browser smoke test on target devices; schema tests do not prove model inference works.

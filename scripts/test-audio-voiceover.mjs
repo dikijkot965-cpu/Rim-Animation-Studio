@@ -46,3 +46,21 @@ test("schema rejects a scene that references a missing audio asset", () => {
   project.scenes[0].assetIds = ["missing-audio"];
   assert.equal(projectSchema.safeParse(project).success, false);
 });
+
+test("schema accepts a scene audio clip linked to a valid WAV asset and bounded by scene duration", () => {
+  const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 12, durationFrames: 24, gain: 1, muted: false }];
+  assert.equal(projectSchema.safeParse(project).success, true);
+});
+test("schema rejects audio clips that exceed scene duration", () => {
+  const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 230, durationFrames: 24, gain: 1 }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
+test("schema rejects audio clips referencing non-audio assets", () => {
+  const project = projectWithAssets([asset]); project.assets[0] = { ...asset, category: "prop", mimeType: "image/png", extension: "png" };
+  project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 1, durationFrames: 24, gain: 1 }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
+test("schema rejects duplicate audio clip IDs in one scene", () => {
+  const project = projectWithAssets([asset]); project.scenes[0].audioClips = [1, 2].map(startFrame => ({ id: "same-id", assetId: asset.id, startFrame, durationFrames: 24, gain: 1 }));
+  assert.equal(projectSchema.safeParse(project).success, false);
+});

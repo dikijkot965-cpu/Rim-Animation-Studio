@@ -336,3 +336,6 @@ body{background:#0b101a;color:#e8edf7}
 .voiceover-asset small{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:#8f9fb7;font-size:9px}
 .voiceover-disclaimer{color:#7f90a9;font-size:9px;line-height:1.5}
 @media(max-width:640px){.voiceover-panel{padding:15px}.voiceover-asset{grid-template-columns:minmax(0,1fr) auto auto}.voiceover-asset audio{grid-column:1/-1;grid-row:2}.voiceover-heading h2{font-size:17px}}
+
+/* Audio clips are duration bars rather than point keyframes. */
+.timeline-audio-clip{position:absolute;z-index:2;top:2px;height:13px;min-width:8px;padding:0 4px;transform:none;border:1px solid #78a8c7;border-radius:3px;background:repeating-linear-gradient(135deg,#315b76 0,#315b76 4px,#3c6d8b 4px,#3c6d8b 7px);cursor:grab;touch-action:none;box-shadow:inset 0 0 0 1px #172b3a55}.timeline-audio-clip.current{border-color:#d6ecff;background:repeating-linear-gradient(135deg,#4f8db4 0,#4f8db4 4px,#67a4c8 4px,#67a4c8 7px);box-shadow:0 0 0 1px #8fc7e8}.timeline-audio-clip:active{cursor:grabbing}.timeline-audio-clip:focus-visible{outline:2px solid #d6ecff;outline-offset:2px}

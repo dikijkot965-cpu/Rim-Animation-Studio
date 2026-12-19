@@ -17,12 +17,13 @@ type Props = {
   onSelectRasterCel: (layerId: string, celId: string) => void;
   onMoveRasterCel: (layerId: string, fromFrame: number, toFrame: number) => void;
   onMoveAnimationLayerKeyframe: (instanceId:string,layerId:string,track:'transform'|'pose',keyframeId:string,fromFrame:number,toFrame:number)=>void;
+  onMoveAudioClip: (clipId: string, toFrame: number) => void;
 };
 
-type Marker = { id: string; frame: number; label: string; track?: 'transform' | 'pose' };
+type Marker = { id: string; frame: number; label: string; track?: 'transform' | 'pose'; durationFrames?: number };
 type TrackDescriptor = {
   key: string; label: string; markers: Marker[];
-  kind: 'object' | 'character-transform' | 'character-pose' | 'animation-layer' | 'camera' | 'raster';
+  kind: 'object' | 'character-transform' | 'character-pose' | 'animation-layer' | 'camera' | 'raster' | 'audio';
   objectId?: string; instanceId?: string; characterId?: string; layerId?: string;
 };
 
@@ -59,10 +60,10 @@ function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, 
       {markers.map(marker => <button
         key={marker.id}
         type="button"
-        className={`timeline-marker ${marker.frame === frame ? 'current' : ''}`}
-        style={{ left: `${duration <= 1 ? 0 : ((marker.frame - 1) / (duration - 1)) * 100}%` }}
-        title={`${label}: кадр ${marker.frame}. Перетащите для перемещения ключа.`}
-        aria-label={`${label}, ключевой кадр ${marker.frame}. Перетащите для перемещения.`}
+        className={`${marker.durationFrames ? 'timeline-audio-clip' : 'timeline-marker'} ${marker.frame === frame ? 'current' : ''}`}
+        style={marker.durationFrames ? { left: `${duration <= 1 ? 0 : ((marker.frame - 1) / (duration - 1)) * 100}%`, width: `${duration <= 1 ? 100 : Math.max(0.8, Math.min(100 - ((marker.frame - 1) / (duration - 1)) * 100, (marker.durationFrames / duration) * 100))}%` } : { left: `${duration <= 1 ? 0 : ((marker.frame - 1) / (duration - 1)) * 100}%` }}
+        title={marker.durationFrames ? `${label}: кадры ${marker.frame}–${Math.min(duration, marker.frame + marker.durationFrames - 1)}. Перетащите клип для перемещения.` : `${label}: кадр ${marker.frame}. Перетащите для перемещения ключа.`}
+        aria-label={marker.durationFrames ? `${label}, аудиоклип с кадра ${marker.frame}, длительность ${marker.durationFrames} кадров. Перетащите для перемещения.` : `${label}, ключевой кадр ${marker.frame}. Перетащите для перемещения.`}
         onPointerDown={event => {
           if (event.button !== 0) return;
           event.preventDefault();
@@ -90,7 +91,7 @@ function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, 
   </div>;
 }
 
-export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe, onSelectRasterCel, onMoveRasterCel, onMoveAnimationLayerKeyframe }: Props) {
+export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe, onSelectRasterCel, onMoveRasterCel, onMoveAnimationLayerKeyframe, onMoveAudioClip }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 0 });
@@ -141,13 +142,18 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
       },
     ]);
     const animationLayerTracks:TrackDescriptor[]=scene.characters.flatMap(instance=>(instance.animationLayers??[]).map(layer=>({key:`animation-layer:${instance.id}:${layer.id}`,label:`${instance.name} / ${layer.name} (${layer.mode})`,markers:[...layer.transformKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer transform',track:'transform' as const})),...layer.poseKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer pose',track:'pose' as const}))],kind:'animation-layer' as const,instanceId:instance.id,characterId:instance.characterId,layerId:layer.id})));
+    const audioTracks: TrackDescriptor[] = (scene.audioClips ?? []).map(clip => ({
+      key: `audio:${clip.id}`, label: `Озвучка / ${clip.id.slice(0, 8)}`,
+      markers: [{ id: clip.id, frame: clip.startFrame, label: 'Аудиоклип', durationFrames: clip.durationFrames }],
+      kind: 'audio' as const,
+    }));
     const cameraTracks: TrackDescriptor[] = scene.camera?.keyframes?.length ? [{
       key: 'camera:scene',
       label: 'Камера / Положение',
       markers: scene.camera.keyframes.map(key => ({ id: key.id, frame: key.frame, label: 'Камера' })),
       kind: 'camera',
     }] : [];
-    return [...objectTracks, ...rasterTracks, ...characterTracks, ...animationLayerTracks, ...cameraTracks];
+    return [...objectTracks, ...rasterTracks, ...characterTracks, ...animationLayerTracks, ...cameraTracks, ...audioTracks];
   }, [scene]);
   const virtualWindow = getTimelineVirtualWindow(tracks.length, scroll.top, scroll.height, 25, 8);
   const visibleTracks = tracks.slice(virtualWindow.start, virtualWindow.end);
@@ -171,6 +177,7 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
       active={
         track.kind === 'object' ? selectedObjectId === track.objectId :
         track.kind === 'camera' ? track.markers.some(marker => marker.frame === frame) :
+        track.kind === 'audio' ? track.markers.some(marker => frame >= marker.frame && frame < marker.frame + (marker.durationFrames ?? 1)) :
         track.kind === 'animation-layer' ? selectedCharacterId === track.characterId :
         track.kind === 'raster' ? track.markers.some(marker => marker.frame === frame) :
         selectedCharacterId === track.characterId
@@ -189,6 +196,7 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
         else if (track.kind === 'animation-layer' && track.instanceId && track.layerId && marker.track) onMoveAnimationLayerKeyframe(track.instanceId,track.layerId,marker.track,marker.id,marker.frame,toFrame);
         else if (track.kind === 'camera') onMoveCameraKeyframe(marker.frame, toFrame);
         else if (track.kind === 'raster' && track.layerId) onMoveRasterCel(track.layerId, marker.frame, toFrame);
+        else if (track.kind === 'audio') onMoveAudioClip(marker.id, toFrame);
       }}
     />)}
     <div aria-hidden="true" style={{ height: virtualWindow.bottomSpacer }} />
