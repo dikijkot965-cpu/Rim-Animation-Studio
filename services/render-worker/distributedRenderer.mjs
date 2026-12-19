@@ -9,9 +9,10 @@ import { pathToFileURL } from 'node:url';
 import { buildFfmpegArgs, validateRenderJob } from './server.mjs';
 import { renderSceneFramePng } from '../mcp-server/headlessRenderer.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
+import { renderSceneAudioWavNode } from '../../src/audio/audioExportNode.mjs';
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const DEFAULT_LIMITS={maxWidth:3840,maxHeight:2160,maxFps:60,maxFrames:10800,maxFrameBytes:12*1024*1024,maxJobBytes:2*1024*1024*1024,maxOutputBytes:2*1024*1024*1024,renderTimeoutMs:30*60*1000,abortGraceMs:10_000};
+const DEFAULT_LIMITS={maxWidth:3840,maxHeight:2160,maxFps:60,maxFrames:10800,maxFrameBytes:12*1024*1024,maxAudioBytes:64*1024*1024,maxJobBytes:2*1024*1024*1024,maxOutputBytes:2*1024*1024*1024,renderTimeoutMs:30*60*1000,abortGraceMs:10_000};
 function safePrefix(value,ownerId,label) {
   if(typeof value!=='string'||value.length>700||!value.startsWith(ownerId+'/')||value.includes('\\')||value.split('/').some(part=>!part||part==='.'||part==='..'||!/^[A-Za-z0-9._-]{1,120}$/.test(part))) throw new TypeError(label+" must be a normalized path inside the owner's storage namespace");
   return value;
@@ -130,7 +131,18 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
       await writeFile(join(directory,name),bytes,{flag:'wx',mode:0o600});
       if(renderMode==='project'||frame%4===0||frame===render.frameCount) await heartbeat(Math.min(55,Math.round(frame/render.frameCount*55)));
     }
-    const jobConfig={...render,maxOutputBytes};
+    let audioInfo=null;
+    if(renderMode==='project') {
+      const audioWav=renderSceneAudioWavNode(sourceProject,sourceScene.id);
+      if(audioWav) {
+        if(audioWav.byteLength>config.maxAudioBytes) throw new Error('Scene audio mix exceeds the render worker 64 MiB WAV quota');
+        totalBytes+=audioWav.byteLength;
+        if(totalBytes>config.maxJobBytes) throw new Error('Distributed render source frames and audio exceed the job byte limit');
+        await writeFile(join(directory,'audio.wav'),audioWav,{flag:'wx',mode:0o600});
+        audioInfo={bytes:audioWav.byteLength,durationSeconds:sourceScene.durationFrames/sourceProject.settings.fps};
+      }
+    }
+    const jobConfig={...render,hasAudio:Boolean(audioInfo),maxOutputBytes};
     if(!Number.isInteger(config.abortGraceMs)||config.abortGraceMs<100||config.abortGraceMs>60_000) throw new RangeError('abortGraceMs must be 100..60000 ms');
     await encode(ffmpegPath,jobConfig,inputPattern,outputTemp,signal,config.renderTimeoutMs,config.abortGraceMs);
     await rename(outputTemp,outputPath);
@@ -141,7 +153,7 @@ export async function renderStoredFrames(payload,{job,heartbeat,signal},{storage
     await storage.uploadFile(objectPath,outputPath,{contentType:'video/mp4',signal,maxBytes:maxOutputBytes});
     uploadedObjectPath=objectPath;
     await heartbeat(99);
-    return {bucket:storage.bucket,path:objectPath,bytes:outputInfo.size,sha256,width:render.width,height:render.height,fps:render.fps,frameCount:render.frameCount};
+    return {bucket:storage.bucket,path:objectPath,bytes:outputInfo.size,sha256,width:render.width,height:render.height,fps:render.fps,frameCount:render.frameCount,audioIncluded:Boolean(audioInfo),audioBytes:audioInfo?.bytes??0,audioDurationSeconds:audioInfo?.durationSeconds??0};
   } catch(error) {
     if(uploadedObjectPath&&typeof storage.deleteObjects==='function') {
       try { await storage.deleteObjects([uploadedObjectPath]); }
