@@ -324,6 +324,7 @@ test('local MCP reads and atomically updates weighted character meshes with revi
     appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
     skeleton: { rootBoneId: 'root', bones: [
       { id: 'root', name: 'Root', parentId: null, length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
+      { id: 'lower', name: 'Lower', parentId: 'root', length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
     ] },
   };
   await writeFile(path, JSON.stringify(validProject({ id: 'mesh-project', characters: [character] })));
@@ -647,6 +648,9 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   assert.equal(animationLayer.keyframe.easing,'cubic-bezier(0.25,0.1,0.25,1)');
   animationLayer = value('studio_set_secondary_motion', {name:'character.rimanim',sceneId:'scene-character',instanceId:'instance-kot',expectedSha256:animationLayer.sha256,settings:[{type:'idle',amplitude:1,frequency:.5,boneIds:['root']}]});
   assert.equal(animationLayer.secondaryMotion[0].type,'idle');
+  const ikResult=value('studio_solve_character_ik',{name:'character.rimanim',sceneId:'scene-character',instanceId:'instance-kot',expectedSha256:animationLayer.sha256,frame:13,rootBoneId:'root',childBoneId:'lower',rootPosition:{x:0,y:0},target:{x:40,y:40},bendDirection:1});
+  assert.equal(ikResult.reachable,true);
+  assert.ok(ikResult.error<.01);
 
   const invalidBone = invoke('studio_upsert_character_pose_keyframe', {
     name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
@@ -655,7 +659,7 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   assert.equal(invalidBone.isError, true);
   assert.match(invalidBone.content[0].text, /unknown skeleton bone/);
   saved = value('studio_set_character_lock', {
-    name: 'character.rimanim', characterId: character.id, expectedSha256: animationLayer.sha256,
+    name: 'character.rimanim', characterId: character.id, expectedSha256: ikResult.sha256,
     expectedLocked: false, locked: true,
   });
   const lockedPose = value('studio_upsert_character_pose_keyframe', {

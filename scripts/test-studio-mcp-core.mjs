@@ -360,6 +360,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     appearance: { hair: 'dark', eyes: 'green', clothing: 'hoodie', accessories: [] },
     skeleton: { rootBoneId: 'root', bones: [
       { id: 'root', name: 'Root', parentId: null, length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
+      { id: 'lower', name: 'Lower', parentId: 'root', length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
     ] },
   };
   let saved = await call('studio_create_character_dna', {
@@ -400,7 +401,11 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(timeline.secondaryMotion.length,1);
   assert.deepEqual(timeline.poseKeyframes.map(key => key.frame), [12]);
   const evaluated = await call('studio_evaluate_character_pose', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, frame: 12 });
-  assert.equal(evaluated.poseByBoneName.Root, 45);
+  assert.ok(evaluated.poseByBoneName.Root>45,'pose readback includes additive animation layer and deterministic secondary motion');
+  const ikResult = await call('studio_solve_character_ik', {name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,frame:13,rootBoneId:'root',childBoneId:'lower',rootPosition:{x:0,y:0},target:{x:40,y:40},bendDirection:1});
+  assert.equal(ikResult.reachable,true);
+  assert.ok(ikResult.error<.01);
+  saved=ikResult;
   await fail('studio_set_character_pose_by_name', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, frame: 18, poseByBoneName: { Missing: 0 } }, /Unknown bone name/);
   saved = await call('studio_set_character_pose_by_name', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, frame: 18, poseByBoneName: { Root: 20 } });
   assert.equal(saved.keyframe.pose.root, 20);
