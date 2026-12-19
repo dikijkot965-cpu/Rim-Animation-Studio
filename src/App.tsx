@@ -51,7 +51,7 @@ export default function App(){
     const buffer=await context.decodeAudioData(bytes.buffer.slice(0));if(disposed)return;
     const clipStart=(clip.startFrame-1)/fps,playhead=(startFrame-1)/fps,clipEnd=clipStart+clip.durationFrames/fps;if(clipEnd<=playhead)continue;
     const offset=Math.max(0,playhead-clipStart),delay=Math.max(0,clipStart-playhead),remaining=Math.min(buffer.duration-offset,clip.durationFrames/fps-offset);if(remaining<=0)continue;
-    const source=context.createBufferSource(),gain=context.createGain();source.buffer=buffer;gain.gain.value=clip.gain;source.connect(gain);gain.connect(context.destination);source.start(baseTime+delay,offset,remaining);sources.push(source);
+    const source=context.createBufferSource(),gain=context.createGain();source.buffer=buffer;const clipDuration=Math.min(buffer.duration,clip.durationFrames/fps),fadeIn=Math.min((clip.fadeInFrames??0)/fps,clipDuration),fadeOut=Math.min((clip.fadeOutFrames??0)/fps,Math.max(0,clipDuration-fadeIn)),fadeOutAt=clipDuration-fadeOut,scheduledAt=baseTime+delay;const envelope=(time:number)=>clip.gain*(fadeIn>0&&time<fadeIn?time/fadeIn:1)*(fadeOut>0&&time>fadeOutAt?Math.max(0,(clipDuration-time)/fadeOut):1);gain.gain.setValueAtTime(envelope(offset),scheduledAt);if(fadeIn>offset)gain.gain.linearRampToValueAtTime(clip.gain,scheduledAt+fadeIn-offset);if(fadeOut>0){if(fadeOutAt>offset)gain.gain.setValueAtTime(clip.gain,scheduledAt+fadeOutAt-offset);gain.gain.linearRampToValueAtTime(0,scheduledAt+remaining);}source.connect(gain);gain.connect(context.destination);source.start(scheduledAt,offset,remaining);sources.push(source);
    }
   };
   void schedule().catch(error=>{if(!disposed)setNotice('Воспроизведение аудио: '+(error instanceof Error?error.message:String(error)))});
@@ -158,7 +158,7 @@ export default function App(){
   applyProject(next);setNotice(`Озвучка размещена на Timeline · кадр ${startFrame} · ${durationFrames} кадров`);
  };
  const moveAudioClip=(clipId:string,toFrame:number)=>patchScene(current=>({...current,audioClips:(current.audioClips??[]).map(clip=>clip.id===clipId?{...clip,startFrame:Math.max(1,Math.min(current.durationFrames-clip.durationFrames+1,toFrame))}:clip)}));
- const updateAudioClip=(clipId:string,patch:Partial<Pick<import('./core/types').AudioClip,'gain'|'muted'>>)=>patchScene(current=>({...current,audioClips:(current.audioClips??[]).map(clip=>clip.id===clipId?{...clip,...patch}:clip)}));
+ const updateAudioClip=(clipId:string,patch:Partial<Pick<import('./core/types').AudioClip,'gain'|'muted'|'fadeInFrames'|'fadeOutFrames'>>)=>patchScene(current=>({...current,audioClips:(current.audioClips??[]).map(clip=>clip.id===clipId?{...clip,...patch}:clip)}));
  const removeVoiceoverAudio=(assetId:string)=>{
   const current=projectRef.current,nextScenes=current.scenes.map(item=>item.id===sceneId?{...item,assetIds:(item.assetIds??[]).filter(id=>id!==assetId),audioClips:(item.audioClips??[]).filter(clip=>clip.assetId!==assetId)}:item);
   const stillReferenced=nextScenes.some(item=>(item.assetIds??[]).includes(assetId))||current.characters.some(item=>item.referenceAssetIds.includes(assetId));
