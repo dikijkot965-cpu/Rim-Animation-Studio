@@ -139,6 +139,8 @@ function capabilityFlags(registry) {
     footPlant: has('studio_solve_foot_plant'),
     batchVectorAuthoring: has('studio_batch_create_drawing_objects'),
     batchObjectTimeline: has('studio_batch_upsert_object_keyframes'),
+    batchVectorUpdates: has('studio_batch_update_drawing_objects'),
+    batchCameraTimeline: has('studio_batch_upsert_camera_keyframes'),
   };
 }
 
@@ -199,11 +201,13 @@ export const MCP_TOOLS = [
   { name: 'studio_create_drawing_object', description: 'Create a vector drawing cel in an unlocked layer. Optional inclusive frameStart/frameEnd bounds control its timeline exposure; omitted bounds preserve full-scene visibility.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, kind: { type: 'string', enum: ['rect','ellipse','path','image'] }, assetId: { type: 'string', minLength: 1, maxLength: 120 }, x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 0, maximum: 100000 }, height: { type: 'number', minimum: 0, maximum: 100000 }, stroke: { type: 'string', maxLength: 64 }, fill: { type: 'string', maxLength: 64 }, strokeWidth: { type: 'number', minimum: 0, maximum: 1000 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, frameStart: { type: 'integer', minimum: 1, maximum: 10800 }, frameEnd: { type: 'integer', minimum: 1, maximum: 10800 }, points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } } }, required: ['name','sceneId','layerId','expectedSha256','kind','x','y','width','height'], additionalProperties: false } },
   { name: 'studio_batch_create_drawing_objects', description: 'Create up to 128 vector drawing cels in one unlocked layer with one atomic project revision. Supports rect, ellipse, path and registered PNG image objects; invalid items reject the entire batch.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, objects: { type: 'array', minItems: 1, maxItems: 128, items: { type: 'object', properties: { kind: { type: 'string', enum: ['rect','ellipse','path','image'] }, assetId: { type: 'string', minLength: 1, maxLength: 120 }, x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 0, maximum: 100000 }, height: { type: 'number', minimum: 0, maximum: 100000 }, stroke: { type: 'string', maxLength: 64 }, fill: { type: 'string', maxLength: 64 }, strokeWidth: { type: 'number', minimum: 0, maximum: 1000 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, frameStart: { type: 'integer', minimum: 1, maximum: 10800 }, frameEnd: { type: 'integer', minimum: 1, maximum: 10800 }, points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } } }, required: ['kind','x','y','width','height'], additionalProperties: false } } }, required: ['name','sceneId','layerId','expectedSha256','objects'], additionalProperties: false } },
   { name: 'studio_update_drawing_object', description: 'Update geometry, style or inclusive timeline exposure bounds of one drawing cel in an unlocked layer.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, patch: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 0, maximum: 100000 }, height: { type: 'number', minimum: 0, maximum: 100000 }, stroke: { type: 'string', maxLength: 64 }, fill: { type: 'string', maxLength: 64 }, strokeWidth: { type: 'number', minimum: 0, maximum: 1000 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, frameStart: { type: 'integer', minimum: 1, maximum: 10800 }, frameEnd: { type: 'integer', minimum: 1, maximum: 10800 }, points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } } }, additionalProperties: false } }, required: ['name','sceneId','layerId','objectId','expectedSha256','patch'], additionalProperties: false } },
+  { name: 'studio_batch_update_drawing_objects', description: 'Apply up to 128 geometry/style/exposure patches to distinct vector objects in one unlocked layer with one atomic project revision. Rejects duplicate IDs and invalid patches as a whole.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, updates: { type: 'array', minItems: 1, maxItems: 128, items: { type: 'object', properties: { objectId: { type: 'string', minLength: 1 }, patch: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 0, maximum: 100000 }, height: { type: 'number', minimum: 0, maximum: 100000 }, stroke: { type: 'string', maxLength: 64 }, fill: { type: 'string', maxLength: 64 }, strokeWidth: { type: 'number', minimum: 0, maximum: 1000 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, frameStart: { type: 'integer', minimum: 1, maximum: 10800 }, frameEnd: { type: 'integer', minimum: 1, maximum: 10800 }, points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } } }, additionalProperties: false } }, required: ['objectId','patch'], additionalProperties: false } } }, required: ['name','sceneId','layerId','expectedSha256','updates'], additionalProperties: false } },
   { name: 'studio_upsert_object_keyframe', description: 'Create or replace one object transform keyframe with frame bounds and optimistic revision control.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: -100, maximum: 100 }, scaleY: { type: 'number', minimum: -100, maximum: 100 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','expectedSha256','frame','x','y','rotation','scaleX','scaleY','opacity'], additionalProperties: false } },
   { name: 'studio_batch_upsert_object_keyframes', description: 'Write up to 256 transform keyframes for one vector object in a single atomic revision. Existing frames are preserved unless replaceExisting=true; duplicate frames in the request are rejected.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, replaceExisting: { type: 'boolean' }, keyframes: { type: 'array', minItems: 1, maxItems: 256, items: { type: 'object', properties: { frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: -100, maximum: 100 }, scaleY: { type: 'number', minimum: -100, maximum: 100 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] } }, required: ['frame','x','y','rotation','scaleX','scaleY','opacity'], additionalProperties: false } } }, required: ['name','sceneId','layerId','objectId','expectedSha256','keyframes'], additionalProperties: false } },
   { name: 'studio_update_layer', description: 'Update layer name, visibility, lock state, opacity and z-order.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, patch: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 120 }, visible: { type: 'boolean' }, locked: { type: 'boolean' }, opacity: { type: 'number', minimum: 0, maximum: 1 }, zIndex: { type: 'number', minimum: -100000, maximum: 100000 } }, additionalProperties: false } }, required: ['name','sceneId','layerId','expectedSha256','patch'], additionalProperties: false } },
   { name: 'studio_camera_follow', description: 'Create a camera track that follows one character across a bounded frame range. Samples range endpoints and every character transform key in range; requires explicit permission to replace existing camera keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','startFrame','endFrame'], additionalProperties: false } },
   { name: 'studio_upsert_camera_keyframe', description: 'Create or replace one camera keyframe without disturbing neighboring keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','frame','x','y','zoom','rotation'], additionalProperties: false } },
+  { name: 'studio_batch_upsert_camera_keyframes', description: 'Create or replace up to 256 camera transform keyframes in one atomic revision. Existing frames are preserved unless replaceExisting=true; duplicate request frames are rejected.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, replaceExisting: { type: 'boolean' }, keyframes: { type: 'array', minItems: 1, maxItems: 256, items: { type: 'object', properties: { frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] } }, required: ['frame','x','y','zoom','rotation'], additionalProperties: false } } }, required: ['name','sceneId','expectedSha256','keyframes'], additionalProperties: false } },
   { name: 'studio_delete_drawing_object', description: 'Delete one drawing object from an unlocked layer.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','layerId','objectId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_enqueue_render', description: 'Queue an MP4 render from already uploaded PNG frames in the authenticated account namespace. A running distributed worker is required to process it.', inputSchema: { type: 'object', properties: { projectId: { type: 'string' }, sceneId: { type: 'string' }, idempotencyKey: { type: 'string' }, inputPrefix: { type: 'string' }, outputPrefix: { type: 'string' }, width: { type: 'integer', minimum: 16, maximum: 3840 }, height: { type: 'integer', minimum: 16, maximum: 2160 }, fps: { type: 'integer', minimum: 1, maximum: 60 }, frameCount: { type: 'integer', minimum: 1, maximum: 10800 }, priority: { type: 'integer', minimum: -1000, maximum: 1000 }, maxAttempts: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['projectId','sceneId','idempotencyKey','inputPrefix','outputPrefix','width','height','fps','frameCount'], additionalProperties: false } },
   { name: 'studio_get_render_job', description: 'Get status and result for a render job owned by the authenticated account.', inputSchema: { type: 'object', properties: { jobId: { type: 'string' } }, required: ['jobId'], additionalProperties: false } },
@@ -404,7 +408,7 @@ async function callTool(client, userId, name, args) {
   validateArgs(definition, args);
   switch (name) {
     case 'studio_capabilities':
-      return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(MCP_TOOLS), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','starter-projects','batch-vector-authoring','batch-object-timeline'] };
+      return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(MCP_TOOLS), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','starter-projects','batch-vector-authoring','batch-object-timeline','batch-vector-updates','batch-camera-timeline'] };
     case 'studio_project_summary': {
       const current = await currentProject(client, userId, args.name);
       if (!current) throw new Error('Project not found');
@@ -1046,6 +1050,39 @@ async function callTool(client, userId, name, args) {
         layer.objects[layer.objects.findIndex(item => item.id === object.id)] = next; projectSchema.parse(project);
         return { sceneId: scene.id, layerId: layer.id, object: next };
       });
+    case 'studio_batch_update_drawing_objects':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        const layer = scene?.layers.find(item => item.id === args.layerId);
+        if (!scene || !layer) throw new Error('Scene or layer not found');
+        if (layer.locked) throw new Error('Target layer is locked');
+        const ids = new Set();
+        const allowed = new Set(['x','y','width','height','stroke','fill','strokeWidth','opacity','frameStart','frameEnd','points']);
+        const updated = args.updates.map((entry, index) => {
+          if (ids.has(entry.objectId)) throw new Error('Batch contains duplicate object IDs');
+          ids.add(entry.objectId);
+          const object = layer.objects.find(item => item.id === entry.objectId);
+          if (!object) throw new Error('Batch object ' + index + ': drawing object not found');
+          const patch = entry.patch;
+          if (!patch || !Object.keys(patch).length || Object.keys(patch).some(key => !allowed.has(key))) throw new Error('Batch object ' + index + ': unsupported or empty patch');
+          const next = { ...object };
+          for (const key of ['x','y','width','height','strokeWidth','opacity','frameStart','frameEnd']) if (patch[key] !== undefined) {
+            const limits = key === 'width' || key === 'height' ? [0,100000] : key === 'strokeWidth' ? [0,1000] : key === 'opacity' ? [0,1] : key === 'frameStart' || key === 'frameEnd' ? [1,scene.durationFrames] : [-100000,100000];
+            next[key] = finite(patch[key], 'Object ' + key, limits[0], limits[1]);
+          }
+          if (patch.stroke !== undefined) next.stroke = safeColor(patch.stroke, 'Object stroke');
+          if (patch.fill !== undefined) next.fill = safeColor(patch.fill, 'Object fill');
+          if ((next.frameStart ?? 1) > (next.frameEnd ?? scene.durationFrames)) throw new Error('Batch object ' + index + ': frameStart must not exceed frameEnd');
+          if (patch.points !== undefined) {
+            if (object.kind !== 'path' || !Array.isArray(patch.points) || patch.points.length < 2 || patch.points.length > 10000) throw new Error('Batch object ' + index + ': only paths accept 2 to 10,000 points');
+            next.points = patch.points.map(point => ({ x: finite(point.x, 'Path point x'), y: finite(point.y, 'Path point y') }));
+          }
+          return next;
+        });
+        for (const next of updated) layer.objects[layer.objects.findIndex(item => item.id === next.id)] = next;
+        projectSchema.parse(project);
+        return { sceneId: scene.id, layerId: layer.id, updatedCount: updated.length, objects: updated };
+      });
     case 'studio_upsert_object_keyframe':
       return await mutateProject(client, userId, args, project => {
         const scene = project.scenes.find(item => item.id === args.sceneId);
@@ -1142,6 +1179,34 @@ async function callTool(client, userId, name, args) {
         const keyframe = { id: previous?.id ?? crypto.randomUUID(), frame: args.frame, x: finite(args.x,'Camera x'), y: finite(args.y,'Camera y'), zoom: finite(args.zoom,'Camera zoom',0.1,8), rotation: finite(args.rotation,'Camera rotation',-360,360), ...((args.easing ?? previous?.easing) ? { easing: args.easing ?? previous.easing } : {}) };
         scene.camera = { ...camera, keyframes: [...keys.filter(key => key.frame !== args.frame), keyframe].sort((a,b) => a.frame-b.frame) };
         projectSchema.parse(project); return { sceneId: scene.id, keyframe };
+      });
+    case 'studio_batch_upsert_camera_keyframes':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        if (!scene) throw new Error('Scene not found');
+        const camera = scene.camera ?? { x: project.settings.width / 2, y: project.settings.height / 2, zoom: 1, rotation: 0 };
+        const existing = camera.keyframes ?? [];
+        if (new Set(existing.map(key => key.frame)).size !== existing.length) throw new Error('Existing camera keyframes contain duplicate frame positions');
+        const requestFrames = new Set();
+        for (const key of args.keyframes) {
+          if (key.frame > scene.durationFrames) throw new Error('Camera keyframe exceeds scene duration');
+          if (requestFrames.has(key.frame)) throw new Error('Batch contains duplicate camera keyframe frame positions');
+          requestFrames.add(key.frame);
+          if (existing.some(item => item.frame === key.frame) && args.replaceExisting !== true) throw new Error('A camera keyframe already exists; set replaceExisting=true to replace existing frames');
+        }
+        const nextCount = existing.length + args.keyframes.filter(key => !existing.some(item => item.frame === key.frame)).length;
+        if (nextCount > 1000) throw new Error('Camera keyframe limit would be exceeded by this batch');
+        const byFrame = new Map(existing.map(key => [key.frame, key]));
+        const written = args.keyframes.map(input => {
+          const previous = byFrame.get(input.frame);
+          const keyframe = { id: previous?.id ?? crypto.randomUUID(), frame: input.frame, x: finite(input.x, 'Camera x'), y: finite(input.y, 'Camera y'), zoom: finite(input.zoom, 'Camera zoom', 0.1, 8), rotation: finite(input.rotation, 'Camera rotation', -360, 360), ...((input.easing ?? previous?.easing) ? { easing: input.easing ?? previous.easing } : {}) };
+          byFrame.set(input.frame, keyframe);
+          return keyframe;
+        });
+        camera.keyframes = [...byFrame.values()].sort((a,b) => a.frame-b.frame);
+        scene.camera = camera;
+        projectSchema.parse(project);
+        return { sceneId: scene.id, writtenCount: written.length, totalKeyframes: camera.keyframes.length, keyframes: written };
       });
     case 'studio_delete_drawing_object':
       return await mutateProject(client, userId, args, project => {
