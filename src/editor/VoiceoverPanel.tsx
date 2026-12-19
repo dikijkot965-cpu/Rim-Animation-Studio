@@ -26,6 +26,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("Голосовая модель загружается только при первом синтезе и затем хранится локально.");
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
   const [error, setError] = useState("");
   const sceneAssets = useMemo(() => {
     const ids = new Set(scene.assetIds ?? []);
@@ -43,6 +44,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
         onProgress: setStatus,
       });
       const url = URL.createObjectURL(result.wav);
+      setPreviewBlob(result.wav);
       setPreviewUrl(current => { if (current) URL.revokeObjectURL(current); return url; });
       await onAddAudio(result.wav, text.trim());
       setStatus("Готово: " + result.durationSeconds.toFixed(1) + " с · " + Math.round(result.wav.size / 1024) + " KiB · добавлено в проект");
@@ -60,7 +62,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
       <button onClick={onClose} aria-label="Закрыть"><X size={18}/></button>
     </div>
     <div className="voiceover-body">
-      <div className="voiceover-engine-status"><span className="voiceover-status-dot"/><span>{status}</span></div>
+      <div className="voiceover-engine-status"><span className="voiceover-status-dot"/><span>{status} · позиция вставки: кадр {frame}</span></div>
       <label className="voiceover-field">Текст реплики
         <textarea value={text} onChange={event => setText(event.target.value)} rows={5} maxLength={1200} placeholder="Введите реплику персонажа на русском языке…"/>
         <small>{text.length} / 1 200 символов</small>
@@ -70,7 +72,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
       </label>
       <div className="voiceover-model-note"><Volume2 size={16}/><span>Руслан · мужской голос · Piper medium · модель около 63 MB. При первом запуске потребуется загрузить движок и голосовой пакет; после кеширования синтез работает без интернета.</span></div>
       {error && <div className="voiceover-error" role="alert">{error}</div>}
-      {previewUrl && <div className="voiceover-preview"><strong>Последняя реплика</strong><audio controls src={previewUrl}/><button onClick={() => downloadBlob(new Blob([], { type: "audio/wav" }), "voiceover.wav")} disabled>Скачать</button></div>}
+      {previewUrl && <div className="voiceover-preview"><strong>Последняя реплика</strong><audio controls src={previewUrl}/><button onClick={() => previewBlob && downloadBlob(previewBlob, "voiceover.wav")} disabled={!previewBlob}><Download size={14}/>Скачать WAV</button></div>}
       <button className="voiceover-generate" onClick={generate} disabled={busy || !text.trim()}>
         {busy ? <><LoaderCircle size={16} className="voiceover-spinner"/> Генерация…</> : <><AudioLines size={16}/> Сгенерировать и добавить в проект</>}
       </button>
@@ -78,7 +80,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
         <div className="voiceover-library-title">ОЗВУЧКА ТЕКУЩЕЙ СЦЕНЫ <small>{sceneAssets.length}</small></div>
         {sceneAssets.length === 0 && <p className="empty-hint">В этой сцене пока нет аудиореплик.</p>}
         {sceneAssets.map(asset => {
-          const url = URL.createObjectURL(assetBlob(asset));
+          const url = "data:audio/wav;base64," + asset.dataBase64;
           return <div className="voiceover-asset" key={asset.id}>
             <div><strong>{asset.name}</strong><small>{asset.bytes.toLocaleString("ru-RU")} байт · {asset.description.slice(0, 100)}</small></div>
             <audio controls src={url}/>
