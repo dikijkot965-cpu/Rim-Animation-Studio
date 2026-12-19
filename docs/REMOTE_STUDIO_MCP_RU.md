@@ -52,13 +52,14 @@ The server filters `tools/list` to the scopes granted to the client and checks t
 
 ## Remote tool surface
 
-The Supabase Edge Function currently publishes 55 tools. The OAuth scope registry is derived from this list, so new tools are surfaced without maintaining a second tool-name list:
+The Supabase Edge Function currently publishes 75 tools in source (verify the deployed registry fingerprint before assuming production has the same revision). The OAuth scope registry is derived from this list, so new tools are surfaced without maintaining a second tool-name list:
 
 - Registry discovery and fingerprint (`studio_capabilities`).
 - Project list, read, write, revision list and revision restore.
 - Scene and Character DNA read.
 - Video-export preflight.
 - Character DNA create/update and explicit lock/unlock.
+- Full Character DNA rig readback, including named parent/child hierarchy, depth and chain path, joint limits, attachment ratios, and computed rest/default world-space bone segments. Character timeline readback returns complete transform/pose tracks, animation layers and secondary-motion settings; range readback returns up to eight rendered PNG frames per call.
 - Character instance add/remove.
 - Character pose and transform keyframes.
 - Layer create/update.
@@ -72,7 +73,7 @@ The Supabase Edge Function currently publishes 55 tools. The OAuth scope registr
 - Direct cloud-scene MP4 render enqueue.
 - PNG-frame render enqueue, render-job status and cancellation.
 
-The local Node.js MCP server exposes 62 tools; 50 are shared with the cloud endpoint. Its 12 local-only tools are `studio_create_scene_from_plan`, `studio_render_scene_svg`, `studio_render_scene_to_mp4`, `render_job_download`, `render_queue_list`, `render_job_status`, `render_job_retry`, `render_job_cancel`, `render_worker_health`, `distributed_render_enqueue`, `distributed_render_status` and `distributed_render_cancel`. These depend on the local filesystem or local worker administration and are intentionally not mirrored by the stateless Edge Function. The cloud render-job equivalents are `studio_get_render_job`, `studio_cancel_render_job` and `studio_enqueue_render`; these use account-scoped Supabase queue records rather than the local queue. The cloud endpoint has five cloud-specific tools: `studio_validate_video_export`, `studio_enqueue_scene_render`, `studio_enqueue_render`, `studio_get_render_job` and `studio_cancel_render_job`. Remote project operations use owner-scoped Supabase storage and immutable revisions, remote production tasks use a private Supabase table with compare-and-swap transitions, and remote render jobs use the distributed queue. Do not treat machine-local filesystem tools as cloud capabilities.
+The local Node.js MCP server currently defines 81 tools in source; 69 are shared with the cloud endpoint. Its 12 local-only tools are `studio_create_scene_from_plan`, `studio_render_scene_svg`, `studio_render_scene_to_mp4`, `render_job_download`, `render_queue_list`, `render_job_status`, `render_job_retry`, `render_job_cancel`, `render_worker_health`, `distributed_render_enqueue`, `distributed_render_status` and `distributed_render_cancel`. These depend on the local filesystem or local worker administration and are intentionally not mirrored by the stateless Edge Function. The cloud render-job equivalents are `studio_get_render_job`, `studio_cancel_render_job` and `studio_enqueue_render`; these use account-scoped Supabase queue records rather than the local queue. The cloud endpoint has six cloud-specific tools: `studio_validate_video_export`, `studio_enqueue_scene_render`, `studio_enqueue_render`, `studio_get_render_job` and `studio_cancel_render_job`. Remote project operations use owner-scoped Supabase storage and immutable revisions, remote production tasks use a private Supabase table with compare-and-swap transitions, and remote render jobs use the distributed queue. Do not treat machine-local filesystem tools as cloud capabilities.
 
 ## Ownership, data integrity and secrets
 
@@ -145,3 +146,13 @@ The automated suite covers the MCP core, project ownership and revision contract
 
 
 IK coordinate contract: `rootPosition` and `target` are expressed in the character-local rig coordinate system. The editor converts scene-space target inputs through the inverse character transform (translation, rotation and scale) before solving. Foot Plant keeps the foot horizontal in scene space by compensating for the character's current rotation.
+
+
+## Character rig inspection contract
+
+Both local and remote MCP registries expose `studio_read_character_rig`. The response contains a flat bone catalogue for efficient lookup and a nested `hierarchy` tree for traversal. Each bone includes its parent name, child names and IDs, depth, root-to-bone name path, joint limits, attachment ratio, and two computed world-space transforms:
+
+- `restWorld`: skeleton rest geometry with local pose rotations set to zero.
+- `defaultWorld`: skeleton geometry using each bone's authored default rotation.
+
+Coordinates use the character-root as origin, +X right, +Y down and clockwise-positive degrees. The values describe the rig's local construction space; the scene instance transform and camera are separate. Use `studio_evaluate_character_pose` for the fully evaluated animated pose at a scene frame, and `studio_read_character_timeline` for its source tracks. The rig inspection is read-only and does not increment the Character DNA revision.
