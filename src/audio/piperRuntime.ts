@@ -112,7 +112,7 @@ async function cachedAsset(
     } finally {
       reader.releaseLock();
     }
-    blob = new Blob(chunks, { type: response.headers.get("content-type") ?? "application/octet-stream" });
+    blob = new Blob(chunks as unknown as BlobPart[], { type: response.headers.get("content-type") ?? "application/octet-stream" });
   } else {
     blob = await response.blob();
     progress?.("Загружено " + key + " · " + formatBytes(blob.size));
