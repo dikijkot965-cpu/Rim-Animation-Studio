@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { projectSchema } from "../src/core/projectSchema.mjs";
 import { splitSpeechText } from "../src/audio/speechText.mjs";
@@ -275,4 +276,15 @@ test("full mix respects muted and soloed buses and does not leak unassigned clip
     ],
   };
   assert.deepEqual(selectAudioClipsForExport(scene).map(clip => clip.id), ["voice"]);
+});
+
+test("Piper voice runtime exposes four Russian profiles and bounds model downloads", async () => {
+  const source = await readFile(new URL("../src/audio/piperRuntime.ts", import.meta.url), "utf8");
+  for (const id of ["ru_RU-ruslan-medium", "ru_RU-irina-medium", "ru_RU-dmitri-medium", "ru_RU-denis-medium"]) {
+    assert.ok(source.includes(id), "missing Piper voice profile " + id);
+  }
+  assert.ok(source.includes("72 * 1024 * 1024"), "model download limit must cover the published ONNX assets");
+  assert.ok(source.includes("32 * 1024"), "config download limit must cover voice JSON");
+  assert.ok(source.includes("previous?.session.release()"), "switching profiles must release the previous ONNX session");
+  assert.ok(source.includes(".json?download=true"), "each voice must load its matching JSON config");
 });
