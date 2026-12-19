@@ -128,6 +128,7 @@ try {
   ];
   assert.equal(interpolateKeyframes(characterTrack, 20).x, 20);
   assert.equal(interpolateKeyframes(characterTrack, Number.NaN).x, 0);
+  const characterFallback = { x: 8, y: 9, rotation: 0, scaleX: 1, scaleY: 1 };
   const easedCharacterTrack = [
     { id: 'ease-start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, easing: 'ease-in' },
     { id: 'ease-end', frame: 11, x: 20, y: 10, rotation: 0, scaleX: 1, scaleY: 1 },
@@ -144,7 +145,6 @@ try {
     ...characterTrack, { ...characterTrack[1], id: 'duplicate' },
   ], 5), /Duplicate animation keyframe/);
 
-  const characterFallback = { x: 8, y: 9, rotation: 0, scaleX: 1, scaleY: 1 };
   const characterInstance = { keyframes: characterTrack };
   for (const sampleFrame of [1, 5, 10.5, 20, Number.NaN]) {
     const browserTransform = interpolateKeyframes(characterTrack, sampleFrame);
