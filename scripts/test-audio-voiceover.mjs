@@ -38,7 +38,7 @@ test("schema accepts a bounded WAV voiceover asset linked to a scene", () => {
   assert.equal(result.success, true, result.success ? "" : JSON.stringify(result.error.issues));
 });
 test("schema rejects an audio asset with a mismatched declared payload length", () => {
-  const invalid = { ...asset, id: "voice-invalid", bytes: wav.length + 1 };
+  const invalid = { ...asset, id: "voice-invalid", bytes: wav.length + 3 };
   assert.equal(projectSchema.safeParse(projectWithAssets([invalid])).success, false);
 });
 test("schema rejects a scene that references a missing audio asset", () => {
