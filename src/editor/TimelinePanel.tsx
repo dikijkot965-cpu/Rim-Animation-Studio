@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Scene } from '../core/types';
+import type { Scene, StudioAsset } from '../core/types';
 import { frameFromTimelinePosition, getTimelineVirtualWindow, getTimelineViewportState, stepTimelineFrame } from '../animation/timeline';
 
 type Props = {
   scene: Scene;
+  audioAssets: Pick<StudioAsset, 'id' | 'name'>[];
   frame: number;
   selectedObjectId: string | null;
   selectedCharacterId: string | null;
@@ -91,7 +92,7 @@ function TrackRow({ label, markers, frame, duration, active, onSelect, onScrub, 
   </div>;
 }
 
-export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe, onSelectRasterCel, onMoveRasterCel, onMoveAnimationLayerKeyframe, onMoveAudioClip }: Props) {
+export function TimelinePanel({ scene, audioAssets, frame, selectedObjectId, selectedCharacterId, onFrameChange, onSelectObject, onSelectCharacter, onMoveObjectKeyframe, onMoveCharacterTransformKeyframe, onMoveCharacterPoseKeyframe, onMoveCameraKeyframe, onSelectRasterCel, onMoveRasterCel, onMoveAnimationLayerKeyframe, onMoveAudioClip }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 0 });
@@ -142,8 +143,9 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
       },
     ]);
     const animationLayerTracks:TrackDescriptor[]=scene.characters.flatMap(instance=>(instance.animationLayers??[]).map(layer=>({key:`animation-layer:${instance.id}:${layer.id}`,label:`${instance.name} / ${layer.name} (${layer.mode})`,markers:[...layer.transformKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer transform',track:'transform' as const})),...layer.poseKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer pose',track:'pose' as const}))],kind:'animation-layer' as const,instanceId:instance.id,characterId:instance.characterId,layerId:layer.id})));
+    const audioNames = new Map(audioAssets.map(asset => [asset.id, asset.name]));
     const audioTracks: TrackDescriptor[] = (scene.audioClips ?? []).map(clip => ({
-      key: `audio:${clip.id}`, label: `Озвучка / ${clip.id.slice(0, 8)}`,
+      key: `audio:${clip.id}`, label: `Озвучка / ${audioNames.get(clip.assetId) ?? clip.id.slice(0, 8)}`,
       markers: [{ id: clip.id, frame: clip.startFrame, label: 'Аудиоклип', durationFrames: clip.durationFrames }],
       kind: 'audio' as const,
     }));
@@ -154,7 +156,7 @@ export function TimelinePanel({ scene, frame, selectedObjectId, selectedCharacte
       kind: 'camera',
     }] : [];
     return [...objectTracks, ...rasterTracks, ...characterTracks, ...animationLayerTracks, ...cameraTracks, ...audioTracks];
-  }, [scene]);
+  }, [scene, audioAssets]);
   const virtualWindow = getTimelineVirtualWindow(tracks.length, scroll.top, scroll.height, 25, 8);
   const visibleTracks = tracks.slice(virtualWindow.start, virtualWindow.end);
 

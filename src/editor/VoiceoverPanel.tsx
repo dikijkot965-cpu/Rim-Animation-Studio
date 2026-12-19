@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AudioLines, Download, LoaderCircle, Trash2, Volume2, X } from "lucide-react";
-import type { RimProject, Scene, StudioAsset } from "../core/types";
+import type { AudioClip, RimProject, Scene, StudioAsset } from "../core/types";
 import { downloadBlob } from "../storage/projectStore";
 import { synthesizeRussianVoiceover } from "../audio/piperRuntime";
 
@@ -11,6 +11,7 @@ type Props = {
   onClose: () => void;
   onAddAudio: (blob: Blob, text: string) => Promise<void>;
   onRemoveAudio: (assetId: string) => void;
+  onUpdateAudioClip: (clipId: string, patch: Partial<Pick<AudioClip, "gain" | "muted">>) => void;
 };
 
 function assetBlob(asset: StudioAsset): Blob {
@@ -20,7 +21,7 @@ function assetBlob(asset: StudioAsset): Blob {
   return new Blob([bytes.buffer as ArrayBuffer], { type: asset.mimeType });
 }
 
-export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onRemoveAudio }: Props) {
+export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onRemoveAudio, onUpdateAudioClip }: Props) {
   const [text, setText] = useState("");
   const [lengthScale, setLengthScale] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -81,11 +82,16 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
         {sceneAssets.length === 0 && <p className="empty-hint">В этой сцене пока нет аудиореплик.</p>}
         {sceneAssets.map(asset => {
           const url = "data:audio/wav;base64," + asset.dataBase64;
+          const clip = scene.audioClips?.find(item => item.assetId === asset.id);
           return <div className="voiceover-asset" key={asset.id}>
-            <div><strong>{asset.name}</strong><small>{asset.bytes.toLocaleString("ru-RU")} байт · {asset.description.slice(0, 100)}</small></div>
+            <div><strong>{asset.name}</strong><small>{asset.bytes.toLocaleString("ru-RU")} байт · {clip ? `кадры ${clip.startFrame}–${clip.startFrame + clip.durationFrames - 1}` : "клип не размещён"} · {asset.description.slice(0, 70)}</small></div>
             <audio controls src={url}/>
             <button onClick={() => downloadBlob(assetBlob(asset), asset.name)} title="Скачать WAV"><Download size={14}/></button>
             <button onClick={() => onRemoveAudio(asset.id)} title="Удалить из проекта"><Trash2 size={14}/></button>
+            {clip && <div className="voiceover-clip-controls">
+              <label>Громкость · {Math.round(clip.gain * 100)}% <input aria-label="Громкость аудиоклипа" type="range" min="0" max="2" step="0.05" value={clip.gain} onChange={event => onUpdateAudioClip(clip.id, { gain: Number(event.target.value) })}/></label>
+              <label className="voiceover-mute"><input type="checkbox" checked={clip.muted ?? false} onChange={event => onUpdateAudioClip(clip.id, { muted: event.target.checked })}/> Без звука</label>
+            </div>}
           </div>;
         })}
       </div>
