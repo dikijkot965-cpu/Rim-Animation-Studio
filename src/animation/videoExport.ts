@@ -61,13 +61,14 @@ export function renderSceneFrame(
   height: number,
   frame: number,
   characters: CharacterDNA[] = [],
+  fps = 24,
 ): void {
   context.clearRect(0, 0, width, height);
   context.fillStyle = scene.background;
   context.fillRect(0, 0, width, height);
   context.save();
   applyCameraTransform(context, scene.camera, width, height, frame);
-  const evaluated = evaluateSceneFrame(scene, characters, frame, width, height);
+  const evaluated = evaluateSceneFrame(scene, characters, frame, width, height, fps);
   for (const item of evaluated.items) {
     if (item.kind === 'layer') {
       context.save();
@@ -118,7 +119,7 @@ export async function renderScenePngFrames(
   try {
     for (let frame = 1; frame <= scene.durationFrames; frame += 1) {
       throwIfAborted(signal);
-      renderSceneFrame(context, scene, width, height, frame, project.characters);
+      renderSceneFrame(context, scene, width, height, frame, project.characters, project.settings.fps);
       const png = await encode();
       throwIfAborted(signal);
       await onFrame(frame, png);
