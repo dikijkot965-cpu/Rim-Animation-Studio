@@ -22,7 +22,7 @@ export function resolveCamera(camera: CameraSettings | undefined, width: number,
 }
 
 type CameraEasing = KeyframeEasing;
-function ease(progress: number, easing: CameraEasing): number {
+function ease(progress: number, easing: CameraEasing | undefined): number {
   const t = Number.isFinite(progress) ? clamp(progress, 0, 1) : 0;
   return applyEasing(t,easing??'linear');
 }
