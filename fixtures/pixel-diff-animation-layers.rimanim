@@ -1369,6 +1369,31 @@
                   "easing": "cubic-bezier(0.42,0,0.58,1)"
                 }
               ]
+            },
+            {
+              "id": "cat-pose-only-override",
+              "name": "Pose-only override",
+              "mode": "override",
+              "weight": 0.35,
+              "enabled": true,
+              "transformKeyframes": [],
+              "poseKeyframes": [
+                {
+                  "id": "cat-pose-only-start",
+                  "frame": 1,
+                  "pose": {
+                    "hand-right": 0
+                  }
+                },
+                {
+                  "id": "cat-pose-only-end",
+                  "frame": 120,
+                  "pose": {
+                    "hand-right": 12
+                  },
+                  "easing": "cubic-bezier(0.25,0.1,0.25,1)"
+                }
+              ]
             }
           ],
           "secondaryMotion": [
