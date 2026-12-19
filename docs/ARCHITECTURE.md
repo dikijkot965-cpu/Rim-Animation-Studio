@@ -66,7 +66,7 @@ The worker reconciles durable manifests and stored PNG files after restart. An i
 - Character mesh and rig rendering do not yet have comprehensive cross-renderer visual fixtures.
 - Pixel-Diff has measured renderer differences; its current thresholds are regression guards, not proof of pixel identity. Preserve per-frame PNGs and metrics for diagnosis.
 - Cloud project sync is explicit/manual and currently limited to project revisions plus Character DNA referenced assets; it is not full media-library or background sync.
-- MCP and Render Worker containers have CI smoke coverage, but no externally deployed endpoint or ChatGPT-account connection is implied by those tests.
+- The Supabase studio-mcp Edge Function is deployed and its audio tool registry is live. This does not imply that a specific external ChatGPT account is connected. The separate public analysis edge and the Render Worker deployment remain independent release targets.
 - The v1 project schema has accumulated optional fields. Keep legacy compatibility and add explicit migrations before incompatible changes.
 
 ## Engineering rules
@@ -92,3 +92,13 @@ These are input/resource-safety limits, not target scene-size limits. They shoul
 ## Character mesh commit boundary
 
 All editor mesh mutations pass through `commitCharacterMeshEdit` before the new mesh is persisted. This boundary independently enforces Character Lock, validates the skeleton, bounds vertex/polygon/reference counts and coordinate magnitudes, and rejects structural mesh errors. Non-fatal topology warnings remain available during authoring so an artist can repair an unfinished contour. UI disabled states are not treated as the only integrity control.
+
+## Voiceover and audio rendering
+
+The editor's local speech path is Piper VITS through ONNX Runtime Web and the WASM phonemizer. Four Russian medium profiles are selected on demand; the browser keeps one inference session active and caches each downloaded model/config pair in IndexedDB. Voice profile IDs and source text are retained in audio asset metadata.
+
+The audio timeline is project data, not a separate sidecar: clips reference registered WAV assets and carry frame-based timing, source trim, gain, pan, fades and optional mixer routing. Track state includes mute/solo, gain/pan automation and a bounded FX rack. The project schema must preserve partial FX patches; otherwise normal editor updates would silently strip settings during validation.
+
+The remote studio-mcp function registers the audio tools from audioTools.mjs. Its write operations run through the same optimistic project revision boundary as other MCP mutations. The read-only status/timeline tools use studio:read; track/clip edits and WAV attachment require studio:write. Browser-local Piper inference is intentionally not exposed as a remote command; MCP imports a generated WAV and manages its project/timeline lifecycle.
+
+For distributed project rendering, audioExportNode.mjs mixes the immutable project snapshot to stereo PCM16 WAV before FFmpeg muxes AAC. The Node path currently covers clip/track gain, pan, mute/solo, gain/pan automation and fades. The browser OfflineAudioContext path additionally supports the EQ/compressor/delay/reverb rack; exact DSP parity between these paths is not claimed. Cloud audio is bounded to five minutes and 64 MiB per render.
