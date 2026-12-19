@@ -894,12 +894,13 @@ test('remote MCP voiceover and mixer tools complete an optimistic-concurrency au
   assert.equal(updatedTrack.track.effects.midHz, 2400);
   const attached = await call('studio_audio_attach_voiceover', {
     name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: updatedTrack.sha256,
-    assetName: 'Dialogue line 1', text: 'Здравствуйте. Это тестовая реплика.', wavBase64: wav.toString('base64'),
+    assetName: 'Dialogue line 1', text: 'Здравствуйте. Это тестовая реплика.', voiceId: 'ru_RU-irina-medium', wavBase64: wav.toString('base64'),
     startFrame: 3, trackId: track.track.id,
   });
   assert.equal(attached.clip.startFrame, 3);
   assert.equal(attached.clip.durationFrames, 1);
   assert.equal(attached.asset.mimeType, 'audio/wav');
+  assert.equal(attached.voiceId, 'ru_RU-irina-medium');
   const timeline = await call('studio_audio_read_timeline', { name: 'audio-mcp.rimanim', sceneId: 'scene-1' });
   assert.equal(timeline.clipCount, 1);
   assert.equal(timeline.clips[0].trackId, track.track.id);
@@ -930,6 +931,7 @@ test('remote MCP voiceover and mixer tools complete an optimistic-concurrency au
   assert.equal(removedClip.deletedClipId, attached.clip.id);
   const status = await call('studio_audio_voiceover_status');
   assert.equal(status.engine, 'Piper VITS + ONNX Runtime Web');
+  assert.equal(status.voices.length, 4);
   assert.equal(status.mcpCanSynthesize, false);
   assert.equal(status.mcpCanImportGeneratedWav, true);
   for (const name of ['studio_audio_voiceover_status','studio_audio_read_timeline','studio_audio_create_track','studio_audio_update_track','studio_audio_delete_track','studio_audio_create_clip','studio_audio_update_clip','studio_audio_delete_clip','studio_audio_batch_update_clips','studio_audio_attach_voiceover']) {
