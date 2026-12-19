@@ -204,8 +204,8 @@ async function loadVoiceSession(runtime: PiperRuntime, voiceId: RussianVoiceId, 
   const modelKey = voiceId + ".onnx";
   const configKey = voiceId + ".onnx.json";
   const pending = (async () => {
-    const modelBlob = await cachedAsset(modelKey, modelUrl, progress, 60 * 1024 * 1024);
-    const configBlob = await cachedAsset(configKey, configUrl, progress, 1024);
+    const modelBlob = await cachedAsset(modelKey, modelUrl, progress, 72 * 1024 * 1024);
+    const configBlob = await cachedAsset(configKey, configUrl, progress, 32 * 1024);
     const config = JSON.parse(await configBlob.text()) as PiperConfig;
     if (!config.phoneme_id_map || !config.espeak?.voice) throw new Error("Конфигурация голосовой модели повреждена");
     const sampleRate = config.audio?.sample_rate ?? 22050;
