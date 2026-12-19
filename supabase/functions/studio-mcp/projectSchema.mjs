@@ -2,7 +2,7 @@
 import { z } from 'zod';
 
 const pointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
-const objectKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), rotation: z.number().finite().min(-100_000).max(100_000), scaleX: z.number().finite().min(-100).max(100).refine(value => Math.abs(value) >= 0.01), scaleY: z.number().finite().min(-100).max(100).refine(value => Math.abs(value) >= 0.01), opacity: z.number().min(0).max(1), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
+const objectKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), rotation: z.number().finite().min(-100_000).max(100_000), scaleX: z.number().finite().min(-100).max(100).refine(value => Math.abs(value) >= 0.01), scaleY: z.number().finite().min(-100).max(100).refine(value => Math.abs(value) >= 0.01), opacity: z.number().min(0).max(1), easing: z.string().regex(/^(linear|ease-in|ease-out|ease-in-out|cubic-bezier\\(\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*\\))$/).optional() });
 const objectKeyframesSchema = z.array(objectKeyframeSchema).max(1000).superRefine((keys, context) => {
   const frames = new Set(); const ids = new Set();
   keys.forEach((key, index) => {
@@ -44,7 +44,7 @@ const rasterCelSchema = z.union([
   })
 ]);
 const layerSchema = z.object({ id: z.string().min(1), name: z.string(), visible: z.boolean(), locked: z.boolean(), opacity: z.number().min(0).max(1), objects: z.array(drawingObjectSchema), rasterCels: z.array(rasterCelSchema).max(10800).optional(), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
-const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), rotation: z.number().finite().min(-100_000).max(100_000), scaleX: z.number().finite().min(-100).max(100), scaleY: z.number().finite().min(-100).max(100), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
+const keyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), rotation: z.number().finite().min(-100_000).max(100_000), scaleX: z.number().finite().min(-100).max(100), scaleY: z.number().finite().min(-100).max(100), easing: z.string().regex(/^(linear|ease-in|ease-out|ease-in-out|cubic-bezier\\(\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*\\))$/).optional() });
 const characterKeyframesSchema = z.array(keyframeSchema).max(1000).superRefine((keys, context) => {
   const frames = new Set(); const ids = new Set();
   keys.forEach((key, index) => {
@@ -114,14 +114,14 @@ const poseKeyframeSchema = z.object({
   id: z.string().min(1).max(128),
   frame: z.number().int().positive(),
   pose: z.record(z.string().min(1).max(128), z.number().finite().min(-360_000).max(360_000)).refine(pose => Object.keys(pose).length <= 256, 'A pose keyframe cannot exceed 256 bone rotations'),
-  easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional(),
+  easing: z.string().regex(/^(linear|ease-in|ease-out|ease-in-out|cubic-bezier\\(\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*\\))$/).optional(),
 });
 const motionTransformKeyframeSchema = z.object({
   id: z.string().min(1), frame: z.number().int().positive(),
   dx: z.number().finite().min(-100_000).max(100_000), dy: z.number().finite().min(-100_000).max(100_000),
   rotation: z.number().finite().min(-360_000).max(360_000),
   scaleX: z.number().finite().min(0.01).max(100), scaleY: z.number().finite().min(0.01).max(100),
-  easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional(),
+  easing: z.string().regex(/^(linear|ease-in|ease-out|ease-in-out|cubic-bezier\\(\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*\\))$/).optional(),
 });
 const motionTransformKeyframesSchema = z.array(motionTransformKeyframeSchema).max(1000).superRefine((keys, context) => {
   const frames = new Set(); const ids = new Set();
@@ -218,8 +218,10 @@ const characterSchema = z.object({
     }));
   }
 });
-const sceneCharacterSchema = z.object({ id: z.string().min(1), characterId: z.string().min(1), name: z.string(), keyframes: characterKeyframesSchema, poseKeyframes: poseKeyframesSchema.optional(), zIndex: z.number().int().min(-100_000).max(100_000).optional() });
-const cameraKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360), easing: z.enum(['linear', 'ease-in', 'ease-out', 'ease-in-out']).optional() });
+const secondaryMotionSchema=z.object({type:z.enum(['breathing','idle','overlap']),amplitude:z.number().finite().min(0).max(20),frequency:z.number().finite().positive().max(8),phase:z.number().finite().min(-100000).max(100000).optional(),boneIds:z.array(z.string().min(1).max(128)).max(256).optional()}).strict();
+const animationLayerSchema=z.object({id:z.string().min(1).max(128),name:z.string().min(1).max(120),mode:z.enum(['override','additive']),weight:z.number().finite().min(0).max(1),enabled:z.boolean(),transformKeyframes:characterKeyframesSchema,poseKeyframes:poseKeyframesSchema}).strict().superRefine((layer,ctx)=>{const frames=new Set();layer.transformKeyframes.forEach((key,i)=>{if(frames.has(key.frame))ctx.addIssue({code:z.ZodIssueCode.custom,path:['transformKeyframes',i,'frame'],message:'Duplicate animation layer transform frame'});frames.add(key.frame);});});
+const sceneCharacterSchema=z.object({id:z.string().min(1),characterId:z.string().min(1),name:z.string(),keyframes:characterKeyframesSchema,poseKeyframes:poseKeyframesSchema.optional(),animationLayers:z.array(animationLayerSchema).max(32).optional(),secondaryMotion:z.array(secondaryMotionSchema).max(16).optional(),zIndex:z.number().int().min(-100_000).max(100_000).optional()}).superRefine((instance,ctx)=>{const ids=new Set();for(const [i,layer] of (instance.animationLayers??[]).entries()){if(ids.has(layer.id))ctx.addIssue({code:z.ZodIssueCode.custom,path:['animationLayers',i,'id'],message:'Animation layer IDs must be unique'});ids.add(layer.id);}});
+const cameraKeyframeSchema = z.object({ id: z.string().min(1), frame: z.number().int().positive(), x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360), easing: z.string().regex(/^(linear|ease-in|ease-out|ease-in-out|cubic-bezier\\(\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*,\\s*-?(?:\\d+\\.?\\d*|\\.\\d+)\\s*\\))$/).optional() });
 const cameraKeyframesSchema = z.array(cameraKeyframeSchema).max(1000).superRefine((keys, context) => { const frames = new Set(); const ids = new Set(); keys.forEach((key, index) => { if (frames.has(key.frame)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'frame'], message: `Duplicate camera keyframe frame: ${key.frame}` }); if (ids.has(key.id)) context.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'id'], message: `Duplicate camera keyframe id: ${key.id}` }); frames.add(key.frame); ids.add(key.id); }); });
 const cameraSchema = z.object({ x: z.number().finite().min(-100_000).max(100_000), y: z.number().finite().min(-100_000).max(100_000), zoom: z.number().finite().min(0.1).max(8), rotation: z.number().finite().min(-360).max(360), keyframes: cameraKeyframesSchema.optional() });
 const assetSchema = z.object({

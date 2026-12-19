@@ -1,5 +1,6 @@
 import { rasterLine, rasterPolygon } from './headlessRenderer.mjs';
 
+function cubicBezier(value,mode){const m=typeof mode==='string'&&/^cubic-bezier\\(\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*\\)$/.exec(mode);if(!m)return null;const [x1,y1,x2,y2]=m.slice(1).map(Number);if(![x1,y1,x2,y2].every(Number.isFinite)||x1<0||x1>1||x2<0||x2>1||Math.abs(y1)>10||Math.abs(y2)>10)throw new Error('Invalid cubic Bézier controls');const c=(t,a,b)=>3*(1-t)*(1-t)*t*a+3*(1-t)*t*t*b+t*t*t,s=(t,a,b)=>3*(1-t)*(1-t)*a+6*(1-t)*t*(b-a)+3*t*t*(1-b);let t=Math.max(0,Math.min(1,value));for(let i=0;i<8;i++){const e=c(t,x1,x2)-value,d=s(t,x1,x2);if(Math.abs(e)<1e-7||Math.abs(d)<1e-7)break;const n=t-e/d;if(n<0||n>1)break;t=n;}let lo=0,hi=1;for(let i=0;i<18;i++){const x=c(t,x1,x2);if(Math.abs(x-value)<1e-7)break;if(x<value)lo=t;else hi=t;t=(lo+hi)/2;}return c(t,y1,y2);}
 const RAD = Math.PI / 180;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const normalizeDegrees = value => {
@@ -87,6 +88,7 @@ function evaluateSkeleton(rig, rootPosition, pose = {}) {
   }
   return rig.bones.map(bone => transforms.get(bone.id));
 }
+export function evaluateSecondaryMotion(rig,basePose,frame,fps,settings=[]){if(!Number.isFinite(frame)||frame<1||!Number.isFinite(fps)||fps<=0||fps>120)throw new RangeError('Invalid secondary motion frame/FPS');if(!Array.isArray(settings)||settings.length>16)throw new RangeError('At most 16 secondary motion layers are supported');const result={...basePose},byId=new Map(rig.bones.map(b=>[b.id,b]));for(const s of settings){if(!['breathing','idle','overlap'].includes(s.type)||!Number.isFinite(s.amplitude)||s.amplitude<0||s.amplitude>20||!Number.isFinite(s.frequency)||s.frequency<=0||s.frequency>8)throw new RangeError('Invalid secondary motion settings');for(const id of s.boneIds?.length?s.boneIds:rig.bones.map(b=>b.id)){const bone=byId.get(id);if(!bone)throw new RangeError('Unknown secondary motion bone: '+id);let depth=0,parent=bone;while(parent.parentId){const next=byId.get(parent.parentId);if(!next)break;depth++;parent=next;}const gain=s.type==='breathing'?(id.includes('torso')||id.includes('chest')?1:id.includes('head')?.25:.12):s.type==='idle'?.45:1/(1+depth*.35),lag=s.type==='overlap'?depth*.22:0;result[id]=(result[id]??0)+Math.sin(((frame-1)/fps)*Math.PI*2*s.frequency+(s.phase??0)-lag)*s.amplitude*gain;}}for(const bone of rig.bones)result[bone.id]=Math.max(bone.minRotation,Math.min(bone.maxRotation,result[bone.id]??bone.rotation));return result;}
 export function evaluateCharacterPose(keyframes, frame) {
   if (!Number.isFinite(frame)) throw new TypeError('Character pose frame must be finite');
   if (keyframes === undefined || (Array.isArray(keyframes) && keyframes.length === 0)) return {};
@@ -105,7 +107,7 @@ export function evaluateCharacterPose(keyframes, frame) {
         throw new Error('Character pose keyframe contains an invalid bone identifier or rotation');
       }
     }
-    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) {
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing) && cubicBezier(.5,key.easing)===null) {
       throw new Error('Unsupported character pose keyframe easing');
     }
   }
@@ -118,10 +120,10 @@ export function evaluateCharacterPose(keyframes, frame) {
   const right = ordered[rightIndex];
   const progress = (frame - left.frame) / (right.frame - left.frame);
   const easing = left.easing ?? 'linear';
-  const t = easing === 'ease-in' ? progress * progress
+  const t = cubicBezier(progress,easing) ?? (easing === 'ease-in' ? progress * progress
     : easing === 'ease-out' ? 1 - (1 - progress) ** 2
       : easing === 'ease-in-out' ? progress < 0.5 ? 2 * progress * progress : 1 - ((-2 * progress + 2) ** 2) / 2
-        : progress;
+        : progress);
   const ids = new Set([...Object.keys(left.pose ?? {}), ...Object.keys(right.pose ?? {})]);
   const result = {};
   for (const id of ids) result[id] = (left.pose?.[id] ?? 0) + normalizeDegrees((right.pose?.[id] ?? 0) - (left.pose?.[id] ?? 0)) * t;

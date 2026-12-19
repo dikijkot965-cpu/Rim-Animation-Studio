@@ -4,6 +4,7 @@ import { renderCharacterRaster, evaluateCharacterPose } from './headlessCharacte
 import { compositeRasterCel } from '../../src/core/rasterCel.mjs';
 import { decodePngRgba } from '../../src/core/pngDecoder.mjs';
 
+function cubicBezier(value,mode){const m=typeof mode==='string'&&/^cubic-bezier\\(\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*\\)$/.exec(mode);if(!m)return null;const [x1,y1,x2,y2]=m.slice(1).map(Number);if(![x1,y1,x2,y2].every(Number.isFinite)||x1<0||x1>1||x2<0||x2>1||Math.abs(y1)>10||Math.abs(y2)>10)throw new Error('Invalid cubic Bézier controls');const c=(t,a,b)=>3*(1-t)*(1-t)*t*a+3*(1-t)*t*t*b+t*t*t,s=(t,a,b)=>3*(1-t)*(1-t)*a+6*(1-t)*t*(b-a)+3*t*t*(1-b);let t=Math.max(0,Math.min(1,value));for(let i=0;i<8;i++){const e=c(t,x1,x2)-value,d=s(t,x1,x2);if(Math.abs(e)<1e-7||Math.abs(d)<1e-7)break;const n=t-e/d;if(n<0||n>1)break;t=n;}let lo=0,hi=1;for(let i=0;i<18;i++){const x=c(t,x1,x2);if(Math.abs(x-value)<1e-7)break;if(x<value)lo=t;else hi=t;t=(lo+hi)/2;}return c(t,y1,y2);}
 const MAX_WIDTH = 3840;
 const MAX_HEIGHT = 2160;
 const MAX_PIXELS = MAX_WIDTH * MAX_HEIGHT;
@@ -78,7 +79,7 @@ export function evaluateObjectTransform(object, frame) {
     for (const field of ['x', 'y', 'rotation', 'opacity']) finite(key[field], 'Keyframe ' + field, field === 'opacity' ? 0 : -100000, field === 'opacity' ? 1 : 100000);
     finite(key.scaleX, 'Keyframe scaleX', Number.MIN_VALUE, 100);
     finite(key.scaleY, 'Keyframe scaleY', Number.MIN_VALUE, 100);
-    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) throw new Error('Unsupported keyframe easing');
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing) && cubicBezier(.5,key.easing)===null) throw new Error('Unsupported keyframe easing');
   }
   if (frame <= keys[0].frame) return { ...base, ...keys[0] };
   if (frame >= keys[keys.length - 1].frame) return { ...base, ...keys[keys.length - 1] };
@@ -87,10 +88,10 @@ export function evaluateObjectTransform(object, frame) {
   const right = keys[rightIndex];
   const raw = (frame - left.frame) / (right.frame - left.frame);
   const easing = left.easing ?? 'linear';
-  const t = easing === 'ease-in' ? raw * raw
+  const t = cubicBezier(raw,easing) ?? (easing === 'ease-in' ? raw * raw
     : easing === 'ease-out' ? 1 - (1 - raw) ** 2
       : easing === 'ease-in-out' ? raw < 0.5 ? 2 * raw * raw : 1 - ((-2 * raw + 2) ** 2) / 2
-        : raw;
+        : raw);
   const lerp = field => left[field] + (right[field] - left[field]) * t;
   let rotationDelta = (right.rotation - left.rotation) % 360;
   if (rotationDelta > 180) rotationDelta -= 360;
@@ -115,7 +116,7 @@ export function evaluateCharacterTransform(instance, frame, fallback) {
       const max = field.startsWith('scale') ? 100 : 100000;
       finite(key[field], 'Character keyframe ' + field, min, max);
     }
-    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing)) throw new Error('Unsupported character keyframe easing');
+    if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing) && cubicBezier(.5,key.easing)===null) throw new Error('Unsupported character keyframe easing');
   }
   if (!keys.length) return fallback;
   const ordered = [...keys].sort((a, b) => a.frame - b.frame);
@@ -128,10 +129,10 @@ export function evaluateCharacterTransform(instance, frame, fallback) {
   const left = ordered[rightIndex - 1], right = ordered[rightIndex];
   const raw = (at - left.frame) / (right.frame - left.frame);
   const easing = left.easing ?? 'linear';
-  const t = easing === 'ease-in' ? raw * raw
+  const t = cubicBezier(raw,easing) ?? (easing === 'ease-in' ? raw * raw
     : easing === 'ease-out' ? 1 - (1 - raw) ** 2
       : easing === 'ease-in-out' ? raw < 0.5 ? 2 * raw * raw : 1 - ((-2 * raw + 2) ** 2) / 2
-        : raw;
+        : raw);
   const lerp = field => left[field] + (right[field] - left[field]) * t;
   let delta = (right.rotation - left.rotation) % 360;
   if (delta > 180) delta -= 360;
@@ -549,7 +550,7 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
     if (!character?.skeleton) return;
     const fallback = { x: width * (0.32 + index * 0.24), y: height * 0.72, rotation: 0, scaleX: 1, scaleY: 1 };
     const transform = evaluateCharacterTransform(instance, frame, fallback);
-    items.push({ kind: 'character', instance, character, transform, pose: evaluateCharacterPose(instance.poseKeyframes, frame),
+    let layeredTransform={...transform},layeredPose=evaluateCharacterPose(instance.poseKeyframes,frame);for(const layer of instance.animationLayers??[]){if(!layer.enabled||layer.weight===0)continue;if(!Number.isFinite(layer.weight)||layer.weight<0||layer.weight>1)throw new Error('Animation layer weight must be in [0,1]');const sampled=evaluateCharacterTransform({keyframes:layer.transformKeyframes},frame,layeredTransform),w=layer.weight;if(layer.mode==='additive')layeredTransform={x:layeredTransform.x+sampled.x*w,y:layeredTransform.y+sampled.y*w,rotation:layeredTransform.rotation+sampled.rotation*w,scaleX:layeredTransform.scaleX*Math.pow(Math.max(.01,Math.abs(sampled.scaleX)),w),scaleY:layeredTransform.scaleY*Math.pow(Math.max(.01,Math.abs(sampled.scaleY)),w)};else{const mix=(a,b)=>a+(b-a)*w;layeredTransform={x:mix(layeredTransform.x,sampled.x),y:mix(layeredTransform.y,sampled.y),rotation:mix(layeredTransform.rotation,sampled.rotation),scaleX:mix(layeredTransform.scaleX,sampled.scaleX),scaleY:mix(layeredTransform.scaleY,sampled.scaleY)};}const p=evaluateCharacterPose(layer.poseKeyframes,frame);for(const [id,a] of Object.entries(p))layeredPose[id]=layer.mode==='additive'?(layeredPose[id]??0)+a*w:(layeredPose[id]??0)+(a-(layeredPose[id]??0))*w;}items.push({ kind: 'character', instance, character, transform:layeredTransform, pose:evaluateSecondaryMotion(character.skeleton,layeredPose,frame,24,instance.secondaryMotion??[]),
       z: instance.zIndex ?? (scene.layers?.length ?? 0) + index, order: (scene.layers?.length ?? 0) + index });
   });
   items.sort((a, b) => a.z - b.z || a.order - b.order);
