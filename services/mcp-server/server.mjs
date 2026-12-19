@@ -1513,6 +1513,17 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_delete_motion_clip',
   'studio_restore_project_revision',
   'studio_set_character_reference_asset',
+  // Keep every project-writing timeline/rig operation inside the same per-file
+  // optimistic-concurrency queue. These tools previously bypassed serialization,
+  // allowing simultaneous edits to read the same revision and overwrite each other.
+  'studio_batch_edit_character_timeline',
+  'studio_batch_edit_layer_timeline',
+  'studio_set_character_pose_by_name',
+  'studio_update_character_mesh',
+  'studio_upsert_animation_layer',
+  'studio_set_secondary_motion',
+  'studio_set_bezier_curve',
+  'studio_solve_character_ik',
 ]);
 const projectMutationQueues = new Map();
 
@@ -1718,6 +1729,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       catch (error) { process.stderr.write('RIM MCP protocol error: ' + (error instanceof Error ? error.message : String(error)) + '\n'); }
     }
   }
+}
+
+export function isProjectMutationTool(name) {
+  return PROJECT_MUTATION_TOOLS.has(name);
 }
 
 export { callTool, handle, tools, safeProjectPath, validateProject, isReadOnlyTool };
