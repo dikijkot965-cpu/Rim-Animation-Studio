@@ -52,42 +52,20 @@ function evaluateTrack(keysValue, frame, fallback, label) {
   return result;
 }
 
-function evaluatePose(character, instance, frame) {
-  const rig = character?.skeleton;
-  if (!rig?.bones?.length) return {};
-  const base = Object.fromEntries(rig.bones.map(bone => [bone.id, bone.rotation]));
-  const keys = instance.poseKeyframes ?? [];
-  if (!Array.isArray(keys) || keys.length > 1000) throw new RangeError('Character pose track must contain at most 1,000 keyframes');
-  const byId = new Map(rig.bones.map(bone => [bone.id, bone]));
-  const ordered = [...keys].sort((a, b) => a.frame - b.frame);
-  const seen = new Set();
-  for (const key of ordered) {
-    if (!key || !Number.isInteger(key.frame) || key.frame < 1 || seen.has(key.frame) || !key.pose || typeof key.pose !== 'object' || Array.isArray(key.pose)) {
-      throw new Error('Character pose keyframes must have unique positive integer frames and pose objects');
-    }
-    seen.add(key.frame);
-    ease(0.5, key.easing);
-    for (const [boneId, angle] of Object.entries(key.pose)) {
-      const bone = byId.get(boneId);
-      if (!bone) throw new Error('Pose keyframe references unknown skeleton bone: ' + boneId);
-      finite(angle, 'Pose rotation for ' + boneId);
-      if (angle < bone.minRotation || angle > bone.maxRotation) throw new Error('Pose keyframe rotation violates joint limits for bone: ' + boneId);
-    }
-  }
-  if (!ordered.length) return base;
-  if (frame <= ordered[0].frame) return { ...base, ...ordered[0].pose };
-  if (frame >= ordered.at(-1).frame) return { ...base, ...ordered.at(-1).pose };
-  const index = ordered.findIndex(key => key.frame >= frame);
-  const left = ordered[index - 1], right = ordered[index];
-  const raw = (frame - left.frame) / (right.frame - left.frame);
-  const t = ease(raw, left.easing);
-  const result = {};
-  for (const bone of rig.bones) {
-    const a = left.pose[bone.id] ?? bone.rotation;
-    const b = right.pose[bone.id] ?? bone.rotation;
-    result[bone.id] = a + angleDelta(a, b) * t;
-  }
-  return result;
+function evaluatePoseTrack(rig, keysValue, frame) {
+  const base=Object.fromEntries(rig.bones.map(bone=>[bone.id,bone.rotation])),keys=keysValue??[];
+  if(!Array.isArray(keys)||keys.length>1000)throw new RangeError('Character pose track must contain at most 1,000 keyframes');
+  const byId=new Map(rig.bones.map(bone=>[bone.id,bone])),ordered=[...keys].sort((a,b)=>a.frame-b.frame),seen=new Set();
+  for(const key of ordered){if(!key||!Number.isInteger(key.frame)||key.frame<1||seen.has(key.frame)||!key.pose||typeof key.pose!=='object'||Array.isArray(key.pose))throw new Error('Character pose keyframes must have unique positive integer frames and pose objects');seen.add(key.frame);ease(.5,key.easing);for(const [id,angle] of Object.entries(key.pose)){const bone=byId.get(id);if(!bone)throw new Error('Pose keyframe references unknown skeleton bone: '+id);finite(angle,'Pose rotation for '+id);if(angle<bone.minRotation||angle>bone.maxRotation)throw new Error('Pose keyframe rotation violates joint limits for bone: '+id);}}
+  if(!ordered.length)return base;if(frame<=ordered[0].frame)return{...base,...ordered[0].pose};if(frame>=ordered.at(-1).frame)return{...base,...ordered.at(-1).pose};
+  const i=ordered.findIndex(key=>key.frame>=frame),a=ordered[i-1],b=ordered[i],t=ease((frame-a.frame)/(b.frame-a.frame),a.easing),out={};
+  for(const bone of rig.bones){const x=a.pose[bone.id]??bone.rotation,y=b.pose[bone.id]??bone.rotation;out[bone.id]=x+angleDelta(x,y)*t;}return out;
+}
+function evaluatePose(character,instance,frame,fps) {
+ const rig=character?.skeleton;if(!rig?.bones?.length)return{};let pose=evaluatePoseTrack(rig,instance.poseKeyframes,frame);
+ for(const layer of instance.animationLayers??[]){if(!layer.enabled||layer.weight===0)continue;const sampled=evaluatePoseTrack(rig,layer.poseKeyframes,frame),w=layer.weight;for(const bone of rig.bones){const id=bone.id,value=sampled[id]??bone.rotation;pose[id]=layer.mode==='additive'?(pose[id]??bone.rotation)+value*w:(pose[id]??bone.rotation)+(value-(pose[id]??bone.rotation))*w;}}
+ for(const setting of instance.secondaryMotion??[]){if(!['breathing','idle','overlap'].includes(setting.type)||!Number.isFinite(setting.amplitude)||setting.amplitude<0||setting.amplitude>20||!Number.isFinite(setting.frequency)||setting.frequency<=0||setting.frequency>8)throw new Error('Invalid secondary motion setting');for(const id of setting.boneIds?.length?setting.boneIds:rig.bones.map(b=>b.id)){const bone=rig.bones.find(item=>item.id===id);if(!bone)throw new Error('Secondary motion references unknown bone: '+id);let depth=0,parent=bone;while(parent.parentId){parent=rig.bones.find(item=>item.id===parent.parentId);if(!parent)break;depth++;}const gain=setting.type==='breathing'?(id.includes('torso')||id.includes('chest')?1:id.includes('head')?.25:.12):setting.type==='idle'?.45:1/(1+depth*.35),lag=setting.type==='overlap'?depth*.22:0;pose[id]=(pose[id]??bone.rotation)+Math.sin(((frame-1)/fps)*Math.PI*2*setting.frequency+(setting.phase??0)-lag)*setting.amplitude*gain;}}
+ for(const bone of rig.bones)pose[bone.id]=Math.max(bone.minRotation,Math.min(bone.maxRotation,pose[bone.id]??bone.rotation));return pose;
 }
 
 function same(a, b) {
@@ -147,9 +125,11 @@ function frameState(project, scene, frame) {
       x: project.settings.width * (0.32 + index * 0.24), y: project.settings.height * 0.72,
       rotation: 0, scaleX: 1, scaleY: 1,
     }, 'Character transform track');
-    const poseByBoneId = evaluatePose(character, instance, frame);
-    const pose = Object.fromEntries((character.skeleton?.bones ?? []).map(bone => [bone.name, poseByBoneId[bone.id] ?? bone.rotation]));
-    characters.set(instance.id, { characterId: character.id, name: instance.name, zIndex: instance.zIndex ?? scene.layers.length + index, transform, pose });
+    let layeredTransform={...transform};
+    for(const animationLayer of instance.animationLayers??[]){if(!animationLayer.enabled||animationLayer.weight===0)continue;const sampled=evaluateTrack(animationLayer.transformKeyframes,frame,{x:0,y:0,rotation:0,scaleX:1,scaleY:1},'Animation layer transform track'),w=animationLayer.weight;if(animationLayer.mode==='additive')layeredTransform={x:layeredTransform.x+sampled.x*w,y:layeredTransform.y+sampled.y*w,rotation:layeredTransform.rotation+sampled.rotation*w,scaleX:layeredTransform.scaleX*Math.pow(Math.max(.01,Math.abs(sampled.scaleX)),w),scaleY:layeredTransform.scaleY*Math.pow(Math.max(.01,Math.abs(sampled.scaleY)),w)};else{const mix=(a,b)=>a+(b-a)*w;layeredTransform={x:mix(layeredTransform.x,sampled.x),y:mix(layeredTransform.y,sampled.y),rotation:mix(layeredTransform.rotation,sampled.rotation),scaleX:mix(layeredTransform.scaleX,sampled.scaleX),scaleY:mix(layeredTransform.scaleY,sampled.scaleY)};}}
+    const poseByBoneId=evaluatePose(character,instance,frame,project.settings.fps??24);
+    const pose=Object.fromEntries((character.skeleton?.bones??[]).map(bone=>[bone.name,poseByBoneId[bone.id]??bone.rotation]));
+    characters.set(instance.id,{characterId:character.id,name:instance.name,zIndex:instance.zIndex??scene.layers.length+index,transform:layeredTransform,pose});
   });
   const camera = scene.camera ?? { x: project.settings.width / 2, y: project.settings.height / 2, zoom: 1, rotation: 0 };
   const cameraTransform = evaluateTrack(camera.keyframes, frame, { x: camera.x, y: camera.y, zoom: camera.zoom, rotation: camera.rotation }, 'Camera track');
