@@ -42,7 +42,7 @@ function encodeStereoPcm16(left: Float32Array, right: Float32Array, sampleRate: 
 export async function exportSceneAudioWav(
   project: RimProject,
   sceneId: string,
-  options: { onProgress?: (message: string) => void; signal?: AbortSignal } = {},
+  options: { onProgress?: (message: string) => void; signal?: AbortSignal; trackId?: string } = {},
 ): Promise<Blob> {
   const scene = project.scenes.find(item => item.id === sceneId);
   if (!scene) throw new Error("Сцена не найдена");
@@ -50,6 +50,7 @@ export async function exportSceneAudioWav(
   const hasSoloTrack = tracks.some(track => track.solo);
   const clips = (scene.audioClips ?? []).filter(clip => {
     const track = tracks.find(candidate => candidate.id === clip.trackId);
+    if (options.trackId) return clip.trackId === options.trackId && !clip.muted;
     return !clip.muted && !track?.muted && (!hasSoloTrack || Boolean(track?.solo));
   });
   if (!clips.length) throw new Error("В сцене нет активных аудиоклипов для сведения");
