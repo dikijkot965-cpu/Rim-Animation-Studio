@@ -5,6 +5,7 @@ import type {
   SkeletonPoseKeyframe,
   SkeletonRig,
   SecondaryMotionSetting,
+  KeyframeEasing,
 } from '../core/types';
 import { applyEasing } from './interpolate';
 
@@ -354,7 +355,7 @@ export function interpolateSkeletonPose(
   from: SkeletonPose,
   to: SkeletonPose,
   progress: number,
-  easing: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out' = 'linear',
+  easing: KeyframeEasing = 'linear',
 ): SkeletonPose {
   const t = applyEasing(progress, easing);
   const ids = new Set([...Object.keys(from), ...Object.keys(to)]);
