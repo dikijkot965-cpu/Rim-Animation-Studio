@@ -27,6 +27,13 @@ declare global {
 
 const CACHE_DB = "rim-studio-offline-tts";
 const CACHE_STORE = "runtime-assets";
+const MAX_RUNTIME_ASSET_BYTES = 128 * 1024 * 1024;
+
+function formatBytes(bytes: number): string {
+  return bytes >= 1024 * 1024
+    ? (bytes / (1024 * 1024)).toFixed(1) + " MiB"
+    : (bytes / 1024).toFixed(0) + " KiB";
+}
 const MODEL_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx?download=true";
 const CONFIG_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx.json?download=true";
 const ASSETS = {
@@ -55,19 +62,63 @@ function openCache(): Promise<IDBDatabase> {
   return databasePromise;
 }
 
-async function cachedAsset(key: string, url: string, progress?: (message: string) => void): Promise<Blob> {
+async function cachedAsset(
+  key: string,
+  url: string,
+  progress?: (message: string) => void,
+  minimumBytes = 1,
+): Promise<Blob> {
   const db = await openCache();
   const cached = await new Promise<Blob | undefined>((resolve, reject) => {
     const request = db.transaction(CACHE_STORE, "readonly").objectStore(CACHE_STORE).get(key);
     request.onsuccess = () => resolve(request.result as Blob | undefined);
     request.onerror = () => reject(request.error);
   });
-  if (cached instanceof Blob && cached.size > 0) return cached;
+  if (cached instanceof Blob && cached.size >= minimumBytes && cached.size <= MAX_RUNTIME_ASSET_BYTES) return cached;
+  if (cached instanceof Blob) {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(CACHE_STORE, "readwrite");
+      transaction.objectStore(CACHE_STORE).delete(key);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  }
+
   progress?.("Загрузка компонента: " + key);
   const response = await fetch(url, { mode: "cors", credentials: "omit" });
   if (!response.ok) throw new Error("Не удалось загрузить " + key + ": HTTP " + response.status);
-  const blob = await response.blob();
-  if (!blob.size) throw new Error("Получен пустой файл " + key);
+  const declaredBytes = Number(response.headers.get("content-length")) || 0;
+  if (declaredBytes > MAX_RUNTIME_ASSET_BYTES) throw new Error("Файл " + key + " превышает безопасный лимит загрузки 128 MiB");
+
+  let blob: Blob;
+  if (response.body) {
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        received += value.byteLength;
+        if (received > MAX_RUNTIME_ASSET_BYTES) {
+          await reader.cancel();
+          throw new Error("Файл " + key + " превысил безопасный лимит загрузки 128 MiB");
+        }
+        chunks.push(value);
+        const total = declaredBytes || 0;
+        const suffix = total > 0 ? " / " + formatBytes(total) + " · " + Math.min(100, Math.round(received / total * 100)) + "%" : "";
+        progress?.("Загрузка " + key + " · " + formatBytes(received) + suffix);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    blob = new Blob(chunks, { type: response.headers.get("content-type") ?? "application/octet-stream" });
+  } else {
+    blob = await response.blob();
+    progress?.("Загружено " + key + " · " + formatBytes(blob.size));
+  }
+  if (blob.size < minimumBytes) throw new Error("Файл " + key + " неполный или повреждён: " + formatBytes(blob.size));
+  if (blob.size > MAX_RUNTIME_ASSET_BYTES) throw new Error("Файл " + key + " превышает безопасный лимит загрузки 128 MiB");
   await new Promise<void>((resolve, reject) => {
     const transaction = db.transaction(CACHE_STORE, "readwrite");
     transaction.objectStore(CACHE_STORE).put(blob, key);
@@ -172,9 +223,8 @@ export async function synthesizeRussianVoiceover(
   const progress = options.onProgress;
   progress?.("Подготовка локального движка Piper…");
   const runtime = await initializeRuntime(progress);
-  const modelBlob = await cachedAsset("ru_RU-ruslan-medium.onnx", MODEL_URL, progress);
-  const configBlob = await cachedAsset("ru_RU-ruslan-medium.onnx.json", CONFIG_URL, progress);
-  if (modelBlob.size < 1024 * 1024) throw new Error("Файл голосовой модели подозрительно мал");
+  const modelBlob = await cachedAsset("ru_RU-ruslan-medium.onnx", MODEL_URL, progress, 60 * 1024 * 1024);
+  const configBlob = await cachedAsset("ru_RU-ruslan-medium.onnx.json", CONFIG_URL, progress, 1024);
   const config = JSON.parse(await configBlob.text()) as PiperConfig;
   if (!config.phoneme_id_map || !config.espeak?.voice) throw new Error("Конфигурация голосовой модели повреждена");
   progress?.("Загрузка русской голосовой модели в память…");
