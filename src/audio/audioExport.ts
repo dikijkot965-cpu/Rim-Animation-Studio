@@ -1,4 +1,5 @@
 import type { RimProject } from "../core/types";
+import { scheduleAudioAutomation } from "./audioAutomation.mjs";
 
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
@@ -89,12 +90,14 @@ export async function exportSceneAudioWav(
     const source = context.createBufferSource();
     const panner = context.createStereoPanner();
     const gain = context.createGain();
+    const trackGain = context.createGain();
     const track = tracks.find(candidate => candidate.id === clip.trackId);
     source.buffer = decoded;
-    panner.pan.value = Math.max(-1, Math.min(1, (clip.pan ?? 0) + (track?.pan ?? 0)));
+    scheduleAudioAutomation(panner.pan, track?.panAutomation, track?.pan ?? 0, clip.startFrame, clip.startFrame + clip.durationFrames, clip.startFrame, startAt, project.settings.fps, clip.pan ?? 0, 1, -1, 1);
     const fadeIn = Math.min((clip.fadeInFrames ?? 0) / project.settings.fps, playableDuration);
     const fadeOut = Math.min((clip.fadeOutFrames ?? 0) / project.settings.fps, Math.max(0, playableDuration - fadeIn));
-    const clipGain = clip.gain * (track?.gain ?? 1);
+    const clipGain = clip.gain;
+    scheduleAudioAutomation(trackGain.gain, track?.gainAutomation, track?.gain ?? 1, clip.startFrame, clip.startFrame + clip.durationFrames, clip.startFrame, startAt, project.settings.fps, 0, 1, 0, 2);
     gain.gain.setValueAtTime(fadeIn > 0 ? 0 : clipGain, startAt);
     if (fadeIn > 0) gain.gain.linearRampToValueAtTime(clipGain, startAt + fadeIn);
     if (fadeOut > 0) {
@@ -104,7 +107,8 @@ export async function exportSceneAudioWav(
     }
     source.connect(panner);
     panner.connect(gain);
-    gain.connect(master);
+    gain.connect(trackGain);
+    trackGain.connect(master);
     source.start(startAt, sourceOffset, playableDuration);
   }
 
