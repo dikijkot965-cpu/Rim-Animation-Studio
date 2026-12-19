@@ -45,7 +45,7 @@ export default function App(){
  useEffect(()=>{
   if(!playing||typeof window.AudioContext==='undefined')return;
   let disposed=false;let context:AudioContext|undefined;const sources:AudioBufferSourceNode[]=[];const startFrame=frameRef.current;const fps=project.settings.fps;
-  const schedule=async()=>{context=new AudioContext();const baseTime=context.currentTime+0.04;
+  const schedule=async()=>{context=new AudioContext();await context.resume();const baseTime=context.currentTime+0.04;
    for(const clip of scene.audioClips??[]){if(clip.muted)continue;const asset=project.assets?.find(item=>item.id===clip.assetId&&item.mimeType==='audio/wav');if(!asset)continue;
     const binary=atob(asset.dataBase64);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
     const buffer=await context.decodeAudioData(bytes.buffer.slice(0));if(disposed)return;

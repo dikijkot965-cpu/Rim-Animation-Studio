@@ -64,3 +64,12 @@ test("schema rejects duplicate audio clip IDs in one scene", () => {
   const project = projectWithAssets([asset]); project.scenes[0].audioClips = [1, 2].map(startFrame => ({ id: "same-id", assetId: asset.id, startFrame, durationFrames: 24, gain: 1 }));
   assert.equal(projectSchema.safeParse(project).success, false);
 });
+
+test("schema rejects a scene audio clip with a missing asset reference", () => {
+  const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: "missing", startFrame: 1, durationFrames: 24, gain: 1 }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
+test("schema rejects audio clip gain outside the supported linear range", () => {
+  const project = projectWithAssets([asset]); project.scenes[0].audioClips = [{ id: "clip-1", assetId: asset.id, startFrame: 1, durationFrames: 24, gain: 2.1 }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
