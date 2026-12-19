@@ -39,7 +39,8 @@ const ASSETS = {
 } as const;
 
 let databasePromise: Promise<IDBDatabase> | undefined;
-let runtimePromise: Promise<{ ort: PiperOrt; phonemizer: PiperPhonemizer; urls: Record<string, string> }> | undefined;
+type PiperRuntime = { ort: PiperOrt; phonemizer: PiperPhonemizer; urls: Record<string, string>; getOutput: () => Array<Record<string, unknown>>; resetOutput: () => void };
+let runtimePromise: Promise<PiperRuntime> | undefined;
 
 function openCache(): Promise<IDBDatabase> {
   if (databasePromise) return databasePromise;
