@@ -29,6 +29,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Native full-frame RGBA8 raster cels with transparency, per-frame exposure, onion-skin display, pixel-region patching, brush/erase/flood-fill MCP tools, and visual frame readback
 - Versioned `.rimanim` JSON projects, Zod validation, IndexedDB persistence, import/export and PNG frame export
 - Browser WebM export (subject to browser/device limits)
+- Offline Russian Piper voiceover generation, local runtime/model cache, WAV preview and project-embedded audio assets (`docs/OFFLINE_VOICEOVER_RU.md`); timeline mixing and lip sync remain follow-up work
 
 ## Implemented production services
 
