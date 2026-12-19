@@ -228,6 +228,10 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_set_bezier_curve'));
   assert.ok(names.includes('studio_set_secondary_motion'));
   assert.ok(names.includes('studio_solve_character_ik'));
+  assert.ok(names.includes('studio_upsert_animation_layer'));
+  assert.ok(names.includes('studio_set_bezier_curve'));
+  assert.ok(names.includes('studio_set_secondary_motion'));
+  assert.ok(names.includes('studio_solve_character_ik'));
   assert.ok(names.includes('studio_upsert_character_transform_keyframe'));
   assert.ok(names.includes('studio_animate_transform'));
   assert.ok(names.includes('studio_camera_follow'));
@@ -615,6 +619,13 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   animationLayer = value('studio_set_secondary_motion', {name:'character.rimanim',sceneId:'scene-character',instanceId:'instance-kot',expectedSha256:animationLayer.sha256,settings:[{type:'idle',amplitude:1,frequency:.5,boneIds:['root']}]});
   assert.equal(animationLayer.secondaryMotion[0].type,'idle');
 
+  let animationLayer = value('studio_upsert_animation_layer', {name:'character.rimanim',sceneId:'scene-character',instanceId:'instance-kot',expectedSha256:pose.sha256,layer:{id:'layer-1',name:'Pose polish',mode:'additive',weight:.5,enabled:true,transformKeyframes:[{id:'layer-t',frame:12,x:0,y:0,rotation:0,scaleX:1,scaleY:1}],poseKeyframes:[{id:'layer-p',frame:12,pose:{root:5}}]}});
+  assert.equal(animationLayer.layerCount,1);
+  animationLayer = value('studio_set_bezier_curve', {name:'character.rimanim',sceneId:'scene-character',instanceId:'instance-kot',expectedSha256:animationLayer.sha256,track:'layer-transform',layerId:'layer-1',keyframeId:'layer-t',x1:.25,y1:.1,x2:.25,y2:1});
+  assert.equal(animationLayer.keyframe.easing,'cubic-bezier(0.25,0.1,0.25,1)');
+  animationLayer = value('studio_set_secondary_motion', {name:'character.rimanim',sceneId:'scene-character',instanceId:'instance-kot',expectedSha256:animationLayer.sha256,settings:[{type:'idle',amplitude:1,frequency:.5,boneIds:['root']}]});
+  assert.equal(animationLayer.secondaryMotion[0].type,'idle');
+
   const invalidBone = invoke('studio_upsert_character_pose_keyframe', {
     name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
     expectedSha256: pose.sha256, frame: 18, pose: { missing: 10 },
@@ -622,7 +633,7 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   assert.equal(invalidBone.isError, true);
   assert.match(invalidBone.content[0].text, /unknown skeleton bone/);
   saved = value('studio_set_character_lock', {
-    name: 'character.rimanim', characterId: character.id, expectedSha256: pose.sha256,
+    name: 'character.rimanim', characterId: character.id, expectedSha256: animationLayer.sha256,
     expectedLocked: false, locked: true,
   });
   const lockedPose = value('studio_upsert_character_pose_keyframe', {
