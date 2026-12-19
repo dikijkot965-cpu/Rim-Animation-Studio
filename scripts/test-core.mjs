@@ -13,6 +13,8 @@ try {
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   copyFileSync(join(root, 'src/core/projectSchema.mjs'), join(out, 'core/projectSchema.mjs'));
   const { createProject } = await import(`file://${join(out, 'core/types.js')}`);
+  const schemaModule = await import(`file://${join(out, 'core/projectSchema.mjs')}`);
+  const { projectSchema } = schemaModule;
   const { createStarterCharacterProject } = await import(`file://${join(out, 'core/starterProjects.js')}`);
   const starter = createStarterCharacterProject();
   assert.equal(projectSchema.safeParse(starter).success, true, 'starter project must satisfy the production .rimanim schema');
@@ -58,7 +60,6 @@ try {
   ]);
   assert.deepEqual(painterItems.map(item => item.id), ['back-layer', 'middle-layer', 'tie-earlier', 'tie-later', 'front-character'],
     'shared compositor ordering respects z-index and stable source order for both painting and hit-testing');
-  const schemaModule = await import(`file://${join(out, 'core/projectSchema.mjs')}`);
   const celProject = createProject('Frame-by-frame exposure');
   const celScene = celProject.scenes[0];
   celScene.durationFrames = 6;
@@ -87,7 +88,6 @@ try {
   legacyCelProject.scenes[0].layers[0].objects.push({ ...celObject, id: 'legacy-cel', frameStart: undefined, frameEnd: undefined });
   assert.equal(schemaModule.projectSchema.safeParse(legacyCelProject).success, true, 'legacy drawing objects without exposure metadata remain valid');
   const { setSceneLayerZIndex, setSceneCharacterZIndex } = await import(`file://${join(out, 'core/projectMutations.js')}`);
-  const { projectSchema } = await import(`file://${join(out, 'core/projectSchema.mjs')}`);
   const firstCartoonFixture = JSON.parse(readFileSync(join(root, 'fixtures/first-test-cartoon.rimanim'), 'utf8'));
   assert.equal(projectSchema.safeParse(firstCartoonFixture).success, true, 'first test cartoon fixture passes the current schema-v1 project validator');
   const highResolutionFixture = JSON.parse(readFileSync(join(root, 'fixtures/pixel-diff-1920x1080.rimanim'), 'utf8'));
