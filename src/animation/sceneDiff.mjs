@@ -98,7 +98,8 @@ function numericChanges(before, after, angular = false) {
   for (const key of new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])) {
     const a = before?.[key], b = after?.[key];
     if (typeof a === 'number' && typeof b === 'number') {
-      if (Math.abs(a - b) > EPSILON) changes[key] = { before: a, after: b, delta: b - a };
+      const delta = angular || key === 'rotation' ? angleDelta(a, b) : b - a;
+      if (Math.abs(delta) > EPSILON) changes[key] = { before: a, after: b, delta };
     } else if (!same(a, b)) changes[key] = { before: a ?? null, after: b ?? null };
   }
   return changes;
