@@ -144,8 +144,9 @@ export function TimelinePanel({ scene, audioAssets, frame, selectedObjectId, sel
     ]);
     const animationLayerTracks:TrackDescriptor[]=scene.characters.flatMap(instance=>(instance.animationLayers??[]).map(layer=>({key:`animation-layer:${instance.id}:${layer.id}`,label:`${instance.name} / ${layer.name} (${layer.mode})`,markers:[...layer.transformKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer transform',track:'transform' as const})),...layer.poseKeyframes.map(key=>({id:key.id,frame:key.frame,label:'Layer pose',track:'pose' as const}))],kind:'animation-layer' as const,instanceId:instance.id,characterId:instance.characterId,layerId:layer.id})));
     const audioNames = new Map(audioAssets.map(asset => [asset.id, asset.name]));
+    const mixerTrackNames = new Map((scene.audioTracks ?? []).map(track => [track.id, track.name]));
     const audioTracks: TrackDescriptor[] = (scene.audioClips ?? []).map(clip => ({
-      key: `audio:${clip.id}`, label: `Озвучка / ${audioNames.get(clip.assetId) ?? clip.id.slice(0, 8)}`,
+      key: `audio:${clip.id}`, label: `${mixerTrackNames.get(clip.trackId ?? '') ?? 'Без шины'} / ${audioNames.get(clip.assetId) ?? clip.id.slice(0, 8)}`,
       markers: [{ id: clip.id, frame: clip.startFrame, label: 'Аудиоклип', durationFrames: clip.durationFrames }],
       kind: 'audio' as const,
     }));
