@@ -407,22 +407,22 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(state.renderJobs[0].payload.outputPrefix, userId + '/edge-mcp-project/scene-1/renders');
   assert.equal(JSON.parse(state.renderJobs[0].payload.sourceProjectRaw).id, 'edge-mcp-project');
   const idempotentRender = await call('studio_enqueue_scene_render', {
-    name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: cameraKey.sha256,
+    name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: batchCameraKeys.sha256,
     idempotencyKey: 'first-video-1',
   });
   assert.equal(idempotentRender.idempotent, true);
   const layerUpdate = await call('studio_update_layer', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
-    expectedSha256: cameraKey.sha256, patch: { opacity: 0.8 },
+    expectedSha256: batchCameraKeys.sha256, patch: { opacity: 0.8 },
   });
   assert.equal(layerUpdate.layer.opacity, 0.8);
   const layerObjectKey = await call('studio_upsert_object_keyframe', { name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id, objectId: objectResult.object.id, expectedSha256: layerUpdate.sha256, frame: 12, x: 120, y: 80, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1, replaceExisting: true });
   const layerTimeline = await call('studio_read_layer_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id });
-  assert.equal(layerTimeline.objectCount, 1);
-  assert.deepEqual(layerTimeline.objects[0].keyframes.map(key => key.frame), [12]);
+  assert.equal(layerTimeline.objectCount, 3);
+  assert.deepEqual(layerTimeline.objects.find(item => item.id === objectResult.object.id).keyframes.map(key => key.frame), [12, 16, 20]);
   const objectTimelineEdit = await call('studio_batch_edit_layer_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id, objectId: objectResult.object.id, expectedSha256: layerObjectKey.sha256, operation: 'copy', fromFrame: 12, toFrame: 12, targetFrame: 18 });
   assert.equal(objectTimelineEdit.trackResult.inserted, 1);
-  assert.deepEqual(objectTimelineEdit.trackResult.keys.map(key => key.frame), [12, 18]);
+  assert.deepEqual(objectTimelineEdit.trackResult.keys.map(key => key.frame), [12, 16, 18, 20]);
   const deletedObject = await call('studio_delete_drawing_object', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
     objectId: objectResult.object.id, expectedSha256: objectTimelineEdit.sha256,
