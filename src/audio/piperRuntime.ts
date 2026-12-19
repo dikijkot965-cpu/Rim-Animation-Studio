@@ -94,14 +94,14 @@ async function scriptFromBlob(blob: Blob): Promise<void> {
   }
 }
 
-async function initializeRuntime(progress?: (message: string) => void) {
+async function initializeRuntime(progress?: (message: string) => void): Promise<PiperRuntime> {
   if (runtimePromise) return runtimePromise;
   runtimePromise = (async () => {
     const keys = Object.keys(ASSETS) as Array<keyof typeof ASSETS>;
-    const blobs = await Promise.all(keys.map(key => cachedAsset(key, ASSETS[key], progress)));
     const urls: Record<string, string> = {};
-    keys.forEach((key, index) => { urls[key] = URL.createObjectURL(blobs[index]); });
     try {
+      const blobs = await Promise.all(keys.map(key => cachedAsset(key, ASSETS[key], progress)));
+      keys.forEach((key, index) => { urls[key] = URL.createObjectURL(blobs[index]); });
       if (!window.ort) await scriptFromBlob(blobs[keys.indexOf("ortScript")]);
       if (!window.createPiperPhonemize) await scriptFromBlob(blobs[keys.indexOf("phonemizerScript")]);
       const ort = window.ort;
