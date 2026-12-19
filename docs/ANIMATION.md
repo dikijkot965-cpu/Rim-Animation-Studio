@@ -123,3 +123,8 @@ Animation layers are stored per character instance and evaluated in order. `over
 
 
 `studio_solve_foot_plant` is available alongside two-bone IK authoring. The editor's rig panel exposes target coordinates, chain selection, bend direction and a separate Foot Plant action. Foot planting constrains the foot bone to a horizontal world-space endpoint and reports the residual error; joint limits remain authoritative.
+
+
+### Editor controls
+
+The character inspector exposes layer creation, rename, reorder, enable/disable, Override/Additive mode, weight, transform and per-bone pose keyframes, value editing, and deletion at the current frame. The Timeline can move layer keys with collision protection. Cubic Bézier keys expose editable x1/y1/x2/y2 controls in the inspector. Secondary-motion controls expose type, amplitude, frequency, phase and optional bone IDs. IK target inputs are scene-space; the editor inverse-transforms them into character-local rig coordinates, including rotation and non-uniform scale. Foot Plant compensates the local foot angle so the planted foot remains horizontal in scene space.
