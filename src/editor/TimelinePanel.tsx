@@ -25,7 +25,7 @@ type Props = {
 type Marker = { id: string; frame: number; label: string; track?: 'transform' | 'pose' | 'gain' | 'pan'; durationFrames?: number };
 type TrackDescriptor = {
   key: string; label: string; markers: Marker[];
-  kind: 'object' | 'character-transform' | 'character-pose' | 'animation-layer' | 'camera' | 'raster' | 'audio';
+  kind: 'object' | 'character-transform' | 'character-pose' | 'animation-layer' | 'camera' | 'raster' | 'audio' | 'audio-automation';
   objectId?: string; instanceId?: string; characterId?: string; layerId?: string; audioTrackId?: string;
 };
 
@@ -202,7 +202,7 @@ export function TimelinePanel({ scene, audioAssets, frame, selectedObjectId, sel
         if (track.kind === 'object' && track.objectId) onMoveObjectKeyframe(track.objectId, marker.frame, toFrame);
         else if (track.kind === 'character-transform' && track.instanceId) onMoveCharacterTransformKeyframe(track.instanceId, marker.frame, toFrame);
         else if (track.kind === 'character-pose' && track.instanceId) onMoveCharacterPoseKeyframe(track.instanceId, marker.frame, toFrame);
-        else if (track.kind === 'animation-layer' && track.instanceId && track.layerId && marker.track) onMoveAnimationLayerKeyframe(track.instanceId,track.layerId,marker.track,marker.id,marker.frame,toFrame);
+        else if (track.kind === 'animation-layer' && track.instanceId && track.layerId && (marker.track === 'transform' || marker.track === 'pose')) onMoveAnimationLayerKeyframe(track.instanceId,track.layerId,marker.track,marker.id,marker.frame,toFrame);
         else if (track.kind === 'camera') onMoveCameraKeyframe(marker.frame, toFrame);
         else if (track.kind === 'raster' && track.layerId) onMoveRasterCel(track.layerId, marker.frame, toFrame);
         else if (track.kind === 'audio') onMoveAudioClip(marker.id, toFrame);
