@@ -549,6 +549,8 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
     appearance: { hair: 'dark', eyes: 'green', clothing: 'hoodie', accessories: [] },
     skeleton: { rootBoneId: 'root', bones: [
       { id: 'root', name: 'Root', parentId: null, length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
+      { id: 'lower', name: 'Lower', parentId: 'root', length: 40, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
+      { id: 'foot', name: 'Foot', parentId: 'lower', length: 10, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
     ] },
   };
   const project = validProject({
