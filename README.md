@@ -10,6 +10,9 @@ A modular 2D animation production environment built with React, TypeScript, Canv
 - [Audio Studio capabilities and limits](docs/AUDIO_STUDIO.md)
 - [Offline Russian voiceover](docs/OFFLINE_VOICEOVER_RU.md)
 - [Audio Studio and MCP mixer](docs/AUDIO_STUDIO.md)
+- [Rendering pipeline](docs/RENDERING.md)
+- [Testing guide](docs/TESTING.md)
+- [Changelog](CHANGELOG.md)
 
 ## Live application
 
