@@ -108,7 +108,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 75);
+  assert.equal(MCP_TOOLS.length, 77);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
@@ -123,6 +123,8 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_get_frames'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_create_starter_project'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_update_character_mesh'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_batch_create_drawing_objects'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_batch_upsert_object_keyframes'));
   assert.notEqual(getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), getMcpRegistryVersion(MCP_TOOLS.slice(1), '0.5.0'), 'registry fingerprint must change when a tool is added');
   const initialized = await handleMcpMessage(null, 'user-1', { jsonrpc: '2.0', id: 2, method: 'initialize', params: {} });
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
@@ -287,9 +289,23 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   });
   assert.equal(objectResult.object.frameStart, 3, 'remote MCP must expose the first drawing exposure frame');
   assert.equal(objectResult.object.frameEnd, 8, 'remote MCP must expose the last drawing exposure frame');
+  const batchObjects = await call('studio_batch_create_drawing_objects', {
+    name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id, expectedSha256: objectResult.sha256,
+    objects: [
+      { kind: 'ellipse', x: 180, y: 30, width: 40, height: 40, fill: '#00aa88', opacity: 0.9 },
+      { kind: 'path', x: 0, y: 0, width: 40, height: 40, stroke: '#222222', fill: 'transparent', points: [{ x: 0, y: 0 }, { x: 20, y: 40 }, { x: 40, y: 0 }] },
+    ],
+  });
+  assert.equal(batchObjects.createdCount, 2);
+  assert.equal(new Set(batchObjects.objects.map(item => item.id)).size, 2);
+  assert.equal(batchObjects.objects[1].points.length, 3);
+  await fail('studio_batch_create_drawing_objects', {
+    name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id, expectedSha256: batchObjects.sha256,
+    objects: [{ kind: 'rect', x: 0, y: 0, width: 10, height: 10, frameStart: 20, frameEnd: 2 }],
+  }, /frameStart must not exceed frameEnd/);
   const objectUpdate = await call('studio_update_drawing_object', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
-    objectId: objectResult.object.id, expectedSha256: objectResult.sha256, patch: { fill: '#ff0000', frameStart: 2, frameEnd: 20 },
+    objectId: objectResult.object.id, expectedSha256: batchObjects.sha256, patch: { fill: '#ff0000', frameStart: 2, frameEnd: 20 },
   });
   assert.equal(objectUpdate.object.fill, '#ff0000');
   assert.equal(objectUpdate.object.frameStart, 2, 'remote MCP can move the start of a drawing exposure');
@@ -302,8 +318,27 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   });
   assert.equal(objectKey.keyframe.frame, 12);
   assert.equal(objectKey.keyframe.scaleX, -1, 'remote MCP supports mirrored vector-object keyframes');
+  const batchObjectKeys = await call('studio_batch_upsert_object_keyframes', {
+    name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id, objectId: objectResult.object.id,
+    expectedSha256: objectKey.sha256,
+    keyframes: [
+      { frame: 16, x: 140, y: 90, rotation: 30, scaleX: 1, scaleY: 1, opacity: 1, easing: 'ease-in-out' },
+      { frame: 20, x: 180, y: 100, rotation: 0, scaleX: 1, scaleY: 1, opacity: 0.8 },
+    ],
+  });
+  assert.equal(batchObjectKeys.writtenCount, 2);
+  assert.equal(batchObjectKeys.totalKeyframes, 3);
+  assert.deepEqual(batchObjectKeys.keyframes.map(item => item.frame), [16, 20]);
+  await fail('studio_batch_upsert_object_keyframes', {
+    name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id, objectId: objectResult.object.id,
+    expectedSha256: batchObjectKeys.sha256,
+    keyframes: [
+      { frame: 22, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+      { frame: 22, x: 1, y: 1, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
+    ],
+  }, /duplicate keyframe frame positions/);
   const cameraKey = await call('studio_upsert_camera_keyframe', {
-    name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: objectKey.sha256,
+    name: 'episode.rimanim', sceneId: 'scene-1', expectedSha256: batchObjectKeys.sha256,
     frame: 12, x: 960, y: 540, zoom: 1.2, rotation: 0,
   });
   assert.equal(cameraKey.keyframe.zoom, 1.2);
@@ -311,8 +346,8 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(preflight.ready, true);
   assert.equal(preflight.profile.frameCount, 24);
   assert.equal(preflight.profile.fps, 24);
-  assert.equal(preflight.content.visibleDrawingObjects, 1);
-  assert.equal(preflight.content.objectKeyframes, 1);
+  assert.equal(preflight.content.visibleDrawingObjects, 3);
+  assert.equal(preflight.content.objectKeyframes, 3);
   assert.equal(preflight.content.cameraKeyframes, 1);
   assert.equal(preflight.scene.durationSeconds, 1);
   assert.match(preflight.exportPath, /studio_enqueue_scene_render/);
