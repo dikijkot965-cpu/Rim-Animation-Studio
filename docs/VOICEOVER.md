@@ -49,3 +49,9 @@ Each mixer bus can optionally store a backwards-compatible effects object: three
 Focused tests in `scripts/test-audio-voiceover.mjs` cover project-schema audio assets and clips, speech segmentation, Unicode normalization, sentence and paragraph pauses, mono/stereo duration parity, malformed channel layouts, odd-sized ancillary RIFF chunks, multichannel waveform peak detection, full-mix solo/mute routing and isolated-stem mute handling. `scripts/test-audio-automation.mjs` covers automation interpolation and scheduling.
 
 The local helper tests are part of the repository's `test:audio-voiceover` and `test:audio-automation` scripts. GitHub Actions must still confirm the complete test suite and TypeScript/Vite build; successful compilation does not replace a real browser synthesis check on a device with the required model assets.
+
+## External audio import
+
+The scene voiceover panel can import browser-decodable WAV, MP3, OGG and WebM audio. The import path validates the source size (32 MiB maximum), decodes it with the browser Web Audio codec stack, then normalizes it to stereo PCM16 WAV at the decoded sample rate. Mono sources are duplicated to both output channels. This keeps the project timeline/export path on one predictable PCM format and avoids shipping codec-specific decode logic in the renderer.
+
+The embedded asset format currently caps each audio asset at 2 MiB. Imports whose normalized WAV would exceed that limit are rejected with a duration-aware message; users must trim the source before importing. The browser must support the source codec. The import is local: audio bytes are not sent to a remote conversion service.
