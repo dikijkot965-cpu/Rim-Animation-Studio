@@ -105,3 +105,19 @@ Grok записывает проект как .rimanim в облачное хр�
 ## Важно: источник RIM Auth
 
 OAuth consent bridge находится в основном приложении RIM и передаёт JWT сессии проекта RIM Messenger (xxvcsaomkyknudoaixbs). У RIM Studio отдельный Supabase data project (rmfjdzlybnuxywnqhcaj), поэтому Studio MCP проверяет этот JWT через публичный Auth endpoint проекта RIM Messenger, а не через Auth endpoint проекта Studio. Владелец OAuth-подключения — UUID пользователя, подтверждённый RIM Auth. Service-role credentials и JWT не передаются Grok.
+
+## Озвучка и аудиомикшер через MCP
+
+Remote MCP теперь управляет аудиосценой отдельным набором инструментов:
+- `studio_audio_voiceover_status` — доступные русские профили Piper и граница локального синтеза.
+- `studio_audio_read_timeline` — чтение дорожек, клипов, WAV-ассетов, панорамы, громкости, fade и automation.
+- `studio_audio_create_track`, `studio_audio_update_track`, `studio_audio_delete_track`.
+- `studio_audio_create_clip`, `studio_audio_update_clip`, `studio_audio_delete_clip`.
+- `studio_audio_batch_update_clips` — атомарное пакетное редактирование до 128 клипов.
+- `studio_audio_attach_voiceover` — регистрация готового WAV и создание клипа одной транзакцией. Можно передать `voiceId`: `ru_RU-ruslan-medium`, `ru_RU-irina-medium`, `ru_RU-dmitri-medium` или `ru_RU-denis-medium`.
+
+Piper генерирует речь локально в открытой вкладке RIM Studio. MCP не может напрямую запустить ONNX-сессию внутри браузера, поэтому `studio_audio_attach_voiceover` принимает уже созданный WAV. После импорта Grok может читать, двигать, обрезать, маршрутизировать и пакетно редактировать аудиоклипы.
+
+### Звук в серверном MP4
+
+При вызове `studio_enqueue_scene_render` worker берёт аудиоклипы из того же неизменяемого `.rimanim` snapshot, сводит их в PCM16 Stereo WAV и передаёт FFmpeg для AAC muxing. Учитываются mute/solo, gain, pan, автоматизация громкости/панорамы и fades. Ограничение серверного микса — 5 минут и 64 MiB WAV. Если в сцене нет активных аудиоклипов, создаётся видео без звуковой дорожки.
