@@ -389,6 +389,11 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(rig.rootBoneId, 'root');
   assert.equal(rig.bones[0].name, 'Root');
   assert.equal(rig.bones[0].minRotation, -90);
+  assert.equal(rig.bones.find(bone => bone.id === 'lower').parentName, 'Root');
+  assert.deepEqual(rig.bones.find(bone => bone.id === 'lower').children, ['Foot']);
+  assert.deepEqual(rig.bones.find(bone => bone.id === 'foot').chainPath, ['Root', 'Lower', 'Foot']);
+  assert.deepEqual(rig.bones.find(bone => bone.id === 'lower').restWorld.start, { x: 0, y: 0 });
+  assert.equal(rig.hierarchy[0].hierarchy[0].hierarchy[0].name, 'Foot');
   const timeline = await call('studio_read_character_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id });
   assert.equal(timeline.animationLayers.length,1);
   assert.equal(timeline.secondaryMotion.length,1);
