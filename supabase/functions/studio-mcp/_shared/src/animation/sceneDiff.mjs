@@ -1,0 +1,207 @@
+const EPSILON = 1e-6;
+const MAX_REPORT_ITEMS = 200;
+
+function finite(value, label) {
+  if (!Number.isFinite(value)) throw new TypeError(label + ' must be finite');
+  return value;
+}
+
+function ease(value, mode) {
+  if (mode === 'ease-in') return value * value;
+  if (mode === 'ease-out') return 1 - (1 - value) ** 2;
+  if (mode === 'ease-in-out') return value < 0.5 ? 2 * value * value : 1 - ((-2 * value + 2) ** 2) / 2;
+  if (mode === undefined || mode === 'linear') return value;
+  throw new Error('Unsupported keyframe easing: ' + mode);
+}
+
+function angleDelta(from, to) {
+  return ((to - from + 540) % 360) - 180;
+}
+
+function evaluateTrack(keysValue, frame, fallback, label) {
+  const keys = keysValue ?? [];
+  if (!Array.isArray(keys) || keys.length > 1000) throw new RangeError(label + ' must contain at most 1,000 keyframes');
+  const seen = new Set();
+  const ordered = [...keys].sort((a, b) => a.frame - b.frame);
+  for (const key of ordered) {
+    if (!key || !Number.isInteger(key.frame) || key.frame < 1 || seen.has(key.frame)) {
+      throw new Error(label + ' must use unique positive integer frames');
+    }
+    seen.add(key.frame);
+    for (const [field, value] of Object.entries(key)) {
+      if (['id', 'frame', 'easing'].includes(field)) continue;
+      finite(value, label + ' ' + field);
+    }
+    ease(0.5, key.easing);
+  }
+  if (!ordered.length) return { ...fallback };
+  const read = key => Object.fromEntries(Object.keys(fallback).map(field => [field, key[field] ?? fallback[field]]));
+  if (frame <= ordered[0].frame) return { ...fallback, ...read(ordered[0]) };
+  if (frame >= ordered.at(-1).frame) return { ...fallback, ...read(ordered.at(-1)) };
+  const index = ordered.findIndex(key => key.frame >= frame);
+  const left = ordered[index - 1], right = ordered[index];
+  const raw = (frame - left.frame) / (right.frame - left.frame);
+  const t = ease(raw, left.easing);
+  const a = read(left), b = read(right), result = {};
+  for (const field of Object.keys(fallback)) {
+    if (field === 'rotation') result[field] = a[field] + angleDelta(a[field], b[field]) * t;
+    else result[field] = a[field] + (b[field] - a[field]) * t;
+  }
+  return result;
+}
+
+function evaluatePose(character, instance, frame) {
+  const rig = character?.skeleton;
+  if (!rig?.bones?.length) return {};
+  const base = Object.fromEntries(rig.bones.map(bone => [bone.id, bone.rotation]));
+  const keys = instance.poseKeyframes ?? [];
+  if (!Array.isArray(keys) || keys.length > 1000) throw new RangeError('Character pose track must contain at most 1,000 keyframes');
+  const byId = new Map(rig.bones.map(bone => [bone.id, bone]));
+  const ordered = [...keys].sort((a, b) => a.frame - b.frame);
+  const seen = new Set();
+  for (const key of ordered) {
+    if (!key || !Number.isInteger(key.frame) || key.frame < 1 || seen.has(key.frame) || !key.pose || typeof key.pose !== 'object' || Array.isArray(key.pose)) {
+      throw new Error('Character pose keyframes must have unique positive integer frames and pose objects');
+    }
+    seen.add(key.frame);
+    ease(0.5, key.easing);
+    for (const [boneId, angle] of Object.entries(key.pose)) {
+      const bone = byId.get(boneId);
+      if (!bone) throw new Error('Pose keyframe references unknown skeleton bone: ' + boneId);
+      finite(angle, 'Pose rotation for ' + boneId);
+      if (angle < bone.minRotation || angle > bone.maxRotation) throw new Error('Pose keyframe rotation violates joint limits for bone: ' + boneId);
+    }
+  }
+  if (!ordered.length) return base;
+  if (frame <= ordered[0].frame) return { ...base, ...ordered[0].pose };
+  if (frame >= ordered.at(-1).frame) return { ...base, ...ordered.at(-1).pose };
+  const index = ordered.findIndex(key => key.frame >= frame);
+  const left = ordered[index - 1], right = ordered[index];
+  const raw = (frame - left.frame) / (right.frame - left.frame);
+  const t = ease(raw, left.easing);
+  const result = {};
+  for (const bone of rig.bones) {
+    const a = left.pose[bone.id] ?? bone.rotation;
+    const b = right.pose[bone.id] ?? bone.rotation;
+    result[bone.id] = a + angleDelta(a, b) * t;
+  }
+  return result;
+}
+
+function same(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function numericChanges(before, after) {
+  const changes = {};
+  for (const key of new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])) {
+    const a = before?.[key], b = after?.[key];
+    if (typeof a === 'number' && typeof b === 'number') {
+      if (Math.abs(a - b) > EPSILON) changes[key] = { before: a, after: b, delta: b - a };
+    } else if (!same(a, b)) changes[key] = { before: a ?? null, after: b ?? null };
+  }
+  return changes;
+}
+
+function summarizeMap(before, after, compare) {
+  const added = [], removed = [], modified = [];
+  for (const [id, value] of after) if (!before.has(id)) added.push({ id, status: 'added', after: value });
+  for (const [id, value] of before) if (!after.has(id)) removed.push({ id, status: 'removed', before: value });
+  for (const [id, a] of before) {
+    if (!after.has(id)) continue;
+    const changes = compare(a, after.get(id));
+    if (Object.keys(changes).length) modified.push({ id, status: 'modified', changes });
+  }
+  const all = [...added, ...removed, ...modified];
+  return { added: added.length, removed: removed.length, modified: modified.length, items: all.slice(0, MAX_REPORT_ITEMS), truncated: all.length > MAX_REPORT_ITEMS };
+}
+
+function frameState(project, scene, frame) {
+  const layers = new Map(), objects = new Map(), rasterCels = new Map(), characters = new Map();
+  scene.layers.forEach((layer, index) => {
+    layers.set(layer.id, { name: layer.name, visible: layer.visible, locked: layer.locked, opacity: layer.opacity, zIndex: layer.zIndex ?? index });
+    for (const object of layer.objects) {
+      const transform = evaluateTrack(object.keyframes, frame, {
+        x: object.x, y: object.y, rotation: 0, scaleX: 1, scaleY: 1, opacity: object.opacity,
+      }, 'Object transform track');
+      objects.set(object.id, {
+        layerId: layer.id, kind: object.kind,
+        geometry: { x: object.x, y: object.y, width: object.width, height: object.height, points: object.points ?? null, assetId: object.assetId ?? null },
+        style: { stroke: object.stroke, fill: object.fill, strokeWidth: object.strokeWidth },
+        visibleAtFrame: frame >= (object.frameStart ?? 1) && frame <= (object.frameEnd ?? Number.POSITIVE_INFINITY),
+        transform,
+      });
+    }
+    for (const cel of layer.rasterCels ?? []) {
+      rasterCels.set(cel.id, { layerId: layer.id, frame: cel.frame, visibleAtFrame: cel.frame === frame, width: cel.width, height: cel.height, format: cel.format });
+    }
+  });
+  const characterById = new Map((project.characters ?? []).map(character => [character.id, character]));
+  scene.characters.forEach((instance, index) => {
+    const character = characterById.get(instance.characterId);
+    if (!character) throw new Error('Scene character references missing Character DNA: ' + instance.characterId);
+    const transform = evaluateTrack(instance.keyframes, frame, {
+      x: project.settings.width * (0.32 + index * 0.24), y: project.settings.height * 0.72,
+      rotation: 0, scaleX: 1, scaleY: 1,
+    }, 'Character transform track');
+    const poseByBoneId = evaluatePose(character, instance, frame);
+    const pose = Object.fromEntries((character.skeleton?.bones ?? []).map(bone => [bone.name, poseByBoneId[bone.id] ?? bone.rotation]));
+    characters.set(instance.id, { characterId: character.id, name: instance.name, zIndex: instance.zIndex ?? scene.layers.length + index, transform, pose });
+  });
+  const camera = scene.camera ?? { x: project.settings.width / 2, y: project.settings.height / 2, zoom: 1, rotation: 0 };
+  const cameraTransform = evaluateTrack(camera.keyframes, frame, { x: camera.x, y: camera.y, zoom: camera.zoom, rotation: camera.rotation }, 'Camera track');
+  return { layers, objects, rasterCels, characters, camera: cameraTransform };
+}
+
+/**
+ * Compare two evaluated frames without mutating the project. The report is semantic:
+ * it identifies layer, drawing, raster-cel, character, pose and camera changes.
+ */
+export function diffSceneFrames(project, scene, fromFrame, toFrame) {
+  if (!project || !scene) throw new TypeError('A project and scene are required');
+  if (!Number.isInteger(fromFrame) || fromFrame < 1 || fromFrame > scene.durationFrames) throw new RangeError('fromFrame must be inside the scene duration');
+  if (!Number.isInteger(toFrame) || toFrame < 1 || toFrame > scene.durationFrames) throw new RangeError('toFrame must be inside the scene duration');
+  const before = frameState(project, scene, fromFrame), after = frameState(project, scene, toFrame);
+  const layerDiff = summarizeMap(before.layers, after.layers, (a, b) => numericChanges(a, b));
+  const objectDiff = summarizeMap(before.objects, after.objects, (a, b) => {
+    const changes = {};
+    if (a.layerId !== b.layerId) changes.layerId = { before: a.layerId, after: b.layerId };
+    if (a.kind !== b.kind) changes.kind = { before: a.kind, after: b.kind };
+    if (!same(a.geometry, b.geometry)) changes.geometryChanged = true;
+    if (!same(a.style, b.style)) changes.styleChanged = true;
+    if (a.visibleAtFrame !== b.visibleAtFrame) changes.visibleAtFrame = { before: a.visibleAtFrame, after: b.visibleAtFrame };
+    const transform = numericChanges(a.transform, b.transform);
+    if (Object.keys(transform).length) changes.transform = transform;
+    return changes;
+  });
+  const rasterDiff = summarizeMap(before.rasterCels, after.rasterCels, (a, b) => numericChanges(a, b));
+  const characterDiff = summarizeMap(before.characters, after.characters, (a, b) => {
+    const changes = {};
+    if (a.characterId !== b.characterId) changes.characterId = { before: a.characterId, after: b.characterId };
+    if (a.name !== b.name) changes.name = { before: a.name, after: b.name };
+    if (a.zIndex !== b.zIndex) changes.zIndex = { before: a.zIndex, after: b.zIndex };
+    const transform = numericChanges(a.transform, b.transform);
+    if (Object.keys(transform).length) changes.transform = transform;
+    const pose = numericChanges(a.pose, b.pose);
+    if (Object.keys(pose).length) changes.pose = pose;
+    return changes;
+  });
+  const camera = numericChanges(before.camera, after.camera);
+  return {
+    sceneId: scene.id, fromFrame, toFrame,
+    summary: {
+      layers: layerDiff.added + layerDiff.removed + layerDiff.modified,
+      objects: objectDiff.added + objectDiff.removed + objectDiff.modified,
+      rasterCelsAdded: rasterDiff.added, rasterCelsRemoved: rasterDiff.removed, rasterCelsModified: rasterDiff.modified,
+      characters: characterDiff.added + characterDiff.removed + characterDiff.modified,
+      cameraProperties: Object.keys(camera).length,
+    },
+    changedLayers: layerDiff.items, changedObjects: objectDiff.items,
+    changedRasterCels: rasterDiff.items, changedCharacters: characterDiff.items,
+    cameraChanges: camera,
+    truncated: {
+      layers: layerDiff.truncated, objects: objectDiff.truncated,
+      rasterCels: rasterDiff.truncated, characters: characterDiff.truncated,
+    },
+  };
+}

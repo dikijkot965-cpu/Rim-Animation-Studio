@@ -34,7 +34,7 @@ Compositor ordering is ascending z-index, then ascending source order. When z-in
 
 ## MCP capability discovery
 
-Both local and remote MCP expose `studio_capabilities`. In addition to the live tool list and registry fingerprint, the response now contains a `featureFlags` map derived from the actual registered tool names. A false flag means the corresponding tool contract is not exposed by that endpoint; it must not be inferred from editor-only code or from a feature domain label. Current source-level gaps include semantic scene diff, animation-layer mixing, Bézier curve authoring, secondary-motion generation and MCP IK pose authoring.
+Both local and remote MCP expose `studio_capabilities`. In addition to the live tool list and registry fingerprint, the response now contains a `featureFlags` map derived from the actual registered tool names. A false flag means the corresponding tool contract is not exposed by that endpoint; it must not be inferred from editor-only code or from a feature domain label. Current source-level gaps include animation-layer mixing, Bézier curve authoring, secondary-motion generation and MCP IK pose authoring. Semantic frame diff is available through `studio_diff_scene_frames`.
 
 ## MCP: rig, pose and character timeline readback
 

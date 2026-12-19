@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { getMcpRegistryVersion } from './_shared/src/core/mcpRegistryVersion.mjs';
+import { diffSceneFrames } from './_shared/src/animation/sceneDiff.mjs';
 import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from './_shared/src/core/assetPipeline.mjs';
 import { projectSchema } from './projectSchema.mjs';
 import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from './_shared/src/core/rasterCel.mjs';
@@ -70,7 +71,7 @@ function capabilityFlags(registry) {
     motionLibrary: has('studio_list_motion_clips', 'studio_save_motion_clip', 'studio_apply_motion_clip', 'studio_delete_motion_clip'),
     rasterCelAuthoring: has('studio_create_raster_cel', 'studio_read_raster_cel', 'studio_patch_raster_cel', 'studio_brush_raster_cel', 'studio_fill_raster_cel', 'studio_duplicate_raster_cel', 'studio_delete_raster_cel'),
     renderJobs: hasAny('studio_enqueue_scene_render', 'studio_enqueue_render') && has('studio_get_render_job', 'studio_cancel_render_job'),
-    sceneDiff: has('studio_scene_diff'),
+    sceneDiff: has('studio_diff_scene_frames'),
     animationLayers: has('studio_create_animation_layer'),
     bezierCurves: has('studio_set_bezier_curve'),
     secondaryMotion: has('studio_add_secondary_motion'),
@@ -118,6 +119,7 @@ export const MCP_TOOLS = [
   { name: 'studio_fill_raster_cel', description: 'Four-connected flood fill with optional per-channel color tolerance.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},x:{type:'integer',minimum:0},y:{type:'integer',minimum:0},color:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:255}},tolerance:{type:'integer',minimum:0,maximum:255}},required:['name','sceneId','layerId','celId','expectedSha256','x','y','color'],additionalProperties:false } },
 { name: 'studio_duplicate_raster_cel', description: 'Duplicate an independent raster cel to another exact frame, preserving its pixel data and source frame.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},sourceFrame:{type:'integer',minimum:1,maximum:10800},targetFrame:{type:'integer',minimum:1,maximum:10800},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},replaceExisting:{type:'boolean'}},required:['name','sceneId','layerId','sourceFrame','targetFrame','expectedSha256'],additionalProperties:false } },
   { name: 'studio_delete_raster_cel', description: 'Delete one raster cel from an unlocked layer.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},layerId:{type:'string'},celId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'}},required:['name','sceneId','layerId','celId','expectedSha256'],additionalProperties:false } },
+  { name: 'studio_diff_scene_frames', description: 'Compare two evaluated frames and report changed layers, drawing objects, raster cels, character transforms, named bone poses and camera properties. Read-only and bounded.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, fromFrame: { type: 'integer', minimum: 1, maximum: 10800 }, toFrame: { type: 'integer', minimum: 1, maximum: 10800 } }, required: ['name','sceneId','fromFrame','toFrame'], additionalProperties: false } },
   { name: 'studio_get_frame', description: 'Render one exact scene frame and return it as a native PNG image with dimensions and hashes. RGBA pixels are opt-in for small frames.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},frame:{type:'integer',minimum:1,maximum:10800},includeRgba:{type:'boolean'}},required:['name','sceneId','frame'],additionalProperties:false } },
   { name: 'studio_get_frames', description: 'Render a bounded frame range as native PNG image blocks. At most 8 frames and 3.5 MiB total PNG data are returned per call.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},fromFrame:{type:'integer',minimum:1,maximum:10800},toFrame:{type:'integer',minimum:1,maximum:10800},step:{type:'integer',minimum:1,maximum:10800}},required:['name','sceneId','fromFrame','toFrame'],additionalProperties:false } },
   { name: 'studio_render_frame_readback', description: 'Legacy alias for one-frame PNG readback; raw RGBA is opt-in and limited to 1 MiB.', inputSchema: { type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},frame:{type:'integer',minimum:1,maximum:10800},includeRgba:{type:'boolean'}},required:['name','sceneId','frame'],additionalProperties:false } },
@@ -789,6 +791,13 @@ async function callTool(client, userId, name, args) {
         const index=(layer.rasterCels??[]).findIndex(item=>item.id===args.celId);if(index<0)throw new Error('Raster cel not found');
         const [deleted]=layer.rasterCels.splice(index,1);projectSchema.parse(project);return {sceneId:scene.id,layerId:layer.id,deletedCelId:deleted.id};
       });
+    case 'studio_diff_scene_frames': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      const scene = current.project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return { ...diffSceneFrames(current.project, scene, args.fromFrame, args.toFrame), projectSha256: current.revision.sha256 };
+    }
     case 'studio_get_frame':
     case 'studio_render_frame_readback': {
       const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');

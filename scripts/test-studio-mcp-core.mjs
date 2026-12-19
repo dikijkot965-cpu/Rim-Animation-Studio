@@ -135,7 +135,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.motionLibrary, true);
   assert.equal(catalog.featureFlags.rasterCelAuthoring, true);
   assert.equal(catalog.featureFlags.renderJobs, true);
-  assert.equal(catalog.featureFlags.sceneDiff, false);
+  assert.equal(catalog.featureFlags.sceneDiff, true);
   assert.equal(catalog.featureFlags.animationLayers, false);
   assert.equal(catalog.featureFlags.bezierCurves, false);
   assert.equal(catalog.featureFlags.secondaryMotion, false);
@@ -600,6 +600,10 @@ test('remote MCP raster cel tools support RGBA authoring, visual readback and pi
   assert.equal(pngFrame._hasImage,true);assert.equal(pngFrame.width,16);assert.ok(pngFrame.pngSha256);assert.equal(pngFrame.rgbaBase64,undefined);
   const range=await call('studio_get_frames',{name:'raster-edge.rimanim',sceneId:'scene-1',fromFrame:1,toFrame:5,step:2});
   assert.equal(range._imageCount,3);assert.deepEqual(range.frames.map(item=>item.frame),[1,3,5]);
+  const semanticDiff=await call('studio_diff_scene_frames',{name:'raster-edge.rimanim',sceneId:'scene-1',fromFrame:2,toFrame:3});
+  assert.equal(semanticDiff.summary.rasterCelsAdded,1);
+  assert.equal(semanticDiff.summary.rasterCelsRemoved,1);
+  assert.equal(semanticDiff.changedRasterCels.length,2);
   await fail('studio_get_frames',{name:'raster-edge.rimanim',sceneId:'scene-1',fromFrame:1,toFrame:12},/8-frame limit/);
   const frame=await call('studio_render_frame_readback',{name:'raster-edge.rimanim',sceneId:'scene-1',frame:2,includeRgba:true});
   assert.equal(frame._hasImage,true);assert.equal(frame.width,16);assert.ok(frame.rgbaSha256);assert.ok(frame.rgbaBase64);

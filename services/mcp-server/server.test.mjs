@@ -168,7 +168,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.equal(capabilityCatalog.featureFlags.timelineBatchEditing, true);
   assert.equal(capabilityCatalog.featureFlags.motionLibrary, true);
   assert.equal(capabilityCatalog.featureFlags.rasterCelAuthoring, true);
-  assert.equal(capabilityCatalog.featureFlags.sceneDiff, false);
+  assert.equal(capabilityCatalog.featureFlags.sceneDiff, true);
   assert.equal(capabilityCatalog.featureFlags.animationLayers, false);
   assert.equal(capabilityCatalog.featureFlags.bezierCurves, false);
   assert.equal(capabilityCatalog.featureFlags.secondaryMotion, false);
@@ -264,6 +264,10 @@ test('local MCP returns PNG frames and bounded multi-frame readback without defa
   assert.deepEqual(range.frames.map(frame => frame.frame), [1, 3, 5]);
   assert.ok(range.frames.every(frame => frame.pngBase64 && frame.pngSha256));
   assert.equal(range.frameCount, 3);
+  const semanticDiff = await callTool('studio_diff_scene_frames', { name, sceneId: 'scene-valid', fromFrame: 1, toFrame: 2 });
+  assert.equal(semanticDiff.sceneId, 'scene-valid');
+  assert.equal(semanticDiff.summary.objects, 0);
+  assert.deepEqual(semanticDiff.cameraChanges, {});
 
   await assert.rejects(callTool('studio_get_frames', { name, sceneId: 'scene-valid', fromFrame: 1, toFrame: 12 }), /8-frame limit/);
   await assert.rejects(callTool('studio_get_frames', { name, sceneId: 'scene-valid', fromFrame: 6, toFrame: 4 }), /fromFrame must not exceed toFrame/);
