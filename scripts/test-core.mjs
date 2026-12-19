@@ -671,6 +671,11 @@ try {
   const layeredFrame=evaluateSceneFrame({id:'layer-scene',name:'Layer scene',durationFrames:12,background:'#000',layers:[],characters:[layeredInstance]},[rigDNA],1,100,100);
   assert.equal(layeredFrame.items[0].transform.x,20,'additive layer adds weighted transform offsets');
   assert.equal(layeredFrame.items[0].pose.torso,5,'additive layer adds weighted pose offsets before secondary motion');
+  const angleDNA={...rigDNA,id:'angle-rig',skeleton:{rootBoneId:'root',bones:[{id:'root',name:'Root',parentId:null,length:10,restAngle:0,rotation:0,minRotation:-180,maxRotation:180}]}};
+  const angleInstance={id:'angle-instance',characterId:'angle-rig',name:'Angle',keyframes:[],poseKeyframes:[{id:'angle-base',frame:1,pose:{root:179}}],animationLayers:[{id:'angle-override',name:'Angle override',mode:'override',weight:.5,enabled:true,transformKeyframes:[],poseKeyframes:[{id:'angle-layer',frame:1,pose:{root:-179}}]}]};
+  const angleFrame=evaluateSceneFrame({id:'angle-scene',name:'Angle scene',durationFrames:1,background:'#000',layers:[],characters:[angleInstance]},[angleDNA],1,100,100).items[0];
+  assert.ok(Math.abs(Math.abs(angleFrame.pose.root)-180)<1e-6,'override pose layers interpolate over the shortest angular path');
+
   assert.throws(()=>evaluateSecondaryMotion(humanoid,{},1,24,[{type:'idle',amplitude:99,frequency:1}]),/amplitude/);
   const layeredProject=createProject('Animation layer schema and diff');layeredProject.characters=[rigDNA];layeredProject.scenes[0].durationFrames=12;layeredProject.scenes[0].characters=[layeredInstance];
   assert.equal(projectSchema.safeParse(layeredProject).success,true,'animation layers and secondary motion validate in a complete project');
@@ -680,6 +685,11 @@ try {
   assert.equal(projectSchema.safeParse(badLayerBoneProject).success,false,'unknown bones in animation-layer poses are rejected');
   const badSecondaryBoneProject=structuredClone(layeredProject);badSecondaryBoneProject.scenes[0].characters[0].secondaryMotion[0].boneIds=['ghost'];
   assert.equal(projectSchema.safeParse(badSecondaryBoneProject).success,false,'unknown bones in secondary motion are rejected');
+  const duplicateSecondaryBones=structuredClone(layeredProject);duplicateSecondaryBones.scenes[0].characters[0].secondaryMotion[0].boneIds=['torso','torso'];
+  assert.equal(projectSchema.safeParse(duplicateSecondaryBones).success,false,'duplicate secondary-motion bone IDs are rejected');
+  const nonFiniteSecondaryPhase=structuredClone(layeredProject);nonFiniteSecondaryPhase.scenes[0].characters[0].secondaryMotion[0].phase=Number.NaN;
+  assert.equal(projectSchema.safeParse(nonFiniteSecondaryPhase).success,false,'non-finite secondary-motion phase is rejected');
+
 
   const {diffSceneFrames}=await import(`file://${join(root,'src/animation/sceneDiff.mjs')}`);
   const layerDiff=diffSceneFrames(layeredProject,layeredProject.scenes[0],1,2);
