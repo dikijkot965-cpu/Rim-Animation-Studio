@@ -5,6 +5,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRenderWorkerServer, validateRenderJob, buildFfmpegArgs } from './server.mjs';
 
+function makePcmWav() {
+  const wav = Buffer.alloc(46);
+  wav.write('RIFF', 0, 'ascii'); wav.writeUInt32LE(38, 4); wav.write('WAVE', 8, 'ascii');
+  wav.write('fmt ', 12, 'ascii'); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22); wav.writeUInt32LE(22050, 24); wav.writeUInt32LE(44100, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36, 'ascii');
+  wav.writeUInt32LE(2, 40); wav.writeInt16LE(0, 44);
+  return wav;
+}
+
 function makePngHeader(width, height) {
   const header = Buffer.alloc(24);
   Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(header, 0);
@@ -49,7 +59,7 @@ test('enforces exact CORS origin allowlist and answers browser preflight', async
 
 test('validates bounded render profiles and rejects unsafe dimensions', () => {
   assert.deepEqual(validateRenderJob({ width: 1920, height: 1080, fps: 24, frameCount: 240 }), {
-    width: 1920, height: 1080, fps: 24, frameCount: 240,
+    width: 1920, height: 1080, fps: 24, frameCount: 240, hasAudio: false,
   });
   assert.throws(() => validateRenderJob({ width: 1921, height: 1080, fps: 24, frameCount: 240 }), /even width/);
   assert.throws(() => validateRenderJob({ width: 7680, height: 4320, fps: 120, frameCount: 240 }), /width/);
@@ -63,6 +73,11 @@ test('builds a fixed FFmpeg argument vector without shell interpolation', () => 
   assert.ok(args.includes('-fs'));
   assert.equal(args.at(-1), '/tmp/out.mp4');
   assert.ok(!args.some((value) => value.includes(';')));
+  const audioArgs = buildFfmpegArgs({ fps: 24, frameCount: 240, hasAudio: true }, '/tmp/job/frame-%06d.png', '/tmp/job/out.mp4');
+  assert.ok(audioArgs.includes('/tmp/job/audio.wav'));
+  assert.ok(audioArgs.includes('aac'));
+  assert.ok(audioArgs.includes('1:a:0'));
+  assert.ok(!audioArgs.includes('-an'));
 });
 
 test('requires auth, accepts ordered PNG frames and supports idempotent retry', async (t) => {
@@ -140,6 +155,49 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
   const output = await fetch(`${base}/v1/jobs/${job.id}/output`, { headers: auth });
   assert.equal(output.status, 200);
   assert.equal(await output.text(), 'fake-mp4-content');
+});
+
+test('uploads a validated WAV mix and requires it before MP4 encoding', async (t) => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'rim-render-audio-'));
+  const token = 'audio-mux-test-token-that-is-long-enough-123';
+  const fakeFfmpeg = join(rootDir, 'fake-ffmpeg.sh');
+  await writeFile(fakeFfmpeg, '#!/bin/sh\nfor arg do output="$arg"; done\nprintf "fake-mp4-content" > "$output"\n');
+  await chmod(fakeFfmpeg, 0o700);
+  const server = createRenderWorkerServer({ token, rootDir, ffmpegPath: fakeFfmpeg });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const auth = { authorization: `Bearer ${token}` };
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(rootDir, { recursive: true, force: true });
+  });
+  const created = await fetch(`${base}/v1/jobs`, {
+    method: 'POST', headers: { ...auth, 'content-type': 'application/json' },
+    body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1, hasAudio: true }),
+  });
+  assert.equal(created.status, 201);
+  const { id } = await created.json();
+  const png = makePngHeader(1920, 1080);
+  assert.equal((await fetch(`${base}/v1/jobs/${id}/frames/1`, { method: 'PUT', headers: { ...auth, 'content-type': 'image/png' }, body: png })).status, 201);
+  assert.equal((await fetch(`${base}/v1/jobs/${id}/complete`, { method: 'POST', headers: auth })).status, 409);
+  const invalid = await fetch(`${base}/v1/jobs/${id}/audio`, { method: 'PUT', headers: { ...auth, 'content-type': 'audio/wav' }, body: Buffer.alloc(64) });
+  assert.equal(invalid.status, 415);
+  const wav = makePcmWav();
+  const upload = () => fetch(`${base}/v1/jobs/${id}/audio`, { method: 'PUT', headers: { ...auth, 'content-type': 'audio/wav' }, body: wav });
+  const accepted = await upload();
+  assert.equal(accepted.status, 201);
+  assert.equal((await accepted.json()).audioUploaded, true);
+  const retry = await upload();
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).idempotent, true);
+  assert.equal((await fetch(`${base}/v1/jobs/${id}/complete`, { method: 'POST', headers: auth })).status, 202);
+  let status;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    status = await (await fetch(`${base}/v1/jobs/${id}`, { headers: auth })).json();
+    if (status.status === 'complete' || status.status === 'failed') break;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  assert.equal(status.status, 'complete');
 });
 
 test('reserves input and output capacity before accepting a job', async (t) => {
