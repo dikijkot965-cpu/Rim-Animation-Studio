@@ -68,7 +68,7 @@ export function evaluateCamera(camera: CameraSettings | undefined, width: number
   if (at >= last.frame) return { ...base, ...safeKey(last) };
   const rightIndex = keys.findIndex(key => key.frame >= at);
   const left = keys[rightIndex - 1], right = keys[rightIndex];
-  const progress = ease((at - left.frame) / (right.frame - left.frame), left.easing);
+  const progress = ease((at - left.frame) / (right.frame - left.frame), left.easing ?? 'linear');
   const a = safeKey(left), b = safeKey(right);
   let rotationDelta = (b.rotation - a.rotation) % 360;
   if (rotationDelta > 180) rotationDelta -= 360;
