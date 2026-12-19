@@ -108,12 +108,14 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 67);
+  assert.equal(MCP_TOOLS.length, 69);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_rig'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_timeline'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_layer_timeline'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_batch_edit_layer_timeline'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_evaluate_character_pose'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_set_character_pose_by_name'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_batch_edit_character_timeline'));
@@ -132,6 +134,8 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.characterRigReadback, true);
   assert.equal(catalog.featureFlags.namedBonePoseAuthoring, true);
   assert.equal(catalog.featureFlags.timelineBatchEditing, true);
+  assert.equal(catalog.featureFlags.layerTimelineReadback, true);
+  assert.equal(catalog.featureFlags.layerTimelineBatchEditing, true);
   assert.equal(catalog.featureFlags.motionLibrary, true);
   assert.equal(catalog.featureFlags.rasterCelAuthoring, true);
   assert.equal(catalog.featureFlags.renderJobs, true);
@@ -332,6 +336,13 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     expectedSha256: cameraKey.sha256, patch: { opacity: 0.8 },
   });
   assert.equal(layerUpdate.layer.opacity, 0.8);
+  const objectKey = await call('studio_upsert_object_keyframe', { name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id, objectId: objectResult.object.id, expectedSha256: layerUpdate.sha256, frame: 12, x: 120, y: 80, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 });
+  const layerTimeline = await call('studio_read_layer_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id });
+  assert.equal(layerTimeline.objectCount, 1);
+  assert.deepEqual(layerTimeline.objects[0].keyframes.map(key => key.frame), [12]);
+  const objectTimelineEdit = await call('studio_batch_edit_layer_timeline', { name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id, objectId: objectResult.object.id, expectedSha256: objectKey.sha256, operation: 'copy', fromFrame: 12, toFrame: 12, targetFrame: 18 });
+  assert.equal(objectTimelineEdit.trackResult.inserted, 1);
+  assert.deepEqual(objectTimelineEdit.trackResult.keys.map(key => key.frame), [12, 18]);
   const deletedObject = await call('studio_delete_drawing_object', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
     objectId: objectResult.object.id, expectedSha256: layerUpdate.sha256,

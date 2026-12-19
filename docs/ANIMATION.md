@@ -110,3 +110,10 @@ Character transform keyframes support the same four easing modes as object and c
 `studio_camera_follow` generates a camera track for one character instance over an inclusive frame range. It samples the range start and end plus every character transform key inside the range, placing camera centers at the evaluated character positions. Optional zoom, rotation and easing settings are applied consistently to the generated keys.
 
 Existing camera keys inside the requested range are protected by default. `replaceExisting=true` replaces only keys in that range and preserves all outside camera animation. The helper validates the target instance, scene bounds, camera numeric limits and the 1,000-key ceiling; the MCP mutation uses the current project SHA-256 and stores a recoverable revision.
+
+
+## Drawing-layer timeline API
+
+`studio_read_layer_timeline` returns every vector drawing object's transform keyframes in chronological order and a compact frame index for raster cels on one layer. It does not transfer raster pixel data. The response includes object/cel counts, layer lock state and scene duration so an agent can plan bounded edits without reading the full project.
+
+`studio_batch_edit_layer_timeline` applies the same inclusive-range `shift`, `scale`, `copy` and `delete` operations used by character timeline editing to one drawing object's transform track. It enforces scene bounds, duplicate-frame and collision checks, the 1,000-keyframe limit, locked-layer protection and expected project SHA-256. Copy assigns new keyframe IDs; `replaceExisting=true` is required to overwrite destination keys. Every mutation creates a recoverable project revision.
