@@ -5,13 +5,16 @@
 - Added four on-demand Russian Piper medium voice profiles: Ruslan, Irina, Dmitri and Denis. Only the selected ONNX session remains active in memory; model/config assets are cached in IndexedDB.
 - Preserved the selected voice ID and source text in project audio-asset metadata.
 - Fixed project-schema handling so bounded partial mixer FX settings survive validation and persistence instead of being stripped.
-- Added ten remote MCP audio tools for runtime status, timeline readback, mixer-track CRUD, clip CRUD, atomic batch clip updates and WAV voiceover attachment.
-- Added least-privilege OAuth scope mapping: timeline/status reads use studio:read; audio writes use studio:write.
+- Added thirteen remote MCP audio tools for runtime status, timeline readback, mixer-track/clip CRUD, atomic batch clip updates, WAV voiceover attachment and viseme lip-sync authoring/readback.
+- Added least-privilege OAuth scope mapping: project, audio timeline and lip-sync reads use studio:read; audio writes use studio:write; MP4 jobs use studio:render.
+- Deployed Supabase `studio-mcp` version 44 with 92 remote tools; retained the existing `studio-render` version 6.
 - Added deterministic Node-side stereo PCM16 mixdown for distributed project MP4 rendering. It includes clip/track gain, pan, mute/solo, automation and fades, then FFmpeg muxes AAC.
 - Added a five-minute / 64 MiB cloud audio-render limit, audio preflight reporting, regression tests and updated architecture/audio/MCP documentation.
 
 ### Explicit limitations
 
-- Piper inference remains browser-local. Remote MCP can import a generated WAV and manage its timeline, but cannot start an ONNX session inside a browser tab.
+- Piper inference remains browser-local. Remote MCP can import a generated PCM16 WAV from Piper or an external voice provider and manage its timeline, but cannot start an ONNX session inside a browser tab.
+- Transcript-guided lip-sync is an energy-assisted viseme estimate, not ASR, phoneme recognition or forced alignment; manual readback and correction are required.
+- The GitHub Actions FFmpeg worker safely skips when `RIM_STUDIO_SUPABASE_URL` or `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY` is absent; the latest observed run skipped all processing steps.
 - The cloud Node mixdown does not yet reproduce the browser EQ/compressor/delay/reverb rack exactly.
 - The separate public analysis edge and the Render Worker deployment are independent from the deployed studio-mcp Edge Function.
