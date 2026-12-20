@@ -312,8 +312,8 @@ export function renderCharacterRaster(data, width, height, character, rootPositi
     const headBone=evaluateSkeleton(scaledRig(character),root,pose).find(item=>item.boneId==='head');
     if(headBone) {
       const mouthRadius=22*safeScale(character.proportions?.headScale);
-      // Mesh rigs anchor the head bone at the crown; offset the mouth into the face.
-      const mouth=drawMouthViseme(data,width,height,headBone.end,headBone.worldAngle+90,mouthRadius,root,outer,opacity,Math.max(0,operationBudget-rendered.operations),mouthViseme,mouthRadius*1.45);
+      // Mesh rigs anchor the head bone above the mouth; offset the mouth slightly below the face centre.
+      const mouth=drawMouthViseme(data,width,height,headBone.end,headBone.worldAngle+90,mouthRadius,root,outer,opacity,Math.max(0,operationBudget-rendered.operations),mouthViseme,mouthRadius*-0.1);
       return {operations:rendered.operations+mouth.operations,primitives:rendered.primitives+mouth.primitives};
     }
     return rendered;

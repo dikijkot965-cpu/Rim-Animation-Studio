@@ -154,8 +154,8 @@ export function drawCharacter(
         ctx.translate(head.end.x, head.end.y);
         ctx.rotate((head.worldAngle + 90) * Math.PI / 180);
         const mouthRadius = 22 * clampScale(character.proportions.headScale);
-        // Mesh rigs place the head-bone endpoint at the crown, not at the face centre.
-        drawMouthViseme(ctx, mouthRadius, mouthViseme, mouthRadius * 1.45);
+        // Mesh rigs place the head-bone endpoint above the mouth; offset the mouth slightly below the face centre.
+        drawMouthViseme(ctx, mouthRadius, mouthViseme, mouthRadius * -0.1);
         ctx.restore();
       }
       return;
