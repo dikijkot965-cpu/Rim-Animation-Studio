@@ -93,10 +93,10 @@ Production deployment обновлён до v44 с сохранением все
 - Current main HEAD observed through GitHub: 1f6928f756a9ca137aee0f99f0053e7c2ee72b94 (fix(docker): include runtime dependency graph in MCP and render images).
 - The earlier audit snapshot at c677192... is historical and must not be treated as the current HEAD.
 - Rim-Animation-Studio is a separate public repository. Its recursive main tree contains 244 entries, including the editor, shared animation evaluator, browser and Node renderers, MCP server, Supabase Edge Functions, render workers, fixtures and test suites.
-- The main Rim repository has no embedded copy of the Studio editor/runtime in its main tree. Its Studio-related integration is limited to RIM-side MCP connection/auth bridge code and documentation. Do not copy or merge the Studio application into the messenger repository without a separate architecture decision.
+- The main Rim repository has no embedded copy of the Studio editor/runtime in its main tree. Its Studio-related integration is limited to RIM-side MCP connection/auth bridge code and documentation. PR #89 (merged 2026-12-11) introduced `src/application/rim-mcp-oauth-bridge.js` and its tests; this confirms an authentication/connection boundary, not a shared editor runtime. Do not copy or merge the Studio application into the messenger repository without a separate architecture decision.
 - Branch inventory observed: 80 branches in Rim-Animation-Studio; 105 branches in Rim (100 on page 1 and 5 on page 2). The Studio branch list includes historical renderer, animation, mesh, Pixel-Diff and MCP engineering branches.
 - Studio PR inventory: 80 total historical/open/closed PRs; three currently open at the time checked: #79 (MCP OAuth external identity), #77 (animation evaluation parity), #76 (engineering audit documentation). RIM PR inventory: 98 total, including open PRs #98, #97 and #93 at the time checked.
-- No Studio GitHub Releases were returned. A tags endpoint read was not available through the connector; tag absence is therefore not asserted.
+- Studio GitHub Releases list is empty; the Git refs/tags endpoint returned 404, so no Studio tag refs were found. The main RIM repository has 37 tag refs in the returned collection.
 
 ### Current CI evidence
 
