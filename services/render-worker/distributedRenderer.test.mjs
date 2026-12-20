@@ -270,7 +270,7 @@ test('distributed render cancellation kills an unresponsive encoder and removes 
 });
 
 test('FFmpeg cancellation force-kills a real child process that acknowledges and ignores SIGTERM',{timeout:10_000},async t=>{
-  const child=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>process.stdout.write('ignored\n'));setImmediate(()=>{process.stdout.write('ready\n');setInterval(()=>{},1000)})"],{stdio:['ignore','pipe','ignore']});
+  const child=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>process.stdout.write('ignored\\n'));setImmediate(()=>{process.stdout.write('ready\\n');setInterval(()=>{},1000)})"],{stdio:['ignore','pipe','ignore']});
   const closed=new Promise((resolve,reject)=>{
     child.once('error',reject);
     child.once('close',(code,signal)=>resolve({code,signal}));
