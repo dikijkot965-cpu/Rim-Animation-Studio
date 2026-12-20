@@ -47,7 +47,7 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 
 The project has shared scene-evaluation/compositing primitives and a Node.js headless renderer. MCP can evaluate a project frame and render PNG output without requiring the browser editor. The headless renderer includes procedural Character DNA rigs and weighted mesh skinning.
 
-This does **not** establish complete visual parity. The Chromium Pixel-Diff suite currently compares the production browser Canvas compositor with the Node renderer on canonical vector fixtures (including transforms, overlap, z-order, opacity and transparent-alpha coverage). Character mesh parity, image/text rendering parity, onion-skin overlays, all editor overlays and full-resolution production scenes remain separate test milestones. See [PIXEL-DIFF.md](PIXEL-DIFF.md).
+This does **not** establish complete visual parity. The Chromium Pixel-Diff suite currently compares the production browser Canvas compositor with the Node renderer across 46 selected frames: vector/alpha, procedural characters, weighted character meshes, native 1920×1080 mesh/camera output, layered animation, Bézier easing, secondary motion and native raster cels. These are explicit regression gates with retained browser/Node PNG evidence. Imported PNG objects are supported by both render paths but do not yet have a dedicated canonical parity fixture; text objects, masks, filters, onion-skin overlays and all editor-only overlays are not covered by this suite. The 1080p fixture samples three frames and is not a full-duration performance certification. See [PIXEL-DIFF.md](PIXEL-DIFF.md).
 
 ## Storage boundary
 
