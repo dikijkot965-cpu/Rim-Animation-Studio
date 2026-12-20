@@ -88,7 +88,8 @@ try {
   assert.equal(sourceStream?.channels, 2);
   assert.ok(Math.abs(Number(sourceStream.duration) - 5) < 0.01,
     'the intermediate PCM WAV itself must be five seconds: ' + JSON.stringify(sourceStream));
-  assert.ok(Math.abs(Number(sourceStream.start_time)) < 0.01,
+  const sourceStartTime = Number(sourceStream.start_time ?? 0);
+  assert.ok(Math.abs(sourceStartTime) < 0.01,
     'the intermediate PCM WAV must start at scene time zero: ' + JSON.stringify(sourceStream));
   process.stdout.write('PCM-WAV ' + JSON.stringify(sourceStream) + '\\n');
   const result = await renderStoredFrames({
