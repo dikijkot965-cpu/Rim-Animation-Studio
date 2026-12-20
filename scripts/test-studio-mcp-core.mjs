@@ -933,9 +933,11 @@ test('remote MCP voiceover and mixer tools complete an optimistic-concurrency au
     name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: detached.projectSha256, clipId: attached.clip.id,
   });
   assert.equal(removedClip.deletedClipId, attached.clip.id);
+  const externalWav = Buffer.from(wav);
+  externalWav.writeInt16LE(-9000, 44); // distinct content hash: exercise external metadata, not asset deduplication
   const externalVoice = await call('studio_audio_attach_voiceover', {
     name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: removedClip.sha256,
-    assetName: 'External voice line', text: 'External provider test.', wavBase64: wav.toString('base64'),
+    assetName: 'External voice line', text: 'External provider test.', wavBase64: externalWav.toString('base64'),
     startFrame: 12,
   });
   assert.equal(externalVoice.voiceId, null);

@@ -118,11 +118,11 @@ test('authorization consent page escapes the client label and carries only publi
     state: 'state-value',
     code_challenge: 'x'.repeat(43),
     code_challenge_method: 'S256',
-    scope: 'studio:read studio:write studio:render',
+    scope: 'studio:read studio:write',
     resource: 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp',
   };
   const clientName = '<img src=x onerror=alert(1)>';
-  const html = buildAuthorizationHtml({ clientName, scopes: ['studio:read', 'studio:write', 'studio:render'], params });
+  const html = buildAuthorizationHtml({ clientName, scopes: ['studio:read', 'studio:write'], params });
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
   assert.doesNotMatch(html, /<img src=x onerror=alert\(1\)>/);
   assert.match(html, /Продолжить через RIM Auth/);
