@@ -71,7 +71,7 @@ type SpeechSegment = { text: string; pauseMs: number };
 
 /** Split long narration at natural punctuation boundaries while keeping model inputs bounded. */
 function splitSpeechText(input: string, maxSegmentLength = 220): SpeechSegment[] {
-  const words = input.replace(/\\s+/g, " ").trim().split(" ").filter(Boolean);
+  const words = input.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
   const segments: SpeechSegment[] = [];
   let current = "";
   const flush = (pauseMs: number) => {
@@ -80,6 +80,16 @@ function splitSpeechText(input: string, maxSegmentLength = 220): SpeechSegment[]
     current = "";
   };
   for (const word of words) {
+    if (Array.from(word).length > maxSegmentLength) {
+      flush(120);
+      const characters = Array.from(word);
+      for (let offset = 0; offset < characters.length; offset += maxSegmentLength) {
+        const part = characters.slice(offset, offset + maxSegmentLength).join("");
+        if (offset + maxSegmentLength < characters.length) segments.push({ text: part, pauseMs: 120 });
+        else current = part;
+      }
+      continue;
+    }
     if (current && current.length + word.length + 1 > maxSegmentLength) flush(120);
     current = current ? current + " " + word : word;
     if (/[.!?…][»"'’)]*$/.test(word)) flush(420);
