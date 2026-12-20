@@ -248,7 +248,7 @@ export function drawCharacter(
     ctx.rotate((head.worldAngle + 90) * Math.PI / 180);
     // Hair cap and side fringe.
     ctx.beginPath();
-    ctx.ellipse(0, -radius * 0.38 + mouthOffset, radius * 0.84, radius * 0.55, 0, Math.PI, Math.PI * 2);
+    ctx.ellipse(0, -radius * 0.38, radius * 0.84, radius * 0.55, 0, Math.PI, Math.PI * 2);
     ctx.lineTo(radius * 0.72, -radius * 0.12);
     ctx.quadraticCurveTo(0, -radius * 0.55, -radius * 0.72, -radius * 0.12);
     ctx.closePath();
