@@ -41,6 +41,12 @@ services:
       - rim-mcp-projects:/var/lib/rim-mcp
     ports:
       - "127.0.0.1:8789:8789"
+    healthcheck:
+      test: ["CMD", "node", "--input-type=module", "-e", "const r=await fetch('http://127.0.0.1:8789/healthz');if(!r.ok)process.exit(1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     depends_on:
       render-worker:
         condition: service_healthy

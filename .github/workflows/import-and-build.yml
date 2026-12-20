@@ -102,7 +102,7 @@ jobs:
           ENV_FILE="${RUNNER_TEMP}/rim-mcp-smoke.env"
           printf 'RIM_MCP_TOKEN=%s\nRIM_RENDER_TOKEN=%s\nRIM_MCP_ALLOWED_ORIGINS=https://studio.example\n' \
             "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > "$ENV_FILE"
-          trap 'docker compose -f compose.mcp.yml --env-file "$ENV_FILE" down -v >/dev/null 2>&1 || true; rm -f "$ENV_FILE"' EXIT
+          trap 'status=$?; if [ "$status" -ne 0 ]; then docker compose -f compose.mcp.yml --env-file "$ENV_FILE" logs --no-color mcp-server render-worker || true; fi; docker compose -f compose.mcp.yml --env-file "$ENV_FILE" down -v >/dev/null 2>&1 || true; rm -f "$ENV_FILE"; exit "$status"' EXIT
           docker compose -f compose.mcp.yml --env-file "$ENV_FILE" config --quiet
           docker compose -f compose.mcp.yml --env-file "$ENV_FILE" up -d --build
           set -a
@@ -113,6 +113,15 @@ jobs:
           const token = process.env.RIM_MCP_TOKEN;
           const origin = 'https://studio.example';
           const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+          let healthy = false;
+          for (let attempt = 0; attempt < 40; attempt += 1) {
+            try {
+              const health = await fetch(base + '/healthz', { signal: AbortSignal.timeout(3000) });
+              if (health.ok) { healthy = true; break; }
+            } catch {}
+            await sleep(500);
+          }
+          if (!healthy) throw new Error('MCP container never became healthy on port 8789');
           const call = async (id, method, params = {}) => {
             let response;
             for (let attempt = 0; attempt < 40; attempt += 1) {
