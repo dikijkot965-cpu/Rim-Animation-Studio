@@ -96,14 +96,15 @@ function canUseProceduralFallback(character: CharacterDNA, rootPosition: Point, 
     id.length > 0 && id.length <= 128 && Number.isFinite(rotation));
 }
 
-function drawMouthViseme(ctx: CanvasRenderingContext2D, radius: number, viseme: MouthKeyframe['viseme'] = 'rest'): void {
+function drawMouthViseme(ctx: CanvasRenderingContext2D, radius: number, viseme: MouthKeyframe['viseme'] = 'rest', mouthY = radius * 0.4): void {
+  const mouthOffset = mouthY - radius * 0.4;
   if (viseme === 'rest') {
-    ctx.beginPath(); ctx.moveTo(-radius * 0.16, radius * 0.38);
-    ctx.quadraticCurveTo(0, radius * 0.46, radius * 0.16, radius * 0.38);
+    ctx.beginPath(); ctx.moveTo(-radius * 0.16, radius * 0.38 + mouthOffset);
+    ctx.quadraticCurveTo(0, radius * 0.46 + mouthOffset, radius * 0.16, radius * 0.38 + mouthOffset);
     ctx.strokeStyle = '#704b40'; ctx.lineWidth = 1.6; ctx.stroke(); return;
   }
   if (viseme === 'closed' || viseme === 'fv') {
-    ctx.beginPath(); ctx.moveTo(-radius * 0.16, radius * 0.40); ctx.lineTo(radius * 0.16, radius * 0.40);
+    ctx.beginPath(); ctx.moveTo(-radius * 0.16, radius * 0.40 + mouthOffset); ctx.lineTo(radius * 0.16, radius * 0.40 + mouthOffset);
     ctx.strokeStyle = '#704b40'; ctx.lineWidth = 1.6; ctx.stroke(); return;
   }
   const sizes: Partial<Record<MouthKeyframe['viseme'], [number, number]>> = {
@@ -111,9 +112,9 @@ function drawMouthViseme(ctx: CanvasRenderingContext2D, radius: number, viseme: 
     teeth:[radius*.22,radius*.18], tongue:[radius*.20,radius*.22],
   };
   const [rx,ry]=sizes[viseme]??sizes.open!;
-  ctx.beginPath(); ctx.ellipse(0,radius*.40,rx,ry,0,0,Math.PI*2); ctx.fillStyle='#442323'; ctx.fill();
-  if(viseme==='teeth'){ctx.beginPath();ctx.moveTo(-rx*.72,radius*.39);ctx.lineTo(rx*.72,radius*.39);ctx.strokeStyle='#f4e7d8';ctx.lineWidth=Math.max(1,ry*.28);ctx.stroke();}
-  else if(viseme==='tongue'){ctx.beginPath();ctx.ellipse(0,radius*.49,rx*.55,ry*.30,0,0,Math.PI*2);ctx.fillStyle='#c96d78';ctx.fill();}
+  ctx.beginPath(); ctx.ellipse(0,radius*.40+mouthOffset,rx,ry,0,0,Math.PI*2); ctx.fillStyle='#442323'; ctx.fill();
+  if(viseme==='teeth'){ctx.beginPath();ctx.moveTo(-rx*.72,radius*.39+mouthOffset);ctx.lineTo(rx*.72,radius*.39+mouthOffset);ctx.strokeStyle='#f4e7d8';ctx.lineWidth=Math.max(1,ry*.28);ctx.stroke();}
+  else if(viseme==='tongue'){ctx.beginPath();ctx.ellipse(0,radius*.49+mouthOffset,rx*.55,ry*.30,0,0,Math.PI*2);ctx.fillStyle='#c96d78';ctx.fill();}
 }
 
 export function drawCharacter(
@@ -152,7 +153,9 @@ export function drawCharacter(
         ctx.save();
         ctx.translate(head.end.x, head.end.y);
         ctx.rotate((head.worldAngle + 90) * Math.PI / 180);
-        drawMouthViseme(ctx, 22 * clampScale(character.proportions.headScale), mouthViseme);
+        const mouthRadius = 22 * clampScale(character.proportions.headScale);
+        // Mesh rigs place the head-bone endpoint at the crown, not at the face centre.
+        drawMouthViseme(ctx, mouthRadius, mouthViseme, mouthRadius * 1.45);
         ctx.restore();
       }
       return;
@@ -245,7 +248,7 @@ export function drawCharacter(
     ctx.rotate((head.worldAngle + 90) * Math.PI / 180);
     // Hair cap and side fringe.
     ctx.beginPath();
-    ctx.ellipse(0, -radius * 0.38, radius * 0.84, radius * 0.55, 0, Math.PI, Math.PI * 2);
+    ctx.ellipse(0, -radius * 0.38 + mouthOffset, radius * 0.84, radius * 0.55, 0, Math.PI, Math.PI * 2);
     ctx.lineTo(radius * 0.72, -radius * 0.12);
     ctx.quadraticCurveTo(0, -radius * 0.55, -radius * 0.72, -radius * 0.12);
     ctx.closePath();

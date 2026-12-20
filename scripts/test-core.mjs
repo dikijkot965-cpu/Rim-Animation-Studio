@@ -814,17 +814,20 @@ try {
   assert.equal(polygonMesh.polygons.length, authoredMesh.polygons.length + 1);
   assert.equal(deleteMeshVertex(polygonMesh, 'extra-vertex').vertices.some(vertex => vertex.id === 'extra-vertex'), false);
   assert.ok(inspectCharacterMesh({ ...renderRigDNA, mesh: { ...authoredMesh, vertices: [{ ...authoredFirst, weights: { ghost: 1 } }] } }).some(issue => issue.code === 'bone-missing'), 'mesh QC detects missing bone references');
-  const meshVisemeCalls = { quadratic: 0, ellipse: 0 };
+  const meshVisemeCalls = { quadratic: 0, ellipse: 0, restY: 0, openY: 0 };
   const meshVisemeContext = {
     ...rigRenderContext,
+    moveTo(x, y) { meshVisemeCalls.restY = y; },
     quadraticCurveTo() { meshVisemeCalls.quadratic += 1; },
-    ellipse() { meshVisemeCalls.ellipse += 1; },
+    ellipse(x, y) { meshVisemeCalls.ellipse += 1; meshVisemeCalls.openY = y; },
   };
   const meshVisemeCharacter = { ...renderRigDNA, mesh: authoredMesh };
   drawCharacter(meshVisemeContext, meshVisemeCharacter, { x: 400, y: 300 }, {}, 'rest');
   assert.equal(meshVisemeCalls.quadratic, 1, 'mesh characters render the resting mouth curve');
+  assert.ok(meshVisemeCalls.restY > 22 * 1.3, 'mesh resting mouth is positioned inside the face, below the crown');
   drawCharacter(meshVisemeContext, meshVisemeCharacter, { x: 400, y: 300 }, {}, 'open');
   assert.equal(meshVisemeCalls.ellipse, 1, 'mesh characters render the open mouth ellipse');
+  assert.ok(meshVisemeCalls.openY > 22 * 1.3, 'mesh open mouth is positioned inside the face, below the crown');
 
   const rigProjectBase = createProject('Pose mutation test');
   const rigScene = {
