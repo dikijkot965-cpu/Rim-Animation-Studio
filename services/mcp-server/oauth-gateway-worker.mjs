@@ -66,6 +66,7 @@ export default {
         method: request.method,
         headers,
         body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body,
+        duplex: 'half',
         redirect: 'manual',
       });
       const response = await fetch(forwarded);
