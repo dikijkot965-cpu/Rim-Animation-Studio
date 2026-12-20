@@ -2,7 +2,7 @@
 
 ## Итог
 
-RIM Studio находится в отдельном репозитории `dikijkot965-cpu/Rim-Animation-Studio`. Основной рабочий код — ветка `main`. На момент фиксации аудита HEAD: `db83d4fe406cd201d5f2c47c33018d974070b339`.
+RIM Studio находится в отдельном репозитории `dikijkot965-cpu/Rim-Animation-Studio`. Основной рабочий код — ветка `main`. На момент фиксации аудита HEAD: `c67719216eda0f345872f44cd1a81b295df0a0cd`.
 
 Запрошенный Grok video workflow в MCP в основном реализован и развернут. Критический остаточный блокер — не MCP и не audio clip API, а отсутствие активного FFmpeg worker в Production: GitHub Actions пропускает обработку из-за отсутствующих repository secrets.
 
@@ -14,6 +14,7 @@ RIM Studio находится в отдельном репозитории `diki
 | Remote MCP registry | 92 tools | MCP verification run #506 завершился success |
 | Lip-sync tools | 3 инструмента | Присутствуют в deployed audioTools и в main |
 | Supabase `studio-render` | ACTIVE, v6 | Существующая версия сохранена |
+| Cloudflare OAuth gateway `rim-studio-mcp-oauth` | version 9, 100% deployed | Deployed Worker source byte-for-byte совпадает с `services/mcp-server/oauth-gateway-worker.mjs`; health probe проверяет реальный upstream |
 | FFmpeg worker | НЕ активен | Последний наблюдаемый workflow run #35 пропустил checkout, npm, FFmpeg и запуск worker |
 
 ### Почему worker не работает
@@ -41,13 +42,13 @@ Workflow `.github/workflows/studio-render-worker.yml` запускается п�
 
 ## Проверенные тесты
 
-- **MCP verification #506 — success** на commit `4ebfaa17956e45f8fa8354e12fcd97d73ed3fdaf`. Он включает актуальные изменения кода; последующие изменения README/CHANGELOG/docs не меняли runtime.
+- **MCP verification #509 — success** на commit `c67719216eda0f345872f44cd1a81b295df0a0cd`: Edge Function typecheck, syntax/database contracts, remote MCP core/OAuth, local MCP, Cloudflare gateway and deployment contracts.
 - Typecheck MCP и render Edge Functions — success в том же MCP verification run.
 - MCP syntax/database contract checks — success.
 - Тест transcript-guided lip-sync и реального server frame readback — success.
 - Audio voiceover/mixer optimistic-concurrency workflow — success.
 - OAuth 2.1 / PKCE tests — success.
-- Полный build/package + browser Pixel-Diff + container FFmpeg pipeline: отдельный run для текущей линии main был queued/pending на момент подготовки аудита; зелёный результат здесь не заявляется.
+- Полный build/package + browser Pixel-Diff + container FFmpeg pipeline: run #1574 был queued/pending на момент подготовки аудита; зелёный результат здесь не заявляется.
 
 ## Файлы runtime
 
@@ -61,7 +62,7 @@ Workflow `.github/workflows/studio-render-worker.yml` запускается п�
 - Идентичные deploy-bundle копии в `supabase/functions/studio-mcp/_shared/`
 - Regression tests в `scripts/test-studio-mcp-core.mjs`, `scripts/test-studio-mcp-oauth.mjs`, `scripts/test-mcp-oauth-contract.mjs`, `scripts/test-audio-dsp-node.mjs`
 
-Production deployment обновлён до v44 с сохранением всех 18 файлов функции; deploy не заменял функцию сокращённым набором файлов.
+Production deployment обновлён до v44 с сохранением всех 18 файлов функции; deploy не заменял функцию сокращённым набором файлов. Cloudflare OAuth gateway развернут как version 9 (100% traffic), а его deployed script проверен на точное совпадение с `main`.
 
 ## Текущие ограничения
 

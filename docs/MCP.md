@@ -7,6 +7,7 @@ As of 2026-12-20:
 - Supabase Edge Function `studio-mcp`: **ACTIVE, version 44**.
 - Remote MCP registry: **92 tools**.
 - Supabase Edge Function `studio-render`: **ACTIVE, version 6**.
+- Cloudflare OAuth gateway Worker `rim-studio-mcp-oauth`: **version 9, 100% deployed**, source synchronized with `services/mcp-server/oauth-gateway-worker.mjs`.
 - Transport: stateless Streamable HTTP / JSON-RPC.
 - Authorization: OAuth 2.1 with PKCE S256 and per-token scopes.
 - The deployed `audioTools.mjs` and `oauth.mjs` were compared against `main` after deployment and match.

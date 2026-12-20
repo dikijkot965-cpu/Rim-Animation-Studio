@@ -95,8 +95,9 @@ The production-quality and cloud/distributed-execution milestone is documented i
 
 - Supabase `studio-mcp`: ACTIVE at version 44 (2026-12-20), 92 remote tools, OAuth 2.1 / PKCE gateway and read/write/render scopes. Production `audioTools.mjs` and `oauth.mjs` were compared against `main` after deployment; both match. A real Grok OAuth session and a signed-in user's final render are still not verified. Authentication remains a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
 - Supabase `studio-render`: ACTIVE, version 6; gateway JWT verification enabled, user ownership checked inside the function.
+- Cloudflare OAuth gateway Worker `rim-studio-mcp-oauth`: version 9, 100% deployed; source matches `services/mcp-server/oauth-gateway-worker.mjs`, including upstream health probe and bounded route mapping.
 - Supabase production migration history: 12 migrations, including source-frame cleanup tracking, owner-scoped artifact deletion and a private render-bucket MIME allowlist (`image/png`, `video/mp4`).
-- Latest validation run for the current `main` batch is pending; no passing CI result is claimed until GitHub Actions completes the test, build and container-render stages.
+- MCP verification run #509 on `main` (`c67719216eda0f345872f44cd1a81b295df0a0cd`) passed: Edge Function typecheck, MCP syntax/database contracts, remote MCP + OAuth tests, local MCP and Cloudflare gateway tests. Full build/package + browser Pixel-Diff + container FFmpeg pipeline run #1574 was pending at the time of this snapshot.
 - A successful CI FFmpeg fixture render is not evidence that a real signed-in user's cloud render has been completed. A live Grok-to-MP4 test still requires a connected personal MCP key, an owned cloud project and the two server-only GitHub Actions secrets.
 
 ## Asset Pipeline
