@@ -31,7 +31,7 @@ test('overlapping lease attempts for one job use isolated workspaces and immutab
   const root=await mkdtemp(join(tmpdir(),'rim-distributed-overlap-test-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const ffmpeg=join(root,'fake-ffmpeg.sh');
-  await writeFile(ffmpeg,'#!/bin/sh\\nfor arg do output="$arg"; done\\nprintf "mp4-fixture" > "$output"\\n');
+  await writeFile(ffmpeg,'#!/bin/sh\nfor arg do output="$arg"; done\nprintf "mp4-fixture" > "$output"\n');
   await chmod(ffmpeg,0o700);
   const ownerId='11111111-1111-4111-8111-111111111111';
   const jobId='33333333-3333-4333-8333-333333333333';
@@ -58,7 +58,7 @@ test('distributed renderer removes an uploaded artifact when its final lease hea
   const root=await mkdtemp(join(tmpdir(),'rim-distributed-orphan-test-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const ffmpeg=join(root,'fake-ffmpeg.sh');
-  await writeFile(ffmpeg,'#!/bin/sh\\nfor arg do output="$arg"; done\\nprintf "mp4-fixture" > "$output"\\n');
+  await writeFile(ffmpeg,'#!/bin/sh\nfor arg do output="$arg"; done\nprintf "mp4-fixture" > "$output"\n');
   await chmod(ffmpeg,0o700);
   const ownerId='11111111-1111-4111-8111-111111111111';
   const uploaded=[],deleted=[];
@@ -238,7 +238,7 @@ test('distributed render cancellation kills an unresponsive encoder and removes 
   t.after(()=>rm(root,{recursive:true,force:true}));
   const marker=join(root,'encoder-ready');
   const ffmpeg=join(root,'unresponsive-ffmpeg.mjs');
-  await writeFile(ffmpeg,"#!/usr/bin/env node\\nimport {writeFileSync} from 'node:fs';\\nprocess.on('SIGTERM',()=>{});\\nwriteFileSync("+JSON.stringify(marker)+",'ready');\\nsetInterval(()=>{},1000);\\n");
+  await writeFile(ffmpeg,"#!/usr/bin/env node\nimport {writeFileSync} from 'node:fs';\nprocess.on('SIGTERM',()=>{});\nwriteFileSync("+JSON.stringify(marker)+",'ready');\nsetInterval(()=>{},1000);\n");
   await chmod(ffmpeg,0o700);
   const ownerId='11111111-1111-4111-8111-111111111111';
   const jobId='33333333-3333-4333-8333-333333333333';
@@ -269,8 +269,8 @@ test('distributed render cancellation kills an unresponsive encoder and removes 
   await assert.rejects(readdir(join(root,jobId+'-55555555-5555-4555-8555-555555555555')),/ENOENT/,'cancelled render workspace must be removed');
 });
 
-test('FFmpeg cancellation force-kills a real child process that acknowledges and ignores SIGTERM',async t=>{
-  const child=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>process.stdout.write('ignored\\n'));setImmediate(()=>{process.stdout.write('ready\\n');setInterval(()=>{},1000)})"],{stdio:['ignore','pipe','ignore']});
+test('FFmpeg cancellation force-kills a real child process that acknowledges and ignores SIGTERM',{timeout:10_000},async t=>{
+  const child=spawn(process.execPath,['-e',"process.on('SIGTERM',()=>process.stdout.write('ignored\n'));setImmediate(()=>{process.stdout.write('ready\n');setInterval(()=>{},1000)})"],{stdio:['ignore','pipe','ignore']});
   const closed=new Promise((resolve,reject)=>{
     child.once('error',reject);
     child.once('close',(code,signal)=>resolve({code,signal}));
@@ -288,7 +288,7 @@ test('FFmpeg cancellation force-kills a real child process that acknowledges and
   t.after(()=>{
     if(child.exitCode===null&&child.signalCode===null) child.kill('SIGKILL');
   });
-  await waitForLine('ready\\n');
+  await waitForLine('ready\n');
   const controller=new AbortController();
   const release=attachAbortEscalation(child,controller.signal,150);
   const startedAt=Date.now();
@@ -297,7 +297,7 @@ test('FFmpeg cancellation force-kills a real child process that acknowledges and
   let result;
   try {
     await Promise.race([
-      waitForLine('ignored\\n'),
+      waitForLine('ignored\n'),
       closed.then(value=>{throw new Error('child exited after SIGTERM instead of ignoring it: '+(value.signal??value.code));}),
       new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error('child did not acknowledge SIGTERM')),1000);}),
     ]);
@@ -395,7 +395,7 @@ test('project renderer enforces the configured MP4 output byte limit',async t=>{
   const root=await mkdtemp(join(tmpdir(),'rim-distributed-output-limit-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const ffmpeg=join(root,'fake-ffmpeg.sh');
-  await writeFile(ffmpeg,'#!/bin/sh\\nfor arg do output="$arg"; done\\nprintf "output-is-too-large" > "$output"\\n');
+  await writeFile(ffmpeg,'#!/bin/sh\nfor arg do output="$arg"; done\nprintf "output-is-too-large" > "$output"\n');
   await chmod(ffmpeg,0o700);
   const ownerId='11111111-1111-4111-8111-111111111111';
   const project={format:'rimanim',schemaVersion:1,id:'project-1',name:'Output cap',createdAt:'2026-12-08T00:00:00.000Z',updatedAt:'2026-12-08T00:00:00.000Z',settings:{width:320,height:180,fps:24},characters:[],scenes:[{id:'scene-1',name:'Scene',durationFrames:1,background:'#ffffff',layers:[],characters:[]}]};
