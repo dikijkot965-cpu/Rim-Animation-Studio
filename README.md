@@ -49,7 +49,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - MCP project read/write with the same full Zod schema as the editor, SHA-256 optimistic concurrency, per-project serialized mutations, immutable revisions and restore
 - Character DNA rig readback with nested named hierarchy, parent/child relationships, chain paths, joint limits, attachment ratios and computed rest/default world-space bone geometry; full character/layer timeline reads, batch range edits, multi-frame PNG readback and semantic frame diffs
 - AI Director scene-plan creation; MCP Character DNA creation and scene instancing, layer/vector-object creation, layer metadata controls, object geometry/style patches, isolated object and camera keyframes, and scoped object/instance deletion, SVG/MP4 rendering and render-job lifecycle
-- Browser Canvas vs Node PNG pixel-diff regression using real Chromium, canonical `.rimanim` fixtures, animated Character DNA/weighted mesh and native 1920×1080 weighted-mesh/camera frames plus native raster-cel RGBA parity (35 frame comparisons; see `docs/PIXEL-DIFF.md`)
+- Browser Canvas vs Node PNG pixel-diff regression using real Chromium, canonical `.rimanim` fixtures, animated Character DNA/weighted mesh and native 1920×1080 weighted-mesh/camera frames plus native raster-cel RGBA parity (46 frame comparisons; see `docs/PIXEL-DIFF.md`)
 - Sparse tiled RGBA cel format, MCP pixel editing, batch strokes, cel duplication, frame readback and compositing: `docs/RASTER_CELS.md`
 - Animation and graphics engine contracts, coordinate conventions, resource limits and known gaps: `docs/ENGINE.md`
 - Remote MCP protocol, tool domains, revision contract and deployment status: `docs/MCP.md`
