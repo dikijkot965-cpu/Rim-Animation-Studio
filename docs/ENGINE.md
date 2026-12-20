@@ -1,6 +1,6 @@
 # RIM Animation Studio — Animation & Graphics Engine
 
-Актуальное состояние: 2026-12-07. Документ описывает реализованные контракты и явно отделяет их от незавершённых возможностей.
+Актуальное состояние: 2026-12-20. Документ описывает реализованные контракты и явно отделяет их от незавершённых возможностей.
 
 ## 1. Архитектура исполнения
 
@@ -81,13 +81,13 @@ The CI container smoke test exercises a real 5-second 640×360, 24-FPS test cart
 The following are not yet complete and must not be described as finished:
 
 - Professional multi-view Character Studio and facial rigging.
-- Full Bezier path authoring/editing, masks and raster brush engine.
-- Image/text objects rendered consistently in browser and headless paths.
+- Advanced Bezier path authoring/editing, masks, pressure/tilt-sensitive raster brush dynamics and raster-layer workflows. Basic frame-bounded RGBA raster cels, pixel patching, brush/erase and flood-fill operations are implemented.
+- Dedicated browser/Node parity fixtures for imported PNG image objects are still missing; text objects are not part of the current project object schema.
 - Complete scene sequencing and transition editor.
-- Comprehensive mesh/character Pixel-Diff coverage at 1920×1080.
+- Full-duration and broad multi-scene 1920×1080 mesh/character Pixel-Diff coverage; current native-resolution coverage samples three frames.
 - Browser E2E on mobile touch/pointer workflows.
-- Distributed multi-worker scheduling and cloud project synchronization.
-- Publicly deployed MCP endpoint and ChatGPT account connection.
+- Production activation of the distributed worker fleet and live authenticated cloud-sync acceptance. The Supabase-backed queue, lease/fencing logic and manual project-sync workflow exist, but the scheduled worker still requires server-side Actions secrets or a persistent worker host.
+- Live third-party OAuth acceptance and signed-in-user end-to-end render acceptance. The Supabase remote MCP endpoint and Cloudflare OAuth gateway are deployed; deployment alone does not prove a real Grok OAuth session or a user-owned production MP4.
 
 ## 8. Change policy
 
