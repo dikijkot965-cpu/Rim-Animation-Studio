@@ -90,6 +90,8 @@
 .mesh-viewport .mesh-vertex{fill:#e9bd72;stroke:#282b31;stroke-width:1.5;cursor:grab;touch-action:none}
 .mesh-viewport .mesh-vertex.selected{fill:#fff2d1;stroke:#b47a2e;stroke-width:2}
 .mesh-viewport .mesh-vertex:active{cursor:grabbing}
+.mesh-viewport .mesh-vertex:focus{outline:none;stroke:#f0c16f;stroke-width:3.5;filter:drop-shadow(0 0 3px #f0c16f)}
+.raster-cel-editor .mesh-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.raster-cel-editor .mesh-actions button{min-width:0;padding:6px 4px;font-size:9px}
 .mesh-polygon-editor{display:grid;gap:7px;margin:9px 0;padding:9px;border:1px solid #3a3c47;border-radius:5px;background:#20232a}
 .mesh-polygon-editor>strong{font-size:10px;color:#e7c48b}
 .mesh-polygon-editor label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#bfc1ca}
