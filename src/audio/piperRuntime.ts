@@ -67,6 +67,30 @@ function enqueueRuntimeOperation<T>(operation: () => Promise<T>): Promise<T> {
 const MAX_VOICEOVER_BYTES = 2 * 1024 * 1024;
 const MAX_VOICEOVER_SAMPLES = Math.floor((MAX_VOICEOVER_BYTES - 44) / 2);
 
+type SpeechSegment = { text: string; pauseMs: number };
+
+/** Split long narration at natural punctuation boundaries while keeping model inputs bounded. */
+function splitSpeechText(input: string, maxSegmentLength = 220): SpeechSegment[] {
+  const words = input.replace(/\\s+/g, " ").trim().split(" ").filter(Boolean);
+  const segments: SpeechSegment[] = [];
+  let current = "";
+  const flush = (pauseMs: number) => {
+    if (!current) return;
+    segments.push({ text: current, pauseMs });
+    current = "";
+  };
+  for (const word of words) {
+    if (current && current.length + word.length + 1 > maxSegmentLength) flush(120);
+    current = current ? current + " " + word : word;
+    if (/[.!?…][»"'’)]*$/.test(word)) flush(420);
+    else if (/[;:][»"'’)]*$/.test(word)) flush(240);
+    else if (/[,][»"'’)]*$/.test(word)) flush(150);
+  }
+  flush(0);
+  if (segments.length) segments[segments.length - 1].pauseMs = 0;
+  return segments;
+}
+
 function openCache(): Promise<IDBDatabase> {
   if (databasePromise) return databasePromise;
   const pending = new Promise<IDBDatabase>((resolve, reject) => {
@@ -304,6 +328,8 @@ async function synthesizeRussianVoiceoverInternal(
   const runtime = await initializeRuntime(progress);
   const voiceId = options.voiceId ?? RUSSIAN_VOICE_PROFILES[0].id;
    const { session, config } = await loadVoiceSession(runtime, voiceId, progress);
+  const espeakVoice = config.espeak?.voice;
+  if (!espeakVoice) throw new Error('Конфигурация голосовой модели не содержит язык eSpeak.');
   progress?.("Подготовка фраз и пауз…");
     const sampleRate = config.audio?.sample_rate ?? 22050;
     if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000) {
@@ -323,7 +349,7 @@ async function synthesizeRussianVoiceoverInternal(
       runtime.resetOutput();
       const exitCode = runtime.phonemizer.callMain([
         "--espeak_data", "/espeak-ng-data",
-        "--language", config.espeak.voice,
+        "--language", espeakVoice,
         "--input", JSON.stringify([{ text: segment.text }]),
       ]);
       const segmentOutput = runtime.getOutput();

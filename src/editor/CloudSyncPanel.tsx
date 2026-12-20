@@ -236,7 +236,6 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
       setOAuthConnections([]);
       setConnectionsBusy(false);
       setAccountEmail('');
-      setMcpToken(''); setMcpTokenId(''); setMcpTokenRecords([]);
       setRemoteRevision(null);
       setRevisionKnown(false);
       setStatus('Сессия очищена из памяти интерфейса.');
