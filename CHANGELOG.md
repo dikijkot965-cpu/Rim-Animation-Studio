@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-20 — CI execution reliability
+
+- Changed main-branch CI concurrency to cancel superseded pushes, bounded the complete build job to 90 minutes and the combined regression-suite step to 35 minutes.
+- Rotated the concurrency group to `rim-animation-studio-ci-v2` to bypass a legacy in-progress run that had held the old group for more than two hours. This is a queue-recovery measure; it does not claim the old test suite passed.
+- Documented CI timeout and queue diagnosis in `docs/TESTING.md`.
+
 ## 2026-12-20 — Voiceover, audio MCP and cloud MP4 audio
 
 - Added four on-demand Russian Piper medium voice profiles: Ruslan, Irina, Dmitri and Denis. Only the selected ONNX session remains active in memory; model/config assets are cached in IndexedDB.

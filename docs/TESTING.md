@@ -19,3 +19,9 @@ The core test harness stages the JavaScript audio runtime modules beside the com
 ## Verification boundaries
 
 A passing unit/integration suite is not a listening test. Cloud MP4 audio tests verify deterministic PCM structure and FFmpeg input wiring; they do not establish exact parity with browser OfflineAudioContext effects. The public MCP smoke test is separate from project-level unit tests.
+
+## GitHub Actions execution bounds
+
+The main build workflow cancels superseded runs on the same ref, because only the newest main commit is a valid release candidate. The regression-suite step has a 35-minute hard timeout and the complete build/package job has a 90-minute timeout. A test suite that exceeds its budget fails visibly instead of holding the branch concurrency slot indefinitely. The CI concurrency group is versioned (`rim-animation-studio-ci-v2`) so a previously wedged run using the legacy group cannot block validation after the recovery change.
+
+When CI is pending, inspect the oldest in-progress `Build, test and package RIM Animation Studio` run and its `Run core, worker, MCP and browser pixel-diff tests` step before attributing the delay to application code. Do not mark the suite as passed when the run is merely queued or cancelled.
