@@ -1,0 +1,135 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { renderStoredFrames } from './services/render-worker/distributedRenderer.mjs';
+
+function makeToneWav({ sampleRate = 22_050, seconds = 5, frequency = 440 } = {}) {
+  const frames = sampleRate * seconds;
+  const dataBytes = frames * 2;
+  const wav = Buffer.alloc(44 + dataBytes);
+  wav.write('RIFF', 0, 'ascii');
+  wav.writeUInt32LE(36 + dataBytes, 4);
+  wav.write('WAVE', 8, 'ascii');
+  wav.write('fmt ', 12, 'ascii');
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36, 'ascii');
+  wav.writeUInt32LE(dataBytes, 40);
+  for (let frame = 0; frame < frames; frame += 1) {
+    const sample = Math.round(Math.sin(2 * Math.PI * frequency * frame / sampleRate) * 0.18 * 32767);
+    wav.writeInt16LE(sample, 44 + frame * 2);
+  }
+  return wav;
+}
+
+const fixturePath = '/tmp/first-test-cartoon.rimanim';
+const project = JSON.parse(await readFile(fixturePath, 'utf8'));
+const scene = project.scenes.find(item => item.id === 'first-test-scene');
+assert.ok(scene, 'the canonical five-second cartoon scene exists');
+
+const wav = makeToneWav();
+const audioAsset = {
+  id: 'ci-audio-tone',
+  name: 'CI audio integration tone.wav',
+  category: 'audio',
+  mimeType: 'audio/wav',
+  extension: 'wav',
+  bytes: wav.byteLength,
+  sha256: createHash('sha256').update(wav).digest('hex'),
+  dataBase64: wav.toString('base64'),
+  description: 'Deterministic five-second PCM tone used only by the FFmpeg audio integration test.',
+  tags: ['ci', 'audio-integration'],
+  createdAt: '2026-12-20T00:00:00.000Z',
+};
+project.assets = [...(project.assets ?? []), audioAsset];
+scene.assetIds = [...new Set([...(scene.assetIds ?? []), audioAsset.id])];
+scene.audioClips = [{
+  id: 'ci-audio-clip',
+  assetId: audioAsset.id,
+  startFrame: 1,
+  durationFrames: scene.durationFrames,
+  gain: 0.25,
+  pan: 0,
+}];
+
+const sourceProjectRaw = JSON.stringify(project);
+const projectSha256 = createHash('sha256').update(sourceProjectRaw, 'utf8').digest('hex');
+const ownerId = '11111111-1111-4111-8111-111111111111';
+const jobId = '33333333-3333-4333-8333-333333333333';
+const leaseToken = '55555555-5555-4555-8555-555555555555';
+const outputPrefix = ownerId + '/' + project.id + '/' + scene.id + '/renders';
+const workspace = await mkdtemp(join(tmpdir(), 'rim-project-mp4-audio-'));
+let uploadedPath = null;
+let uploadedBytes = null;
+
+try {
+  const result = await renderStoredFrames({
+    ownerId,
+    projectId: project.id,
+    sceneId: scene.id,
+    outputPrefix,
+    width: project.settings.width,
+    height: project.settings.height,
+    fps: project.settings.fps,
+    frameCount: scene.durationFrames,
+    renderMode: 'project',
+    sourceProjectRaw,
+    projectSha256,
+  }, {
+    job: { id: jobId, lease_token: leaseToken },
+    heartbeat: async () => {},
+    signal: new AbortController().signal,
+  }, {
+    storage: {
+      bucket: 'rim-ci-audio-integration',
+      async uploadFile(path, filePath, options) {
+        assert.equal(options.contentType, 'video/mp4');
+        uploadedPath = path;
+        uploadedBytes = await readFile(filePath);
+      },
+    },
+    ffmpegPath: process.env.FFMPEG_PATH ?? 'ffmpeg',
+    tempRoot: workspace,
+  });
+
+  assert.equal(result.audioIncluded, true, 'project render reports an included audio stream');
+  assert.equal(result.audioCodec, 'aac');
+  assert.equal(result.audioFormat, 'pcm_s16le_stereo_44100');
+  assert.ok(result.audioBytes > 44, 'the project mixer produced a non-empty WAV');
+  assert.ok(uploadedBytes?.byteLength > 0, 'the worker uploaded a non-empty MP4');
+  assert.equal(result.bytes, uploadedBytes.byteLength);
+  assert.match(uploadedPath, /33333333-3333-4333-8333-333333333333-55555555-5555-4555-8555-555555555555\.mp4$/);
+
+  const outputPath = join(workspace, 'audio-enabled-project.mp4');
+  await writeFile(outputPath, uploadedBytes);
+  const probe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'stream=codec_type,codec_name,channels,duration',
+    '-of', 'json',
+    outputPath,
+  ], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
+  assert.equal(probe.status, 0, 'ffprobe must inspect the produced MP4: ' + probe.stderr);
+  const streams = JSON.parse(probe.stdout).streams ?? [];
+  const video = streams.find(stream => stream.codec_type === 'video');
+  const audio = streams.find(stream => stream.codec_type === 'audio');
+  assert.equal(video?.codec_name, 'h264', 'the MP4 contains an H.264 video stream');
+  assert.equal(audio?.codec_name, 'aac', 'the MP4 contains an AAC audio stream');
+  assert.equal(audio?.channels, 2, 'the audio mix is stereo');
+  const audioDuration = Number(audio.duration);
+  const videoDuration = Number(video.duration);
+  assert.ok(audioDuration >= 4.8 && audioDuration <= 5.3, 'AAC duration matches the five-second scene: ' + audio.duration);
+  assert.ok(videoDuration >= 4.9 && videoDuration <= 5.2, 'video duration matches the five-second scene: ' + video.duration);
+  assert.ok(Math.abs(result.audioDurationSeconds - 5) < 0.01, 'worker metadata reports the complete scene audio duration');
+
+  process.stdout.write('PASS: immutable .rimanim project → Node PNG frames + PCM WAV mix → real FFmpeg H.264/AAC MP4; ffprobe confirms stereo AAC (' + audioDuration.toFixed(3) + ' s).\n');
+} finally {
+  await rm(workspace, { recursive: true, force: true });
+}
