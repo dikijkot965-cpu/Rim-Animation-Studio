@@ -6,8 +6,8 @@ import { renderSceneAudioWavNode } from '../src/audio/audioExportNode.mjs';
 test('Node track DSP keeps neutral effects transparent and preserves finite samples',()=>{
  const left=new Float32Array([.1,.2,-.2,.3]),right=new Float32Array([.1,.2,-.2,.3]);
  processTrackAudioNode(left,right,{},44100);
- assert.deepEqual([...left],[.1,.2,-.2,.3]);
- assert.deepEqual([...right],[.1,.2,-.2,.3]);
+ const expected=[.1,.2,-.2,.3];
+ for(const channel of [left,right]) for(let i=0;i<expected.length;i++) assert.ok(Math.abs(channel[i]-expected[i])<1e-6, 'neutral DSP must preserve sample '+i+' within float32 precision');
 });
 test('Node EQ changes a non-DC signal deterministically without producing NaN',()=>{
  const make=()=>Float32Array.from({length:4096},(_,i)=>Math.sin(2*Math.PI*80*i/44100)+.25*Math.sin(2*Math.PI*5000*i/44100));

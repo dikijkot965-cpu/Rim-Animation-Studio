@@ -78,6 +78,7 @@ const READ_TOOLS = new Set([
   'studio_read_scene',
   'studio_audio_voiceover_status',
   'studio_audio_read_timeline',
+  'studio_audio_read_lipsync',
   'studio_validate_video_export',
   'studio_read_character',
   'studio_read_character_rig',

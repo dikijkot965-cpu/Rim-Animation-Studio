@@ -108,7 +108,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 89);
+  assert.equal(MCP_TOOLS.length, 92);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
@@ -127,6 +127,9 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_batch_upsert_object_keyframes'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_batch_update_drawing_objects'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_batch_upsert_camera_keyframes'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_audio_read_lipsync'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_audio_set_lipsync'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_audio_align_lipsync_from_transcript'));
   assert.notEqual(getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), getMcpRegistryVersion(MCP_TOOLS.slice(1), '0.5.0'), 'registry fingerprint must change when a tool is added');
   const initialized = await handleMcpMessage(null, 'user-1', { jsonrpc: '2.0', id: 2, method: 'initialize', params: {} });
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
@@ -151,6 +154,9 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.secondaryMotion, true);
   assert.equal(catalog.featureFlags.ikPoseAuthoring, true);
   assert.equal(catalog.featureFlags.footPlant, true);
+  assert.equal(catalog.featureFlags.lipSyncAuthoring, true);
+  assert.equal(catalog.featureFlags.transcriptGuidedLipSync, true);
+  assert.equal(catalog.featureFlags.lipSyncServerRender, true);
   assert.equal(catalog.featureFlags.bezierCurves, true);
   assert.equal(catalog.featureFlags.secondaryMotion, true);
   assert.equal(catalog.featureFlags.ikPoseAuthoring, true);
@@ -855,6 +861,67 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   }));
   assert.equal(duplicate.result?.isError, true);
   assert.match(duplicate.result.content[0].text, /Project changed since it was read/);
+});
+
+
+test('remote MCP authors transcript-guided visemes and server frame readback renders them', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, false, response.result?.content?.at(-1)?.text ?? name + ' failed');
+    return JSON.parse(response.result.content[0].text);
+  };
+  const created = await call('studio_create_starter_project', { name: 'lipsync.rimanim', projectTitle: 'Lip-sync regression' });
+  assert.equal(created.boneCount, 16);
+  const frameHash = async frame => {
+    const response = await handleMcpMessage(client, userId, request('studio_get_frames', {
+      name: 'lipsync.rimanim', sceneId: created.sceneId, fromFrame: frame, toFrame: frame, step: 1,
+    }));
+    assert.equal(response.result?.isError, false, response.result?.content?.at(-1)?.text);
+    assert.equal(response.result.content[0].type, 'image');
+    return JSON.parse(response.result.content.at(-1).text).frames[0].pngSha256;
+  };
+  const before = await frameHash(24);
+  const sampleRate = 22050, sampleCount = sampleRate / 2;
+  const wav = Buffer.alloc(44 + sampleCount * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVE', 8);
+  wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24); wav.writeUInt32LE(sampleRate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36); wav.writeUInt32LE(sampleCount * 2, 40);
+  for (let i = 0; i < sampleCount * 0.65; i += 1) wav.writeInt16LE(Math.round(6000 * Math.sin(2 * Math.PI * 440 * i / sampleRate)), 44 + i * 2);
+
+  const estimated = await call('studio_audio_align_lipsync_from_transcript', {
+    name: 'lipsync.rimanim', sceneId: created.sceneId, expectedSha256: created.sha256,
+    instanceId: created.instanceId, transcript: 'Привет, мир!', wavBase64: wav.toString('base64'), startFrame: 1,
+  });
+  assert.equal(estimated.alignment.method, 'transcript-guided-energy-assisted-estimate');
+  assert.equal(estimated.alignment.phonemeRecognition, false);
+  assert.ok(estimated.keyframeCount > 0);
+  const readEstimated = await call('studio_audio_read_lipsync', {
+    name: 'lipsync.rimanim', sceneId: created.sceneId, instanceId: created.instanceId,
+  });
+  assert.equal(readEstimated.keyframeCount, estimated.keyframeCount);
+
+  const authored = await call('studio_audio_set_lipsync', {
+    name: 'lipsync.rimanim', sceneId: created.sceneId, expectedSha256: estimated.sha256,
+    instanceId: created.instanceId, visemes: [{ frame: 24, viseme: 'tongue' }, { frame: 25, viseme: 'rest' }],
+  });
+  assert.equal(authored.keyframeCount, 2);
+  const timeline = await call('studio_read_character_timeline', {
+    name: 'lipsync.rimanim', sceneId: created.sceneId, instanceId: created.instanceId,
+  });
+  assert.equal(timeline.mouthKeyCount, 2);
+  assert.equal(timeline.mouthKeyframes[0].viseme, 'tongue');
+  const after = await frameHash(24);
+  assert.notEqual(after, before, 'server frame readback must visibly change when the viseme changes');
+  const cleared = await call('studio_audio_set_lipsync', {
+    name: 'lipsync.rimanim', sceneId: created.sceneId, expectedSha256: authored.sha256,
+    instanceId: created.instanceId, visemes: [],
+  });
+  assert.equal(cleared.cleared, true);
 });
 
 

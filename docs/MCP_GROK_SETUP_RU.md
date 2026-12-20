@@ -109,6 +109,9 @@ OAuth consent bridge находится в основном приложении
 ## Озвучка и аудиомикшер через MCP
 
 Remote MCP теперь управляет аудиосценой отдельным набором инструментов:
+- `studio_audio_read_lipsync` — чтение viseme keyframes персонажа.
+- `studio_audio_set_lipsync` — запись/очистка кадров рта (`rest`, `closed`, `open`, `wide`, `round`, `teeth`, `fv`, `tongue`).
+- `studio_audio_align_lipsync_from_transcript` — оценочная привязка русской транскрипции к WAV по энергетическим речевым сегментам.
 - `studio_audio_voiceover_status` — доступные русские профили Piper и граница локального синтеза.
 - `studio_audio_read_timeline` — чтение дорожек, клипов, WAV-ассетов, панорамы, громкости, fade и automation.
 - `studio_audio_create_track`, `studio_audio_update_track`, `studio_audio_delete_track`.
@@ -127,6 +130,8 @@ Piper генерирует речь локально в открытой вкл�
 5. Сохрани возвращённый новый `sha256`. Затем повторно вызови `studio_audio_read_timeline`, получи созданный `clipId` и проверь `startFrame`, `durationFrames`, источник и дорожку.
 6. Для правок используй `studio_audio_update_clip` или `studio_audio_batch_update_clips`; поля клипа включают `startFrame`, `durationFrames`, `sourceStartFrame`, `gain`, `pan`, `muted`, `fadeInFrames`, `fadeOutFrames`, `trackId`. После каждой записи используй последний SHA-256.
 7. Перед экспортом вызови `studio_validate_video_export`. Убедись, что preflight видит активные audio clips и ожидаемую длительность аудиомикса. Затем запускай рендер только с последним `expectedSha256`.
+
+Липсинк требует Character DNA с костью `head`. Автоматическая функция — только transcript-guided energy-assisted estimate: она не выполняет ASR, не распознаёт фонемы и не делает forced alignment. После неё прочитай viseme keyframes, проверь несколько кадров через `studio_get_frames` и при необходимости поправь их `studio_audio_set_lipsync`.
 
 Не утверждай, что речь синтезирована внутри удалённого MCP: удалённая Piper-инференция не реализована. Не утверждай, что MP4 содержит звук, пока `studio_get_render_job` не вернул `succeeded` и `audioIncluded: true`.
 
