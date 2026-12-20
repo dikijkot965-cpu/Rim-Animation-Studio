@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20 — Canvas viseme regression test correction
+
+- Corrected the procedural-character renderer assertion to compare against the baseline ellipses emitted by the complete character, rather than incorrectly expecting the entire character draw to emit only one ellipse. The assertion now verifies that `open` adds exactly one ellipse over the `rest` baseline and that `rest` adds none.
+
 ## 2026-12-20 — CI execution reliability
 
 - Changed main-branch CI concurrency to cancel superseded pushes, bounded the complete build job to 90 minutes and the combined regression-suite step to 35 minutes.
