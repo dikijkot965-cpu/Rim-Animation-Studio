@@ -146,9 +146,9 @@ function escapeHtml(value) {
 export function buildAuthorizationHtml({ clientName, scopes, params }) {
   const name = escapeHtml(clientName || 'MCP-клиент');
   const scopeLabels = {
-    'studio:read': 'Чтение проектов, сцен и персонажей',
-    'studio:write': 'Создание и изменение проектов, слоёв и анимации',
-    'studio:render': 'Запуск и отмена MP4-рендера',
+    'studio:read': 'Чтение проектов, сцен, Character DNA, кадров и аудиодорожек',
+    'studio:write': 'Создание и изменение проектов, персонажей, анимации, ассетов и аудиомикшера',
+    'studio:render': 'Запуск и отмена MP4-рендера, включая микширование звука',
   };
   const scopeMarkup = scopes.map((scope, index) =>
     '<li class="permission"><span class="permission-icon" aria-hidden="true">' +

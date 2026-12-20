@@ -128,6 +128,9 @@ test('authorization consent page escapes the client label and carries only publi
   assert.match(html, /Продолжить через RIM Auth/);
   assert.match(html, /rim_mcp_oauth=/);
   assert.match(html, /studio:read/);
+  assert.match(html, /кадров и аудиодорожек/);
+  assert.match(html, /ассетов и аудиомикшера/);
+  assert.match(html, /микширование звука/);
   assert.match(html, /Telegram/);
   assert.match(html, /class="card"/);
   assert.match(html, /class="permissions"/);
