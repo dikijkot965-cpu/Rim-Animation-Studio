@@ -20,7 +20,7 @@ permissions:
 concurrency:
   # Main is a moving target: validate the newest commit, not every superseded intermediate push.
   # Cancelling stale runs also releases the single pending slot when an older test process hangs.
-  group: rim-animation-studio-ci-${{ github.ref }}
+  group: rim-animation-studio-ci-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
