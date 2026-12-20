@@ -129,7 +129,25 @@ try {
   assert.ok(videoDuration >= 4.9 && videoDuration <= 5.2, 'video duration matches the five-second scene: ' + video.duration);
   assert.ok(Math.abs(result.audioDurationSeconds - 5) < 0.01, 'worker metadata reports the complete scene audio duration');
 
-  process.stdout.write('PASS: immutable .rimanim project → Node PNG frames + PCM WAV mix → real FFmpeg H.264/AAC MP4; ffprobe confirms stereo AAC (' + audioDuration.toFixed(3) + ' s).\n');
+  const decoded = spawnSync('ffmpeg', [
+    '-v', 'error', '-i', outputPath, '-map', '0:a:0',
+    '-f', 's16le', '-acodec', 'pcm_s16le', '-ac', '2', '-ar', '44100', 'pipe:1',
+  ], { maxBuffer: 2 * 1024 * 1024 });
+  assert.equal(decoded.status, 0, 'FFmpeg must decode the AAC stream to PCM: ' + decoded.stderr?.toString());
+  const pcm = Buffer.from(decoded.stdout ?? []);
+  assert.ok(pcm.length >= 44_100 * 2 * 2, 'decoded stereo PCM contains the full audio sample range');
+  let peak = 0, sumSquares = 0;
+  const sampleCount = Math.floor(pcm.length / 2);
+  for (let offset = 0; offset + 1 < pcm.length; offset += 2) {
+    const sample = pcm.readInt16LE(offset);
+    peak = Math.max(peak, Math.abs(sample));
+    sumSquares += sample * sample;
+  }
+  const rms = Math.sqrt(sumSquares / sampleCount);
+  assert.ok(peak > 500, 'decoded AAC contains non-silent samples (peak=' + peak + ')');
+  assert.ok(rms > 100, 'decoded AAC has measurable signal energy (RMS=' + rms.toFixed(1) + ')');
+
+  process.stdout.write('PASS: immutable .rimanim project → Node PNG frames + PCM WAV mix → real FFmpeg H.264/AAC MP4; ffprobe confirms stereo AAC (' + audioDuration.toFixed(3) + ' s), decoded PCM peak=' + peak + ', RMS=' + rms.toFixed(1) + '.\n');
 } finally {
   await rm(workspace, { recursive: true, force: true });
 }
