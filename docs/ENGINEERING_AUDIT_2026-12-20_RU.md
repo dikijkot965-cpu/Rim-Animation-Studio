@@ -1,0 +1,77 @@
+# RIM Studio — инженерный аудит на 2026-12-20
+
+## Итог
+
+RIM Studio находится в отдельном репозитории `dikijkot965-cpu/Rim-Animation-Studio`. Основной рабочий код — ветка `main`. На момент фиксации аудита HEAD: `db83d4fe406cd201d5f2c47c33018d974070b339`.
+
+Запрошенный Grok video workflow в MCP в основном реализован и развернут. Критический остаточный блокер — не MCP и не audio clip API, а отсутствие активного FFmpeg worker в Production: GitHub Actions пропускает обработку из-за отсутствующих repository secrets.
+
+## Production
+
+| Компонент | Состояние | Проверка |
+|---|---|---|
+| Supabase `studio-mcp` | ACTIVE, v44 | После deploy прочитана функция; 18 файлов; audioTools/oauth совпадают с main |
+| Remote MCP registry | 92 tools | MCP verification run #506 завершился success |
+| Lip-sync tools | 3 инструмента | Присутствуют в deployed audioTools и в main |
+| Supabase `studio-render` | ACTIVE, v6 | Существующая версия сохранена |
+| FFmpeg worker | НЕ активен | Последний наблюдаемый workflow run #35 пропустил checkout, npm, FFmpeg и запуск worker |
+
+### Почему worker не работает
+
+Workflow `.github/workflows/studio-render-worker.yml` запускается по расписанию каждые пять минут, но до установки Node/FFmpeg проверяет два repository Actions secrets:
+
+- `RIM_STUDIO_SUPABASE_URL`
+- `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`
+
+В последнем наблюдаемом запуске оба значения отсутствовали. Workflow завершился с зелёным статусом после `skip=true`, но ни одного render job не обработал. До добавления этих secrets или запуска постоянного Docker Compose worker jobs остаются в очереди.
+
+## Реализовано или восстановлено в этой сессии
+
+1. Синхронизирован удалённый MCP с уже работающей Production-реализацией lip-sync, которая ранее отсутствовала в GitHub main:
+   - `studio_audio_read_lipsync`
+   - `studio_audio_set_lipsync`
+   - `studio_audio_align_lipsync_from_transcript`
+2. Перенесены viseme keyframes в общую project schema и TypeScript-модель `SceneCharacter`.
+3. Перенесена отрисовка viseme в headless Character renderer и frame renderer; PNG readback теперь отражает mouth keyframes.
+4. Добавлен интеграционный тест: создать starter project → оценить lip-sync по WAV/transcript → прочитать keyframes → вручную записать viseme → получить кадр → подтвердить изменение PNG SHA-256 → очистить ключи.
+5. Сохранена поддержка внешнего Voice-коннектора: при импорте WAV без Piper `voiceId` ассет маркируется `external`, а не ошибочно как Ruslan. Добавлен regression test с отдельным content hash, чтобы не маскировать проверку deduplication.
+6. OAuth consent labels обновлены: `studio:read` явно включает аудиотаймлайн, `studio:write` — аудиоассеты и микшер, `studio:render` — MP4 с аудиомикшированием.
+7. Исправлен тест Node audio DSP: Float32 samples сравниваются с допуском (10^{-6}), соответствующим точности хранения, вместо неверного exact decimal equality.
+8. Обновлены README, CHANGELOG, Grok runbook и MCP contract docs.
+
+## Проверенные тесты
+
+- **MCP verification #506 — success** на commit `4ebfaa17956e45f8fa8354e12fcd97d73ed3fdaf`. Он включает актуальные изменения кода; последующие изменения README/CHANGELOG/docs не меняли runtime.
+- Typecheck MCP и render Edge Functions — success в том же MCP verification run.
+- MCP syntax/database contract checks — success.
+- Тест transcript-guided lip-sync и реального server frame readback — success.
+- Audio voiceover/mixer optimistic-concurrency workflow — success.
+- OAuth 2.1 / PKCE tests — success.
+- Полный build/package + browser Pixel-Diff + container FFmpeg pipeline: отдельный run для текущей линии main был queued/pending на момент подготовки аудита; зелёный результат здесь не заявляется.
+
+## Файлы runtime
+
+- `supabase/functions/studio-mcp/core.mjs`
+- `supabase/functions/studio-mcp/audioTools.mjs`
+- `supabase/functions/studio-mcp/oauth.mjs`
+- `src/core/projectSchema.mjs` и идентичная remote-копия
+- `src/core/types.ts`
+- `services/mcp-server/headlessCharacterRenderer.mjs`
+- `services/mcp-server/headlessRenderer.mjs`
+- Идентичные deploy-bundle копии в `supabase/functions/studio-mcp/_shared/`
+- Regression tests в `scripts/test-studio-mcp-core.mjs`, `scripts/test-studio-mcp-oauth.mjs`, `scripts/test-mcp-oauth-contract.mjs`, `scripts/test-audio-dsp-node.mjs`
+
+Production deployment обновлён до v44 с сохранением всех 18 файлов функции; deploy не заменял функцию сокращённым набором файлов.
+
+## Текущие ограничения
+
+- Удалённая генерация речи внутри MCP отсутствует. WAV создаётся локальным Piper или внешним Voice-коннектором.
+- Автоматический lip-sync — energy-assisted estimate по русской транскрипции, не ASR/phoneme recognition/forced alignment.
+- Browser Canvas preview пока не использует viseme keyframes; для проверки используйте MCP `studio_get_frames` и серверный рендер.
+- Серверный микшер учитывает gain, pan, mute/solo, automation и fades; EQ/compressor/delay/reverb rack не воспроизводится Node worker полностью.
+- Один asset ограничен 2 MiB, суммарный бюджет assets проекта — 9 MiB. Server audio mix ограничен пятью минутами и 64 MiB WAV.
+- Реальный Grok OAuth session и пользовательский signed MP4 со звуком не проверены, поскольку worker не запущен.
+
+## Следующий обязательный шаг
+
+Добавить два Actions secrets в GitHub repository settings (не передавать service-role key в чат), либо запустить persistent Docker Compose worker. После этого провести один end-to-end сценарий: Grok OAuth → starter project → rig/timeline → voice WAV → audio clip → viseme keyframes → frame readback → enqueue → worker success → `audioIncluded: true` → `download.url` → фактическая проверка MP4 со звуком.

@@ -1,0 +1,82 @@
+# RIM Studio MCP
+
+## Production snapshot
+
+As of 2026-12-20:
+
+- Supabase Edge Function `studio-mcp`: **ACTIVE, version 44**.
+- Remote MCP registry: **92 tools**.
+- Supabase Edge Function `studio-render`: **ACTIVE, version 6**.
+- Transport: stateless Streamable HTTP / JSON-RPC.
+- Authorization: OAuth 2.1 with PKCE S256 and per-token scopes.
+- The deployed `audioTools.mjs` and `oauth.mjs` were compared against `main` after deployment and match.
+
+A deployed MCP endpoint is not proof that a real Grok OAuth session has completed. A signed-in user's final MP4 also requires a working distributed render worker.
+
+## Tool domains
+
+| Domain | Capabilities |
+|---|---|
+| Projects and revisions | List/read/create/update projects, immutable revisions, SHA-256 optimistic concurrency and restore |
+| Character DNA and rig | Character/mesh/rig readback, bone hierarchy, rest pose, joint limits, pose evaluation and named-pose authoring |
+| Animation and camera | Full character/layer timelines, keyframes, batch range edits, transform blocks, camera keyframes and camera follow |
+| Frames and raster | Single/range PNG readback, RGBA raster cels, pixel editing, compositing and semantic frame diffs |
+| Audio and mixer | Voiceover status, WAV attachment, timeline readback, mixer-track/clip CRUD, batch clip edits, gain/pan automation and fades |
+| Lip-sync | Read/set viseme keyframes and transcript-guided energy-assisted estimation |
+| Rendering | Export preflight, idempotent enqueue, status polling, cancellation and account-scoped MP4 download |
+
+## Authorization scopes
+
+- `studio:read`: project, scene, rig, timeline, frame, asset, audio timeline and lip-sync read operations.
+- `studio:write`: project, character, animation, asset, audio clip, mixer and viseme mutations.
+- `studio:render`: enqueue/cancel server render jobs and access render operations.
+
+Unknown tools default to `studio:write`; they do not silently receive read or render permissions. The consent screen describes the audio and mixer access granted by `studio:write`.
+
+## Revision and mutation contract
+
+Every project mutation must use the latest `expectedSha256`. A successful mutation returns a new project SHA-256; subsequent writes must use that value. Do not reuse a stale revision hash or issue parallel writes to the same project. Read the timeline again after batch edits to confirm the final state.
+
+## Audio workflow
+
+1. Generate speech through Piper in the Studio browser tab or through an external Voice provider.
+2. Convert external audio to PCM16 WAV (mono or stereo, 8–96 kHz) before importing. Remote MCP does not start browser ONNX inference and does not accept MP3 as a timeline clip.
+3. Attach the WAV through `studio_audio_attach_voiceover`; pass a Piper `voiceId` only for Piper output. Omit it for an external provider so the asset is marked `external`, not mislabeled as a Piper voice.
+4. Read the timeline, retain the returned clip ID and latest project SHA-256, then update clips/tracks using the new revision hash.
+5. The project asset cap is 2 MiB per asset and 9 MiB total. A scene supports up to 128 audio clips and 16 mixer tracks. Server mixdown is limited to five minutes / 64 MiB WAV.
+
+Cloud MP4 audio mixdown includes clip/track gain, pan, mute/solo, automation and fades. The browser EQ/compressor/delay/reverb rack is not yet reproduced exactly by the Node worker.
+
+## Lip-sync contract
+
+- `studio_audio_read_lipsync`: read current viseme keyframes.
+- `studio_audio_set_lipsync`: write or clear `rest`, `closed`, `open`, `wide`, `round`, `teeth`, `fv` and `tongue` keyframes.
+- `studio_audio_align_lipsync_from_transcript`: estimate visemes from Russian transcript timing and WAV speech-energy regions.
+
+Transcript-guided alignment is **not** ASR, phoneme recognition or forced alignment. It is an initial estimate and must be checked with `studio_get_frames`; correct it with `studio_audio_set_lipsync`. Server-side PNG readback and MP4 rendering draw the viseme keyframes. The browser Canvas preview is not yet wired to these keyframes.
+
+## MP4 result contract
+
+1. Run `studio_validate_video_export`.
+2. Enqueue with `studio_enqueue_scene_render` and a unique idempotency key.
+3. Poll `studio_get_render_job`; do not enqueue a duplicate on every poll.
+4. For a video with sound, require `job.status === "succeeded"` and `job.result.audioIncluded === true`. The worker reports AAC codec metadata.
+5. Download from `download.url`; it is account-scoped and expires after 3600 seconds.
+
+### Worker activation
+
+The GitHub Actions worker is ephemeral, scheduled every five minutes and manually dispatchable. It requires repository Actions secrets:
+
+- `RIM_STUDIO_SUPABASE_URL`
+- `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`
+
+The latest observed worker run skipped checkout, FFmpeg installation and job processing because these credentials were absent. A successful skipped workflow is not evidence that a render was processed; jobs remain queued until the secrets are configured or a persistent Docker Compose worker is running. Keep the service-role key exclusively in server-side secret storage. Never give it to Grok or the browser.
+
+## Further documentation
+
+- [Grok first-video setup](MCP_GROK_SETUP_RU.md)
+- [MCP security model](MCP_SECURITY_MODEL.md)
+- [Audio Studio](AUDIO_STUDIO.md)
+- [Animation engine](ANIMATION.md)
+- [Pixel-Diff](PIXEL-DIFF.md)
+- [Production deployment](SUPABASE_STUDIO_DEPLOYMENT_RU.md)

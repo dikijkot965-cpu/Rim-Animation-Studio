@@ -52,6 +52,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Browser Canvas vs Node PNG pixel-diff regression using real Chromium, canonical `.rimanim` fixtures, animated Character DNA/weighted mesh and native 1920×1080 weighted-mesh/camera frames plus native raster-cel RGBA parity (35 frame comparisons; see `docs/PIXEL-DIFF.md`)
 - Sparse tiled RGBA cel format, MCP pixel editing, batch strokes, cel duplication, frame readback and compositing: `docs/RASTER_CELS.md`
 - Animation and graphics engine contracts, coordinate conventions, resource limits and known gaps: `docs/ENGINE.md`
+- Remote MCP protocol, tool domains, revision contract and deployment status: `docs/MCP.md`
 - Remote MCP trust boundaries, OAuth scopes, token lifecycle and validation requirements: `docs/MCP_SECURITY_MODEL.md`
 
 The MCP and render services are separately deployable. As of 2026-12-20, Supabase `studio-mcp` is **ACTIVE at version 44 with 92 remote tools**, and `studio-render` is **ACTIVE at version 6**. A deployed endpoint does not by itself prove that a real Grok account has completed OAuth or produced a signed-in user's MP4; those are separate end-to-end checks.
@@ -79,18 +80,18 @@ The local HTTP Render Worker remains single-instance. The Supabase-backed distri
 
 For the Grok-first-video workflow, follow [`docs/MCP_GROK_SETUP_RU.md`](docs/MCP_GROK_SETUP_RU.md): Grok authors and validates the cloud `.rimanim`, imports WAV voiceover, optionally authors viseme keyframes, then calls `studio_enqueue_scene_render`. The worker validates the immutable snapshot, rasterizes frames server-side, mixes PCM16 audio and encodes MP4/AAC with FFmpeg. On success, `studio_get_render_job` returns `job.result.audioIncluded` and a temporary account-scoped `download.url`. Browser-generated PNG uploads remain a supported compatibility path, but are not required for this direct scene-render workflow.
 
-The current implementation is not yet RIM Animation Studio 1.0. Remaining work includes a full professional Character Studio (multi-view model sheets, face/part editing and facial rigging), advanced drawing tools (Bezier editing, masks and raster brushes), a complete Scene/Camera Studio, browser E2E on mobile input, character/mesh visual-regression fixtures, tighter cross-renderer pixel parity, background/automatic cloud synchronization and complete media-library sync, plus production deployment of multi-worker orchestration. Audio Studio is integrated but still lacks live FX monitoring, sample-accurate editing, streaming mixdown beyond the browser limit and lip-sync authoring.
+The current implementation is not yet RIM Animation Studio 1.0. Remaining work includes a full professional Character Studio (multi-view model sheets, face/part editing and facial rigging), advanced drawing tools (Bezier editing, masks and raster brushes), a complete Scene/Camera Studio, browser E2E on mobile input, character/mesh visual-regression fixtures, tighter cross-renderer pixel parity, background/automatic cloud synchronization and complete media-library sync, plus production deployment of multi-worker orchestration. Audio Studio is integrated but still lacks live FX monitoring, sample-accurate editing, streaming mixdown beyond the browser limit and phoneme-level lip-sync/forced alignment.
 
-## Latest engineering audit (2026-12-18)
+## Latest engineering audit (2026-12-20)
 
-The current repository/branch/CI snapshot, rendering coverage, MCP deployment boundary and prioritized engineering backlog are documented in [`docs/ENGINEERING_AUDIT_2026-12-18_RU.md`](docs/ENGINEERING_AUDIT_2026-12-18_RU.md). The audit distinguishes source implementation, CI verification and production deployment; it does not declare Studio 1.0 complete.
+The current repository/branch/CI snapshot, production MCP v44, audio/lip-sync restoration, render-worker blocker, rendering coverage and prioritized engineering backlog are documented in [`docs/ENGINEERING_AUDIT_2026-12-20_RU.md`](docs/ENGINEERING_AUDIT_2026-12-20_RU.md). The audit distinguishes source implementation, CI verification and production deployment; it does not declare Studio 1.0 complete.
 
 ## Production quality and orchestration
 
 The production-quality and cloud/distributed-execution milestone is documented in [`docs/PRODUCTION_QUALITY_AND_CLOUD_RU.md`](docs/PRODUCTION_QUALITY_AND_CLOUD_RU.md). It adds pixel-region and signature continuity checks, revision-bound repair proposals, SHA-256 backup manifests, authenticated Supabase project revision sync with history/restore, immutable frame uploads, a lease-fenced multi-replica FFmpeg render queue, and durable multi-stage MCP task controls. Production activation still requires Supabase migrations, server-only credentials, worker deployment, owner binding and ChatGPT MCP endpoint registration. External Supabase/storage deployment and credentials remain explicit operator prerequisites.
 
 
-## Production deployment status (2026-12-10)
+## Production deployment status (2026-12-20)
 
 - Supabase `studio-mcp`: ACTIVE at version 44 (2026-12-20), 92 remote tools, OAuth 2.1 / PKCE gateway and read/write/render scopes. Production `audioTools.mjs` and `oauth.mjs` were compared against `main` after deployment; both match. A real Grok OAuth session and a signed-in user's final render are still not verified. Authentication remains a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
 - Supabase `studio-render`: ACTIVE, version 6; gateway JWT verification enabled, user ownership checked inside the function.
