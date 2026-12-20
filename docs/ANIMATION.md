@@ -32,6 +32,10 @@ The scene evaluator clamps valid requested frames to the scene duration. Scene d
 Compositor ordering is ascending z-index, then ascending source order. When z-index comparison is non-finite, source order provides the deterministic fallback, matching the Node compositor.
 
 
+## Lip-sync and viseme evaluation
+
+Character instances may contain one-based `mouthKeyframes` with `rest`, `closed`, `open`, `wide`, `round`, `teeth`, `fv` and `tongue` visemes. The active shape is the latest keyframe at or before the requested frame; before the first keyframe, the renderer uses `rest`. The browser Canvas preview and Node frame renderer apply the same active viseme after evaluating the character head transform. Mesh-backed and procedural characters share this local mouth-geometry contract.
+
 ## MCP capability discovery
 
 Both local and remote MCP expose `studio_capabilities`. In addition to the live tool list and registry fingerprint, the response now contains a `featureFlags` map derived from the actual registered tool names. A false flag means the corresponding tool contract is not exposed by that endpoint; it must not be inferred from editor-only code or from a feature domain label. The current remote registry exposes animation-layer authoring (`studio_upsert_animation_layer`), Bézier easing (`studio_set_bezier_curve`), deterministic secondary motion (`studio_set_secondary_motion`), two-bone IK (`studio_solve_character_ik`) and foot planting (`studio_solve_foot_plant`). Semantic frame diff is available through `studio_diff_scene_frames`.

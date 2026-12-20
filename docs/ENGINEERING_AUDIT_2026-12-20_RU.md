@@ -76,3 +76,11 @@ Production deployment обновлён до v44 с сохранением все
 ## Следующий обязательный шаг
 
 Добавить два Actions secrets в GitHub repository settings (не передавать service-role key в чат), либо запустить persistent Docker Compose worker. После этого провести один end-to-end сценарий: Grok OAuth → starter project → rig/timeline → voice WAV → audio clip → viseme keyframes → frame readback → enqueue → worker success → `audioIncluded: true` → `download.url` → фактическая проверка MP4 со звуком.
+
+
+## Session addendum — 2026-12-20, commit `0640ca4`
+
+- Fixed the documented browser-preview gap: `CanvasStage` now selects the most recent `mouthKeyframes` entry at or before the playhead and passes its viseme to the Canvas character renderer. Procedural characters render all supported mouth shapes; mesh-backed characters overlay non-rest visemes at the evaluated head transform, matching the Node renderer's selection rule.
+- Extended `fixtures/pixel-diff-character-mesh.rimanim` with nine viseme keys covering all eight supported shapes and wired the browser harness to use them. Added focused `test:core` assertions for open/rest plus teeth/tongue drawing.
+- Commit `0640ca47d7082f528f0a3d6c3a67d4c5532ca0e7` is on `main`. MCP verification run #510 passed Edge Function typechecks, syntax/database contracts, remote MCP/OAuth tests, and local MCP/Cloudflare/deployment contracts. The production MCP deploy step was skipped because deployment credentials were unavailable.
+- Full build/test run #1576 is pending. The older run #1567 remains in `npm run test:all` since 2026-12-20 05:29 UTC; it has not advanced beyond that step, so no full-suite or Pixel-Diff pass is claimed for commit `0640ca4`.

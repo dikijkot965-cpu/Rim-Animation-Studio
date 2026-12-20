@@ -8,6 +8,7 @@
 - Added thirteen remote MCP audio tools for runtime status, timeline readback, mixer-track/clip CRUD, atomic batch clip updates, WAV voiceover attachment and viseme lip-sync authoring/readback.
 - Added least-privilege OAuth scope mapping: project, audio timeline and lip-sync reads use studio:read; audio writes use studio:write; MP4 jobs use studio:render.
 - Deployed Supabase `studio-mcp` version 44 with 92 remote tools; retained the existing `studio-render` version 6.
+- Added browser Canvas viseme rendering for procedural and mesh-backed characters, wired to the active scene mouth keyframe and covered by the weighted-mesh Pixel-Diff fixture.
 - Added deterministic Node-side stereo PCM16 mixdown for distributed project MP4 rendering. It includes clip/track gain, pan, mute/solo, automation and fades, then FFmpeg muxes AAC.
 - Added a five-minute / 64 MiB cloud audio-render limit, audio preflight reporting, regression tests and updated architecture/audio/MCP documentation.
 
