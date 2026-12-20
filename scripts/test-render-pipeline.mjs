@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile, chmod, readdir } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, chmod, readdir, copyFile, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createRenderWorkerServer } from '../services/render-worker/server.mjs';
@@ -34,6 +34,12 @@ try {
     '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck',
   ], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
+  // The CommonJS test build still loads the app's native ESM audio helpers.
+  // Mirror the production module layout so videoExport can resolve its audio dependencies.
+  await mkdir(join(out, 'audio'), { recursive: true });
+  for (const module of ['audioAutomation.mjs', 'audioRouting.mjs', 'audioEffects.mjs']) {
+    await copyFile(join(root, 'src/audio', module), join(out, 'audio', module));
+  }
 
   await writeFile(fakeFfmpeg, '#!/bin/sh\nfor arg do output="$arg"; done\nprintf "integration-mp4" > "$output"\n');
   await chmod(fakeFfmpeg, 0o700);
