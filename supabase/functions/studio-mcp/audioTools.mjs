@@ -51,7 +51,7 @@ export const AUDIO_MCP_TOOLS = [
     { ...projectArgs, updates: { type: 'array', minItems: 1, maxItems: 128, items: { type: 'object', properties: { clipId: { type: 'string' }, patch: clipPatch }, required: ['clipId','patch'], additionalProperties: false } } },
     ['name','sceneId','expectedSha256','updates']),
   tool('studio_audio_attach_voiceover',
-    'Atomically import an already-generated local Piper WAV as a project asset and timeline clip. MCP does not run browser TTS inference.',
+    'Atomically import an already-generated PCM16 WAV from Studio Piper or an external voice provider and place it on the timeline. MCP does not run browser TTS inference.',
     { ...projectArgs, assetName: { type: 'string', minLength: 1, maxLength: 120 }, text: { type: 'string', minLength: 1, maxLength: 1200 }, voiceId: { type: 'string', enum: ['ru_RU-ruslan-medium','ru_RU-irina-medium','ru_RU-dmitri-medium','ru_RU-denis-medium'] }, wavBase64: { type: 'string', minLength: 60, maxLength: 2796204 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, trackId: { type: 'string' }, gain: { type: 'number', minimum: 0, maximum: 2 } },
     ['name','sceneId','expectedSha256','assetName','text','wavBase64','startFrame']),
 ];
@@ -218,9 +218,12 @@ export async function dispatchAudioTool(client, userId, name, args, { currentPro
   if (name === 'studio_audio_attach_voiceover') {
     return await mutateProject(client, userId, args, project => {
       const scene = requireScene(project, args.sceneId);
+      const voiceId = args.voiceId ?? null;
       const asset = buildAssetRecord({
         name: args.assetName, category: 'audio', mimeType: 'audio/wav',
-        dataBase64: args.wavBase64, description: (args.voiceId ?? 'ru_RU-ruslan-medium') + ': ' + args.text, tags: ['voiceover','piper','ru-RU',args.voiceId ?? 'ru_RU-ruslan-medium'],
+        dataBase64: args.wavBase64,
+        description: (voiceId ?? 'external voice') + ': ' + args.text,
+        tags: ['voiceover', ...(voiceId ? ['piper','ru-RU',voiceId] : ['external'])],
       }, crypto.randomUUID());
       const durationFrames = args.durationFrames ?? wavDurationFrames(args.wavBase64, project.settings.fps);
       const existing = (project.assets ?? []).find(item => item.sha256 === asset.sha256 && item.category === 'audio' && item.mimeType === 'audio/wav');
@@ -243,7 +246,7 @@ export async function dispatchAudioTool(client, userId, name, args, { currentPro
         durationFrames, gain: args.gain ?? 1, ...(args.trackId ? { trackId: args.trackId } : {}),
       };
       scene.audioClips.push(clip);
-      return { sceneId: scene.id, asset: publicAssetMetadata(selectedAsset), clip, reusedExistingAsset: Boolean(existing), text: args.text, voiceId: args.voiceId ?? 'ru_RU-ruslan-medium' };
+      return { sceneId: scene.id, asset: publicAssetMetadata(selectedAsset), clip, reusedExistingAsset: Boolean(existing), text: args.text, voiceId };
     });
   }
   throw new Error('Unknown audio tool: ' + name);

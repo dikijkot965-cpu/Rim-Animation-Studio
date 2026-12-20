@@ -933,6 +933,15 @@ test('remote MCP voiceover and mixer tools complete an optimistic-concurrency au
     name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: detached.projectSha256, clipId: attached.clip.id,
   });
   assert.equal(removedClip.deletedClipId, attached.clip.id);
+  const externalVoice = await call('studio_audio_attach_voiceover', {
+    name: 'audio-mcp.rimanim', sceneId: 'scene-1', expectedSha256: removedClip.sha256,
+    assetName: 'External voice line', text: 'External provider test.', wavBase64: wav.toString('base64'),
+    startFrame: 12,
+  });
+  assert.equal(externalVoice.voiceId, null);
+  assert.match(externalVoice.asset.description, /^external voice:/);
+  assert.ok(externalVoice.asset.tags.includes('external'));
+  assert.equal(externalVoice.asset.tags.includes('piper'), false);
   const status = await call('studio_audio_voiceover_status');
   assert.equal(status.engine, 'Piper VITS + ONNX Runtime Web');
   assert.equal(status.voices.length, 4);

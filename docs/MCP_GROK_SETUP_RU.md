@@ -114,7 +114,7 @@ Remote MCP теперь управляет аудиосценой отдельн
 - `studio_audio_create_track`, `studio_audio_update_track`, `studio_audio_delete_track`.
 - `studio_audio_create_clip`, `studio_audio_update_clip`, `studio_audio_delete_clip`.
 - `studio_audio_batch_update_clips` — атомарное пакетное редактирование до 128 клипов.
-- `studio_audio_attach_voiceover` — регистрация готового WAV и создание клипа одной транзакцией. Можно передать `voiceId`: `ru_RU-ruslan-medium`, `ru_RU-irina-medium`, `ru_RU-dmitri-medium` или `ru_RU-denis-medium`.
+- `studio_audio_attach_voiceover` — регистрация готового WAV и создание клипа одной транзакцией. Для Piper передай соответствующий `voiceId` (`ru_RU-ruslan-medium`, `ru_RU-irina-medium`, `ru_RU-dmitri-medium` или `ru_RU-denis-medium`); для внешнего Voice-коннектора `voiceId` опусти — ассет будет помечен как `external`, а не ошибочно записан как голос Руслан.
 
 Piper генерирует речь локально в открытой вкладке RIM Studio. MCP не может напрямую запустить ONNX-сессию внутри браузера, поэтому `studio_audio_attach_voiceover` принимает уже созданный WAV. Внешний Voice-коннектор также может подготовить WAV для импорта. После импорта Grok может читать, двигать, обрезать, маршрутизировать и пакетно редактировать аудиоклипы.
 
