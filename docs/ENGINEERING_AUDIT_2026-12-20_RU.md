@@ -84,3 +84,41 @@ Production deployment обновлён до v44 с сохранением все
 - Extended `fixtures/pixel-diff-character-mesh.rimanim` with nine viseme keys covering all eight supported shapes and wired the browser harness to use them. Added focused `test:core` assertions for open/rest plus teeth/tongue drawing.
 - Commit `0640ca47d7082f528f0a3d6c3a67d4c5532ca0e7` is on `main`. MCP verification run #510 passed Edge Function typechecks, syntax/database contracts, remote MCP/OAuth tests, and local MCP/Cloudflare/deployment contracts. The production MCP deploy step was skipped because deployment credentials were unavailable.
 - Full build/test run #1576 is pending. The older run #1567 remains in `npm run test:all` since 2026-12-20 05:29 UTC; it has not advanced beyond that step, so no full-suite or Pixel-Diff pass is claimed for commit `0640ca4`.
+
+
+## Session addendum — repository verification, 2026-12-20 09:44 UTC
+
+### Authoritative source state
+
+- Current main HEAD observed through GitHub: 1f6928f756a9ca137aee0f99f0053e7c2ee72b94 (fix(docker): include runtime dependency graph in MCP and render images).
+- The earlier audit snapshot at c677192... is historical and must not be treated as the current HEAD.
+- Rim-Animation-Studio is a separate public repository. Its recursive main tree contains 244 entries, including the editor, shared animation evaluator, browser and Node renderers, MCP server, Supabase Edge Functions, render workers, fixtures and test suites.
+- The main Rim repository has no embedded copy of the Studio editor/runtime in its main tree. Its Studio-related integration is limited to RIM-side MCP connection/auth bridge code and documentation. Do not copy or merge the Studio application into the messenger repository without a separate architecture decision.
+- Branch inventory observed: 80 branches in Rim-Animation-Studio; 105 branches in Rim (100 on page 1 and 5 on page 2). The Studio branch list includes historical renderer, animation, mesh, Pixel-Diff and MCP engineering branches.
+- Studio PR inventory: 80 total historical/open/closed PRs; three currently open at the time checked: #79 (MCP OAuth external identity), #77 (animation evaluation parity), #76 (engineering audit documentation). RIM PR inventory: 98 total, including open PRs #98, #97 and #93 at the time checked.
+- No Studio GitHub Releases were returned. A tags endpoint read was not available through the connector; tag absence is therefore not asserted.
+
+### Current CI evidence
+
+- Build/package workflow run 50609199826 (current HEAD): SUCCESS. Its completed job reports success for locked dependency installation, Chromium installation, the combined core/worker/MCP/browser Pixel-Diff test step, production MCP endpoint smoke test, Pixel-Diff artifact upload, TypeScript/Vite build, production image validation, containerized MCP endpoint and real FFmpeg render, MP4 artifact upload, and GitHub Pages deployment. https://github.com/dikijkot965-cpu/Rim-Animation-Studio/actions/runs/50609199826
+- MCP verification run 50609199750 (same HEAD): SUCCESS for Edge Function typechecks, syntax/database contracts, remote MCP/OAuth tests, and local MCP/Cloudflare/deployment contracts. The production Edge Function deploy step was SKIPPED because deployment credentials were unavailable. Workflow success must not be misreported as a production redeploy. https://github.com/dikijkot965-cpu/Rim-Animation-Studio/actions/runs/50609199750
+- Scheduled distributed-worker run 50624058224: workflow conclusion SUCCESS, but checkout, dependency installation, FFmpeg installation, queue-contract verification and worker startup were skipped after its credential gate. This is not a processed render and does not resolve the production worker blocker. https://github.com/dikijkot965-cpu/Rim-Animation-Studio/actions/runs/50624058224
+- The successful build workflow's containerized FFmpeg render proves the checked-in worker/image path can complete its CI fixture. It does not prove that the separately scheduled production worker is active or that a user's queued production job is being processed.
+
+### Open PR divergence — do not merge blindly
+
+- PR #77 proposes strict deterministic animation/keyframe validation and browser/Node evaluator parity. Its head is 52 commits ahead and 782 commits behind the current main comparison point. It is an old divergent line, not a clean fast-forward candidate. Its concepts should be checked against current main before any selective port; do not merge the branch wholesale.
+- PR #79 proposes cross-project RIM Auth identity support for MCP OAuth. Its head is 9 commits ahead and 721 commits behind current main. It is also divergent and must be reviewed as a selective patch against current OAuth code, not merged wholesale.
+- PR #76 is an open audit-documentation PR. Compare its claims with current workflow evidence before accepting any status text.
+
+### Updated technical assessment
+
+- The earlier statement that the full build/Pixel-Diff/container FFmpeg pipeline was pending is superseded: the current main HEAD has a successful build/package workflow with the complete combined test step and container FFmpeg render.
+- The earlier browser Canvas viseme-preview gap is superseded by the mainline implementation and regression fixture described above.
+- The production distributed worker remains blocked by missing repository Actions credentials, despite the successful local/containerized CI render.
+- Current Pixel-Diff contract reports 35 browser/Node frame comparisons across vector/alpha, procedural character, native 1920×1080 character/mesh, animated mesh/camera and native raster-cel fixtures. The successful CI step is evidence that the suite passed on this HEAD; this addendum does not invent new per-frame measurements or claim zero pixel divergence.
+- The latest main commit sequence also includes fixes for Node/browser pose blending, viseme placement and face alignment, strict TypeScript nullability, voice text normalization/phonemizer segment bounds, and Docker runtime dependency inclusion. These changes are present in main; this audit addendum does not claim independent local execution outside GitHub Actions.
+
+### Session scope and limits
+
+This session performed a read-only audit of repository metadata, branch/PR inventories, main tree structure, documentation, recent commits and GitHub Actions job outcomes, then updated this audit record. No application source code was changed, no PR was merged, no branch was force-updated, and no production secret or deployment configuration was changed. The connector did not provide a local checkout/runtime in which to independently run npm commands or inspect uncommitted/local branches.
