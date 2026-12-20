@@ -10,16 +10,27 @@ WebM is not MP4. MediaRecorder codec support varies by browser, so the exporter 
 
 ## Current MP4 worker and production architecture
 
-A separate Node.js + FFmpeg worker MVP now exists under `services/render-worker/`. It accepts ordered PNG frame uploads and returns an MP4. It does not yet render `.rimanim` projects itself. For the complete production pipeline, extend this service or add a project renderer; do not run FFmpeg inside Cloudflare Workers:
+The repository has two distinct render paths; do not confuse a local/container smoke test with the separately deployed production queue.
 
-1. API authenticates the user and checks project/asset permissions.
-2. API creates an idempotent render job with immutable project revision, output profile, frame range and status.
-3. Assets are fetched from private object storage using short-lived signed URLs.
-4. A container/VM worker runs the same deterministic frame renderer and FFmpeg to encode MP4/H.264 (and optional AAC audio).
-5. Worker checkpoints progress and uploads the finished artifact to private object storage.
-6. Client polls/subscribes to job status and receives a signed download URL.
+### Immutable project-snapshot render
 
-Cloudflare can host the API, job metadata and lightweight coordination. Supabase can provide authentication and relational metadata; R2-compatible object storage can hold large binary assets. The render worker needs CPU/RAM/disk limits, job timeouts, concurrency limits, retries, cancellation, checksums and cleanup policy.
+`services/render-worker/distributedRenderer.mjs` supports `renderMode: "project"`:
+
+1. The queue supplies an immutable `.rimanim` snapshot, its SHA-256, owner/project/scene identity and a bounded output profile.
+2. The worker verifies the snapshot hash, parses it with the shared project schema and checks that scene identity, dimensions, FPS and frame count match the queued job.
+3. It renders frames sequentially through `renderSceneFramePng`; it does not hold a full animation's raw frames in memory.
+4. When the scene has WAV clips, `renderSceneAudioWavNode` produces a bounded stereo PCM16 44.1 kHz mix.
+5. FFmpeg encodes H.264 video and AAC audio, then the worker uploads a private immutable MP4 artifact and reports `audioIncluded`, codec, byte count and duration metadata.
+
+The worker also retains a separate uploaded-PNG-frame compatibility mode. That mode has no project snapshot from which to derive audio and remains video-only unless a future explicit audio input contract is added.
+
+### Production activation boundary
+
+The Supabase-backed queue, lease/heartbeat fencing, bounded retries, cancellation, immutable artifacts and cleanup/recovery logic exist in source. The scheduled GitHub Actions worker is an ephemeral batch worker, not a continuously running service. Production processing still requires the server-only `RIM_STUDIO_SUPABASE_URL` and `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY` repository secrets, or a persistent Docker Compose worker with equivalent server-side credentials. A green workflow that skips its credential gate is not evidence that a render was processed.
+
+### Audio acceptance
+
+The build workflow runs `scripts/test-project-mp4-audio.mjs` inside the distributed worker image. It adds a deterministic PCM WAV asset to the canonical five-second `.rimanim` fixture, executes the immutable project-snapshot renderer with real FFmpeg, then uses `ffprobe` to require H.264 video and a stereo AAC stream with the expected duration. This verifies the actual project-to-MP4 audio path in CI; it does not prove that the separately deployed production worker has credentials or has completed a real user's job.
 
 ## Acceptance tests for production
 
