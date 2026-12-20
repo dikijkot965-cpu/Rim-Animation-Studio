@@ -142,6 +142,13 @@ function capabilityFlags(registry) {
     batchObjectTimeline: has('studio_batch_upsert_object_keyframes'),
     batchVectorUpdates: has('studio_batch_update_drawing_objects'),
     batchCameraTimeline: has('studio_batch_upsert_camera_keyframes'),
+    audioTimelineManagement: has('studio_audio_read_timeline','studio_audio_create_track','studio_audio_create_clip','studio_audio_batch_update_clips'),
+    lipSyncAuthoring: has('studio_audio_read_lipsync','studio_audio_set_lipsync'),
+    transcriptGuidedLipSync: has('studio_audio_align_lipsync_from_transcript'),
+    automaticPhonemeRecognition: false,
+    lipSyncServerRender: has('studio_audio_set_lipsync','studio_get_frame','studio_get_frames','studio_enqueue_scene_render'),
+    serverAudioMix: has('studio_audio_read_timeline','studio_validate_video_export','studio_enqueue_scene_render'),
+    advancedTrackEffectsServer: false,
   };
 }
 
@@ -411,7 +418,7 @@ async function callTool(client, userId, name, args) {
   if (name.startsWith('studio_audio_')) return await dispatchAudioTool(client, userId, name, args, { currentProject, mutateProject });
   switch (name) {
     case 'studio_capabilities':
-      return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(MCP_TOOLS), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','starter-projects','batch-vector-authoring','batch-object-timeline','batch-vector-updates','batch-camera-timeline'] };
+      return { server: 'RIM Studio Remote MCP', transport: 'stateless-streamable-http', registryVersion: getMcpRegistryVersion(MCP_TOOLS, '0.5.0'), toolCount: MCP_TOOLS.length, tools: MCP_TOOLS.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(MCP_TOOLS), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','starter-projects','batch-vector-authoring','batch-object-timeline','batch-vector-updates','batch-camera-timeline','audio-mixer','lip-sync'] };
     case 'studio_project_summary': {
       const current = await currentProject(client, userId, args.name);
       if (!current) throw new Error('Project not found');
@@ -691,7 +698,7 @@ async function callTool(client, userId, name, args) {
       const scene=current.project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
       const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
       const character=current.project.characters.find(item=>item.id===instance.characterId);if(!character)throw new Error('Character DNA referenced by the scene is missing');
-      return {sceneId:scene.id,sceneDurationFrames:scene.durationFrames,instanceId:instance.id,characterId:character.id,characterName:character.name,transformKeyframes:[...(instance.keyframes??[])].sort((a,b)=>a.frame-b.frame),poseKeyframes:[...(instance.poseKeyframes??[])].sort((a,b)=>a.frame-b.frame),animationLayers:instance.animationLayers??[],secondaryMotion:instance.secondaryMotion??[],transformKeyCount:(instance.keyframes??[]).length,poseKeyCount:(instance.poseKeyframes??[]).length};
+      return {sceneId:scene.id,sceneDurationFrames:scene.durationFrames,instanceId:instance.id,characterId:character.id,characterName:character.name,transformKeyframes:[...(instance.keyframes??[])].sort((a,b)=>a.frame-b.frame),poseKeyframes:[...(instance.poseKeyframes??[])].sort((a,b)=>a.frame-b.frame),mouthKeyframes:[...(instance.mouthKeyframes??[])].sort((a,b)=>a.frame-b.frame),animationLayers:instance.animationLayers??[],secondaryMotion:instance.secondaryMotion??[],transformKeyCount:(instance.keyframes??[]).length,poseKeyCount:(instance.poseKeyframes??[]).length,mouthKeyCount:(instance.mouthKeyframes??[]).length};
     }
     case 'studio_read_layer_timeline': {
       const current = await currentProject(client, userId, args.name);

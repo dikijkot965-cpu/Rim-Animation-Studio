@@ -581,6 +581,7 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
         rgba, width, height, item.character,
         { x: item.transform.x, y: item.transform.y }, item.pose, item.transform,
         1, MAX_RASTER_OPERATIONS - rasterOperations,
+        [...(item.instance.mouthKeyframes ?? [])].filter(key => key.frame <= frame).sort((a,b) => b.frame - a.frame)[0]?.viseme ?? 'rest',
       );
       objectCount += rendered.primitives;
       if (objectCount > 5000) throw new Error('Headless PNG render limit is 5,000 visible objects and character primitives per frame');

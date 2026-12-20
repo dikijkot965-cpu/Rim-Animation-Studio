@@ -249,7 +249,34 @@ function drawCharacterMesh(data, width, height, character, root, pose, outer, op
   }
   return { operations, primitives };
 }
-export function renderCharacterRaster(data, width, height, character, rootPosition, pose, transform, opacity = 1, operationBudget = 50_000_000) {
+
+function drawMouthViseme(data,width,height,center,headAngle,radius,root,outer,opacity,budget,viseme='rest') {
+  if(budget<=0) return {operations:0,primitives:0};
+  const scale=(Math.abs(outer.scaleX)+Math.abs(outer.scaleY))/2;
+  const mouthCenter=rotateLocal(center,{x:0,y:radius*0.40},headAngle);
+  const map=point=>transformPoint(point,root,outer);
+  if(viseme==='rest'||viseme==='closed'||viseme==='fv') {
+    const y=viseme==='rest'?0.46:0.40;
+    const points=viseme==='rest'
+      ?quadraticPoints(rotateLocal(center,{x:-radius*0.16,y:radius*0.38},headAngle),rotateLocal(center,{x:0,y:radius*y},headAngle),rotateLocal(center,{x:radius*0.16,y:radius*0.38},headAngle),16)
+      :[rotateLocal(center,{x:-radius*0.16,y:radius*y},headAngle),rotateLocal(center,{x:radius*0.16,y:radius*y},headAngle)];
+    return {operations:rasterLine(data,width,height,points.map(map),'#704b40',Math.max(1,1.6*scale),opacity,budget),primitives:1};
+  }
+  const sizes={open:[radius*0.19,radius*0.25],wide:[radius*0.26,radius*0.12],round:[radius*0.13,radius*0.20],teeth:[radius*0.22,radius*0.18],tongue:[radius*0.20,radius*0.22]};
+  const [rx,ry]=sizes[viseme]??sizes.open;
+  const points=ellipsePoints(mouthCenter,rx,ry,headAngle).map(map);
+  let operations=rasterPolygon(data,width,height,points,'#442323',null,0,opacity,budget),primitives=1;
+  if(viseme==='teeth') {
+    const teeth=[rotateLocal(center,{x:-rx*0.72,y:radius*0.39},headAngle),rotateLocal(center,{x:rx*0.72,y:radius*0.39},headAngle)].map(map);
+    operations+=rasterLine(data,width,height,teeth,'#f4e7d8',Math.max(1,ry*0.28*scale),opacity,Math.max(0,budget-operations));primitives++;
+  } else if(viseme==='tongue') {
+    const tongue=ellipsePoints(rotateLocal(center,{x:0,y:radius*0.49},headAngle),rx*0.55,ry*0.30,headAngle).map(map);
+    operations+=rasterPolygon(data,width,height,tongue,'#c96d78',null,0,opacity,Math.max(0,budget-operations));primitives++;
+  }
+  return {operations,primitives};
+}
+
+export function renderCharacterRaster(data, width, height, character, rootPosition, pose, transform, opacity = 1, operationBudget = 50_000_000, mouthViseme = 'rest') {
   if (!character?.skeleton) return { operations: 0, primitives: 0 };
   const root = { x: rootPosition.x, y: rootPosition.y };
   const outer = {
@@ -258,7 +285,17 @@ export function renderCharacterRaster(data, width, height, character, rootPositi
     scaleY: Number.isFinite(transform.scaleY) ? transform.scaleY : 1,
   };
   if (Math.abs(outer.scaleX) > 100 || Math.abs(outer.scaleY) > 100) throw new Error('Character instance scale exceeds the headless renderer limit');
-  if (character.mesh) return drawCharacterMesh(data, width, height, character, root, pose, outer, opacity, operationBudget);
+  if (character.mesh) {
+    const rendered=drawCharacterMesh(data,width,height,character,root,pose,outer,opacity,operationBudget);
+    if(mouthViseme!=='rest') {
+      const headBone=evaluateSkeleton(scaledRig(character),root,pose).find(item=>item.boneId==='head');
+      if(headBone) {
+        const mouth=drawMouthViseme(data,width,height,headBone.end,headBone.worldAngle+90,22*safeScale(character.proportions?.headScale),root,outer,opacity,Math.max(0,operationBudget-rendered.operations),mouthViseme);
+        return {operations:rendered.operations+mouth.operations,primitives:rendered.primitives+mouth.primitives};
+      }
+    }
+    return rendered;
+  }
 
   const transforms = evaluateSkeleton(scaledRig(character), root, pose);
   const byId = new Map(transforms.map(bone => [bone.boneId, bone]));
@@ -345,13 +382,9 @@ export function renderCharacterRaster(data, width, height, character, rootPositi
       const eyeCenter = rotateLocal(center, { x: eyeX, y: -radius * 0.02 }, headAngle);
       addEllipse(eyeCenter, 2.2 * headScale, 2.8 * headScale, '#252525');
     }
-    const mouth = quadraticPoints(
-      rotateLocal(center, { x: -radius * 0.16, y: radius * 0.38 }, headAngle),
-      rotateLocal(center, { x: 0, y: radius * 0.46 }, headAngle),
-      rotateLocal(center, { x: radius * 0.16, y: radius * 0.38 }, headAngle),
-      16,
-    );
-    addLine(mouth, '#704b40', 1.6);
+    const mouth = drawMouthViseme(data,width,height,center,headAngle,radius,root,outer,opacity,Math.max(0,operationBudget-operations),mouthViseme);
+    operations += mouth.operations;
+    primitives += mouth.primitives;
   }
   return { operations, primitives };
 }
