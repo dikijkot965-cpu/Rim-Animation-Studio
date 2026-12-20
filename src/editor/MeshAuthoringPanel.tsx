@@ -142,6 +142,15 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
     patch(updateMeshPolygon(mesh, selectedPolygon.id, values));
   };
 
+  const nudgeVertex = (vertexId: string, dx: number, dy: number) => {
+    if (!mesh || disabled) return;
+    const vertex = vertexById.get(vertexId);
+    if (!vertex) return;
+    patch(moveMeshVertex(mesh, vertexId, vertex.x + dx, vertex.y + dy));
+    setSelectedVertexId(vertexId);
+    setSelectedPolygonId('');
+  };
+
   return <div className="rig-editor mesh-authoring">
     <div className="section-heading">МЕШ И ДЕФОРМАЦИЯ</div>
     {!mesh ? <>
@@ -152,8 +161,8 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
       <svg
         className="mesh-viewport"
         viewBox={VIEW_BOX}
-        role="img"
-        aria-label="Редактор геометрии персонажа: перетаскивайте круглые маркеры вершин"
+        role="group"
+        aria-label="Редактор геометрии персонажа: перетаскивайте маркеры или выберите вершину и перемещайте стрелками"
         onPointerDown={addContourPoint}
         onPointerMove={moveVertex}
         onPointerUp={event => { finishVertexDrag(); if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId); }}
@@ -197,10 +206,19 @@ export function MeshAuthoringPanel({ character, onChange, disabled = false }: Pr
           cy={vertex.y}
           r={selectedVertexId === vertex.id ? 5.5 : 3.5}
           className={selectedVertexId === vertex.id ? 'mesh-vertex selected' : 'mesh-vertex'}
+          tabIndex={disabled ? -1 : 0}
+          role="button"
+          aria-label={`Вершина ${vertex.id}, координаты ${Math.round(vertex.x)}, ${Math.round(vertex.y)}. Стрелки перемещают на 1 пиксель, Shift плюс стрелка — на 10.`}
+          onFocus={() => setSelectedVertexId(vertex.id)}
+          onKeyDown={event => {
+            const step = event.shiftKey ? 10 : 1;
+            const delta = event.key === 'ArrowLeft' ? [-step, 0] : event.key === 'ArrowRight' ? [step, 0] : event.key === 'ArrowUp' ? [0, -step] : event.key === 'ArrowDown' ? [0, step] : null;
+            if (delta) { event.preventDefault(); nudgeVertex(vertex.id, delta[0], delta[1]); }
+          }}
           onPointerDown={event => beginVertexDrag(event, vertex.id)}
         />)}
       </svg>
-      <small className="hint">Перетаскивайте маркеры для редактирования формы. Выберите полигон, чтобы изменить его оформление и порядок отрисовки. Можно также нарисовать новый контур касаниями или мышью.</small>
+      <small className="hint">Перетаскивайте маркеры или выберите вершину клавишами Tab и перемещайте стрелками (Shift + стрелка — 10 px). Выберите полигон для изменения оформления и порядка отрисовки. Новый контур можно нарисовать касаниями или мышью.</small>
       <div className="mesh-actions">
         {!drawingContour ? <button className="lock-toggle" onClick={() => { setDrawingContour(true); setContourPoints([]); setSelectedPolygonId(''); setSelectedVertexId(''); }} disabled={disabled}>＋ Нарисовать полигон</button> : <>
           <button className="lock-toggle" onClick={finishContour} disabled={disabled || contourPoints.length < 3 || !activeBoneId}>Завершить контур ({contourPoints.length}/3+)</button>
