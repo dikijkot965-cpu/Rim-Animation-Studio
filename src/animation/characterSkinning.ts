@@ -147,9 +147,13 @@ export function drawCharacter(
         // Never leak Canvas state, including when a renderer throws mid-mesh.
         ctx.restore();
       }
-      if (mouthViseme !== 'rest') {
-        const head = evaluateCharacterSkeleton(character, rootPosition, pose).find(item => item.boneId === 'head');
-        if (head) { ctx.save(); ctx.translate(head.end.x, head.end.y); ctx.rotate((head.worldAngle + 90) * Math.PI / 180); drawMouthViseme(ctx, 22 * clampScale(character.proportions.headScale), mouthViseme); ctx.restore(); }
+      const head = evaluateCharacterSkeleton(character, rootPosition, pose).find(item => item.boneId === 'head');
+      if (head) {
+        ctx.save();
+        ctx.translate(head.end.x, head.end.y);
+        ctx.rotate((head.worldAngle + 90) * Math.PI / 180);
+        drawMouthViseme(ctx, 22 * clampScale(character.proportions.headScale), mouthViseme);
+        ctx.restore();
       }
       return;
     } catch (error) {

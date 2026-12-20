@@ -287,12 +287,10 @@ export function renderCharacterRaster(data, width, height, character, rootPositi
   if (Math.abs(outer.scaleX) > 100 || Math.abs(outer.scaleY) > 100) throw new Error('Character instance scale exceeds the headless renderer limit');
   if (character.mesh) {
     const rendered=drawCharacterMesh(data,width,height,character,root,pose,outer,opacity,operationBudget);
-    if(mouthViseme!=='rest') {
-      const headBone=evaluateSkeleton(scaledRig(character),root,pose).find(item=>item.boneId==='head');
-      if(headBone) {
-        const mouth=drawMouthViseme(data,width,height,headBone.end,headBone.worldAngle+90,22*safeScale(character.proportions?.headScale),root,outer,opacity,Math.max(0,operationBudget-rendered.operations),mouthViseme);
-        return {operations:rendered.operations+mouth.operations,primitives:rendered.primitives+mouth.primitives};
-      }
+    const headBone=evaluateSkeleton(scaledRig(character),root,pose).find(item=>item.boneId==='head');
+    if(headBone) {
+      const mouth=drawMouthViseme(data,width,height,headBone.end,headBone.worldAngle+90,22*safeScale(character.proportions?.headScale),root,outer,opacity,Math.max(0,operationBudget-rendered.operations),mouthViseme);
+      return {operations:rendered.operations+mouth.operations,primitives:rendered.primitives+mouth.primitives};
     }
     return rendered;
   }

@@ -336,14 +336,14 @@ try {
     ...renderScene,
     characters: [{ id: 'render-instance', characterId: renderRigDNA.id, name: renderRigDNA.name, keyframes: [{ id: 'instance-transform', frame: 1, x: 500, y: 400, rotation: 90, scaleX: 1.5, scaleY: 0.75 }] }],
   };
-  const rigRenderCalls = { stroke: 0, arc: 0, fill: 0, ellipse: 0, rotations: [], scales: [] };
+  const rigRenderCalls = { stroke: 0, arc: 0, fill: 0, ellipse: 0, quadratic: 0, rotations: [], scales: [] };
   const rigRenderContext = {
     ...mockContext,
     stroke() { rigRenderCalls.stroke += 1; },
     arc() { rigRenderCalls.arc += 1; },
     fill() { rigRenderCalls.fill += 1; },
     ellipse() { rigRenderCalls.ellipse += 1; },
-    quadraticCurveTo() {}, closePath() {},
+    quadraticCurveTo() { rigRenderCalls.quadratic += 1; }, closePath() {},
     rotate(value) { rigRenderCalls.rotations.push(value); },
     scale(x, y) { rigRenderCalls.scales.push([x, y]); },
   };
@@ -814,6 +814,17 @@ try {
   assert.equal(polygonMesh.polygons.length, authoredMesh.polygons.length + 1);
   assert.equal(deleteMeshVertex(polygonMesh, 'extra-vertex').vertices.some(vertex => vertex.id === 'extra-vertex'), false);
   assert.ok(inspectCharacterMesh({ ...renderRigDNA, mesh: { ...authoredMesh, vertices: [{ ...authoredFirst, weights: { ghost: 1 } }] } }).some(issue => issue.code === 'bone-missing'), 'mesh QC detects missing bone references');
+  const meshVisemeCalls = { quadratic: 0, ellipse: 0 };
+  const meshVisemeContext = {
+    ...rigRenderContext,
+    quadraticCurveTo() { meshVisemeCalls.quadratic += 1; },
+    ellipse() { meshVisemeCalls.ellipse += 1; },
+  };
+  const meshVisemeCharacter = { ...renderRigDNA, mesh: authoredMesh };
+  drawCharacter(meshVisemeContext, meshVisemeCharacter, { x: 400, y: 300 }, {}, 'rest');
+  assert.equal(meshVisemeCalls.quadratic, 1, 'mesh characters render the resting mouth curve');
+  drawCharacter(meshVisemeContext, meshVisemeCharacter, { x: 400, y: 300 }, {}, 'open');
+  assert.equal(meshVisemeCalls.ellipse, 1, 'mesh characters render the open mouth ellipse');
 
   const rigProjectBase = createProject('Pose mutation test');
   const rigScene = {
