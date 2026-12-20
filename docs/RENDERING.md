@@ -30,3 +30,9 @@ Supported source audio for project clips is registered audio/wav PCM16 mono/ster
 ## Worker deployment requirements
 
 The ephemeral GitHub Actions worker requires repository secrets RIM_STUDIO_SUPABASE_URL and RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY. If either is absent, the workflow records a skip and does not poll the render queue. A persistent Docker Compose deployment instead requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the worker host environment. Never place service-role credentials in project files or chat messages. Updating the source tree or building the image does not by itself deploy a persistent worker.
+
+## Project MP4 audio integration
+
+The distributed project-snapshot worker calls `renderSceneAudioWavNode` when the immutable scene contains WAV clips, writes the bounded stereo PCM16 mix beside the sequential PNG frames, and passes both streams to FFmpeg for H.264/AAC encoding. The returned job metadata includes `audioIncluded`, `audioCodec`, `audioBytes` and `audioDurationSeconds`.
+
+CI validates this path with a real FFmpeg/ffprobe integration test inside `rim-render-worker-distributed:ci`. The test verifies an actual AAC stream and duration, not merely the presence of FFmpeg command-line arguments. Browser-vs-Node DSP waveform identity remains unproven: the Node reverb implementation is an approximation of the browser ConvolverNode path, and compressor detector behavior can differ.
