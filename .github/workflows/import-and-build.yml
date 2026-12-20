@@ -96,6 +96,13 @@ jobs:
           docker build -f services/mcp-server/Dockerfile -t rim-mcp-server:ci .
           SUPABASE_URL=https://ci.supabase.co SUPABASE_SERVICE_ROLE_KEY="$(openssl rand -hex 32)" docker compose -f deploy/distributed-render-worker.compose.yml config --quiet
 
+      - name: Verify project MP4 contains a real AAC audio stream
+        run: |
+          docker run --rm \\
+            --volume "$PWD/scripts/test-project-mp4-audio.mjs:/app/test-project-mp4-audio.mjs:ro" \\
+            --volume "$PWD/fixtures/first-test-cartoon.rimanim:/tmp/first-test-cartoon.rimanim:ro" \\
+            rim-render-worker-distributed:ci node /app/test-project-mp4-audio.mjs
+
       - name: Exercise the containerized MCP endpoint and real FFmpeg render
         run: |
           set -euo pipefail
