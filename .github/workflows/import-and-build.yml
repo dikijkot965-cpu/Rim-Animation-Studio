@@ -18,13 +18,15 @@ permissions:
   id-token: write
 
 concurrency:
-  # Serialize validation per branch without cancelling the active build; only the newest pending run is retained.
+  # Main is a moving target: validate the newest commit, not every superseded intermediate push.
+  # Cancelling stale runs also releases the single pending slot when an older test process hangs.
   group: rim-animation-studio-ci-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-package:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -61,6 +63,7 @@ jobs:
         uses: browser-actions/setup-chrome@v2
 
       - name: Run core, worker, MCP and browser pixel-diff tests
+        timeout-minutes: 35
         env:
           CHROMIUM_PATH: ${{ steps.chrome.outputs.chrome-path }}
           RIM_PIXEL_DIFF_REPORT: ${{ runner.temp }}/rim-pixel-diff-report.json
