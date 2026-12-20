@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { upstreamPath } from './oauth-gateway-worker.mjs';
+import worker, { upstreamPath, resolveUpstreamTarget } from './oauth-gateway-worker.mjs';
 
 test('OAuth gateway maps standard protected-resource and authorization-server well-known paths', () => {
   assert.equal(upstreamPath('/.well-known/oauth-protected-resource/mcp'), '/.well-known/oauth-protected-resource');
@@ -9,6 +9,29 @@ test('OAuth gateway maps standard protected-resource and authorization-server we
   assert.equal(upstreamPath('/mcp/oauth/token'), '/oauth/token');
   assert.equal(upstreamPath('/mcp'), '');
   assert.equal(upstreamPath('/not-mcp'), null);
+  assert.equal(resolveUpstreamTarget('/mcp/oauth/token', '?a=1'), 'https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp/oauth/token?a=1');
+  assert.equal(resolveUpstreamTarget('/not-mcp'), null);
+});
+
+
+test('OAuth gateway health endpoint probes the actual upstream instead of reporting a false green', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async url => {
+      assert.equal(String(url), 'https://rmfjdzlybnuxywnqhcaj.supabase.co/functions/v1/studio-mcp');
+      return new Response('ready', { status: 200 });
+    };
+    const healthy = await worker.fetch(new Request('https://rim-studio-mcp-oauth.dikijkot965.workers.dev/healthz'));
+    assert.equal(healthy.status, 200);
+    assert.equal((await healthy.json()).upstream, 'reachable');
+
+    globalThis.fetch = async () => new Response('unavailable', { status: 503 });
+    const degraded = await worker.fetch(new Request('https://rim-studio-mcp-oauth.dikijkot965.workers.dev/healthz'));
+    assert.equal(degraded.status, 503);
+    assert.equal((await degraded.json()).status, 'degraded');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('OAuth gateway forwards method, request body, headers and preserves upstream response', async () => {
