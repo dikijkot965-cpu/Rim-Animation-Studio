@@ -30,7 +30,7 @@ The Supabase-backed queue, lease/heartbeat fencing, bounded retries, cancellatio
 
 ### Audio acceptance
 
-The build workflow runs `scripts/test-project-mp4-audio.mjs` inside the distributed worker image. It adds a deterministic PCM WAV asset to the canonical five-second `.rimanim` fixture, executes the immutable project-snapshot renderer with real FFmpeg, then uses `ffprobe` to require H.264 video and a stereo AAC stream with the expected duration. This verifies the actual project-to-MP4 audio path in CI; it does not prove that the separately deployed production worker has credentials or has completed a real user's job.
+The build workflow runs `scripts/test-project-mp4-audio.mjs` inside the distributed worker image. It adds a deterministic PCM WAV asset to the canonical five-second `.rimanim` fixture, executes the immutable project-snapshot renderer with real FFmpeg, then uses `ffprobe` to require H.264 video and a stereo AAC stream with the expected duration, decodes the AAC back to PCM, and rejects silent/near-empty audio using peak and RMS checks. This verifies the actual project-to-MP4 audio path in CI; it does not prove that the separately deployed production worker has credentials or has completed a real user's job.
 
 ## Acceptance tests for production
 
