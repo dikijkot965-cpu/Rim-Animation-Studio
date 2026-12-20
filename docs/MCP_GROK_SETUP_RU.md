@@ -138,3 +138,20 @@ Piper генерирует речь локально в открытой вкл�
 ### Звук в серверном MP4
 
 При вызове `studio_enqueue_scene_render` worker берёт аудиоклипы из того же неизменяемого `.rimanim` snapshot, сводит их в PCM16 Stereo WAV и передаёт FFmpeg для AAC muxing. Учитываются mute/solo, gain, pan, автоматизация громкости/панорамы и fades. Ограничение серверного микса — 5 минут и 64 MiB WAV. Если в сцене нет активных аудиоклипов, создаётся видео без звуковой дорожки.
+
+## Получение готового MP4
+
+1. Вызови `studio_enqueue_scene_render` с последним `expectedSha256`, `sceneId`, профилем и уникальным `idempotencyKey`.
+2. Сохрани `job.id`; опрашивай `studio_get_render_job` с разумным интервалом, пока `job.status` не станет терминальным. Не создавай повторную job на каждый poll.
+3. Для видео со звуком требуй одновременно `job.status === "succeeded"` и `job.result.audioIncluded === true`. Дополнительно проверь `job.result.audioCodec === "aac"` и `job.result.audioDurationSeconds`.
+4. Забирай MP4 из `download.url` в ответе `studio_get_render_job`. Это account-scoped signed URL, действующий **3600 секунд**; не сохраняй его как постоянную ссылку и не публикуй в открытом доступе.
+5. Если статус остаётся `queued`, не объявляй рендер зависшим и не создавай дубликаты: сначала проверь наличие worker. Без worker очередь не обрабатывается.
+
+### Обязательная конфигурация render worker
+
+GitHub Actions запускает ephemeral FFmpeg worker по расписанию каждые 5 минут и после релевантных push. Он реально стартует только при наличии двух repository Actions secrets:
+
+- `RIM_STUDIO_SUPABASE_URL`
+- `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY`
+
+Если они не заданы, шаг проверки credentials завершается с `skip=true`, остальные шаги пропускаются, а workflow может иметь зелёный статус при **нулевой обработке jobs**. Альтернатива — постоянно работающий Docker Compose worker из `deploy/distributed-render-worker.compose.yml` с теми же серверными переменными. Никогда не передавай service-role key Grok или браузеру.
