@@ -580,11 +580,22 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
         }
       }
       const pose = evaluateCharacterPose(layer.poseKeyframes, frame);
-      for (const [boneId, angle] of Object.entries(pose)) {
-        const current = layeredPose[boneId] ?? 0;
-        layeredPose[boneId] = layer.mode === 'additive'
-          ? current + angle * weight
-          : current + (((angle - current + 540) % 360) - 180) * weight;
+      if (layer.mode === 'additive') {
+        for (const [boneId, angle] of Object.entries(pose)) {
+          layeredPose[boneId] = (layeredPose[boneId] ?? 0) + angle * weight;
+        }
+      } else if (Object.keys(pose).length) {
+        // Match interpolateSkeletonPose: an override layer blends the union of
+        // existing and incoming bone IDs, treating omitted target bones as zero.
+        const boneIds = new Set([...Object.keys(layeredPose), ...Object.keys(pose)]);
+        for (const boneId of boneIds) {
+          const current = layeredPose[boneId] ?? 0;
+          const target = pose[boneId] ?? 0;
+          let delta = (target - current) % 360;
+          if (delta > 180) delta -= 360;
+          if (delta < -180) delta += 360;
+          layeredPose[boneId] = current + delta * weight;
+        }
       }
     }
     items.push({ kind: 'character', instance, character, transform: layeredTransform, pose: evaluateSecondaryMotion(character.skeleton, layeredPose, frame, project.settings?.fps ?? 24, instance.secondaryMotion ?? []),
