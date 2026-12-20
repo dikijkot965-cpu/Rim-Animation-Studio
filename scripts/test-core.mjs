@@ -354,6 +354,14 @@ try {
   assert.ok(rigRenderCalls.rotations.some(value => Math.abs(value - Math.PI / 2) < 1e-10), 'character instance rotation is applied during export');
   assert.ok(rigRenderCalls.scales.some(([x, y]) => x === 1.5 && y === 0.75), 'character instance scale is applied during export');
   assert.doesNotThrow(() => drawCharacter(rigRenderContext, renderRigDNA, { x: 400, y: 300 }, { 'upper-arm-left': 35 }));
+  const mouthBeforeOpen = rigRenderCalls.ellipse;
+  drawCharacter(rigRenderContext, renderRigDNA, { x: 400, y: 300 }, {}, 'open');
+  assert.equal(rigRenderCalls.ellipse, mouthBeforeOpen + 1, 'browser character renderer draws the animated open viseme');
+  const mouthBeforeRest = rigRenderCalls.ellipse;
+  drawCharacter(rigRenderContext, renderRigDNA, { x: 400, y: 300 }, {}, 'rest');
+  assert.equal(rigRenderCalls.ellipse, mouthBeforeRest, 'rest viseme remains a vector mouth line rather than an open-mouth ellipse');
+  drawCharacter(rigRenderContext, renderRigDNA, { x: 400, y: 300 }, {}, 'teeth');
+  drawCharacter(rigRenderContext, renderRigDNA, { x: 400, y: 300 }, {}, 'tongue');
   const scaledCharacter = { ...renderRigDNA, proportions: { headScale: 1.5, torsoScale: 0.8, limbScale: 1.1 } };
   const baselineCharacterBones = evaluateCharacterSkeleton(renderRigDNA, { x: 0, y: 0 });
   const scaledCharacterBones = evaluateCharacterSkeleton(scaledCharacter, { x: 0, y: 0 });

@@ -1321,7 +1321,54 @@
               "easing": "ease-in-out"
             }
           ],
-          "zIndex": 11
+          "zIndex": 11,
+          "mouthKeyframes": [
+            {
+              "id": "viseme-rest-1",
+              "frame": 1,
+              "viseme": "rest"
+            },
+            {
+              "id": "viseme-open-12",
+              "frame": 12,
+              "viseme": "open"
+            },
+            {
+              "id": "viseme-wide-24",
+              "frame": 24,
+              "viseme": "wide"
+            },
+            {
+              "id": "viseme-round-36",
+              "frame": 36,
+              "viseme": "round"
+            },
+            {
+              "id": "viseme-teeth-48",
+              "frame": 48,
+              "viseme": "teeth"
+            },
+            {
+              "id": "viseme-tongue-60",
+              "frame": 60,
+              "viseme": "tongue"
+            },
+            {
+              "id": "viseme-closed-72",
+              "frame": 72,
+              "viseme": "closed"
+            },
+            {
+              "id": "viseme-fv-84",
+              "frame": 84,
+              "viseme": "fv"
+            },
+            {
+              "id": "viseme-rest-96",
+              "frame": 96,
+              "viseme": "rest"
+            }
+          ]
         }
       ]
     }

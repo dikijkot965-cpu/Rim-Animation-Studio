@@ -1,4 +1,4 @@
-import type { CharacterDNA, Point, SkeletonPose, SkeletonRig } from '../core/types';
+import type { CharacterDNA, MouthKeyframe, Point, SkeletonPose, SkeletonRig } from '../core/types';
 import { evaluateSkeleton, SkeletonValidationError } from './skeleton';
 import { deformCharacterMesh, SkinningError } from './meshDeformation';
 
@@ -96,11 +96,32 @@ function canUseProceduralFallback(character: CharacterDNA, rootPosition: Point, 
     id.length > 0 && id.length <= 128 && Number.isFinite(rotation));
 }
 
+function drawMouthViseme(ctx: CanvasRenderingContext2D, radius: number, viseme: MouthKeyframe['viseme'] = 'rest'): void {
+  if (viseme === 'rest') {
+    ctx.beginPath(); ctx.moveTo(-radius * 0.16, radius * 0.38);
+    ctx.quadraticCurveTo(0, radius * 0.46, radius * 0.16, radius * 0.38);
+    ctx.strokeStyle = '#704b40'; ctx.lineWidth = 1.6; ctx.stroke(); return;
+  }
+  if (viseme === 'closed' || viseme === 'fv') {
+    ctx.beginPath(); ctx.moveTo(-radius * 0.16, radius * 0.40); ctx.lineTo(radius * 0.16, radius * 0.40);
+    ctx.strokeStyle = '#704b40'; ctx.lineWidth = 1.6; ctx.stroke(); return;
+  }
+  const sizes: Partial<Record<MouthKeyframe['viseme'], [number, number]>> = {
+    open:[radius*.19,radius*.25], wide:[radius*.26,radius*.12], round:[radius*.13,radius*.20],
+    teeth:[radius*.22,radius*.18], tongue:[radius*.20,radius*.22],
+  };
+  const [rx,ry]=sizes[viseme]??sizes.open!;
+  ctx.beginPath(); ctx.ellipse(0,radius*.40,rx,ry,0,0,Math.PI*2); ctx.fillStyle='#442323'; ctx.fill();
+  if(viseme==='teeth'){ctx.beginPath();ctx.moveTo(-rx*.72,radius*.39);ctx.lineTo(rx*.72,radius*.39);ctx.strokeStyle='#f4e7d8';ctx.lineWidth=Math.max(1,ry*.28);ctx.stroke();}
+  else if(viseme==='tongue'){ctx.beginPath();ctx.ellipse(0,radius*.49,rx*.55,ry*.30,0,0,Math.PI*2);ctx.fillStyle='#c96d78';ctx.fill();}
+}
+
 export function drawCharacter(
   ctx: CanvasRenderingContext2D,
   character: CharacterDNA,
   rootPosition: Point,
   pose: SkeletonPose = {},
+  mouthViseme: MouthKeyframe['viseme'] = 'rest',
 ): void {
   if (!character.skeleton) return;
   if (character.mesh) {
@@ -125,6 +146,10 @@ export function drawCharacter(
       } finally {
         // Never leak Canvas state, including when a renderer throws mid-mesh.
         ctx.restore();
+      }
+      if (mouthViseme !== 'rest') {
+        const head = evaluateCharacterSkeleton(character, rootPosition, pose).find(item => item.boneId === 'head');
+        if (head) { ctx.save(); ctx.translate(head.end.x, head.end.y); ctx.rotate((head.worldAngle + 90) * Math.PI / 180); drawMouthViseme(ctx, 22 * clampScale(character.proportions.headScale), mouthViseme); ctx.restore(); }
       }
       return;
     } catch (error) {
@@ -222,16 +247,11 @@ export function drawCharacter(
     ctx.closePath();
     ctx.fillStyle = hair;
     ctx.fill();
-    // Eyes and a restrained mouth mark.
+    // Eyes and the active animated mouth viseme.
     ctx.fillStyle = '#252525';
     ellipse(ctx, -radius * 0.28, -radius * 0.02, 2.2 * headScale, 2.8 * headScale, '#252525');
     ellipse(ctx, radius * 0.28, -radius * 0.02, 2.2 * headScale, 2.8 * headScale, '#252525');
-    ctx.beginPath();
-    ctx.moveTo(-radius * 0.16, radius * 0.38);
-    ctx.quadraticCurveTo(0, radius * 0.46, radius * 0.16, radius * 0.38);
-    ctx.strokeStyle = '#704b40';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
+    drawMouthViseme(ctx, radius, mouthViseme);
     ctx.restore();
   }
 

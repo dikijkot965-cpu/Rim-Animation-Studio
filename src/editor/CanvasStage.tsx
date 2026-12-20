@@ -10,7 +10,7 @@ import { rigLocalHitTolerance, screenPointToRigLocal } from '../animation/rigGeo
 import { evaluateCharacterSkeleton, drawCharacter } from '../animation/characterSkinning';
 import { rasterCelToRgba } from '../core/rasterCel.mjs';
 type Tool = 'select'|'brush'|'raster'|'raster-erase'|'raster-fill'|'line'|'rect'|'ellipse';
-export type RigOverlay = { characterId:string; character:CharacterDNA; rig:SkeletonRig; pose:SkeletonPose; rootPosition:Point; rotation:number; scaleX:number; scaleY:number; selectedBoneId?:string|null; zIndex?:number };
+export type RigOverlay = { characterId:string; character:CharacterDNA; rig:SkeletonRig; pose:SkeletonPose; rootPosition:Point; rotation:number; scaleX:number; scaleY:number; mouthViseme?:'rest'|'closed'|'open'|'wide'|'round'|'teeth'|'fv'|'tongue'; selectedBoneId?:string|null; zIndex?:number };
 type Props = { width:number; height:number; durationFrames:number; background:string; camera?:CameraSettings; layers:Layer[]; assets:StudioAsset[]; activeLayerId:string; tool:Tool; color:string; fillColor:string; strokeWidth:number; frame:number; onionSkin:boolean; onionRadius:number; onionOpacity:number; selectedObjectId:string|null; rigs?:RigOverlay[]; onBoneSelect?:(characterId:string,boneId:string)=>void; onSelect:(id:string|null)=>void; onMoveStart:()=>void; onAdd:(layerId:string, object:DrawingObject)=>void; onRasterStroke:(layerId:string,frame:number,points:Point[],mode?:'paint'|'erase')=>void; onRasterFill:(layerId:string,frame:number,point:Point)=>void; onMove:(layerId:string,objectId:string,dx:number,dy:number)=>void };
 type Draft = { kind:Tool; start:Point; end:Point; points:Point[] };
 const transform=(obj:DrawingObject,frame:number)=>evaluateDrawingObject(obj,frame).transform;
@@ -40,7 +40,7 @@ function drawRig(ctx:CanvasRenderingContext2D,overlay:RigOverlay){
   ctx.rotate(overlay.rotation*Math.PI/180);
   ctx.scale(overlay.scaleX,overlay.scaleY);
   ctx.translate(-overlay.rootPosition.x,-overlay.rootPosition.y);
-  drawCharacter(ctx,overlay.character,overlay.rootPosition,overlay.pose);
+  drawCharacter(ctx,overlay.character,overlay.rootPosition,overlay.pose,overlay.mouthViseme??'rest');
   // Selection remains a visible editor-only affordance over the rendered artwork.
   if(overlay.selectedBoneId){
    const selected=evaluateCharacterSkeleton(overlay.character,overlay.rootPosition,overlay.pose).find(bone=>bone.boneId===overlay.selectedBoneId);

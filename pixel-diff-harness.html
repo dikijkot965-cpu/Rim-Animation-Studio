@@ -46,6 +46,7 @@ window.renderRimPixelDiffFrames = () => fixtures.flatMap(fixture =>
       rotation: item.transform.rotation,
       scaleX: item.transform.scaleX,
       scaleY: item.transform.scaleY,
+      mouthViseme: [...(item.instance.mouthKeyframes ?? [])].filter(key => key.frame <= frame).sort((a, b) => b.frame - a.frame)[0]?.viseme ?? 'rest',
       zIndex: item.zIndex
     }));
 
