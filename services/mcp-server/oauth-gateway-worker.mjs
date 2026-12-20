@@ -62,13 +62,15 @@ export default {
     headers.delete('host');
     headers.set('cache-control', 'no-store');
     try {
-      const forwarded = new Request(target, {
+      const requestInit = {
         method: request.method,
         headers,
         body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body,
-        duplex: 'half',
         redirect: 'manual',
-      });
+      };
+      // Node's Fetch implementation requires duplex for streaming bodies; Workers does not.
+      if (typeof process !== 'undefined' && process.versions?.node) requestInit.duplex = 'half';
+      const forwarded = new Request(target, requestInit);
       const response = await fetch(forwarded);
       const responseHeaders = new Headers(response.headers);
       // The OAuth authorize route is an HTML document. Enforce UTF-8 at the public edge
