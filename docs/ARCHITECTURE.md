@@ -1,6 +1,6 @@
 # Architecture decisions — RIM Animation Studio
 
-Актуальный срез: 2026-12-07. Этот документ описывает архитектуру, а не обещает готовность RIM Animation Studio 1.0.
+Актуальный срез: 2026-12-20. Этот документ отражает отдельный продукт и не обещает готовность RIM Animation Studio 1.0. Этот документ описывает архитектуру, а не обещает готовность RIM Animation Studio 1.0.
 
 ## Product boundary
 
@@ -24,7 +24,7 @@ RIM Animation Studio is a standalone repository and deployable product. It must 
 - `animation`: transform interpolation, easing, timeline frame mapping, scene evaluation, skeleton FK/IK, pose interpolation, weighted mesh deformation and frame export.
 - `editor`: React application shell, CanvasStage, TimelinePanel and MeshAuthoringPanel.
 - `storage`: IndexedDB projects/assets, import/export, quota inspection and browser-persistence request.
-- `services/mcp-server`: separate Node.js process with stdio and stateless Streamable HTTP transports; 64 local MCP tools for project/revision access, Character DNA creation/locking/scene instancing, layer/vector-object creation and patching, object/character/camera keyframes, AI Director scene-plan validation, SVG/PNG/MP4 rendering, durable task state and render queues.
+- `services/mcp-server`: separate Node.js process with stdio and stateless Streamable HTTP transports; 81 local MCP tools for project/revision access, Character DNA creation/locking/scene instancing, layer/vector-object creation and patching, object/character/camera keyframes, AI Director scene-plan validation, SVG/PNG/MP4 rendering, durable task state and render queues.
 - `services/render-worker`: independent authenticated HTTP service for bounded PNG uploads, durable job metadata, recovery, retry and FFmpeg encoding.
 - `storage/cloudProjectSync.mjs` + `storage/supabaseProjectTransport.mjs`: explicit user-initiated Supabase Auth/Storage/PostgREST project revision sync, SHA-256 integrity checks, compare-and-swap heads and Character DNA referenced-asset transfer. General media-library sync and background sync remain future work.
 
@@ -63,7 +63,7 @@ The worker reconciles durable manifests and stored PNG files after restart. An i
 
 - `src/App.tsx` remains a large orchestration component. New domain logic belongs in focused modules.
 - Browser E2E coverage on real mobile browsers and pointer devices remains incomplete.
-- Character mesh and rig rendering do not yet have comprehensive cross-renderer visual fixtures.
+- Character/mesh/camera/raster parity now has dedicated Chromium-vs-Node fixtures, including native 1920×1080 frames and viseme coverage; text, imported images, masks, filters, editor overlays and mobile-browser parity still need explicit fixtures.
 - Pixel-Diff has measured renderer differences; its current thresholds are regression guards, not proof of pixel identity. Preserve per-frame PNGs and metrics for diagnosis.
 - Cloud project sync is explicit/manual and currently limited to project revisions plus Character DNA referenced assets; it is not full media-library or background sync.
 - The Supabase studio-mcp Edge Function is deployed and its audio tool registry is live. This does not imply that a specific external ChatGPT account is connected. The separate public analysis edge and the Render Worker deployment remain independent release targets.
