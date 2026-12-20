@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderStoredFrames } from './services/render-worker/distributedRenderer.mjs';
+import { renderSceneAudioWavNode } from './src/audio/audioExportNode.mjs';
 
 function makeToneWav({ sampleRate = 22_050, seconds = 5, frequency = 440 } = {}) {
   const frames = sampleRate * seconds;
@@ -71,6 +72,25 @@ let uploadedPath = null;
 let uploadedBytes = null;
 
 try {
+  const sourceMix = renderSceneAudioWavNode(project, scene.id);
+  assert.ok(sourceMix?.byteLength > 44, 'the project mixer emits a PCM WAV before the worker encodes it');
+  const sourceMixPath = join(workspace, 'source-mix.wav');
+  await writeFile(sourceMixPath, sourceMix);
+  const sourceProbe = spawnSync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'stream=codec_type,codec_name,channels,sample_rate,duration,start_time',
+    '-of', 'json',
+    sourceMixPath,
+  ], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
+  assert.equal(sourceProbe.status, 0, 'ffprobe must inspect the intermediate PCM WAV: ' + sourceProbe.stderr);
+  const sourceStream = JSON.parse(sourceProbe.stdout).streams?.find(stream => stream.codec_type === 'audio');
+  assert.equal(sourceStream?.codec_name, 'pcm_s16le');
+  assert.equal(sourceStream?.channels, 2);
+  assert.ok(Math.abs(Number(sourceStream.duration) - 5) < 0.01,
+    'the intermediate PCM WAV itself must be five seconds: ' + JSON.stringify(sourceStream));
+  assert.ok(Math.abs(Number(sourceStream.start_time)) < 0.01,
+    'the intermediate PCM WAV must start at scene time zero: ' + JSON.stringify(sourceStream));
+  process.stdout.write('PCM-WAV ' + JSON.stringify(sourceStream) + '\\n');
   const result = await renderStoredFrames({
     ownerId,
     projectId: project.id,
@@ -112,7 +132,7 @@ try {
   await writeFile(outputPath, uploadedBytes);
   const probe = spawnSync('ffprobe', [
     '-v', 'error',
-    '-show_entries', 'stream=codec_type,codec_name,channels,duration',
+    '-show_entries', 'stream=codec_type,codec_name,channels,duration,start_time',
     '-of', 'json',
     outputPath,
   ], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
@@ -124,6 +144,7 @@ try {
   assert.equal(audio?.codec_name, 'aac', 'the MP4 contains an AAC audio stream');
   assert.equal(audio?.channels, 2, 'the audio mix is stereo');
   const audioDuration = Number(audio.duration);
+  process.stdout.write('MP4-STREAMS ' + JSON.stringify(streams) + '\\n');
   const videoDuration = Number(video.duration);
   assert.ok(audioDuration >= 4.8 && audioDuration <= 5.3, 'AAC duration matches the five-second scene: ' + audio.duration);
   assert.ok(videoDuration >= 4.9 && videoDuration <= 5.2, 'video duration matches the five-second scene: ' + video.duration);
