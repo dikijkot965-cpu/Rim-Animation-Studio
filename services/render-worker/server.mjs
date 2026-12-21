@@ -80,7 +80,7 @@ export function buildFfmpegArgs(job, inputPattern, outputPath) {
     '-crf', '18',
     '-pix_fmt', 'yuv420p',
   );
-  if (job.hasAudio) args.push('-c:a', 'aac', '-b:a', '192k', '-af', 'aresample=async=1:first_pts=0');
+  if (job.hasAudio) args.push('-c:a', 'aac', '-b:a', '192k');
   args.push('-movflags', '+faststart', '-fs', String(job.maxOutputBytes ?? DEFAULTS.maxOutputBytes), outputPath);
   return args;
 }
