@@ -80,7 +80,13 @@ export function buildFfmpegArgs(job, inputPattern, outputPath) {
     '-crf', '18',
     '-pix_fmt', 'yuv420p',
   );
-  if (job.hasAudio) args.push('-c:a', 'aac', '-b:a', '192k');
+  if (job.hasAudio) {
+    const durationSeconds = job.frameCount / job.fps;
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) throw new TypeError('Audio render duration must be positive');
+    // Keep the AAC stream on the exact scene timeline. apad fills any encoder/input
+    // tail shortfall; -t caps both streams at the same frame-derived duration.
+    args.push('-af', 'apad=whole_dur=' + durationSeconds, '-c:a', 'aac', '-b:a', '192k', '-t', String(durationSeconds));
+  }
   args.push('-movflags', '+faststart', '-fs', String(job.maxOutputBytes ?? DEFAULTS.maxOutputBytes), outputPath);
   return args;
 }
