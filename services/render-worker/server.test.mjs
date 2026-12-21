@@ -79,6 +79,8 @@ test('builds a fixed FFmpeg argument vector without shell interpolation', () => 
   assert.ok(audioArgs.includes('1:a:0'));
   assert.ok(!audioArgs.includes('-an'));
   assert.ok(!audioArgs.includes('aresample=async=1:first_pts=0'), 'already timestamped PCM WAV must not be asynchronously resampled during muxing');
+  assert.ok(audioArgs.includes('apad=whole_dur=10'), 'AAC is padded to the exact frame-derived scene duration');
+  assert.ok(audioArgs.includes('-t') && audioArgs[audioArgs.indexOf('-t') + 1] === '10', 'mux output is capped to the same scene duration');
   assert.deepEqual(audioArgs.slice(audioArgs.indexOf('-c:a'), audioArgs.indexOf('-c:a') + 4), ['-c:a', 'aac', '-b:a', '192k']);
 });
 
