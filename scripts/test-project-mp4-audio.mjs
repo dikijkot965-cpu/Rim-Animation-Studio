@@ -83,7 +83,7 @@ await writeFile(ffmpegWrapperPath, [
   'done',
   'if [ -n "$audio_input" ] && [ -f "$audio_input" ]; then cp "$audio_input" ' + shellQuote(workerAudioPath) + '; fi',
   'exec ' + shellQuote(realFfmpegPath) + ' "$@"',
-].join('\\n') + '\\n');
+].join(String.fromCharCode(10)) + String.fromCharCode(10));
 await chmod(ffmpegWrapperPath, 0o700);
 let uploadedPath = null;
 let uploadedBytes = null;
