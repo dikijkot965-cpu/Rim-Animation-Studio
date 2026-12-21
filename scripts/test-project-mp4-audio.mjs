@@ -68,6 +68,23 @@ const jobId = '33333333-3333-4333-8333-333333333333';
 const leaseToken = '55555555-5555-4555-8555-555555555555';
 const outputPrefix = ownerId + '/' + project.id + '/' + scene.id + '/renders';
 const workspace = await mkdtemp(join(tmpdir(), 'rim-project-mp4-audio-'));
+const workerAudioPath = join(workspace, 'worker-audio.wav');
+const ffmpegWrapperPath = join(workspace, 'ffmpeg-capture.sh');
+const shellQuote = value => "'" + String(value).replace(/'/g, "'\\''") + "'";
+const realFfmpegPath = process.env.FFMPEG_PATH ?? 'ffmpeg';
+await writeFile(ffmpegWrapperPath, [
+  '#!/bin/sh',
+  'set -eu',
+  'previous=',
+  'audio_input=',
+  'for argument do',
+  '  if [ "$previous" = "-i" ]; then audio_input="$argument"; fi',
+  '  previous="$argument"',
+  'done',
+  'if [ -n "$audio_input" ] && [ -f "$audio_input" ]; then cp "$audio_input" ' + shellQuote(workerAudioPath) + '; fi',
+  'exec ' + shellQuote(realFfmpegPath) + ' "$@"',
+].join('\\n') + '\\n');
+await chmod(ffmpegWrapperPath, 0o700);
 let uploadedPath = null;
 let uploadedBytes = null;
 
@@ -117,7 +134,7 @@ try {
         uploadedBytes = await readFile(filePath);
       },
     },
-    ffmpegPath: process.env.FFMPEG_PATH ?? 'ffmpeg',
+    ffmpegPath: ffmpegWrapperPath,
     tempRoot: workspace,
   });
 
@@ -125,6 +142,21 @@ try {
   assert.equal(result.audioCodec, 'aac');
   assert.equal(result.audioFormat, 'pcm_s16le_stereo_44100');
   assert.ok(result.audioBytes > 44, 'the project mixer produced a non-empty WAV');
+  const workerMix = await readFile(workerAudioPath);
+  const workerMixHash = createHash('sha256').update(workerMix).digest('hex');
+  const sourceMixHash = createHash('sha256').update(sourceMix).digest('hex');
+  const workerMixPath = join(workspace, 'worker-audio.wav');
+  const workerProbe = spawnSync('ffprobe', [
+    '-v', 'error', '-show_entries', 'stream=codec_name,channels,sample_rate,duration,start_time',
+    '-of', 'json', workerMixPath,
+  ], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
+  assert.equal(workerProbe.status, 0, 'ffprobe must inspect the exact WAV handed to FFmpeg: ' + workerProbe.stderr);
+  const workerStream = JSON.parse(workerProbe.stdout).streams?.find(stream => stream.codec_name === 'pcm_s16le');
+  process.stdout.write('WORKER-PCM-WAV ' + JSON.stringify({ ...workerStream, bytes: workerMix.byteLength, sha256: workerMixHash, identicalToPreflight: workerMixHash === sourceMixHash }) + '\\n');
+  assert.ok(Math.abs(Number(workerStream?.duration) - 5) < 0.01,
+    'the exact WAV handed to FFmpeg must span the five-second scene: ' + JSON.stringify(workerStream));
+  assert.equal(workerMixHash, sourceMixHash,
+    'immutable project validation must not change the deterministic PCM audio mix before encoding');
   assert.ok(uploadedBytes?.byteLength > 0, 'the worker uploaded a non-empty MP4');
   assert.equal(result.bytes, uploadedBytes.byteLength);
   assert.match(uploadedPath, /33333333-3333-4333-8333-333333333333-55555555-5555-4555-8555-555555555555\.mp4$/);
