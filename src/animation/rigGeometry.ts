@@ -2,7 +2,6 @@ import type { Point } from '../core/types';
 
 const MIN_ABS_SCALE = 0.0001;
 
-/** Inverts the root-centred transform used by CanvasStage.drawRig. */
 /** Inverts rotation and signed non-uniform scale for a world-space direction. */
 export function worldVectorToRigLocal(
   direction: Point,
@@ -24,6 +23,7 @@ export function worldVectorToRigLocal(
   return Number.isFinite(local.x) && Number.isFinite(local.y) ? local : null;
 }
 
+/** Inverts the root-centred transform used by CanvasStage.drawRig. */
 export function screenPointToRigLocal(
   point: Point,
   origin: Point,
