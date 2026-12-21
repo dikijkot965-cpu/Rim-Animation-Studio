@@ -78,6 +78,8 @@ test('builds a fixed FFmpeg argument vector without shell interpolation', () => 
   assert.ok(audioArgs.includes('aac'));
   assert.ok(audioArgs.includes('1:a:0'));
   assert.ok(!audioArgs.includes('-an'));
+  assert.ok(!audioArgs.includes('aresample=async=1:first_pts=0'), 'already timestamped PCM WAV must not be asynchronously resampled during muxing');
+  assert.deepEqual(audioArgs.slice(audioArgs.indexOf('-c:a')), ['-c:a', 'aac', '-b:a', '192k']);
 });
 
 test('requires auth, accepts ordered PNG frames and supports idempotent retry', async (t) => {
