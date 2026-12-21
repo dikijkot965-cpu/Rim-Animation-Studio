@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-21 — AAC scene-duration enforcement
+
+- Bound project MP4 AAC output to the exact scene duration derived from `frameCount / fps`, using explicit audio padding and an output duration cap without asynchronous timestamp resampling.
+- Strengthened the FFmpeg argument regression test and the real project-to-MP4 acceptance test: decoded stereo PCM must span at least 4.9 seconds and retain measurable signal energy in the final 0.5 seconds.
+- Full main-branch CI acceptance is pending; this entry records the implementation, not a claim that the AAC defect is resolved.
+
 ## 2026-12-20 — Canvas viseme regression test correction
 
 - Corrected the procedural-character renderer assertion to compare against the baseline ellipses emitted by the complete character, rather than incorrectly expecting the entire character draw to emit only one ellipse. The assertion now verifies that `open` adds exactly one ellipse over the `rest` baseline and that `rest` adds none.
