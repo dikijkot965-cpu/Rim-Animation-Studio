@@ -157,19 +157,23 @@ try {
   ], { maxBuffer: 2 * 1024 * 1024 });
   assert.equal(decoded.status, 0, 'FFmpeg must decode the AAC stream to PCM: ' + decoded.stderr?.toString());
   const pcm = Buffer.from(decoded.stdout ?? []);
-  assert.ok(pcm.length >= 44_100 * 2 * 2, 'decoded stereo PCM contains the full audio sample range');
-  let peak = 0, sumSquares = 0;
+  assert.ok(pcm.length >= Math.floor(44_100 * 2 * 4.9) * 2, 'decoded stereo PCM spans at least 4.9 seconds');
+  let peak = 0, sumSquares = 0, tailSquares = 0;
   const sampleCount = Math.floor(pcm.length / 2);
-  for (let offset = 0; offset + 1 < pcm.length; offset += 2) {
-    const sample = pcm.readInt16LE(offset);
+  const tailStartSample = Math.max(0, sampleCount - 44_100);
+  for (let index = 0; index < sampleCount; index += 1) {
+    const sample = pcm.readInt16LE(index * 2);
     peak = Math.max(peak, Math.abs(sample));
     sumSquares += sample * sample;
+    if (index >= tailStartSample) tailSquares += sample * sample;
   }
   const rms = Math.sqrt(sumSquares / sampleCount);
+  const tailRms = Math.sqrt(tailSquares / Math.max(1, sampleCount - tailStartSample));
   assert.ok(peak > 500, 'decoded AAC contains non-silent samples (peak=' + peak + ')');
   assert.ok(rms > 100, 'decoded AAC has measurable signal energy (RMS=' + rms.toFixed(1) + ')');
+  assert.ok(tailRms > 100, 'decoded AAC retains signal energy in the final 0.5 seconds (RMS=' + tailRms.toFixed(1) + ')');
 
-  process.stdout.write('PASS: immutable .rimanim project → Node PNG frames + PCM WAV mix → real FFmpeg H.264/AAC MP4; ffprobe confirms stereo AAC (' + audioDuration.toFixed(3) + ' s), decoded PCM peak=' + peak + ', RMS=' + rms.toFixed(1) + '.\n');
+  process.stdout.write('PASS: immutable .rimanim project → Node PNG frames + PCM WAV mix → real FFmpeg H.264/AAC MP4; ffprobe confirms stereo AAC (' + audioDuration.toFixed(3) + ' s), decoded PCM peak=' + peak + ', RMS=' + rms.toFixed(1) + ', final-0.5s RMS=' + tailRms.toFixed(1) + '.\\n');
 } finally {
   await rm(workspace, { recursive: true, force: true });
 }
