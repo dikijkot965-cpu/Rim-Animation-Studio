@@ -25,6 +25,10 @@ RIM Studio uses one-based integer scene frames. The editor and offline renderer 
 - Values before the first key and after the last key hold the endpoint value.
 - A non-finite requested frame is normalized to the first valid key by camera, object and character transform evaluators; scene evaluation rejects non-finite requested frames.
 
+## Character IK coordinate conversion
+
+IK targets are supplied in world/canvas coordinates and converted through the inverse character transform before solving in rig-local space. The conversion preserves the sign of each scale axis, so mirrored characters and non-uniform scaling do not invert or collapse the target incorrectly. Singular or non-finite transforms fail closed. Foot Plant uses the same inverse transform for its world-horizontal foot direction.
+
 ## Scene evaluation
 
 The scene evaluator clamps valid requested frames to the scene duration. Scene duration must be an integer from 1 through 10,800 frames; malformed durations are rejected consistently by browser and Node renderers rather than silently repaired. Scene dimensions must remain positive finite values.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22 — mirrored character IK and foot-plant coordinates
+
+- Fixed editor IK target conversion for mirrored and non-uniformly scaled characters by using a shared inverse-transform helper that preserves signed scale.
+- Applied the same inverse transform to the Foot Plant world-horizontal direction; singular/non-finite transforms now fail closed.
+- Added numerical regression coverage for mirrored X scale, non-uniform Y scale, rotation and foot orientation.
+
 ## 2026-12-21 — AAC scene-duration enforcement
 
 - Bound project MP4 AAC output to the exact scene duration derived from `frameCount / fps`, using explicit audio padding and an output duration cap without asynchronous timestamp resampling.

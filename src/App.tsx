@@ -14,6 +14,7 @@ import { exportSceneVideo } from './animation/videoExport';
 import { evaluateSceneFrame, type EvaluatedCharacter } from './animation/sceneEvaluator';
 import { createHumanoidSkeleton, evaluatePoseKeyframes, solveFootPlant, solveTwoBoneIK } from './animation/skeleton';
 import { interpolateKeyframes } from './animation/interpolate';
+import { worldVectorToRigLocal } from './animation/rigGeometry';
 import { exportProject, importProject, listProjects, loadProject, saveProject, saveAsset, listAssets, loadAsset, deleteAsset, getLocalStorageUsage, requestPersistentStorage, downloadBlob, type AssetInfo } from './storage/projectStore';
 import { ProductionControlPanel } from './editor/ProductionControlPanel';
 import { VoiceoverPanel } from './editor/VoiceoverPanel';
@@ -136,9 +137,12 @@ export default function App(){
    const effectiveTransform=currentScene?(evaluateSceneFrame(currentScene,currentProject.characters,frame,currentProject.settings.width,currentProject.settings.height,currentProject.settings.fps).items.find(item=>item.kind==='character'&&item.instance.id===selectedSceneCharacter.id) as EvaluatedCharacter|undefined)?.transform??selectedCharacterTransform:selectedCharacterTransform;
    const rig=selectedCharacter.skeleton,rootId=ikRootBoneId||rig.rootBoneId,childId=ikChildBoneId||rig.bones.find(bone=>bone.parentId===rootId)?.id;
    if(!rootId||!childId){setNotice('Выберите родительскую и дочернюю кости IK');return}
-   const worldTarget={x:ikTargetX??effectiveTransform.x+80,y:ikTargetY??effectiveTransform.y+40},dx=worldTarget.x-effectiveTransform.x,dy=worldTarget.y-effectiveTransform.y,angle=effectiveTransform.rotation*Math.PI/180;
-   const localTarget={x:(dx*Math.cos(angle)+dy*Math.sin(angle))/Math.max(.01,effectiveTransform.scaleX),y:(-dx*Math.sin(angle)+dy*Math.cos(angle))/Math.max(.01,effectiveTransform.scaleY)},rootPosition={x:0,y:0};
-   const localFootAngle=Math.atan2(-Math.sin(angle)/Math.max(.01,effectiveTransform.scaleY),Math.cos(angle)/Math.max(.01,effectiveTransform.scaleX))*180/Math.PI;
+   const worldTarget={x:ikTargetX??effectiveTransform.x+80,y:ikTargetY??effectiveTransform.y+40},worldDelta={x:worldTarget.x-effectiveTransform.x,y:worldTarget.y-effectiveTransform.y};
+   const localTarget=worldVectorToRigLocal(worldDelta,effectiveTransform.rotation,effectiveTransform.scaleX,effectiveTransform.scaleY),rootPosition={x:0,y:0};
+   if(!localTarget)throw new RangeError('Трансформация персонажа вырождена: масштаб должен быть конечным и ненулевым');
+   const localFootDirection=worldVectorToRigLocal({x:1,y:0},effectiveTransform.rotation,effectiveTransform.scaleX,effectiveTransform.scaleY);
+   if(!localFootDirection)throw new RangeError('Не удалось вычислить направление ступни для текущей трансформации');
+   const localFootAngle=Math.atan2(localFootDirection.y,localFootDirection.x)*180/Math.PI;
    const solveRig=plantFoot?{...rig,bones:rig.bones.map(bone=>bone.id===ikFootBoneId?{...bone,restAngle:bone.restAngle-localFootAngle}:bone)}:rig;
    const result=plantFoot?solveFootPlant(solveRig,rootId,childId,ikFootBoneId,rootPosition,localTarget,selectedCharacterPose,ikBendDirection):solveTwoBoneIK(solveRig,rootId,childId,rootPosition,localTarget,selectedCharacterPose,ikBendDirection);
    const next=setCharacterPoseAtFrame(currentProject,sceneId,selectedSceneCharacter.id,frame,result.pose);if(next!==currentProject)applyProject(next);

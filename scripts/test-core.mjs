@@ -139,7 +139,7 @@ try {
 
   const { getDrawingBounds, hitTestDrawingObject } = await import(`file://${join(out, 'animation/geometry.js')}`);
   const { smoothFreehandPath } = await import(`file://${join(out, 'animation/pathSmoothing.js')}`);
-  const { screenPointToRigLocal, rigLocalHitTolerance } = await import(`file://${join(out, 'animation/rigGeometry.js')}`);
+  const { screenPointToRigLocal, rigLocalHitTolerance, worldVectorToRigLocal } = await import(`file://${join(out, 'animation/rigGeometry.js')}`);
   const rigOrigin = { x: 100, y: 80 };
   const rigLocalPoint = { x: 130, y: 110 };
   const rigRotation = 30, rigScaleX = -2, rigScaleY = 0.5;
@@ -157,6 +157,31 @@ try {
   assert.equal(screenPointToRigLocal({ x: Number.NaN, y: 0 }, rigOrigin, 0, 1, 1), null, 'non-finite rig pointers fail closed');
   assert.equal(rigLocalHitTolerance(12, -2, 0.5, 2), 12, 'hit tolerance uses absolute scale magnitudes and camera zoom');
   assert.equal(rigLocalHitTolerance(12, 0, 1, 1), null, 'singular rig hit tolerance is rejected');
+  const expectedLocalDelta = { x: 30, y: -20 };
+  const signedScaleX = -2, signedScaleY = 0.5;
+  const signedWorldX = expectedLocalDelta.x * signedScaleX;
+  const signedWorldY = expectedLocalDelta.y * signedScaleY;
+  const signedWorldDelta = {
+    x: signedWorldX * Math.cos(rigAngle) - signedWorldY * Math.sin(rigAngle),
+    y: signedWorldX * Math.sin(rigAngle) + signedWorldY * Math.cos(rigAngle),
+  };
+  const recoveredWorldDelta = worldVectorToRigLocal(signedWorldDelta, rigRotation, signedScaleX, signedScaleY);
+  assert.ok(recoveredWorldDelta && Math.abs(recoveredWorldDelta.x - expectedLocalDelta.x) < 1e-9,
+    'IK inverse transform preserves negative horizontal scale');
+  assert.ok(recoveredWorldDelta && Math.abs(recoveredWorldDelta.y - expectedLocalDelta.y) < 1e-9,
+    'IK inverse transform preserves non-uniform vertical scale');
+  const localFootDirection = worldVectorToRigLocal({ x: 1, y: 0 }, rigRotation, signedScaleX, signedScaleY);
+  assert.ok(localFootDirection, 'foot-plant world-horizontal direction has a valid local inverse');
+  const reconstructedFootX = localFootDirection.x * signedScaleX * Math.cos(rigAngle) -
+    localFootDirection.y * signedScaleY * Math.sin(rigAngle);
+  const reconstructedFootY = localFootDirection.x * signedScaleX * Math.sin(rigAngle) +
+    localFootDirection.y * signedScaleY * Math.cos(rigAngle);
+  assert.ok(Math.abs(reconstructedFootX - 1) < 1e-9 && Math.abs(reconstructedFootY) < 1e-9,
+    'foot planting preserves a world-horizontal foot under mirrored, rotated and non-uniform transforms');
+  assert.equal(worldVectorToRigLocal({ x: 1, y: 0 }, 0, 0, 1), null,
+    'IK rejects a singular mirrored transform instead of amplifying its target');
+  assert.equal(worldVectorToRigLocal({ x: Number.NaN, y: 0 }, 0, 1, 1), null,
+    'IK rejects non-finite world-space targets');
   assert.deepEqual(smoothFreehandPath([]), [], 'empty freehand input remains empty');
   assert.deepEqual(smoothFreehandPath([{ x: 3, y: 4 }]), [{ x: 3, y: 4 }], 'single-point input is preserved');
   assert.deepEqual(smoothFreehandPath([{ x: 0, y: 0 }, { x: 10, y: 0 }]), [{ x: 0, y: 0 }, { x: 10, y: 0 }], 'two-point strokes remain straight');
