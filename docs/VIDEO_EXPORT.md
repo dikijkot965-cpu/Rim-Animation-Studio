@@ -19,8 +19,8 @@ The repository has two distinct render paths; do not confuse a local/container s
 1. The queue supplies an immutable `.rimanim` snapshot, its SHA-256, owner/project/scene identity and a bounded output profile.
 2. The worker verifies the snapshot hash, parses it with the shared project schema and checks that scene identity, dimensions, FPS and frame count match the queued job.
 3. It renders frames sequentially through `renderSceneFramePng`; it does not hold a full animation's raw frames in memory.
-4. When the scene has WAV clips, `renderSceneAudioWavNode` produces a bounded stereo PCM16 44.1 kHz mix.
-5. FFmpeg encodes H.264 video and AAC audio, then the worker uploads a private immutable MP4 artifact and reports `audioIncluded`, codec, byte count and duration metadata.
+4. When the scene has WAV clips, `renderSceneAudioWavNode` produces a bounded stereo PCM16 44.1 kHz mix whose sample count spans the scene duration.
+5. FFmpeg encodes H.264 video and AAC audio directly from that canonical PCM stream. The worker deliberately avoids asynchronous timestamp resampling on this already timestamp-aligned WAV, which can shorten the muxed audio stream. It then uploads a private immutable MP4 artifact and reports `audioIncluded`, codec, byte count and duration metadata.
 
 The worker also retains a separate uploaded-PNG-frame compatibility mode. That mode has no project snapshot from which to derive audio and remains video-only unless a future explicit audio input contract is added.
 
