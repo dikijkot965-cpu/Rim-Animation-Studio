@@ -17,6 +17,12 @@ test('scheduled worker has bounded runtime and exits shortly after the queue bec
   assert.match(workflow, /RIM_DISTRIBUTED_IDLE_TIMEOUT_MS:\s*["']90000["']/);
 });
 
+test('worker uses maintained GitHub Actions and the same Node major as the primary CI', () => {
+  assert.match(workflow, /uses: actions\/checkout@v6/);
+  assert.match(workflow, /uses: actions\/setup-node@v6/);
+  assert.match(workflow, /node-version: ["']22["']/);
+});
+
 test('worker credentials remain server-side and missing secrets skip scheduled runs cleanly', () => {
   assert.match(workflow, /SUPABASE_SERVICE_ROLE_KEY:\s*\$\{\{\s*secrets\.RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY\s*\}\}/);
   assert.match(workflow, /if \[\[ -z \"\$SUPABASE_URL\" \|\| -z \"\$SUPABASE_SERVICE_ROLE_KEY\" \]\]; then[\s\S]*?echo \"skip=true\" >> \"\$GITHUB_OUTPUT\"[\s\S]*?exit 0/);
