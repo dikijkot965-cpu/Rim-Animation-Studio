@@ -25,6 +25,17 @@ test('worker credentials remain server-side and missing secrets skip scheduled r
   assert.doesNotMatch(workflow, /service_role_[A-Za-z0-9_-]{20,}/i);
 });
 
+test('worker runs the real project MP4 audio acceptance test after FFmpeg installation and before queue polling', () => {
+  const install = workflow.indexOf('name: Install FFmpeg');
+  const integration = workflow.indexOf('name: Verify real project-to-MP4 H.264/AAC output');
+  const start = workflow.indexOf('name: Start distributed worker');
+  assert.ok(install >= 0 && integration > install && start > integration,
+    'real FFmpeg acceptance must run after installation and before the worker polls Supabase');
+  assert.match(workflow, /RIM_AUDIO_FIXTURE_PATH: fixtures\/first-test-cartoon\.rimanim/);
+  assert.match(workflow, /run: npm run test:mp4-audio/);
+  assert.match(workflow, /scripts\/test-project-mp4-audio\.mjs/);
+});
+
 test('distributed worker image includes the headless project renderer and its runtime schema dependency', () => {
   assert.match(dockerfile, /npm ci --omit=dev/);
   assert.match(dockerfile, /src\/core\/projectSchema\.mjs/);
