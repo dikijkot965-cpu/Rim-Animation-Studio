@@ -42,6 +42,19 @@ test('Node mixdown creates deterministic stereo PCM16 WAV from a mono voice clip
   assert.ok(Math.abs(sample(wav, 100, 1) - 0.5) < 0.002);
 });
 
+test('fractional frame-to-sample durations use the same nearest-sample rule as FFmpeg', () => {
+  const project = projectFor({
+    clips: [{ id: 'clip-1', assetId: 'wav-1', startFrame: 1, durationFrames: 2, gain: 1 }],
+    durationFrames: 2,
+  });
+  project.settings.fps = 29;
+  const wav = renderSceneAudioWavNode(project, 'scene-1');
+  const expectedSamples = Math.round((2 / 29) * 44100);
+  assert.equal(wav.readUInt32LE(40), expectedSamples * 4,
+    'stereo PCM data must contain exactly the nearest integer sample count used by the FFmpeg trim');
+  assert.equal(wav.length, 44 + expectedSamples * 4);
+});
+
 test('clip pan, gain automation and fades are applied in project-frame time', () => {
   const project = projectFor({
     clips: [{ id: 'clip-1', assetId: 'wav-1', startFrame: 1, durationFrames: 24, gain: 1, pan: -1, fadeInFrames: 4, fadeOutFrames: 4 }],
