@@ -98,7 +98,7 @@ export function renderSceneAudioWavNode(project, sceneId, { sampleRate = DEFAULT
     else unrouted.push(item);
   }
   if(!groups.size&&!unrouted.length)return null;
-  const frameCount=Math.ceil(sceneDurationSeconds*sampleRate),left=new Float32Array(frameCount),right=new Float32Array(frameCount);
+  const frameCount=Math.round(sceneDurationSeconds*sampleRate),left=new Float32Array(frameCount),right=new Float32Array(frameCount);
   const mixItems=(items,busLeft,busRight)=>{
     for(const item of items){
       const {clip,track,decoded,sourceStartSeconds,timelineStartSeconds,playableSeconds}=item;
