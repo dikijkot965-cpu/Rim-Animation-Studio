@@ -58,14 +58,14 @@ jobs:
           fi
       - name: Check out main
         if: steps.credentials.outputs.skip != 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: main
       - name: Set up Node.js
         if: steps.credentials.outputs.skip != 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
       - name: Install locked dependencies
         if: steps.credentials.outputs.skip != 'true'
