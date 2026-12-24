@@ -7,6 +7,8 @@ name: RIM Studio Distributed Render Worker
     paths:
       - 'services/render-worker/**'
       - 'src/audio/audioExportNode.mjs'
+      - 'scripts/test-project-mp4-audio.mjs'
+      - 'fixtures/first-test-cartoon.rimanim'
       - 'src/core/projectSchema.mjs'
       - 'services/mcp-server/**'
       - 'package.json'
@@ -77,6 +79,11 @@ jobs:
       - name: Verify distributed queue and storage contracts
         if: steps.credentials.outputs.skip != 'true'
         run: npm run test:distributed-queue
+      - name: Verify real project-to-MP4 H.264/AAC output
+        if: steps.credentials.outputs.skip != 'true'
+        env:
+          RIM_AUDIO_FIXTURE_PATH: fixtures/first-test-cartoon.rimanim
+        run: npm run test:mp4-audio
       - name: Start distributed worker
         if: steps.credentials.outputs.skip != 'true'
         run: node services/render-worker/distributedRenderer.mjs
