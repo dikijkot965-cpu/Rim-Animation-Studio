@@ -87,7 +87,9 @@ export function buildFfmpegArgs(job, inputPattern, outputPath) {
     // frame-derived scene duration, then cap the mux. `whole_dur` alone was not
     // reliable in the production FFmpeg 5.1 worker image (AAC ended at 4.086 s
     // for a verified five-second PCM input).
-    args.push('-af', 'apad=pad_dur=1,atrim=duration=' + durationSeconds + ',asetpts=N/SR/TB', '-c:a', 'aac', '-b:a', '192k', '-t', String(durationSeconds));
+    const audioSampleCount = Math.round(durationSeconds * 44_100);
+    if (!Number.isSafeInteger(audioSampleCount) || audioSampleCount < 1) throw new RangeError('Audio render sample count is outside the supported range');
+    args.push('-af', 'apad=pad_dur=1,atrim=end_sample=' + audioSampleCount + ',asetpts=N/SR/TB', '-c:a', 'aac', '-b:a', '192k', '-t', String(durationSeconds));
   }
   args.push('-movflags', '+faststart', '-fs', String(job.maxOutputBytes ?? DEFAULTS.maxOutputBytes), outputPath);
   return args;
