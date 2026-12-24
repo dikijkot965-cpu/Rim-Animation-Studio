@@ -31,7 +31,7 @@ function makeToneWav({ sampleRate = 22_050, seconds = 5, frequency = 440 } = {})
   return wav;
 }
 
-const fixturePath = '/tmp/first-test-cartoon.rimanim';
+const fixturePath = process.env.RIM_AUDIO_FIXTURE_PATH ?? '/tmp/first-test-cartoon.rimanim';
 const project = JSON.parse(await readFile(fixturePath, 'utf8'));
 const scene = project.scenes.find(item => item.id === 'first-test-scene');
 assert.ok(scene, 'the canonical five-second cartoon scene exists');
