@@ -814,6 +814,11 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
     assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text);
     return JSON.parse(response.result.content[0].text);
   };
+  const fail = async (name, args, pattern) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, true);
+    if (pattern) assert.match(response.result.content[0].text, pattern);
+  };
 
   const created = await call('studio_create_starter_project', {
     name: 'starter-character.rimanim',
