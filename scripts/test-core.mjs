@@ -114,6 +114,7 @@ try {
   assert.equal(projectSchema.safeParse(importedImageFixture).success, true,
     'imported PNG fixture with a mirrored negative-scale image keyframe passes the shared project schema');
   assert.equal(importedImageFixture.assets[0].bytes, 991, 'imported PNG fixture declares the exact source byte length');
+  assert.equal(importedImageFixture.scenes.length, 1, 'imported PNG parity fixture contains one explicitly sampled scene');
   assert.ok(importedImageFixture.scenes[0].layers.some(layer => layer.objects.some(object =>
     object.kind === 'image' && object.assetId === importedImageFixture.assets[0].id)),
   'imported PNG fixture references its embedded image asset from a drawing object');
