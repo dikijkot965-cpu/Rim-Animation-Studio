@@ -66,7 +66,22 @@ Thresholds are explicit environment variables:
 
 The first measured opaque baseline was 12 frames, with worst tolerant differing-pixel percentage 5.2552%, worst mean channel error 0.4283 and worst single-channel error 76. The first transparent-alpha run exposed why raw straight-RGB maxima are not suitable as the visual gate: its raw RGB error reached 255 at near-transparent edges, while premultiplied RGB plus alpha had a maximum error of 62 in that fixture. The existing open-path fixture has a measured maximum visible-channel error of 76. The thresholds 5.5%/0.5/80 are now calibrated narrowly against those measured results. These are regression ceilings, not claims of pixel identity or final visual quality. Tighten them as the renderer improves; never increase a threshold merely to make CI green.
 
-## Latest verified CI measurements (2026-12-20)\n\nThe uploaded report from the successful main-HEAD build/package workflow records 46 frame comparisons. Worst-case values by enforced category were:\n\n| Category | Tolerant differing pixels | Mean absolute channel error | Maximum channel error |\n|---|---:|---:|---:|\n| Vector/alpha | 5.2552% | 0.4283 | 76 |\n| Procedural character/camera | 5.3481% | 0.9728 | 179 |\n| Weighted mesh/camera | 3.9371% | 0.4716 | 146 |\n| Native 1920×1080 mesh/camera | 1.3221% | 0.1916 | 137 |\n| Layered animation | 3.7448% | 0.4488 | 116 |\n| Native raster cel | 0% | 0.0098 | 1 |\n\nThe mesh category is now a blocking regression gate, not characterization-only. Its 3.9371% worst-case result is close to the 4.0% ceiling; do not widen the threshold to accommodate future regressions. The native raster fixture has zero tolerant visible-pixel mismatches, while its maximum channel delta is one. These measurements describe this exact fixture set and CI environment, not all project content or full-duration performance.\n\n## Known limitations
+## Historical CI measurements (2026-12-20)
+
+The uploaded report from the successful main-HEAD build/package workflow records 46 frame comparisons. Worst-case values by enforced category were:
+
+| Category | Tolerant differing pixels | Mean absolute channel error | Maximum channel error |
+|---|---:|---:|---:|
+| Vector/alpha | 5.2552% | 0.4283 | 76 |
+| Procedural character/camera | 5.3481% | 0.9728 | 179 |
+| Weighted mesh/camera | 3.9371% | 0.4716 | 146 |
+| Native 1920×1080 mesh/camera | 1.3221% | 0.1916 | 137 |
+| Layered animation | 3.7448% | 0.4488 | 116 |
+| Native raster cel | 0% | 0.0098 | 1 |
+
+The mesh category is now a blocking regression gate, not characterization-only. Its 3.9371% worst-case result is close to the 4.0% ceiling; do not widen the threshold to accommodate future regressions. The native raster fixture has zero tolerant visible-pixel mismatches, while its maximum channel delta is one. These measurements describe this exact fixture set and CI environment, not all project content or full-duration performance.
+
+## Known limitations
 
 - Vector and procedural-character/camera fixtures have separate regression ceilings. The character baseline was measured in CI run #283: worst tolerant differing-pixel percentage 5.3481%, mean channel error 0.9728 and maximum visible-channel error 179. Its initial ceilings are 5.5% / 1.0 / 180, narrowly above that measured baseline. These are provisional regression ceilings, not claims of renderer identity. The procedural character and weighted-mesh fixtures are independently threshold-gated. The weighted-mesh baseline was measured in CI run #288: worst tolerant differing-pixel percentage 3.8893%, mean channel error 0.6819 and maximum visible-channel error 179. Its initial ceilings are 4.0% / 0.70 / 180, narrowly above the measured baseline. These are regression ceilings, not claims of pixel identity.
 - Text, JPEG/WebP image decoding, masks, filters, onion-skin overlays, selection/draft overlays and camera effects beyond the animated camera transform still need explicit fixture coverage. One native-size 16×16 RGBA PNG fixture now covers alpha compositing, embedded asset lookup and a mirrored negative-scale image transform.
