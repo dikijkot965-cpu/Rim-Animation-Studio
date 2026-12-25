@@ -3,9 +3,13 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { renderStoredFrames } from '../services/render-worker/distributedRenderer.mjs';
-import { renderSceneAudioWavNode } from '../src/audio/audioExportNode.mjs';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const scriptDirectory = dirname(fileURLToPath(import.meta.url));
+const repositoryRoot = basename(scriptDirectory) === 'scripts' ? resolve(scriptDirectory, '..') : scriptDirectory;
+const { renderStoredFrames } = await import(pathToFileURL(join(repositoryRoot, 'services/render-worker/distributedRenderer.mjs')).href);
+const { renderSceneAudioWavNode } = await import(pathToFileURL(join(repositoryRoot, 'src/audio/audioExportNode.mjs')).href);
 
 function makeToneWav({ sampleRate = 22_050, seconds = 5, frequency = 440 } = {}) {
   const frames = sampleRate * seconds;
