@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildRigReadback } from '../../src/animation/rigReadback.mjs';
+
+const character = {
+  id: 'hero', name: 'Hero',
+  skeleton: { rootBoneId: 'root', bones: [
+    { id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
+    { id: 'arm', name: 'Arm', parentId: 'root', length: 5, restAngle: 90, rotation: 0, minRotation: -120, maxRotation: 120, attachment: 1 },
+  ] },
+};
+
+test('rig readback returns hierarchy, rest/default/current pose and world-space endpoints', () => {
+  const instance = { id: 'instance-1', name: 'Hero instance', keyframes: [
+    { frame: 1, x: 100, y: 50, rotation: 0, scaleX: 2, scaleY: 2 },
+    { frame: 11, x: 200, y: 50, rotation: 90, scaleX: 2, scaleY: 2 },
+  ] };
+  const result = buildRigReadback(character, { instance, frame: 6, poseByBoneId: { root: 30, arm: 10 } });
+  assert.equal(result.hierarchy[0].name, 'Root');
+  assert.deepEqual(result.hierarchy[0].children, ['Arm']);
+  assert.equal(result.bones[1].parentName, 'Root');
+  assert.equal(result.bones[1].length, 5);
+  assert.equal(result.currentPose.root, 30);
+  assert.equal(result.instance.frame, 6);
+  assert.equal(result.instance.transform.x, 150);
+  assert.equal(result.instance.transform.rotation, 45);
+  assert.ok(Math.abs(result.worldSpace.currentBones.root.start.x - 150) < 1e-8);
+  assert.ok(Math.abs(result.worldSpace.currentBones.root.start.y - 50) < 1e-8);
+  assert.ok(Number.isFinite(result.bones[1].currentWorld.end.x));
+});
+
+test('rig readback rejects invalid parent graphs instead of returning partial coordinates', () => {
+  const missingParent = structuredClone(character);
+  missingParent.skeleton.bones[1].parentId = 'missing';
+  assert.throws(() => buildRigReadback(missingParent), /missing parent/);
+  const cyclic = structuredClone(character);
+  cyclic.skeleton.bones[0].parentId = 'arm';
+  assert.throws(() => buildRigReadback(cyclic), /parent cycle/);
+});
+
+test('rig readback handles static DNA without inventing a scene instance', () => {
+  const result = buildRigReadback(character);
+  assert.equal(result.instance, null);
+  assert.equal(result.worldSpace, null);
+  assert.equal(result.bones[0].currentWorld, null);
+  assert.equal(result.bones[0].restWorld.end.x, 10);
+});

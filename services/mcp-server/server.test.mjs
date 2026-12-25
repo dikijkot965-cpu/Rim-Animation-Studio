@@ -211,6 +211,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_read_character'));
   assert.ok(names.includes('studio_read_character_mesh'));
   assert.ok(names.includes('studio_read_character_rig'));
+  const rigReadbackTool = mcpTools.find(tool => tool.name === 'studio_read_character_rig');
+  assert.ok(rigReadbackTool.inputSchema.properties.sceneId && rigReadbackTool.inputSchema.properties.instanceId && rigReadbackTool.inputSchema.properties.frame);
   assert.ok(names.includes('studio_read_character_timeline'));
   assert.ok(names.includes('studio_evaluate_character_pose'));
   assert.ok(names.includes('studio_set_character_pose_by_name'));
@@ -330,7 +332,15 @@ test('Character DNA rig readback exposes named hierarchy and rest/default world-
       { id: 'hand', name: 'Hand', parentId: 'arm', length: 4, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
     ] },
   };
-  await writeFile(path, JSON.stringify(validProject({ id: 'rig-project', characters: [character] })));
+  const scene = { id: 'scene-rig', name: 'Rig Scene', durationFrames: 24, background: '#ffffff', layers: [], characters: [{
+    id: 'rig-instance', characterId: character.id, name: 'Rig Instance',
+    keyframes: [
+      { id: 'transform-1', frame: 1, x: 100, y: 120, rotation: 0, scaleX: 2, scaleY: 2 },
+      { id: 'transform-24', frame: 24, x: 200, y: 220, rotation: 90, scaleX: 2, scaleY: 2 },
+    ],
+    poseKeyframes: [{ id: 'pose-1', frame: 1, pose: { root: 10, arm: 20 } }, { id: 'pose-24', frame: 24, pose: { root: 30, arm: 40 } }],
+  }] };
+  await writeFile(path, JSON.stringify(validProject({ id: 'rig-project', characters: [character], scenes: [scene] })));
   t.after(async () => { await rm(path, { force: true }); });
   const rig = await callTool('studio_read_character_rig', { name, characterId: character.id });
   assert.equal(rig.characterRevision, 3);
@@ -345,6 +355,17 @@ test('Character DNA rig readback exposes named hierarchy and rest/default world-
   assert.ok(Math.abs(rig.bones.find(bone => bone.id === 'arm').defaultWorld.worldAngle - 120) < 1e-9);
   assert.equal(rig.hierarchy[0].hierarchy[0].name, 'Arm');
   assert.equal(rig.hierarchy[0].hierarchy[0].hierarchy[0].name, 'Hand');
+  assert.equal(rig.instance, null);
+  const posedRig = await callTool('studio_read_character_rig', {
+    name, characterId: character.id, sceneId: 'scene-rig', instanceId: 'rig-instance', frame: 12,
+  });
+  assert.equal(posedRig.instance.frame, 12);
+  assert.ok(posedRig.currentPose);
+  assert.ok(Number.isFinite(posedRig.worldSpace.currentBones.root.start.x));
+  assert.equal(posedRig.worldSpace.currentBones.root.start.x, posedRig.instance.transform.x);
+  assert.ok(posedRig.bones.every(bone => Number.isFinite(bone.currentWorld.end.x) && Number.isFinite(bone.scaledLength ?? bone.currentWorld.scaledLength)));
+  await assert.rejects(callTool('studio_read_character_rig', { name, characterId: character.id, sceneId: 'scene-rig' }), /must be supplied together/);
+  await assert.rejects(callTool('studio_read_character_rig', { name, characterId: character.id, sceneId: 'scene-rig', instanceId: 'rig-instance', frame: 25 }), /inside the scene duration/);
 });
 
 test('local MCP reads and atomically updates weighted character meshes with revision and lock guards', async t => {

@@ -19,6 +19,7 @@ COPY --chown=node:node src/core/assetPipeline.mjs ./src/core/assetPipeline.mjs
 COPY --chown=node:node src/core/mcpRegistryVersion.mjs ./src/core/mcpRegistryVersion.mjs
 COPY --chown=node:node src/animation/motionLibrary.mjs ./src/animation/motionLibrary.mjs
 COPY --chown=node:node src/animation/sceneDiff.mjs ./src/animation/sceneDiff.mjs
+COPY --chown=node:node src/animation/rigReadback.mjs ./src/animation/rigReadback.mjs
 COPY --chown=node:node src/production/directorPlanner.mjs ./src/production/directorPlanner.mjs
 COPY --chown=node:node src/quality/continuityAnalyzer.mjs ./src/quality/continuityAnalyzer.mjs
 COPY --chown=node:node services/mcp-server/server.mjs ./services/mcp-server/server.mjs
