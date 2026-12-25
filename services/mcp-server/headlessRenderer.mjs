@@ -77,8 +77,10 @@ export function evaluateObjectTransform(object, frame) {
     if (!Number.isInteger(key.frame) || key.frame < 1 || seen.has(key.frame)) throw new Error('Object keyframes must use unique positive integer frames');
     seen.add(key.frame);
     for (const field of ['x', 'y', 'rotation', 'opacity']) finite(key[field], 'Keyframe ' + field, field === 'opacity' ? 0 : -100000, field === 'opacity' ? 1 : 100000);
-    finite(key.scaleX, 'Keyframe scaleX', Number.MIN_VALUE, 100);
-    finite(key.scaleY, 'Keyframe scaleY', Number.MIN_VALUE, 100);
+    finite(key.scaleX, 'Keyframe scaleX', -100, 100);
+    finite(key.scaleY, 'Keyframe scaleY', -100, 100);
+    if (Math.abs(key.scaleX) < 0.01) throw new Error('Keyframe scaleX magnitude must be at least 0.01');
+    if (Math.abs(key.scaleY) < 0.01) throw new Error('Keyframe scaleY magnitude must be at least 0.01');
     if (key.easing !== undefined && !['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(key.easing) && cubicBezier(.5,key.easing)===null) throw new Error('Unsupported keyframe easing');
   }
   if (frame <= keys[0].frame) return { ...base, ...keys[0] };

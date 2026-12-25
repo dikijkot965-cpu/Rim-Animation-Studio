@@ -98,6 +98,22 @@ try {
   assert.deepEqual(defaultCamera(Number.NaN, 0), { x: 0.5, y: 0.5, zoom: 1, rotation: 0 });
 
   const baseTransform = { x: 7, y: 8, rotation: 9, scaleX: 1, scaleY: 1, opacity: 1 };
+
+  const mirroredObjectTrack = [
+    { id: 'mirror-start', frame: 1, x: 10, y: 20, rotation: 0, scaleX: -1, scaleY: 1, opacity: 1 },
+    { id: 'mirror-end', frame: 11, x: 30, y: 40, rotation: 45, scaleX: -2, scaleY: 0.5, opacity: 0.5 },
+  ];
+  const browserMirrored = interpolateObjectKeyframes(mirroredObjectTrack, 6, baseTransform);
+  const nodeMirrored = evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: mirroredObjectTrack }, 6);
+  for (const field of ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'opacity']) {
+    assert.equal(nodeMirrored[field], browserMirrored[field],
+      'browser and Node object evaluators must agree for signed/mirrored ' + field);
+  }
+  assert.ok(nodeMirrored.scaleX < 0, 'negative object scale remains a supported mirror transform in Node rendering');
+  assert.throws(() => evaluateObjectTransform({ x: 0, y: 0, opacity: 1, keyframes: [
+    { id: 'zero-scale', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 0, scaleY: 1, opacity: 1 },
+  ] }, 1), /Keyframe scaleX/,
+  'Node evaluator continues rejecting singular near-zero object scales');
   const duplicateObjectTrack = [
     { id: 'start', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1 },
     { id: 'end', frame: 10, x: 100, y: 100, rotation: 180, scaleX: 2, scaleY: 2, opacity: 0.5 },

@@ -1,0 +1,94 @@
+{
+  "format": "rimanim",
+  "schemaVersion": 1,
+  "id": "pixel-diff-image-import",
+  "name": "Pixel Diff — imported PNG and mirrored object",
+  "createdAt": "2026-12-07T00:00:00.000Z",
+  "updatedAt": "2026-12-25T14:55:00.000Z",
+  "settings": {
+    "width": 160,
+    "height": 120,
+    "fps": 24
+  },
+  "characters": [],
+  "scenes": [
+    {
+      "id": "pixel-diff-scene",
+      "name": "Canvas parity primitives",
+      "durationFrames": 12,
+      "background": "#f2eee5",
+      "characters": [],
+      "layers": [
+        {
+          "id": "imported-image-layer",
+          "name": "Imported PNG",
+          "visible": true,
+          "locked": false,
+          "opacity": 0.72,
+          "zIndex": 0,
+          "objects": [
+            {
+              "id": "mirrored-imported-image",
+              "kind": "image",
+              "assetId": "pixel-diff-rgba8-16x16",
+              "x": 140,
+              "y": 100,
+              "width": 16,
+              "height": 16,
+              "stroke": "transparent",
+              "fill": "transparent",
+              "strokeWidth": 0,
+              "opacity": 1,
+              "frameStart": 1,
+              "frameEnd": 12,
+              "keyframes": [
+                {
+                  "id": "image-mirror-1",
+                  "frame": 1,
+                  "x": 140,
+                  "y": 100,
+                  "rotation": 0,
+                  "scaleX": -1,
+                  "scaleY": 1,
+                  "opacity": 0.85,
+                  "easing": "linear"
+                },
+                {
+                  "id": "image-mirror-12",
+                  "frame": 12,
+                  "x": 140,
+                  "y": 100,
+                  "rotation": 0,
+                  "scaleX": -1,
+                  "scaleY": 1,
+                  "opacity": 0.85
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "id": "pixel-diff-rgba8-16x16",
+      "name": "RGBA alpha checker 16×16.png",
+      "category": "other",
+      "mimeType": "image/png",
+      "extension": "png",
+      "bytes": 991,
+      "sha256": "a855eab6618dc97e8d30c3ac402241cb7794ebe1c1740aa463c7a9efcc403a7b",
+      "dataBase64": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAADpklEQVR42g3T938IdwDG8S8hJNKmSS+9SJpUExJxcYpKjFjHpSQIFePqxKhNrasaNR6j6KFGqVXjjNauUVxtNaqUs2q8jJqnVI3a2vM0f8Hnh8/rLYQQiCouMylcZdVIHQ0lk61KW+yWaGNwssOJ5V3OrehhVRWf2zMD/pYl4VJ9hfeyNTLXgAh5U6YUK1guQUdGksoPUi22TTfRs7LDYRk2J9Xy8G09l2v1gLtyfHh5Cq/kS3xoGChaoFGEpqiUFR3l3xOsUU1mTk0b7eo67NPQ5IjGFr5q5nNRy4Dr27rY297jyc4ar3c38LiPxOIDFIqwGjri6qhUGsjMaiTQtKnDgg9t9mtjAabJ6Z0CLunmY1Nvj/v7u/x9kAF/mMZnoxSWHCdBRDQxmdDCotraRt12Dpt3FOzUVcbAXirH9tM581MJy4cq3DJS4y9jDZyb6PL2FI8vZ/goNTugiOxgsUwXE5V7OtT62mxpyegyRHDQCJ3jx6iYPUHhiskSf5pu4PA3Gi/M93h3sYtgecDXV/kU0QNtJA92+P5wk/poC63Hq+w+SeeQaQJfzpI5b57G1YsM7Fgm8ehKhZfX+bi/qbDsuoza6UHEfOEwxbaZOdVCo5kmjbk6ey1U8flSmZNXCC5Ya2DdRo27tyo8vkPC1b0B/znoM+SIB+m4SxE7x2XaAg81l/jM/T6guUbCJxsUjtyicep2A4v3CG44IPPnwypOeTpvnDb55LyF0Ms25esORfxqD+nrXdbeHLDZNh8ddivsv1/i6F8NzDimcekpmT+eEzhwSeeZaypv3bLw/K7JsIcO457aEIm7fFbaF7DeIRctjnrsfFKjddbAuIsSZ11V+J2vYutfOg89EDz/RMadlzb/pcOIYiYSwiyKd08ErHLGR4MLHvOvuOx608BndzROuK9wzmMJK1/o3PZK5ZEQGRdLCv79msNX0TYi5cJ7b5sUZW9IqHZbYfY9jW0eGejx3OXQwKNd1Mf8EgHXRJjcGWXh2Fs2/4h3+KCMQJFyMqMrqEyupEOkPlNY/T+JjYsY+ChUY+9SHoe/4WJKTMCFcT5/eMfCnrImT6Q5vKbaeFRVZrHqgjG1daRoKkWFcI21Ig00kSS2L62wb6KPUckBpxUqdAoVbqxic1+mw9NZJm7Wt/g0W2WJXB2xzQXTWskUFRMM1EnSmJeqsGO6hAGVA47J8Pl1ocJlhQo36w4P5tg4m2fxz3yTLwwd4QUq4z+Wmd5D4H9pLi31ynmukwAAAABJRU5ErkJggg==",
+      "description": "Deterministic 16×16 RGBA PNG for browser/Node image sampling and alpha-compositing regression.",
+      "tags": [
+        "ci",
+        "pixel-diff",
+        "png",
+        "alpha",
+        "mirrored"
+      ],
+      "createdAt": "2026-12-25T00:00:00.000Z"
+    }
+  ]
+}
