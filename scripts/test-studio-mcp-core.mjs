@@ -104,6 +104,8 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
+  const rigReadbackTool = MCP_TOOLS.find(tool => tool.name === 'studio_read_character_rig');
+  assert.ok(rigReadbackTool.inputSchema.properties.sceneId && rigReadbackTool.inputSchema.properties.instanceId && rigReadbackTool.inputSchema.properties.frame, 'rig readback must accept an optional scene instance and exact frame');
   const createCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_create_drawing_object');
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
@@ -173,6 +175,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
 test('remote MCP bundles stay byte-identical to their source dependencies', async () => {
   const pairs = [
     ['../src/animation/sceneDiff.mjs', '../supabase/functions/studio-mcp/_shared/src/animation/sceneDiff.mjs'],
+    ['../src/animation/rigReadback.mjs', '../supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs'],
     ['../src/core/mcpRegistryVersion.mjs', '../supabase/functions/studio-mcp/_shared/src/core/mcpRegistryVersion.mjs'],
     ['../src/core/assetPipeline.mjs', '../supabase/functions/studio-mcp/_shared/src/core/assetPipeline.mjs'],
     ['../src/core/rasterCel.mjs', '../supabase/functions/studio-mcp/_shared/src/core/rasterCel.mjs'],
