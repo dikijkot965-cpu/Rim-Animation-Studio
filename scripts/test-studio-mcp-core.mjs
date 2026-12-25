@@ -104,6 +104,8 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
+  const rigReadbackTool = MCP_TOOLS.find(tool => tool.name === 'studio_read_character_rig');
+  assert.ok(rigReadbackTool.inputSchema.properties.sceneId && rigReadbackTool.inputSchema.properties.instanceId && rigReadbackTool.inputSchema.properties.frame, 'rig readback must accept an optional scene instance and exact frame');
   const createCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_create_drawing_object');
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
@@ -173,6 +175,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
 test('remote MCP bundles stay byte-identical to their source dependencies', async () => {
   const pairs = [
     ['../src/animation/sceneDiff.mjs', '../supabase/functions/studio-mcp/_shared/src/animation/sceneDiff.mjs'],
+    ['../src/animation/rigReadback.mjs', '../supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs'],
     ['../src/core/mcpRegistryVersion.mjs', '../supabase/functions/studio-mcp/_shared/src/core/mcpRegistryVersion.mjs'],
     ['../src/core/assetPipeline.mjs', '../supabase/functions/studio-mcp/_shared/src/core/assetPipeline.mjs'],
     ['../src/core/rasterCel.mjs', '../supabase/functions/studio-mcp/_shared/src/core/rasterCel.mjs'],
@@ -483,9 +486,6 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.deepEqual(timeline.poseKeyframes.map(key => key.frame), [12]);
   const evaluated = await call('studio_evaluate_character_pose', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, frame: 12 });
   assert.ok(evaluated.poseByBoneName.Root>45,'pose readback includes additive animation layer and deterministic secondary motion');
-  assert.ok(evaluated.instanceTransform && Number.isFinite(evaluated.instanceTransform.x),'pose readback includes evaluated instance transform');
-  assert.ok(evaluated.worldPoseByBoneId.root && Number.isFinite(evaluated.worldPoseByBoneId.root.end.x),'pose readback includes world-space root endpoints');
-  assert.ok(evaluated.bones.every(bone => Number.isFinite(bone.world.scaledLength)),'every bone includes finite world-space length');
   await fail('studio_set_character_pose_by_name', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, frame: 18, poseByBoneName: { Missing: 0 } }, /Unknown bone name/);
   saved = await call('studio_set_character_pose_by_name', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, frame: 18, poseByBoneName: { Root: 20 } });
   assert.equal(saved.keyframe.pose.root, 20);
@@ -838,6 +838,23 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   assert.equal(rig.bones.length, 16);
   assert.equal(rig.rootBoneId, 'pelvis');
   assert.equal(rig.hierarchy[0].name, 'Таз');
+  assert.equal(rig.instance, null, 'DNA-only readback must not invent a scene instance');
+  const posedRig = await call('studio_read_character_rig', {
+    name: 'starter-character.rimanim', characterId: created.characterId,
+    sceneId: created.sceneId, instanceId: created.instanceId, frame: 24,
+  });
+  assert.equal(posedRig.instance.frame, 24);
+  assert.ok(posedRig.currentPose);
+  assert.equal(posedRig.bones.length, 16);
+  assert.equal(posedRig.worldSpace.currentBones.pelvis.start.x, posedRig.instance.transform.x);
+  assert.ok(posedRig.bones.every(bone => Number.isFinite(bone.currentWorld.end.x) && bone.length >= 0));
+  await fail('studio_read_character_rig', {
+    name: 'starter-character.rimanim', characterId: created.characterId, sceneId: created.sceneId,
+  }, /must be supplied together/);
+  await fail('studio_read_character_rig', {
+    name: 'starter-character.rimanim', characterId: created.characterId,
+    sceneId: created.sceneId, instanceId: created.instanceId, frame: 999,
+  }, /inside the scene duration/);
 
   const timeline = await call('studio_read_character_timeline', {
     name: 'starter-character.rimanim', sceneId: created.sceneId, instanceId: created.instanceId,
