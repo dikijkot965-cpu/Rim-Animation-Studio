@@ -73,8 +73,12 @@ export function buildFfmpegArgs(job, inputPattern, outputPath) {
   } else {
     args.push('-an');
   }
+  // For audio renders, let the frame-derived output duration cap both streams.
+  // FFmpeg 5.1 can stop muxing AAC early when -frames:v terminates the output
+  // before the padded audio filter has drained. The image sequence is already
+  // finite and contains exactly frameCount frames, so -t is the safe joint cap.
+  if (!job.hasAudio) args.push('-frames:v', String(job.frameCount));
   args.push(
-    '-frames:v', String(job.frameCount),
     '-c:v', 'libx264',
     '-preset', 'veryfast',
     '-crf', '18',
