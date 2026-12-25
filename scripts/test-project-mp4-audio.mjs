@@ -169,7 +169,7 @@ try {
   await writeFile(outputPath, uploadedBytes);
   const probe = spawnSync('ffprobe', [
     '-v', 'error',
-    '-show_entries', 'stream=codec_type,codec_name,channels,duration,start_time',
+    '-show_entries', 'stream=codec_type,codec_name,channels,duration,start_time,nb_frames',
     '-of', 'json',
     outputPath,
   ], { encoding: 'utf8', maxBuffer: 1024 * 1024 });
@@ -178,6 +178,8 @@ try {
   const video = streams.find(stream => stream.codec_type === 'video');
   const audio = streams.find(stream => stream.codec_type === 'audio');
   assert.equal(video?.codec_name, 'h264', 'the MP4 contains an H.264 video stream');
+  assert.equal(Number(video?.nb_frames), scene.durationFrames,
+    'the duration-capped audio render retains every source video frame');
   assert.equal(audio?.codec_name, 'aac', 'the MP4 contains an AAC audio stream');
   assert.equal(audio?.channels, 2, 'the audio mix is stereo');
   const audioDuration = Number(audio.duration);
