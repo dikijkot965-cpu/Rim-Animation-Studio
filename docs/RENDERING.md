@@ -19,7 +19,7 @@ Node-side mixing applies:
 - Per-track compression, feedback delay and bounded stereo room reverb.
 - Master dynamics compression.
 
-The Node renderer pads the mix to the complete scene duration, matching the browser OfflineAudioContext timeline. Scenes with no active audio clips remain video-only. Scenes with no active audio clips remain video-only. The cloud audio mix is bounded to five minutes and 64 MiB; MCP export preflight reports the active audio clip count, track count and expected mix extent.
+The Node renderer pads the mix to the complete scene duration, matching the browser OfflineAudioContext timeline. Scenes with no active audio clips remain video-only. The cloud audio mix is bounded to five minutes and 64 MiB; MCP export preflight reports the active audio clip count, track count and expected mix extent.
 
 ## Parity and limitations
 
@@ -36,3 +36,11 @@ The ephemeral GitHub Actions worker requires repository secrets RIM_STUDIO_SUPAB
 The distributed project-snapshot worker calls `renderSceneAudioWavNode` when the immutable scene contains WAV clips, writes the bounded stereo PCM16 mix beside the sequential PNG frames, and passes both streams to FFmpeg for H.264/AAC encoding. The returned job metadata includes `audioIncluded`, `audioCodec`, `audioBytes` and `audioDurationSeconds`.
 
 CI validates this path with a real FFmpeg/ffprobe integration test inside `rim-render-worker-distributed:ci`. The test verifies an actual AAC stream, duration and non-silent decoded PCM peak/RMS, not merely the presence of FFmpeg command-line arguments. Browser-vs-Node DSP waveform identity remains unproven: the Node reverb implementation is an approximation of the browser ConvolverNode path, and compressor detector behavior can differ.
+
+
+## Object transform and image parity
+
+- Drawing-object scale keyframes are signed to support horizontal and vertical mirroring. The absolute scale magnitude is bounded to 0.01–100; zero and near-zero scales are rejected.
+- Browser Canvas and Node object evaluators use the same signed-scale contract. A negative scale must preview and export consistently.
+- The Pixel-Diff suite includes an embedded 16×16 RGBA PNG with partial alpha, object/layer opacity and a mirrored X transform. The browser harness decodes the fixture's embedded PNG and passes the resulting image map into the production CanvasStage compositor.
+- Current drawing-object image decoding is PNG-only in both the CanvasStage and Node headless renderer. JPEG/WebP image decoding remains outside the current parity gate.
