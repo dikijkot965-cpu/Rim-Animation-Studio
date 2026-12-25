@@ -486,6 +486,9 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.deepEqual(timeline.poseKeyframes.map(key => key.frame), [12]);
   const evaluated = await call('studio_evaluate_character_pose', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, frame: 12 });
   assert.ok(evaluated.poseByBoneName.Root>45,'pose readback includes additive animation layer and deterministic secondary motion');
+  assert.ok(evaluated.instanceTransform && Number.isFinite(evaluated.instanceTransform.x),'pose readback includes evaluated instance transform');
+  assert.ok(evaluated.worldPoseByBoneId.root && Number.isFinite(evaluated.worldPoseByBoneId.root.end.x),'pose readback includes world-space root endpoints');
+  assert.ok(evaluated.bones.every(bone => Number.isFinite(bone.world.scaledLength)),'every bone includes finite world-space length');
   await fail('studio_set_character_pose_by_name', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, frame: 18, poseByBoneName: { Missing: 0 } }, /Unknown bone name/);
   saved = await call('studio_set_character_pose_by_name', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, expectedSha256: saved.sha256, frame: 18, poseByBoneName: { Root: 20 } });
   assert.equal(saved.keyframe.pose.root, 20);
