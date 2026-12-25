@@ -53,7 +53,7 @@ Both local and remote MCP expose `studio_capabilities`. In addition to the live 
 
 - `studio_read_character_rig` returns the complete bone catalog, parent/child links, rest angles, default rotations, joint limits and attachment fractions. Coordinates use +X right, +Y down; positive angles are clockwise. The current schema does not store a separate bind-pose object: `restAngle` is the rest orientation and `rotation` is the default local offset.
 - `studio_read_character_timeline` returns all transform and pose keyframes for one scene instance in ascending frame order.
-- `studio_evaluate_character_pose` evaluates the pose track at an exact one-based frame, including easing and defaults for bones omitted from sparse keyframes. It returns both bone IDs and names.
+- `studio_evaluate_character_pose` evaluates the pose track at an exact one-based frame, including easing and defaults for bones omitted from sparse keyframes. It returns both bone IDs and names. The result also includes the evaluated instance transform and `worldPoseByBoneId`: world-space start/end coordinates, world angle, source bone length and scaled world length for every bone. Bone attachment fractions are applied when deriving child joint origins; instance translation, rotation and signed axis scale are applied after rig-local hierarchy evaluation.
 - `studio_set_character_pose_by_name` writes a pose keyframe using exact bone names. Names are matched case-insensitively after trimming. Duplicate names are rejected as ambiguous; use the existing ID-based pose tool for those rigs. Joint limits and project revision guards remain enforced.
 - Readback tools require `studio:read`; pose authoring requires `studio:write`.
 
