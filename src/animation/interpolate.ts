@@ -2,7 +2,16 @@ import type { Keyframe, ObjectKeyframe } from '../core/types';
 
 const clamp01 = (value: number): number => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 export type EasingMode = import('../core/types').KeyframeEasing;
-export function parseCubicBezier(value:string):[number,number,number,number]|null{const m=/^cubic-bezier\(\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\)$/.exec(value);return m?[Number(m[1]),Number(m[2]),Number(m[3]),Number(m[4])]:null;}
+export function parseCubicBezier(value: string): [number, number, number, number] | null {
+  const match = /^cubic-bezier\(\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\)$/.exec(value);
+  if (!match) return null;
+  const controls: [number, number, number, number] = match.slice(1).map(Number) as [number, number, number, number];
+  const [x1, y1, x2, y2] = controls;
+  if (![x1, y1, x2, y2].every(Number.isFinite)
+    || x1 < 0 || x1 > 1 || x2 < 0 || x2 > 1
+    || Math.abs(y1) > 10 || Math.abs(y2) > 10) return null;
+  return controls;
+}
 function cubicBezierProgress(progress:number,x1:number,y1:number,x2:number,y2:number):number{
  if(![x1,y1,x2,y2].every(Number.isFinite)||x1<0||x1>1||x2<0||x2>1||Math.abs(y1)>10||Math.abs(y2)>10)throw new RangeError('Cubic Bézier controls require x in [0,1] and y in [-10,10]');
  const t=Math.max(0,Math.min(1,progress)),curve=(u:number,a:number,b:number)=>3*(1-u)*(1-u)*u*a+3*(1-u)*u*u*b+u*u*u,slope=(u:number,a:number,b:number)=>3*(1-u)*(1-u)*a+6*(1-u)*u*(b-a)+3*u*u*(1-b);
