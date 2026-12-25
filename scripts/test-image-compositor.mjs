@@ -51,5 +51,17 @@ test('PNG decoder rejects chunk CRC corruption', () => {
 
 test('PNG decoder rejects non-consecutive IDAT chunks and trailing bytes', () => {
   const { image } = fixture();
+  const idatTypeOffset = image.indexOf(Buffer.from('IDAT'));
+  const idatLength = image.readUInt32BE(idatTypeOffset - 4);
+  const idatData = image.subarray(idatTypeOffset + 4, idatTypeOffset + 4 + idatLength);
+  const split = Math.floor(idatData.length / 2);
+  const splitIdat = Buffer.concat([
+    image.subarray(0, idatTypeOffset - 4),
+    chunk('IDAT', idatData.subarray(0, split)),
+    chunk('tEXt', Buffer.from([107, 0, 118])),
+    chunk('IDAT', idatData.subarray(split)),
+    image.subarray(idatTypeOffset + idatLength + 8),
+  ]);
+  assert.throws(() => decodePngRgba(splitIdat), /IDAT chunks must be consecutive/);
   assert.throws(() => decodePngRgba(Buffer.concat([image, Buffer.from([0])])), /trailing data/);
 });
