@@ -644,7 +644,7 @@ async function callTool(client, userId, name, args) {
         if(!Number.isInteger(frame)||frame<1||frame>scene.durationFrames)throw new Error('Rig readback frame must be inside the scene duration');
         poseByBoneId=evaluateCharacterPoseAtFrame(character,instance,frame,scene.durationFrames,current.project.settings.fps??24).poseByBoneId;
       } else if(args.frame!==undefined) throw new Error('frame requires sceneId and instanceId');
-      const rig=buildCharacterRigReadback(character,{instance,poseByBoneId,frame});
+      const rig=buildCharacterRigReadback(character,{instance,poseByBoneId,frame,instanceFallback:{x:current.project.settings.width/2,y:current.project.settings.height/2,rotation:0,scaleX:1,scaleY:1}});
       return { characterId:character.id,characterName:character.name,characterRevision:character.revision??1,locked:character.locked,projectSha256:current.revision.sha256,...rig };
     }
     case 'studio_read_character_timeline': {
