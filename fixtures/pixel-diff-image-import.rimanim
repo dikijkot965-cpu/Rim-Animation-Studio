@@ -1,0 +1,466 @@
+{
+  "format": "rimanim",
+  "schemaVersion": 1,
+  "id": "pixel-diff-image-import",
+  "name": "Pixel Diff — imported PNG and mirrored object",
+  "createdAt": "2026-12-07T00:00:00.000Z",
+  "updatedAt": "2026-12-07T00:00:00.000Z",
+  "settings": {
+    "width": 160,
+    "height": 120,
+    "fps": 24
+  },
+  "characters": [],
+  "scenes": [
+    {
+      "id": "pixel-diff-scene",
+      "name": "Canvas parity primitives",
+      "durationFrames": 12,
+      "background": "#f2eee5",
+      "characters": [],
+      "layers": [
+        {
+          "id": "back",
+          "name": "Back shapes",
+          "visible": true,
+          "locked": false,
+          "opacity": 1,
+          "zIndex": 0,
+          "objects": [
+            {
+              "id": "rect-moving",
+              "kind": "rect",
+              "x": 14.25,
+              "y": 16.5,
+              "width": 48.5,
+              "height": 32.25,
+              "stroke": "#202b36",
+              "fill": "#d95d39",
+              "strokeWidth": 2.5,
+              "opacity": 1,
+              "keyframes": [
+                {
+                  "id": "r1",
+                  "frame": 1,
+                  "x": 14.25,
+                  "y": 16.5,
+                  "rotation": -7,
+                  "scaleX": 1,
+                  "scaleY": 1,
+                  "opacity": 1,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "id": "r2",
+                  "frame": 12,
+                  "x": 27.75,
+                  "y": 21.25,
+                  "rotation": 11,
+                  "scaleX": 1.08,
+                  "scaleY": 0.92,
+                  "opacity": 0.86
+                }
+              ]
+            },
+            {
+              "id": "ellipse-static",
+              "kind": "ellipse",
+              "x": 77.5,
+              "y": 15.25,
+              "width": 47.75,
+              "height": 36.5,
+              "stroke": "#283845",
+              "fill": "#4d908e",
+              "strokeWidth": 3,
+              "opacity": 0.91
+            },
+            {
+              "id": "path-open",
+              "kind": "path",
+              "points": [
+                {
+                  "x": 8.5,
+                  "y": 75.25
+                },
+                {
+                  "x": 32.75,
+                  "y": 60.5
+                },
+                {
+                  "x": 54.25,
+                  "y": 84.75
+                },
+                {
+                  "x": 74.5,
+                  "y": 68.25
+                }
+              ],
+              "x": 8.5,
+              "y": 60.5,
+              "width": 66,
+              "height": 25,
+              "stroke": "#6b3f75",
+              "fill": "transparent",
+              "strokeWidth": 4.5,
+              "opacity": 0.88
+            }
+          ]
+        },
+        {
+          "id": "front",
+          "name": "Front translucent shapes",
+          "visible": true,
+          "locked": false,
+          "opacity": 0.72,
+          "zIndex": 3,
+          "objects": [
+            {
+              "id": "rect-overlap",
+              "kind": "rect",
+              "x": 43.5,
+              "y": 42.25,
+              "width": 42.75,
+              "height": 31.5,
+              "stroke": "#17252a",
+              "fill": "#e9c46a",
+              "strokeWidth": 1.75,
+              "opacity": 0.82
+            },
+            {
+              "id": "ellipse-overlap",
+              "kind": "ellipse",
+              "x": 91.25,
+              "y": 56.5,
+              "width": 44.5,
+              "height": 42.25,
+              "stroke": "#6a2e35",
+              "fill": "#9b5de5",
+              "strokeWidth": 2.25,
+              "opacity": 0.74
+            },
+            {
+              "id": "mirrored-imported-image",
+              "kind": "image",
+              "assetId": "pixel-diff-rgba8-16x16",
+              "x": 140,
+              "y": 100,
+              "width": 16,
+              "height": 16,
+              "stroke": "transparent",
+              "fill": "transparent",
+              "strokeWidth": 0,
+              "opacity": 1,
+              "frameStart": 1,
+              "frameEnd": 12,
+              "keyframes": [
+                {
+                  "id": "image-mirror-1",
+                  "frame": 1,
+                  "x": 140,
+                  "y": 100,
+                  "rotation": 0,
+                  "scaleX": -1,
+                  "scaleY": 1,
+                  "opacity": 0.85,
+                  "easing": "linear"
+                },
+                {
+                  "id": "image-mirror-12",
+                  "frame": 12,
+                  "x": 140,
+                  "y": 100,
+                  "rotation": 0,
+                  "scaleX": -1,
+                  "scaleY": 1,
+                  "opacity": 0.85
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pixel-diff-rect",
+      "name": "Isolated rect parity",
+      "durationFrames": 12,
+      "background": "#f2eee5",
+      "characters": [],
+      "layers": [
+        {
+          "id": "back",
+          "name": "Back shapes",
+          "visible": true,
+          "locked": false,
+          "opacity": 1,
+          "zIndex": 0,
+          "objects": [
+            {
+              "id": "rect-moving",
+              "kind": "rect",
+              "x": 14.25,
+              "y": 16.5,
+              "width": 48.5,
+              "height": 32.25,
+              "stroke": "#202b36",
+              "fill": "#d95d39",
+              "strokeWidth": 2.5,
+              "opacity": 1,
+              "keyframes": [
+                {
+                  "id": "r1",
+                  "frame": 1,
+                  "x": 14.25,
+                  "y": 16.5,
+                  "rotation": -7,
+                  "scaleX": 1,
+                  "scaleY": 1,
+                  "opacity": 1,
+                  "easing": "ease-in-out"
+                },
+                {
+                  "id": "r2",
+                  "frame": 12,
+                  "x": 27.75,
+                  "y": 21.25,
+                  "rotation": 11,
+                  "scaleX": 1.08,
+                  "scaleY": 0.92,
+                  "opacity": 0.86
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "front",
+          "name": "Front translucent shapes",
+          "visible": true,
+          "locked": false,
+          "opacity": 0.72,
+          "zIndex": 3,
+          "objects": [
+            {
+              "id": "rect-overlap",
+              "kind": "rect",
+              "x": 43.5,
+              "y": 42.25,
+              "width": 42.75,
+              "height": 31.5,
+              "stroke": "#17252a",
+              "fill": "#e9c46a",
+              "strokeWidth": 1.75,
+              "opacity": 0.82
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pixel-diff-ellipse",
+      "name": "Isolated ellipse parity",
+      "durationFrames": 12,
+      "background": "#f2eee5",
+      "characters": [],
+      "layers": [
+        {
+          "id": "back",
+          "name": "Back shapes",
+          "visible": true,
+          "locked": false,
+          "opacity": 1,
+          "zIndex": 0,
+          "objects": [
+            {
+              "id": "ellipse-static",
+              "kind": "ellipse",
+              "x": 77.5,
+              "y": 15.25,
+              "width": 47.75,
+              "height": 36.5,
+              "stroke": "#283845",
+              "fill": "#4d908e",
+              "strokeWidth": 3,
+              "opacity": 0.91
+            }
+          ]
+        },
+        {
+          "id": "front",
+          "name": "Front translucent shapes",
+          "visible": true,
+          "locked": false,
+          "opacity": 0.72,
+          "zIndex": 3,
+          "objects": [
+            {
+              "id": "ellipse-overlap",
+              "kind": "ellipse",
+              "x": 91.25,
+              "y": 56.5,
+              "width": 44.5,
+              "height": 42.25,
+              "stroke": "#6a2e35",
+              "fill": "#9b5de5",
+              "strokeWidth": 2.25,
+              "opacity": 0.74
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pixel-diff-path",
+      "name": "Isolated path parity",
+      "durationFrames": 12,
+      "background": "#f2eee5",
+      "characters": [],
+      "layers": [
+        {
+          "id": "back",
+          "name": "Back shapes",
+          "visible": true,
+          "locked": false,
+          "opacity": 1,
+          "zIndex": 0,
+          "objects": [
+            {
+              "id": "path-open",
+              "kind": "path",
+              "points": [
+                {
+                  "x": 8.5,
+                  "y": 75.25
+                },
+                {
+                  "x": 32.75,
+                  "y": 60.5
+                },
+                {
+                  "x": 54.25,
+                  "y": 84.75
+                },
+                {
+                  "x": 74.5,
+                  "y": 68.25
+                }
+              ],
+              "x": 8.5,
+              "y": 60.5,
+              "width": 66,
+              "height": 25,
+              "stroke": "#6b3f75",
+              "fill": "transparent",
+              "strokeWidth": 4.5,
+              "opacity": 0.88
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pixel-diff-alpha",
+      "name": "Transparent background and alpha compositing",
+      "durationFrames": 12,
+      "background": "#00000000",
+      "characters": [],
+      "layers": [
+        {
+          "id": "alpha-back",
+          "name": "Alpha base",
+          "visible": true,
+          "locked": false,
+          "opacity": 1,
+          "zIndex": 0,
+          "objects": [
+            {
+              "id": "alpha-rect",
+              "kind": "rect",
+              "x": 12.25,
+              "y": 14.5,
+              "width": 72.5,
+              "height": 43.25,
+              "stroke": "#e63946cc",
+              "fill": "#457b9d80",
+              "strokeWidth": 2.5,
+              "opacity": 0.65
+            },
+            {
+              "id": "alpha-ellipse",
+              "kind": "ellipse",
+              "x": 49.5,
+              "y": 34.25,
+              "width": 62.5,
+              "height": 54.5,
+              "stroke": "#f1faeeaa",
+              "fill": "#a8dadc70",
+              "strokeWidth": 3.25,
+              "opacity": 0.72
+            }
+          ]
+        },
+        {
+          "id": "alpha-front",
+          "name": "Alpha foreground",
+          "visible": true,
+          "locked": false,
+          "opacity": 0.48,
+          "zIndex": 4,
+          "objects": [
+            {
+              "id": "alpha-path",
+              "kind": "path",
+              "x": 15.5,
+              "y": 68.25,
+              "width": 112.5,
+              "height": 28.5,
+              "points": [
+                {
+                  "x": 15.5,
+                  "y": 83.25
+                },
+                {
+                  "x": 47.25,
+                  "y": 68.25
+                },
+                {
+                  "x": 79.75,
+                  "y": 91.5
+                },
+                {
+                  "x": 128,
+                  "y": 72.25
+                }
+              ],
+              "stroke": "#ffb703e0",
+              "fill": "transparent",
+              "strokeWidth": 5.5,
+              "opacity": 0.83
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "assets": [
+    {
+      "id": "pixel-diff-rgba8-16x16",
+      "name": "RGBA alpha checker 16×16.png",
+      "category": "other",
+      "mimeType": "image/png",
+      "extension": "png",
+      "bytes": 991,
+      "sha256": "a855eab6618dc97e8d30c3ac402241cb7794ebe1c1740aa463c7a9efcc403a7b",
+      "dataBase64": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAADpklEQVR42g3T938IdwDG8S8hJNKmSS+9SJpUExJxcYpKjFjHpSQIFePqxKhNrasaNR6j6KFGqVXjjNauUVxtNaqUs2q8jJqnVI3a2vM0f8Hnh8/rLYQQiCouMylcZdVIHQ0lk61KW+yWaGNwssOJ5V3OrehhVRWf2zMD/pYl4VJ9hfeyNTLXgAh5U6YUK1guQUdGksoPUi22TTfRs7LDYRk2J9Xy8G09l2v1gLtyfHh5Cq/kS3xoGChaoFGEpqiUFR3l3xOsUU1mTk0b7eo67NPQ5IjGFr5q5nNRy4Dr27rY297jyc4ar3c38LiPxOIDFIqwGjri6qhUGsjMaiTQtKnDgg9t9mtjAabJ6Z0CLunmY1Nvj/v7u/x9kAF/mMZnoxSWHCdBRDQxmdDCotraRt12Dpt3FOzUVcbAXirH9tM581MJy4cq3DJS4y9jDZyb6PL2FI8vZ/goNTugiOxgsUwXE5V7OtT62mxpyegyRHDQCJ3jx6iYPUHhiskSf5pu4PA3Gi/M93h3sYtgecDXV/kU0QNtJA92+P5wk/poC63Hq+w+SeeQaQJfzpI5b57G1YsM7Fgm8ehKhZfX+bi/qbDsuoza6UHEfOEwxbaZOdVCo5kmjbk6ey1U8flSmZNXCC5Ya2DdRo27tyo8vkPC1b0B/znoM+SIB+m4SxE7x2XaAg81l/jM/T6guUbCJxsUjtyicep2A4v3CG44IPPnwypOeTpvnDb55LyF0Ms25esORfxqD+nrXdbeHLDZNh8ddivsv1/i6F8NzDimcekpmT+eEzhwSeeZaypv3bLw/K7JsIcO457aEIm7fFbaF7DeIRctjnrsfFKjddbAuIsSZ11V+J2vYutfOg89EDz/RMadlzb/pcOIYiYSwiyKd08ErHLGR4MLHvOvuOx608BndzROuK9wzmMJK1/o3PZK5ZEQGRdLCv79msNX0TYi5cJ7b5sUZW9IqHZbYfY9jW0eGejx3OXQwKNd1Mf8EgHXRJjcGWXh2Fs2/4h3+KCMQJFyMqMrqEyupEOkPlNY/T+JjYsY+ChUY+9SHoe/4WJKTMCFcT5/eMfCnrImT6Q5vKbaeFRVZrHqgjG1daRoKkWFcI21Ig00kSS2L62wb6KPUckBpxUqdAoVbqxic1+mw9NZJm7Wt/g0W2WJXB2xzQXTWskUFRMM1EnSmJeqsGO6hAGVA47J8Pl1ocJlhQo36w4P5tg4m2fxz3yTLwwd4QUq4z+Wmd5D4H9pLi31ynmukwAAAABJRU5ErkJggg==",
+      "description": "Deterministic 16×16 RGBA PNG for browser/Node image sampling and alpha-compositing regression.",
+      "tags": [
+        "ci",
+        "pixel-diff",
+        "png",
+        "alpha",
+        "mirrored"
+      ],
+      "createdAt": "2026-12-25T00:00:00.000Z"
+    }
+  ]
+}
