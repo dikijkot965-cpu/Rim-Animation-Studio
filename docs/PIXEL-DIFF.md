@@ -24,7 +24,7 @@ CI installs Chromium and runs this test as part of `npm run test:all`.
 - Isolated open-path rendering.
 - Transparent background with partially transparent fills, strokes, objects and layers.
 
-`fixtures/raster-cel-parity.rimanim` adds two native RGBA8 cel frames (1 and 2), including transparent pixels and partially transparent paint. The test verifies that the raster exposure appears only on its authored frame and that browser Canvas and the headless renderer remain within the established vector pixel-diff gates. This fixture adds two frames; total coverage across the six fixtures is now 46 frame comparisons.
+`fixtures/raster-cel-parity.rimanim` adds two native RGBA8 cel frames (1 and 2), including transparent pixels and partially transparent paint. The test verifies that the raster exposure appears only on its authored frame and that browser Canvas and the headless renderer remain within the established vector pixel-diff gates. This fixture adds two frames. The complete current suite contains 47 browser/Node frame comparisons across seven fixtures.
 
 `fixtures/first-test-cartoon.rimanim` adds four regression frames (1, 24, 60 and 120) from a 640×360 scene with two procedural animated characters, pose keyframes, layer/character z-order and animated camera zoom. `fixtures/pixel-diff-1920x1080.rimanim` adds three native-resolution weighted-mesh/camera frames (1, 60 and 120) at 1920×1080. `fixtures/pixel-diff-character-mesh.rimanim` adds eleven weighted-mesh regression frames from the same scene composition, including per-bone skinning, multi-bone blended vertex weights, polygon layering, camera pan/zoom and animated camera rotation (0° → −12° → 18°). `fixtures/pixel-diff-animation-layers.rimanim` extends this coverage with additive transform and pose layers, cubic Bézier interpolation, breathing and overlap secondary motion. `fixtures/pixel-diff-character-mesh.rimanim` also exercises all eight supported mouth visemes at nine timeline positions, checking browser Canvas and Node headless mouth rendering; it is included in the browser Canvas versus Node PNG frame suite. This makes the browser/Node comparison exercise transformed polygon edges under a moving camera instead of only an unrotated mesh. The browser path now uses `evaluateSceneFrame`, `applyCameraTransform` and the production `drawSceneContent` compositor. The Node path uses `renderSceneFramePng`, including its software character rasterizer and camera pass. Both PNGs are retained for visual inspection.
 
@@ -68,7 +68,7 @@ The first measured opaque baseline was 12 frames, with worst tolerant differing-
 
 ## Historical CI measurements (2026-12-20)
 
-The uploaded report from the successful main-HEAD build/package workflow records 46 frame comparisons. Worst-case values by enforced category were:
+The historical uploaded report from the 2026-12-20 main-HEAD build/package workflow recorded 46 frame comparisons; the current suite has since grown to 47. Worst-case values by enforced category were:
 
 | Category | Tolerant differing pixels | Mean absolute channel error | Maximum channel error |
 |---|---:|---:|---:|
@@ -139,7 +139,7 @@ The dedicated 1920×1080 fixture is rendered by both the production browser Canv
 
 The fixture uses 1920×1080 output dimensions and weighted character mesh geometry. The maximum channel error is still measurable even though the differing-pixel percentage and mean error are low. This is evidence of bounded cross-renderer divergence for these three frames, not proof of exact rendering identity or full-episode 1080p performance.
 
-The current harness executes 47 browser/Node frame comparisons: 15 vector/alpha, 1 imported RGBA PNG/mirrored-image, 4 standard procedural-character, 3 native 1920×1080 character/weighted-mesh, 11 animated weighted-mesh/camera, 11 layered-animation/Bézier/secondary-motion, and 2 native raster-cel frames. The three high-resolution comparisons are included in both the character and mesh category summaries, so those category counts intentionally overlap and must not be summed. CI retains the per-frame browser and Node PNG evidence and the JSON metrics report.
+The current harness executes 47 browser/Node frame comparisons across seven fixtures: 15 vector/alpha, 1 imported RGBA PNG/mirrored-image, 4 standard procedural-character, 3 native 1920×1080 character/weighted-mesh, 11 animated weighted-mesh/camera, 11 layered-animation/Bézier/secondary-motion, and 2 native raster-cel frames. The three high-resolution comparisons are included in both the character and mesh category summaries, so those category counts intentionally overlap and must not be summed. CI retains the per-frame browser and Node PNG evidence and the JSON metrics report.
 
 
 ### Imported RGBA PNG and mirrored-image pass (CI run #1666)
@@ -154,4 +154,4 @@ The dedicated 160×120 fixture contains one 16×16 RGBA PNG asset with partial a
 | Maximum channel error | 1 | ≤2 |
 | Alpha differing pixels | 0% | exactly 0% |
 
-The exact-pixel metric counts one-channel rounding deltas; no pixel exceeded the tolerant channel-delta threshold, and the alpha channel matched exactly. The dedicated image gate is intentionally much stricter than the general vector/character gates. The fixture also proves that the browser harness loads embedded PNG assets rather than silently rendering an empty image map.
+The exact-pixel metric counts one-channel rounding deltas; no pixel exceeded the tolerant channel-delta threshold. The image regression gate checks both tolerant and exact alpha mismatch percentages, each of which must be zero; this prevents a small (≤2) alpha-channel drift from passing unnoticed. The dedicated image gate is intentionally much stricter than the general vector/character gates. The fixture also proves that the browser harness loads embedded PNG assets rather than silently rendering an empty image map.
