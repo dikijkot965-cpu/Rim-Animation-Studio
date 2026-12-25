@@ -125,3 +125,18 @@ The dedicated 1920×1080 fixture is rendered by both the production browser Canv
 The fixture uses 1920×1080 output dimensions and weighted character mesh geometry. The maximum channel error is still measurable even though the differing-pixel percentage and mean error are low. This is evidence of bounded cross-renderer divergence for these three frames, not proof of exact rendering identity or full-episode 1080p performance.
 
 The current harness executes 47 browser/Node frame comparisons: 15 vector/alpha, 1 imported RGBA PNG/mirrored-image, 4 standard procedural-character, 3 native 1920×1080 character/weighted-mesh, 11 animated weighted-mesh/camera, 11 layered-animation/Bézier/secondary-motion, and 2 native raster-cel frames. The three high-resolution comparisons are included in both the character and mesh category summaries, so those category counts intentionally overlap and must not be summed. CI retains the per-frame browser and Node PNG evidence and the JSON metrics report.
+
+
+### Imported RGBA PNG and mirrored-image pass (CI run #1666)
+
+The dedicated 160×120 fixture contains one 16×16 RGBA PNG asset with partial alpha, object opacity 0.85, layer opacity 0.72 and a negative X scale. The fixture contains no unrelated vector objects. Browser Canvas and Node software rasterizer produced:
+
+| Metric | Measured | Blocking limit |
+|---|---:|---:|
+| Tolerant differing pixels | 0% | ≤0.1% |
+| Exact differing pixels | 0.8958% | ≤1.0% |
+| Mean absolute channel error | 0.0027 | ≤0.01 |
+| Maximum channel error | 1 | ≤2 |
+| Alpha differing pixels | 0% | exactly 0% |
+
+The exact-pixel metric counts one-channel rounding deltas; no pixel exceeded the tolerant channel-delta threshold, and the alpha channel matched exactly. The dedicated image gate is intentionally much stricter than the general vector/character gates. The fixture also proves that the browser harness loads embedded PNG assets rather than silently rendering an empty image map.
