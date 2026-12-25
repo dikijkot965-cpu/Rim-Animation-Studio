@@ -28,3 +28,12 @@ test('MCP verification stays green when optional Supabase deployment credentials
   assert.match(workflow, /if: env\.SUPABASE_ACCESS_TOKEN == ''/);
   assert.match(workflow, /automatic deployment was \*\*skipped\*\*/i);
 });
+
+test('MCP production image copies every shared runtime module imported by server', async () => {
+  const dockerfile = await readFile(new URL('../services/mcp-server/Dockerfile', import.meta.url), 'utf8');
+  const server = await readFile(new URL('../services/mcp-server/server.mjs', import.meta.url), 'utf8');
+  const imports = [...server.matchAll(/from\s+['"]\.\.\/\.\.\/src\/([^'"]+\.mjs)['"]/g)].map(match => match[1]);
+  for (const relativePath of imports) {
+    assert.match(dockerfile, new RegExp('COPY[^\\n]*src/' + relativePath.replace(/[.*+?^${}()|[\\]\\]/g, '\\\\$&') + '[ \\t]+\\./src/' + relativePath.replace(/[.*+?^${}()|[\\]\\]/g, '\\\\$&')));
+  }
+});
