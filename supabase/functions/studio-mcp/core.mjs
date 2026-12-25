@@ -746,7 +746,7 @@ async function callTool(client, userId, name, args) {
       for(const bone of rigBones)visit(bone.id);
       const radians=instanceTransform.rotation*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians);
       const toWorld=point=>{const x=point.x*instanceTransform.scaleX,y=point.y*instanceTransform.scaleY;return{x:instanceTransform.x+x*cos-y*sin,y:instanceTransform.y+x*sin+y*cos};};
-      const worldPoseByBoneId=Object.fromEntries(rigBones.map(bone=>{const p=worldCache.get(bone.id);return[bone.id,{start:toWorld(p.start),end:toWorld(p.end),worldAngle:p.angle+instanceTransform.rotation,length:p.length,scaledLength:Math.hypot((p.end.x-p.start.x)*instanceTransform.scaleX,(p.end.y-p.start.y)*instanceTransform.scaleY)}];}));
+      const worldPoseByBoneId=Object.fromEntries(rigBones.map(bone=>{const p=worldCache.get(bone.id);return[bone.id,{start:toWorld(p.start),end:toWorld(p.end),worldAngle:Math.atan2((p.end.y-p.start.y)*instanceTransform.scaleY,(p.end.x-p.start.x)*instanceTransform.scaleX)*180/Math.PI+instanceTransform.rotation,length:p.length,scaledLength:Math.hypot((p.end.x-p.start.x)*instanceTransform.scaleX,(p.end.y-p.start.y)*instanceTransform.scaleY)}];}));
       const bones=rigBones.map(bone=>({id:bone.id,name:bone.name,rotation:evaluated.poseByBoneId[bone.id],minRotation:bone.minRotation,maxRotation:bone.maxRotation,world:worldPoseByBoneId[bone.id]}));
       return {...evaluated,instanceTransform,worldPoseByBoneId,bones,poseByBoneName:Object.fromEntries(bones.map(bone=>[bone.name,bone.rotation]))};
     }
