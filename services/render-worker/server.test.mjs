@@ -70,6 +70,7 @@ test('builds a fixed FFmpeg argument vector without shell interpolation', () => 
   const args = buildFfmpegArgs({ fps: 24, frameCount: 240 }, '/tmp/frames/frame-%06d.png', '/tmp/out.mp4');
   assert.ok(args.includes('libx264'));
   assert.ok(args.includes('240'));
+  assert.ok(args.includes('-frames:v'), 'silent renders retain an explicit frame-count cap');
   assert.ok(args.includes('-fs'));
   assert.equal(args.at(-1), '/tmp/out.mp4');
   assert.ok(!args.some((value) => value.includes(';')));
@@ -78,6 +79,7 @@ test('builds a fixed FFmpeg argument vector without shell interpolation', () => 
   assert.ok(audioArgs.includes('aac'));
   assert.ok(audioArgs.includes('1:a:0'));
   assert.ok(!audioArgs.includes('-an'));
+  assert.ok(!audioArgs.includes('-frames:v'), 'audio renders use the shared duration cap so video frame termination cannot truncate AAC');
   assert.ok(!audioArgs.includes('aresample=async=1:first_pts=0'), 'already timestamped PCM WAV must not be asynchronously resampled during muxing');
   assert.ok(audioArgs.includes('apad=pad_dur=1,atrim=end_sample=441000,asetpts=N/SR/TB'), 'AAC timestamps are normalized, padded and trimmed to the exact frame-derived 44.1 kHz sample count');
   assert.ok(audioArgs.includes('-t') && audioArgs[audioArgs.indexOf('-t') + 1] === '10', 'mux output is capped to the same scene duration');
