@@ -145,6 +145,15 @@ try {
   invalidBezierPoseProject.scenes[0].characters[0].poseKeyframes[0].easing = 'cubic-bezier(0.25,0.1,0.25,-10.01)';
   assert.equal(projectSchema.safeParse(invalidBezierPoseProject).success, false,
     'project schema rejects out-of-range cubic Bézier y controls on pose tracks');
+
+  const invalidBezierObjectProject = structuredClone(starter);
+  invalidBezierObjectProject.scenes[0].layers[0].objects.push({
+    id: 'invalid-bezier-object', kind: 'rect', x: 0, y: 0, width: 20, height: 20,
+    stroke: '#000000', fill: '#ffffff', strokeWidth: 1, opacity: 1,
+    keyframes: [{ id: 'invalid-bezier-object-key', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, opacity: 1, easing: 'cubic-bezier(0.25,0.1,1.01,1)' }],
+  });
+  assert.equal(projectSchema.safeParse(invalidBezierObjectProject).success, false,
+    'project schema rejects out-of-range cubic Bézier controls on drawing-object tracks');
   assert.equal(projectSchema.safeParse({ ...schemaWithZ, scenes: [{ ...schemaWithZ.scenes[0], layers: schemaWithZ.scenes[0].layers.map((layer, index) => index === 0 ? { ...layer, zIndex: 100_001 } : layer) }] }).success, false, 'compositor depth is bounded by the project schema');
 
   const { interpolateKeyframes, interpolateObjectKeyframes, parseCubicBezier } = await import(`file://${join(out, 'animation/interpolate.js')}`);
@@ -157,7 +166,7 @@ try {
     { id: 'invalid-bezier', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1, easing: 'cubic-bezier(1.01,0.1,0.25,1)' },
   ], 1), /invalid or out-of-range transform values/,
   'character evaluator rejects malformed easing even when the requested frame is at the key');
-    const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
+  const { getOnionSkinFrames } = await import(`file://${join(out, 'animation/onionSkin.js')}`);
   const { frameFromTimelinePosition, stepTimelineFrame } = await import(`file://${join(out, 'animation/timeline.js')}`);
   assert.equal(frameFromTimelinePosition(0, 0, 100, 101), 1, 'timeline pointer maps left edge to first frame');
   assert.equal(frameFromTimelinePosition(100, 0, 100, 101), 101, 'timeline pointer maps right edge to last frame');
