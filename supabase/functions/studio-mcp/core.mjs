@@ -716,8 +716,39 @@ async function callTool(client, userId, name, args) {
       const scene=current.project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
       const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
       const character=current.project.characters.find(item=>item.id===instance.characterId);if(!character)throw new Error('Character DNA referenced by the scene is missing');
-      const evaluated=evaluateCharacterPoseAtFrame(character,instance,args.frame,scene.durationFrames,current.project.settings.fps??24),bones=character.skeleton.bones.map(bone=>({id:bone.id,name:bone.name,rotation:evaluated.poseByBoneId[bone.id],minRotation:bone.minRotation,maxRotation:bone.maxRotation}));
-      return {...evaluated,bones,poseByBoneName:Object.fromEntries(bones.map(bone=>[bone.name,bone.rotation]))};
+      const evaluated=evaluateCharacterPoseAtFrame(character,instance,args.frame,scene.durationFrames,current.project.settings.fps??24);
+      const transformKeys=[...(instance.keyframes??[])].sort((a,b)=>a.frame-b.frame);
+      const fallback={x:current.project.settings.width/2,y:current.project.settings.height/2,rotation:0,scaleX:1,scaleY:1};
+      const lerp=(a,b,t)=>a+(b-a)*t;
+      let instanceTransform={...fallback};
+      if(transformKeys.length){
+        const safe=k=>({x:k.x,y:k.y,rotation:k.rotation,scaleX:k.scaleX,scaleY:k.scaleY});
+        if(args.frame<=transformKeys[0].frame)instanceTransform=safe(transformKeys[0]);
+        else if(args.frame>=transformKeys.at(-1).frame)instanceTransform=safe(transformKeys.at(-1));
+        else {
+          const index=transformKeys.findIndex(k=>k.frame>=args.frame),a=transformKeys[index-1],b=transformKeys[index];
+          const raw=(args.frame-a.frame)/(b.frame-a.frame),mode=a.easing??'linear';
+          const t=mode==='ease-in'?raw*raw:mode==='ease-out'?1-(1-raw)**2:mode==='ease-in-out'?(raw<.5?2*raw*raw:1-((-2*raw+2)**2)/2):raw;
+          let delta=((b.rotation-a.rotation+540)%360)-180;
+          instanceTransform={x:lerp(a.x,b.x,t),y:lerp(a.y,b.y,t),rotation:a.rotation+delta*t,scaleX:lerp(a.scaleX,b.scaleX,t),scaleY:lerp(a.scaleY,b.scaleY,t)};
+        }
+      }
+      const rigBones=character.skeleton.bones,byId=new Map(rigBones.map(b=>[b.id,b])),worldCache=new Map();
+      const visit=id=>{
+        if(worldCache.has(id))return worldCache.get(id);
+        const bone=byId.get(id);if(!bone)throw new Error('Rig hierarchy references a missing bone: '+id);
+        const parent=bone.parentId?visit(bone.parentId):null;
+        const angle=(parent?.angle??0)+bone.restAngle+(evaluated.poseByBoneId[id]??bone.rotation);
+        const start=parent?{x:parent.end.x,y:parent.end.y}:{x:0,y:0};
+        const end={x:start.x+Math.cos(angle*Math.PI/180)*bone.length,y:start.y+Math.sin(angle*Math.PI/180)*bone.length};
+        const result={start,end,angle,length:bone.length};worldCache.set(id,result);return result;
+      };
+      for(const bone of rigBones)visit(bone.id);
+      const radians=instanceTransform.rotation*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians);
+      const toWorld=point=>{const x=point.x*instanceTransform.scaleX,y=point.y*instanceTransform.scaleY;return{x:instanceTransform.x+x*cos-y*sin,y:instanceTransform.y+x*sin+y*cos};};
+      const worldPoseByBoneId=Object.fromEntries(rigBones.map(bone=>{const p=worldCache.get(bone.id);return[bone.id,{start:toWorld(p.start),end:toWorld(p.end),worldAngle:p.angle+instanceTransform.rotation,length:p.length,scaledLength:Math.hypot((p.end.x-p.start.x)*instanceTransform.scaleX,(p.end.y-p.start.y)*instanceTransform.scaleY)}];}));
+      const bones=rigBones.map(bone=>({id:bone.id,name:bone.name,rotation:evaluated.poseByBoneId[bone.id],minRotation:bone.minRotation,maxRotation:bone.maxRotation,world:worldPoseByBoneId[bone.id]}));
+      return {...evaluated,instanceTransform,worldPoseByBoneId,bones,poseByBoneName:Object.fromEntries(bones.map(bone=>[bone.name,bone.rotation]))};
     }
     case 'studio_read_character_mesh': {
       const current = await currentProject(client, userId, args.name);
