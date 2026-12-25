@@ -64,7 +64,7 @@ The remote MCP exposes:
 
 ## Cloud MP4 audio
 
-The distributed Node.js render worker now creates a deterministic stereo PCM16 mix from the immutable project snapshot before FFmpeg encoding. The output frame count is rounded to the nearest integer 44.1 kHz sample using the same frame-derived duration rule as the FFmpeg AAC trim, preventing a one-sample discrepancy at non-integral frame/sample ratios. It applies clip/track gain, pan, mute/solo, gain/pan automation and linear fades, then muxes AAC audio into the MP4. The worker caps the mix at five minutes and 64 MiB to stay within its bounded audio budget. A scene without active audio clips remains a video-only render.
+The distributed Node.js render worker now creates a deterministic stereo PCM16 mix from the immutable project snapshot before FFmpeg encoding. The output frame count is rounded to the nearest integer 44.1 kHz sample using the same frame-derived duration rule as the FFmpeg AAC trim, preventing a one-sample discrepancy at non-integral frame/sample ratios. Audio muxes use the common `-t` duration cap rather than FFmpeg's `-frames:v` output stop, which can truncate the AAC stream before its filter drains on FFmpeg 5.1; the finite image sequence still yields the exact project frame count. It applies clip/track gain, pan, mute/solo, gain/pan automation and linear fades, then muxes AAC audio into the MP4. The worker caps the mix at five minutes and 64 MiB to stay within its bounded audio budget. A scene without active audio clips remains a video-only render.
 
 The Node mixdown is covered by a separate deterministic PCM test suite. It is not a browser listening test and does not establish exact waveform parity with the OfflineAudioContext export.
 
