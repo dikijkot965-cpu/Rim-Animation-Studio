@@ -739,7 +739,7 @@ async function callTool(client, userId, name, args) {
         const bone=byId.get(id);if(!bone)throw new Error('Rig hierarchy references a missing bone: '+id);
         const parent=bone.parentId?visit(bone.parentId):null;
         const angle=(parent?.angle??0)+bone.restAngle+(evaluated.poseByBoneId[id]??bone.rotation);
-        const start=parent?{x:parent.end.x,y:parent.end.y}:{x:0,y:0};
+        const attachment=bone.attachment??1;const start=parent?{x:parent.start.x+(parent.end.x-parent.start.x)*attachment,y:parent.start.y+(parent.end.y-parent.start.y)*attachment}:{x:0,y:0};
         const end={x:start.x+Math.cos(angle*Math.PI/180)*bone.length,y:start.y+Math.sin(angle*Math.PI/180)*bone.length};
         const result={start,end,angle,length:bone.length};worldCache.set(id,result);return result;
       };
