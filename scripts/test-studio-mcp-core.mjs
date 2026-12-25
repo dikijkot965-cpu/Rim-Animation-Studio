@@ -838,6 +838,23 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   assert.equal(rig.bones.length, 16);
   assert.equal(rig.rootBoneId, 'pelvis');
   assert.equal(rig.hierarchy[0].name, 'Таз');
+  assert.equal(rig.instance, null, 'DNA-only readback must not invent a scene instance');
+  const posedRig = await call('studio_read_character_rig', {
+    name: 'starter-character.rimanim', characterId: created.characterId,
+    sceneId: created.sceneId, instanceId: created.instanceId, frame: 24,
+  });
+  assert.equal(posedRig.instance.frame, 24);
+  assert.ok(posedRig.currentPose);
+  assert.equal(posedRig.bones.length, 16);
+  assert.equal(posedRig.worldSpace.currentBones.pelvis.start.x, posedRig.instance.transform.x);
+  assert.ok(posedRig.bones.every(bone => Number.isFinite(bone.currentWorld.end.x) && bone.length >= 0));
+  await fail('studio_read_character_rig', {
+    name: 'starter-character.rimanim', characterId: created.characterId, sceneId: created.sceneId,
+  }, /must be supplied together/);
+  await fail('studio_read_character_rig', {
+    name: 'starter-character.rimanim', characterId: created.characterId,
+    sceneId: created.sceneId, instanceId: created.instanceId, frame: 999,
+  }, /inside the scene duration/);
 
   const timeline = await call('studio_read_character_timeline', {
     name: 'starter-character.rimanim', sceneId: created.sceneId, instanceId: created.instanceId,
