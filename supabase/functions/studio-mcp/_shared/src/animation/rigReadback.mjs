@@ -1,8 +1,8 @@
 const DEG = Math.PI / 180;
 
-function sampleTransform(keys, frame) {
+function sampleTransform(keys, frame, fallback = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }) {
   const ordered = [...(keys ?? [])].sort((a, b) => a.frame - b.frame);
-  if (!ordered.length) return { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 };
+  if (!ordered.length) return { ...fallback };
   const fields = ['x', 'y', 'rotation', 'scaleX', 'scaleY'];
   const first = ordered[0], last = ordered.at(-1);
   if (frame <= first.frame) return Object.fromEntries(fields.map(key => [key, first[key] ?? (key.startsWith('scale') ? 1 : 0)]));
@@ -74,14 +74,21 @@ export function buildRigReadback(character, options = {}) {
   const defaultPose = Object.fromEntries(bones.map(bone => [bone.id, bone.rotation]));
   const defaultWorld = evaluate(defaultPose);
   const currentPose = options.poseByBoneId ? evaluate(options.poseByBoneId) : null;
-  const instanceTransform = options.instance ? sampleTransform(options.instance.keyframes, options.frame ?? 1) : null;
-  const toWorld = poseMap => poseMap && Object.fromEntries([...poseMap].map(([id, value]) => [id, {
-    ...value,
-    start: instanceTransform ? transformPoint(value.start, instanceTransform) : value.start,
-    end: instanceTransform ? transformPoint(value.end, instanceTransform) : value.end,
-    worldAngle: value.worldAngle + (instanceTransform?.rotation ?? 0),
-    boneLength: byId.get(id).length,
-  }]));
+  const instanceTransform = options.instance ? sampleTransform(options.instance.keyframes, options.frame ?? 1, options.instanceFallback) : null;
+  const toWorld = poseMap => poseMap && Object.fromEntries([...poseMap].map(([id, value]) => {
+    const bone = byId.get(id), angle = value.worldAngle * DEG;
+    const dx = Math.cos(angle) * bone.length * (instanceTransform?.scaleX ?? 1);
+    const dy = Math.sin(angle) * bone.length * (instanceTransform?.scaleY ?? 1);
+    const worldAngle = Math.atan2(dy, dx) / DEG + (instanceTransform?.rotation ?? 0);
+    return [id, {
+      ...value,
+      start: instanceTransform ? transformPoint(value.start, instanceTransform) : value.start,
+      end: instanceTransform ? transformPoint(value.end, instanceTransform) : value.end,
+      worldAngle,
+      boneLength: bone.length,
+      scaledLength: Math.hypot(dx, dy),
+    }];
+  }));
   const currentWorld = currentPose ? toWorld(currentPose) : null;
   const restWorldSpace = instanceTransform ? toWorld(restWorld) : null;
   const defaultWorldSpace = instanceTransform ? toWorld(defaultWorld) : null;
