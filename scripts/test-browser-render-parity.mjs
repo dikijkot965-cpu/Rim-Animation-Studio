@@ -264,7 +264,7 @@ try {
   }
   const imageReports = reports.filter(item => item.fixture === 'fixtures/pixel-diff-image-import.rimanim');
   assert.equal(imageReports.length, 1, 'The imported RGBA PNG image and mirrored transform are compared');
-  assert.ok(imageReports.every(item => item.differentPixelPercent <= maxImageDiffPixelPercent && item.meanAbsoluteChannelError <= maxImageMeanChannelError && item.maxChannelError <= maxImageChannelError && item.exactDifferentPixelPercent <= maxImageExactDiffPixelPercent && item.alphaDifferentPixelPercent === 0), 'Browser Canvas and headless PNG image rendering must remain within the strict image pixel-diff gate');
+  assert.ok(imageReports.every(item => item.differentPixelPercent <= maxImageDiffPixelPercent && item.meanAbsoluteChannelError <= maxImageMeanChannelError && item.maxChannelError <= maxImageChannelError && item.exactDifferentPixelPercent <= maxImageExactDiffPixelPercent && item.alphaDifferentPixelPercent === 0 && item.exactAlphaDifferentPixelPercent === 0), 'Browser Canvas and headless PNG image rendering must remain within the strict image pixel-diff gate');
   const rasterReports = reports.filter(item => item.fixture === 'fixtures/raster-cel-parity.rimanim');
   assert.equal(rasterReports.length, 2, 'Both native raster cel frame exposures are compared');
   assert.ok(rasterReports.every(item => item.differentPixelPercent <= maxDiffPixelPercent && item.meanAbsoluteChannelError <= maxMeanChannelError && item.maxChannelError <= 80), 'Browser Canvas and headless RGBA raster cel output must remain within the established pixel-diff gate');
@@ -287,6 +287,7 @@ try {
     exactDifferentPixelPercent: Math.max(...items.map(item => item.exactDifferentPixelPercent)),
     straightRgbChannelError: Math.max(...items.map(item => item.maxStraightRgbChannelError)),
     alphaChannelError: Math.max(...items.map(item => item.maxAlphaChannelError)),
+    exactAlphaDifferentPixelPercent: Math.max(...items.map(item => item.exactAlphaDifferentPixelPercent)),
   });
   const report = {
     generatedAt: new Date().toISOString(),
@@ -296,7 +297,7 @@ try {
     renderers: { browser: 'CanvasStage.drawSceneContent + evaluateSceneFrame + applyCameraTransform / CanvasRenderingContext2D', node: 'renderSceneFramePng / software RGBA rasterizer' },
     thresholds: {
       vector: { maxDiffPixelPercent, maxMeanChannelError, maxChannelError: Number(process.env.RIM_PIXEL_DIFF_MAX_CHANNEL_ERROR ?? 80) },
-      image: { maxDiffPixelPercent: maxImageDiffPixelPercent, maxMeanChannelError: maxImageMeanChannelError, maxChannelError: maxImageChannelError, maxExactDiffPixelPercent: maxImageExactDiffPixelPercent, maxAlphaDifferentPixelPercent: 0 },
+      image: { maxDiffPixelPercent: maxImageDiffPixelPercent, maxMeanChannelError: maxImageMeanChannelError, maxChannelError: maxImageChannelError, maxExactDiffPixelPercent: maxImageExactDiffPixelPercent, maxAlphaDifferentPixelPercent: 0, maxExactAlphaDifferentPixelPercent: 0 },
       character: { maxDiffPixelPercent: maxCharacterDiffPixelPercent, maxMeanChannelError: maxCharacterMeanChannelError, maxChannelError: maxCharacterChannelError },
       highResolutionCharacter: { maxDiffPixelPercent: maxCharacterDiffPixelPercent, maxMeanChannelError: maxCharacterMeanChannelError, maxChannelError: maxCharacterChannelError, width: 1920, height: 1080 },
       highResolutionMesh: { maxDiffPixelPercent: maxMeshDiffPixelPercent, maxMeanChannelError: maxMeshMeanChannelError, maxChannelError: maxMeshChannelError, width: 1920, height: 1080 },
@@ -344,7 +345,9 @@ try {
   assert.ok(imageGate.exactDifferentPixelPercent <= maxImageExactDiffPixelPercent,
     'Imported PNG exact pixel-diff percentage ' + imageGate.exactDifferentPixelPercent + '% exceeds ' + maxImageExactDiffPixelPercent + '%; see ' + reportPath);
   assert.equal(imageGate.alphaDifferentPixelPercent, 0,
-    'Imported PNG alpha channel must remain exact across browser and Node renderers; see ' + reportPath);
+    'Imported PNG alpha channel must have no tolerant differences across browser and Node renderers; see ' + reportPath);
+  assert.equal(imageGate.exactAlphaDifferentPixelPercent, 0,
+    'Imported PNG alpha channel must be byte-for-byte identical across browser and Node renderers; see ' + reportPath);
   const characterGate = report.summary.characterRegressionGate;
   assert.ok(characterGate.differentPixelPercent <= maxCharacterDiffPixelPercent,
     'Character pixel-diff percentage ' + characterGate.differentPixelPercent + '% exceeds ' + maxCharacterDiffPixelPercent + '%; see ' + reportPath);
