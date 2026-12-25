@@ -20,6 +20,7 @@ import { planMinimalRepairs } from '../../src/quality/continuityAnalyzer.mjs';
 import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from '../../src/core/assetPipeline.mjs';
 import { getMcpRegistryVersion } from '../../src/core/mcpRegistryVersion.mjs';
 import { diffSceneFrames } from '../../src/animation/sceneDiff.mjs';
+import { buildRigReadback } from '../../src/animation/rigReadback.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
 const SERVER_VERSION = '0.2.0';
@@ -195,72 +196,7 @@ function applyTimelineRangeEdit(keys,args,durationFrames,createId) {
   if(result.length>1000)throw new Error('Timeline track would exceed the 1,000-keyframe limit');
   return {keys:result,affected:selected.length,inserted:moved.length,deleted:copy?0:selected.length};
 }
-function buildCharacterRigReadback(character) {
-  const rig = character?.skeleton;
-  if (!rig?.bones?.length) throw new Error('Character DNA has no skeleton rig');
-  const bones = rig.bones;
-  const byId = new Map(bones.map(bone => [bone.id, bone]));
-  const childrenById = new Map(bones.map(bone => [bone.id, []]));
-  for (const bone of bones) if (bone.parentId) childrenById.get(bone.parentId)?.push(bone.id);
-  const evaluate = pose => {
-    const cache = new Map();
-    const visit = id => {
-      if (cache.has(id)) return cache.get(id);
-      const bone = byId.get(id);
-      if (!bone) throw new Error('Rig hierarchy references a missing parent: ' + id);
-      const parent = bone.parentId ? visit(bone.parentId) : null;
-      const localRotation = pose ? (pose[id] ?? bone.rotation) : 0;
-      const worldAngle = (parent?.worldAngle ?? 0) + bone.restAngle + localRotation;
-      const start = parent
-        ? { x: parent.start.x + Math.cos(parent.worldAngle * Math.PI / 180) * byId.get(bone.parentId).length * (bone.attachment ?? 1),
-            y: parent.start.y + Math.sin(parent.worldAngle * Math.PI / 180) * byId.get(bone.parentId).length * (bone.attachment ?? 1) }
-        : { x: 0, y: 0 };
-      const end = { x: start.x + Math.cos(worldAngle * Math.PI / 180) * bone.length,
-        y: start.y + Math.sin(worldAngle * Math.PI / 180) * bone.length };
-      const result = { start, end, worldAngle, localRotation };
-      cache.set(id, result);
-      return result;
-    };
-    for (const bone of bones) visit(bone.id);
-    return cache;
-  };
-  const restWorld = evaluate(null);
-  const defaultPose = Object.fromEntries(bones.map(bone => [bone.id, bone.rotation]));
-  const defaultWorld = evaluate(defaultPose);
-  const describe = (bone, depth, ancestors) => {
-    const childIds = childrenById.get(bone.id) ?? [];
-    const path = [...ancestors, bone.name];
-    return {
-      ...bone,
-      parentName: bone.parentId ? byId.get(bone.parentId)?.name ?? null : null,
-      children: childIds.map(id => byId.get(id).name),
-      childIds,
-      depth,
-      chainPath: path,
-      restWorld: restWorld.get(bone.id),
-      defaultWorld: defaultWorld.get(bone.id),
-      hierarchy: childIds.map(id => describe(byId.get(id), depth + 1, path)),
-    };
-  };
-  const roots = bones.filter(bone => !bone.parentId);
-  return {
-    rootBoneId: rig.rootBoneId,
-    coordinateSystem: { xAxis: 'right', yAxis: 'down', positiveRotation: 'clockwise', angleUnit: 'degrees', worldOrigin: 'character-root' },
-    restPose: Object.fromEntries(bones.map(bone => [bone.id, bone.restAngle])),
-    defaultPose,
-    bones: bones.map(bone => ({
-      ...bone,
-      parentName: bone.parentId ? byId.get(bone.parentId)?.name ?? null : null,
-      children: (childrenById.get(bone.id) ?? []).map(id => byId.get(id).name),
-      childIds: childrenById.get(bone.id) ?? [],
-      depth: (() => { let n = 0, current = bone; while (current.parentId) { n++; current = byId.get(current.parentId); } return n; })(),
-      chainPath: (() => { const path = []; let current = bone; while (current) { path.unshift(current.name); current = current.parentId ? byId.get(current.parentId) : null; } return path; })(),
-      restWorld: restWorld.get(bone.id),
-      defaultWorld: defaultWorld.get(bone.id),
-    })),
-    hierarchy: roots.map(root => describe(root, 0, [])),
-  };
-}
+function buildCharacterRigReadback(character, options = {}) { return buildRigReadback(character, options); }
 
 function evaluateCharacterPoseAtFrame(character, instance, requestedFrame, durationFrames, fps = 24) {
   const rig=character?.skeleton;if(!rig?.bones?.length)throw new Error('Character DNA has no skeleton rig');
@@ -541,7 +477,7 @@ const tools = [
   { name: 'studio_project_summary', description: 'Return project settings and counts of scenes, characters and assets without returning full drawing data.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_read_scene', description: 'Read one scene by ID from a project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name', 'sceneId'], additionalProperties: false } },
   { name: 'studio_read_character', description: 'Read one Character DNA record by ID from a project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name', 'characterId'], additionalProperties: false } },
-  { name: 'studio_read_character_rig', description: 'Read the complete named Character DNA rig: parent hierarchy, rest angles, default rotations, joint limits and attachment points.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name','characterId'], additionalProperties: false } },
+  { name: 'studio_read_character_rig', description: 'Read the complete Character DNA rig and, optionally, one scene instance at an exact frame: hierarchy, rest pose, joint limits, attachment points, bone lengths, interpolated pose and instance world-space bone endpoints.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, frame: { type: 'integer', minimum: 1, maximum: 10800 } }, required: ['name','characterId'], additionalProperties: false } },
   { name: 'studio_read_character_timeline', description: 'Read every transform and pose keyframe for one character instance in chronological order.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' } }, required: ['name','sceneId','instanceId'], additionalProperties: false } },
   { name: 'studio_read_layer_timeline', description: 'Read all drawing-object transform keyframes and raster cel frame exposures for one scene layer in chronological order.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' } }, required: ['name','sceneId','layerId'], additionalProperties: false } },
   { name: 'studio_batch_edit_layer_timeline', description: 'Apply a bounded shift, time-scale, copy or delete operation to one drawing-object transform track. Frame ranges are inclusive; collisions require replaceExisting.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, operation: { type: 'string', enum: ['shift','scale','copy','delete'] }, fromFrame: { type: 'integer', minimum: 1, maximum: 10800 }, toFrame: { type: 'integer', minimum: 1, maximum: 10800 }, offsetFrames: { type: 'integer', minimum: -10800, maximum: 10800 }, scaleFactor: { type: 'number', minimum: 0.01, maximum: 100 }, targetFrame: { type: 'integer', minimum: 1, maximum: 10800 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','expectedSha256','operation','fromFrame','toFrame'], additionalProperties: false } },
@@ -814,8 +750,18 @@ async function callToolUnlocked(name, args = {}) {
       const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
       const project=validateProject(JSON.parse(await readFile(path,'utf8'))),character=project.characters.find(item=>item.id===args.characterId);
       if(!character)throw new Error('Character DNA not found');if(!character.skeleton)throw new Error('Character DNA has no skeleton rig');
-      const rig = buildCharacterRigReadback(character);
-      return { characterId: character.id, characterName: character.name, characterRevision: character.revision ?? 1, locked: character.locked, ...rig };
+      const hasScene=typeof args.sceneId==='string',hasInstance=typeof args.instanceId==='string';
+      if(hasScene!==hasInstance)throw new Error('sceneId and instanceId must be supplied together');
+      let instance=null,poseByBoneId=null,frame=args.frame??1;
+      if(hasScene){
+        const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+        instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
+        if(instance.characterId!==character.id)throw new Error('Character instance does not reference the requested Character DNA');
+        if(!Number.isInteger(frame)||frame<1||frame>scene.durationFrames)throw new Error('Rig readback frame must be inside the scene duration');
+        poseByBoneId=evaluateCharacterPoseAtFrame(character,instance,frame,scene.durationFrames,project.settings.fps??24).poseByBoneId;
+      } else if(args.frame!==undefined) throw new Error('frame requires sceneId and instanceId');
+      const rig=buildCharacterRigReadback(character,{instance,poseByBoneId,frame,instanceFallback:{x:project.settings.width/2,y:project.settings.height/2,rotation:0,scaleX:1,scaleY:1}});
+      return { characterId:character.id,characterName:character.name,characterRevision:character.revision??1,locked:character.locked,...rig };
     }
     case 'studio_read_character_timeline': {
       const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
