@@ -81,7 +81,7 @@ export function decodePngRgba(input) {
       }
       headerSeen = true;
     } else if (type === 'PLTE') {
-      if (imageDataStarted || palette || !length || length > 768 || length % 3 || colorType === 6) {
+      if (imageDataStarted || palette || !length || length > 768 || length % 3 || transparency) {
         throw new Error('PNG palette is invalid or out of order');
       }
       palette = Buffer.from(data);
@@ -89,7 +89,7 @@ export function decodePngRgba(input) {
       if (imageDataStarted || transparency || colorType === 6) {
         throw new Error('PNG transparency table is invalid or out of order');
       }
-      if (colorType === 2 && length !== 6) throw new Error('Truecolor PNG transparency key must contain six bytes');
+      if (colorType === 2 && (length !== 6 || data[0] !== 0 || data[2] !== 0 || data[4] !== 0)) throw new Error('Truecolor PNG transparency key must contain valid 8-bit samples');
       if (colorType === 3 && (!palette || !length || length > palette.length / 3)) {
         throw new Error('Indexed PNG transparency table is invalid');
       }
