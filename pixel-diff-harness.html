@@ -9,6 +9,7 @@ import { evaluateSceneFrame } from '/src/animation/sceneEvaluator.ts';
 
 const fixtureDefinitions = [
   { path: '/fixtures/pixel-diff-v1.rimanim', frames: [1, 6, 12] },
+  { path: '/fixtures/pixel-diff-image-import.rimanim', frames: [1] },
   { path: '/fixtures/first-test-cartoon.rimanim', frames: [1, 24, 60, 120] },
   { path: '/fixtures/pixel-diff-1920x1080.rimanim', frames: [1, 60, 120] },
   { path: '/fixtures/pixel-diff-character-mesh.rimanim', frames: [1, 12, 24, 36, 48, 60, 72, 84, 96, 108, 120] },
@@ -18,7 +19,15 @@ const fixtureDefinitions = [
 const fixtures = await Promise.all(fixtureDefinitions.map(async definition => {
   const response = await fetch(definition.path);
   if (!response.ok) throw new Error('Could not load .rimanim fixture ' + definition.path + ': HTTP ' + response.status);
-  return { ...definition, project: await response.json() };
+  const project = await response.json();
+  const assetImages = new Map();
+  await Promise.all((project.assets ?? []).filter(asset => asset.mimeType === 'image/png').map(async asset => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + asset.dataBase64;
+    await image.decode();
+    assetImages.set(asset.id, image);
+  }));
+  return { ...definition, project, assetImages };
 }));
 
 window.renderRimPixelDiffFrames = () => fixtures.flatMap(fixture =>
@@ -52,7 +61,7 @@ window.renderRimPixelDiffFrames = () => fixtures.flatMap(fixture =>
 
     context.save();
     applyCameraTransform(context, scene.camera, width, height, frame);
-    drawSceneContent(context, layers, frame, rigs);
+    drawSceneContent(context, layers, frame, rigs, null, fixture.assetImages);
     context.restore();
     return {
       fixture: fixture.path.replace(/^\//, ''),
