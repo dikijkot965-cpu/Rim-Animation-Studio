@@ -109,6 +109,16 @@ try {
   assert.equal(highResolutionFixture.characters[0].mesh.vertices.length, 76, 'native 1080p fixture exercises 76 weighted mesh vertices');
   assert.equal(highResolutionFixture.characters[0].mesh.polygons.length, 16, 'native 1080p fixture exercises weighted mesh polygons');
   assert.equal(highResolutionFixture.scenes[0].camera.keyframes.length, 3, 'native 1080p fixture exercises animated camera tracks');
+
+  const importedImageFixture = JSON.parse(readFileSync(join(root, 'fixtures/pixel-diff-image-import.rimanim'), 'utf8'));
+  assert.equal(projectSchema.safeParse(importedImageFixture).success, true,
+    'imported PNG fixture with a mirrored negative-scale image keyframe passes the shared project schema');
+  assert.equal(importedImageFixture.assets[0].bytes, 991, 'imported PNG fixture declares the exact source byte length');
+  assert.ok(importedImageFixture.scenes[0].layers.some(layer => layer.objects.some(object =>
+    object.kind === 'image' && object.assetId === importedImageFixture.assets[0].id)),
+  'imported PNG fixture references its embedded image asset from a drawing object');
+  const importedImageRender = renderSceneFramePng(importedImageFixture, importedImageFixture.scenes[0], 1);
+  assert.ok(importedImageRender.png.length > 100, 'Node renderer produces a PNG for the imported and mirrored image fixture');
   const zProject = createProject('Z-order');
   const zScene = zProject.scenes[0];
   const zCharacter = { id: 'z-instance', characterId: 'not-resolved-here', name: 'Z', keyframes: [] };
