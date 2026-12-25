@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-25 — animation and image-render parity hardening
+
+- Enforced cubic Bézier control bounds at project import and in browser animation evaluation; synchronized the remote Studio MCP schema copy.
+- Aligned Node object-keyframe scale validation with the schema and browser evaluator. Signed scales support mirrored objects; magnitudes below 0.01 remain rejected.
+- Added a dedicated embedded RGBA PNG fixture covering alpha compositing, asset lookup, layer/object opacity and mirrored transforms.
+- Expanded Chromium Canvas vs Node Pixel-Diff to 47 frame comparisons with a strict imported-image gate: 0% tolerant pixel mismatch, 0.0027 mean channel error, maximum channel delta 1, and exact alpha parity in the recorded CI run.
+- Added regression coverage for camera, object, character and pose cubic Bézier validation, signed object transform parity and imported PNG rendering.
+
 ## 2026-12-22 — mirrored character IK and foot-plant coordinates
 
 - Fixed editor IK target conversion for mirrored and non-uniformly scaled characters by using a shared inverse-transform helper that preserves signed scale.
