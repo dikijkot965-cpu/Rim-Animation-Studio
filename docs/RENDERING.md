@@ -44,3 +44,8 @@ CI validates this path with a real FFmpeg/ffprobe integration test inside `rim-r
 - Browser Canvas and Node object evaluators use the same signed-scale contract. A negative scale must preview and export consistently.
 - The Pixel-Diff suite includes an embedded 16×16 RGBA PNG with partial alpha, object/layer opacity and a mirrored X transform. The browser harness decodes the fixture's embedded PNG and passes the resulting image map into the production CanvasStage compositor.
 - Current drawing-object image decoding is PNG-only in both the CanvasStage and Node headless renderer. JPEG/WebP image decoding remains outside the current parity gate.
+
+
+## PNG asset decoder integrity
+
+The shared PNG decoder validates every chunk CRC before using its payload, enforces chunk ordering and rejects unknown critical chunks, trailing bytes, malformed palette/transparency tables and non-consecutive IDAT sequences. It applies the PNG RGB `tRNS` transparent-color key when converting 8-bit truecolor images to RGBA. Decode limits remain bounded to 2 MiB compressed input and 2,097,152 output pixels. The browser and Node rendering paths consume the same validated decoded RGBA asset data.
