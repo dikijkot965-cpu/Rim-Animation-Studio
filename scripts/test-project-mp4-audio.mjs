@@ -4,8 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { renderStoredFrames } from './services/render-worker/distributedRenderer.mjs';
-import { renderSceneAudioWavNode } from './src/audio/audioExportNode.mjs';
+import { renderStoredFrames } from '../services/render-worker/distributedRenderer.mjs';
+import { renderSceneAudioWavNode } from '../src/audio/audioExportNode.mjs';
 
 function makeToneWav({ sampleRate = 22_050, seconds = 5, frequency = 440 } = {}) {
   const frames = sampleRate * seconds;
