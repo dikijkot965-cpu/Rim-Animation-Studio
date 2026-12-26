@@ -1585,6 +1585,7 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_upsert_character_pose_keyframe',
   'studio_upsert_character_transform_keyframe',
   'studio_animate_transform',
+  'studio_animate_pose_clip',
   'studio_animate_path',
   'studio_generate_character_cycle',
   'studio_camera_shot',
