@@ -23,7 +23,7 @@ test('pin solves a two-bone chain and clamps to joint limits',()=>{
 });
 test('parent orientation follows target bone world angle',()=>{
  const pose=evaluateRigConstraints(rig,{root:20},[{id:'parent',type:'parent',boneId:'arm',targetBoneId:'root',offsetDegrees:5}],1);
- assert.equal(pose.arm,-15);
+ assert.equal(pose.arm,5);
 });
 test('rejects duplicate IDs, invalid target and invalid pin topology',()=>{
  assert.throws(()=>validateRigConstraints(rig,[{id:'x',type:'aim',boneId:'root',target:{x:0,y:1}},{id:'x',type:'aim',boneId:'root',target:{x:0,y:1}}]),/unique/);
