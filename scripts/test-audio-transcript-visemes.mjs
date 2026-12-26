@@ -28,3 +28,18 @@ test("transcript viseme estimator validates inputs and caps output size", () => 
   const words = Array.from({ length: 1400 }, () => ({ weight: 1, v: ["open", "wide"] }));
   assert.ok(estimateVisemes(words, [], 100, 24, 1).length <= 1000);
 });
+
+test("keyframe budget preserves all silence boundaries and the final rest pose", () => {
+  const words = Array.from({ length: 1400 }, (_, index) => ({
+    word: "слово", weight: 1, v: index % 2 ? ["open", "wide", "teeth"] : ["closed", "round", "fv"],
+  }));
+  const regions = [[0.1, 0.2], [0.8, 0.9], [1.5, 1.6]];
+  const events = estimateVisemes(words, regions, 2, 24, 10);
+  assert.ok(events.length <= 1000);
+  assert.equal(events.at(-1).viseme, "rest");
+  for (const [, end] of regions) {
+    assert.ok(events.some(event => event.frame === 10 + Math.round(end * 24) && event.viseme === "rest"));
+  }
+  assert.ok(events.some(event => event.frame >= 10 + Math.round(1.5 * 24) && event.viseme !== "rest"),
+    "late speech must survive keyframe-budget reduction");
+});
