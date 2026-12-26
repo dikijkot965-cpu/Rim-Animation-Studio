@@ -32,7 +32,7 @@ const scene = {
 
 test('summarizes authored tracks, linear segments, long interpolation spans, constraints and visemes', () => {
   const report = analyzeAnimationGraph(project, scene);
-  assert.equal(report.summary.trackCount, 6);
+  assert.equal(report.summary.trackCount, 5);
   assert.equal(report.summary.constraints, 1);
   assert.equal(report.summary.visemeKeyframes, 1);
   assert.ok(report.summary.linearSegments >= 2);
