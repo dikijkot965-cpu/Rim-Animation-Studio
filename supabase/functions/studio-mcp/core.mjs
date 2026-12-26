@@ -4,6 +4,7 @@ import { getMcpRegistryVersion } from './_shared/src/core/mcpRegistryVersion.mjs
 import { diffSceneFrames } from './_shared/src/animation/sceneDiff.mjs';
 import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from './_shared/src/core/assetPipeline.mjs';
 import { projectSchema } from './projectSchema.mjs';
+import { evaluateRigConstraints, validateRigConstraints } from './_shared/src/animation/constraints.mjs';
 import { validateRigConstraints } from './_shared/src/animation/constraints.mjs';
 import { createStarterCharacterProject } from './starterProject.mjs';
 import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from './_shared/src/core/rasterCel.mjs';
@@ -57,7 +58,11 @@ function evaluateCharacterPoseAtFrame(character, instance, requestedFrame, durat
   for(const layer of instance.animationLayers??[]){if(!layer.enabled||layer.weight===0||!layer.poseKeyframes?.length)continue;const p=sample(layer.poseKeyframes,base),w=layer.weight;for(const id of new Set((layer.poseKeyframes??[]).flatMap(key=>Object.keys(key.pose??{})))){const v=p[id]??base[id]??byId.get(id)?.rotation??0;const current=pose[id]??base[id]??0,delta=((v-current+540)%360)-180;pose[id]=layer.mode==='additive'?current+v*w:current+delta*w;}}
   for(const setting of instance.secondaryMotion??[]){if(!Number.isFinite(setting.amplitude)||setting.amplitude<0||setting.amplitude>20||!Number.isFinite(setting.frequency)||setting.frequency<=0||setting.frequency>8)throw new Error('Invalid secondary motion setting');for(const id of setting.boneIds?.length?setting.boneIds:rig.bones.map(b=>b.id)){const bone=byId.get(id);if(!bone)throw new Error('Secondary motion references unknown bone: '+id);let depth=0,parent=bone;while(parent.parentId){parent=byId.get(parent.parentId);if(!parent)break;depth++;}const gain=setting.type==='breathing'?(id.includes('torso')||id.includes('chest')?1:id.includes('head')?.25:.12):setting.type==='idle'?.45:1/(1+depth*.35),lag=setting.type==='overlap'?depth*.22:0;pose[id]=(pose[id]??bone.rotation)+Math.sin(((requestedFrame-1)/fps)*Math.PI*2*setting.frequency+(setting.phase??0)-lag)*setting.amplitude*gain;}}
   for(const bone of rig.bones)pose[bone.id]=Math.max(bone.minRotation,Math.min(bone.maxRotation,pose[bone.id]??bone.rotation));
-  return {frame:requestedFrame,poseByBoneId:pose};
+  const orderedTransforms=[...(instance.keyframes??[])].sort((a,b)=>a.frame-b.frame),fallback={x:0,y:0,rotation:0,scaleX:1,scaleY:1};
+  let instanceTransform={...fallback};
+  if(orderedTransforms.length){const left=[...orderedTransforms].reverse().find(key=>key.frame<=requestedFrame)??orderedTransforms[0],right=orderedTransforms.find(key=>key.frame>=requestedFrame)??orderedTransforms.at(-1),t=left.frame===right.frame?0:(requestedFrame-left.frame)/(right.frame-left.frame);instanceTransform=Object.fromEntries(['x','y','rotation','scaleX','scaleY'].map(field=>[field,(left[field]??fallback[field])+((right[field]??fallback[field])-(left[field]??fallback[field]))*t]));}
+  pose=evaluateRigConstraints(rig,pose,instance.constraints??[],requestedFrame,instanceTransform);
+  return {frame:requestedFrame,poseByBoneId:pose,instanceTransform,constraints:instance.constraints??[]};
 }
 function capabilityFlags(registry) {
   const names = new Set(registry.map(tool => tool.name));
