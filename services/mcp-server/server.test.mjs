@@ -47,9 +47,10 @@ test('all project-writing MCP tools use per-project optimistic-concurrency seria
     'studio_save_motion_clip', 'studio_apply_motion_clip',
     'studio_delete_motion_clip', 'studio_restore_project_revision',
     'studio_set_character_reference_asset', 'studio_batch_edit_character_timeline',
-    'studio_batch_edit_layer_timeline', 'studio_set_character_pose_by_name', 'studio_manage_character_pose_library',
+    'studio_batch_edit_layer_timeline', 'studio_set_character_pose_by_name', 'studio_manage_character_pose_library', 'studio_set_character_mouth_keyframes',
     'studio_upsert_animation_layer', 'studio_set_secondary_motion', 'studio_set_rig_constraints',
     'studio_set_bezier_curve', 'studio_solve_character_ik',
+    'studio_audio_set_lipsync', 'studio_audio_align_lipsync_from_transcript', 'studio_audio_create_track', 'studio_audio_update_track', 'studio_audio_delete_track', 'studio_audio_create_clip', 'studio_audio_update_clip', 'studio_audio_delete_clip', 'studio_audio_batch_update_clips', 'studio_audio_attach_voiceover',
   ];
   for (const name of writes) assert.equal(isProjectMutationTool(name), true, name + ' must be serialized');
   for (const name of ['studio_read_project', 'studio_read_character_rig', 'studio_read_character_pose_library', 'studio_read_character_timeline', 'studio_get_frames', 'studio_list_assets', 'studio_read_asset']) {
@@ -166,13 +167,15 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 89, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 103, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
   assert.ok(names.includes('studio_animate_pose_clip'), 'local MCP must expose named-pose clip authoring');
   assert.equal(isProjectMutationTool('studio_animate_pose_clip'), true, 'pose clips must use the serialized project mutation queue');
   assert.equal(isProjectMutationTool('studio_set_rig_constraints'), true, 'rig constraint changes must use the serialized project mutation queue');
+  assert.equal(isProjectMutationTool('studio_set_character_mouth_keyframes'), true, 'viseme keyframe changes must use the serialized project mutation queue');
+  assert.equal(isProjectMutationTool('studio_audio_create_clip'), true, 'audio clip edits must use the serialized project mutation queue');
   assert.ok(names.includes('studio_register_asset'));
   assert.ok(names.includes('studio_list_assets'));
   assert.ok(names.includes('studio_read_asset'));
@@ -209,6 +212,10 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.equal(capabilityCatalog.featureFlags.secondaryMotion, true);
   assert.equal(capabilityCatalog.featureFlags.ikPoseAuthoring, true);
   assert.equal(capabilityCatalog.featureFlags.footPlant, true);
+  assert.equal(capabilityCatalog.featureFlags.mouthKeyframeAuthoring, true);
+  assert.equal(capabilityCatalog.featureFlags.audioTimelineManagement, true);
+  assert.equal(capabilityCatalog.featureFlags.lipSyncAuthoring, true);
+  assert.equal(capabilityCatalog.featureFlags.transcriptGuidedLipSync, true);
   assert.ok(names.includes('studio_read_project'));
   assert.ok(names.includes('studio_project_summary'));
   assert.ok(names.includes('studio_read_scene'));
@@ -268,6 +275,12 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_set_bezier_curve'));
   assert.ok(names.includes('studio_set_secondary_motion'));
   assert.ok(names.includes('studio_set_rig_constraints'));
+  assert.ok(names.includes('studio_set_character_mouth_keyframes'));
+  assert.ok(names.includes('studio_audio_attach_voiceover'));
+  assert.ok(names.includes('studio_audio_align_lipsync_from_transcript'));
+  assert.equal(isReadOnlyTool('studio_audio_read_lipsync'), true);
+  assert.equal(isReadOnlyTool('studio_audio_read_timeline'), true);
+  assert.equal(isReadOnlyTool('studio_audio_voiceover_status'), true);
   assert.ok(names.includes('studio_solve_character_ik'));
   assert.ok(names.includes('studio_solve_foot_plant'));
   assert.ok(names.includes('studio_upsert_animation_layer'));
