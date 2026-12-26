@@ -10,6 +10,7 @@ import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, str
 import { renderSceneFramePng } from './_shared/services/mcp-server/headlessRenderer.mjs';
 import { buildDirectorPlan } from './directorPlanner.mjs';
 import { planMinimalRepairs } from './qualityRepair.mjs';
+import { buildSceneReviewPack } from './sceneReviewPack.mjs';
 import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, animateTransformOnProject, animatePoseClipOnProject, animatePathOnProject, generateCharacterCycleOnProject, cameraShotOnProject, cameraMoveOnProject, cameraFollowOnProject } from './motionLibrary.mjs';
 import { buildRigReadback } from './_shared/src/animation/rigReadback.mjs';
 import { manageCharacterPoseLibrary, readCharacterPoseLibrary } from './_shared/src/animation/poseLibrary.mjs';
@@ -95,6 +96,7 @@ function capabilityFlags(registry) {
     secondaryMotion: has('studio_set_secondary_motion'),
     rigConstraints: has('studio_set_rig_constraints'),
     ikPoseAuthoring: has('studio_solve_character_ik'),
+    sceneQualityReview: has('studio_analyze_scene_quality'),
     footPlant: has('studio_solve_foot_plant'),
     batchVectorAuthoring: has('studio_batch_create_drawing_objects'),
     batchObjectTimeline: has('studio_batch_upsert_object_keyframes'),
@@ -190,6 +192,7 @@ export const MCP_TOOLS = [
   { name: 'studio_project_summary', description: 'Read a compact summary of an owned cloud project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_ai_director_plan', description: 'Build a deterministic, project-aware production plan for one scene. Read-only and non-mutating.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_quality_repair_plan', description: 'Convert a bounded QC report into revision-bound repair proposals. Does not mutate the scene.', inputSchema: { type: 'object', properties: { reportJson: { type: 'string' }, sceneRevision: { type: 'string' } }, required: ['reportJson','sceneRevision'], additionalProperties: false } },
+  { name: 'studio_analyze_scene_quality', description: 'Render 2–16 evenly spaced frames from an owned scene and return a bounded, revision-bound technical continuity/QC report. Read-only.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, sampleCount: { type: 'integer', minimum: 2, maximum: 16 } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_list_motion_clips', description: 'List reusable motion clips and track counts from an owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_save_motion_clip', description: 'Validate and save a reusable transform/pose motion clip with optimistic revision control.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string' }, clip: { type: 'object' } }, required: ['name','expectedSha256','clip'], additionalProperties: false } },
   { name: 'studio_apply_motion_clip', description: 'Apply a saved motion clip to one character instance with loop bounds and track conflict detection.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, loopCount: { type: 'integer', minimum: 1, maximum: 100 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','clipId','expectedSha256','startFrame'], additionalProperties: false } },
@@ -396,6 +399,19 @@ async function callTool(client, userId, name, args) {
       const current = await currentProject(client, userId, args.name);
       if (!current) throw new Error('Project not found');
       return { sha256: current.revision.sha256, plan: buildDirectorPlan(current.project, args.sceneId) };
+    }
+    case 'studio_analyze_scene_quality': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      const scene = current.project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return buildSceneReviewPack({
+        scene, sceneId: scene.id, sceneRevision: current.revision.sha256, sampleCount: args.sampleCount ?? 8,
+        renderFrame: frame => {
+          const rendered = renderSceneFramePng(current.project, scene, frame);
+          return { width: rendered.width, height: rendered.height, rgba: rendered.rgba, objectCount: rendered.objectCount, rasterOperations: rendered.rasterOperations };
+        },
+      });
     }
     case 'studio_quality_repair_plan': {
       if (new TextEncoder().encode(args.reportJson).byteLength > 256 * 1024) throw new Error('QC report exceeds the 256 KiB limit');
