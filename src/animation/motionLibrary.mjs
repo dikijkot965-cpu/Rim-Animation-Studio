@@ -53,7 +53,7 @@ function evaluateTransform(keys, frame, fallback) {
   const a = ordered[rightIndex - 1];
   const b = ordered[rightIndex];
   const progress = (frame - a.frame) / (b.frame - a.frame);
-    const bezier = /^cubic-bezier\\(\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*\\)$/.exec(a.easing ?? '');
+    const bezier = /^cubic-bezier\(\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\)$/.exec(a.easing ?? '');
     let t = easing(progress, a.easing ?? 'linear');
     if (bezier) {
       const [x1, y1, x2, y2] = bezier.slice(1).map(Number);
