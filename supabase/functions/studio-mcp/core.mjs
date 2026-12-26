@@ -1493,5 +1493,3 @@ export async function handleMcpMessage(client, userId, message) {
   { name: 'studio_task_fail_stage', description: 'Pause a production task after a stage failure and store a bounded diagnostic message.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: REMOTE_TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, error: { type: 'string' } }, required: ['taskId','stage','expectedRevision','error'], additionalProperties: false } },
   { name: 'studio_task_cancel', description: 'Cancel a non-terminal production task using optimistic revision control.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','expectedRevision'], additionalProperties: false } },
 ];
-MCP_TOOLS.push(...AUDIO_MCP_TOOLS);
-
