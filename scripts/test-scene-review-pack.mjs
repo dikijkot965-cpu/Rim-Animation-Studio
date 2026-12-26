@@ -13,7 +13,7 @@ function rgba(value, width = 8, height = 8) {
 test('builds a deterministic evenly spaced scene review with source revision and sample metadata', () => {
   const seen = [];
   const scene = { id: 'scene-a', durationFrames: 100 };
-  const report = buildSceneReviewPack({
+  const report = buildSceneReviewPack({ project: { settings: { fps: 24 }, characters: [] },
     scene, sceneRevision: 'a'.repeat(64), sampleCount: 5,
     renderFrame(frame) { seen.push(frame); return { width: 8, height: 8, rgba: rgba(frame * 2), objectCount: 3 }; },
   });
