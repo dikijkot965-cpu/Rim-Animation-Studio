@@ -485,7 +485,7 @@ async function renderSceneToWorker(project, scene, name, timeoutMs = 30 * 60 * 1
     }
     if (status?.status !== 'complete') throw new Error('Timed out waiting for FFmpeg output; job remains in the durable Worker queue');
     const recorded = await persistRenderTake(name, scene.id, {
-      jobId, fromFrame, toFrame, frameCount, fps: project.settings.fps,
+      jobId, fromFrame, toFrame, frameCount, sceneDurationFrames: scene.durationFrames, fps: project.settings.fps,
       width: project.settings.width, height: project.settings.height, audioIncluded: status.audioIncluded === true,
     });
     await workerRequest('/v1/jobs/' + jobId, { method: 'DELETE' }).catch(() => {});
@@ -530,7 +530,7 @@ async function loadRenderTakeManifest(directory, sceneId) {
         !/^[0-9a-f]{64}$/.test(take.sha256 ?? '') || !Number.isSafeInteger(take.bytes) || take.bytes < 1 ||
         !Number.isInteger(take.fromFrame) || !Number.isInteger(take.toFrame) || take.fromFrame < 1 || take.toFrame < take.fromFrame ||
         !Number.isInteger(take.frameCount) || take.frameCount !== take.toFrame - take.fromFrame + 1 ||
-        !Number.isInteger(take.fps) || take.fps < 1 || take.fps > 60 || typeof take.audioIncluded !== 'boolean') {
+        !Number.isInteger(take.fps) || take.fps < 1 || take.fps > 60 || !Number.isInteger(take.width) || take.width < 16 || take.width > 3840 || !Number.isInteger(take.height) || take.height < 16 || take.height > 2160 || typeof take.audioIncluded !== 'boolean' || typeof take.createdAt !== 'string') {
       throw new Error('Render take manifest contains an invalid take record');
     }
     if (numbers.has(take.takeNumber) || ids.has(take.id) || names.has(take.fileName)) throw new Error('Render take manifest contains duplicate take identities');

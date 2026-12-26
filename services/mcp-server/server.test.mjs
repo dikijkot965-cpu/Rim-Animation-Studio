@@ -312,6 +312,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_animate_path'));
   assert.ok(names.includes('studio_generate_character_cycle'));
   assert.equal(capabilityCatalog.featureFlags.proceduralCycles, true);
+  assert.equal(capabilityCatalog.featureFlags.renderTakeManagement, true);
   assert.equal(isReadOnlyTool('studio_animate_path'), false);
   assert.equal(isReadOnlyTool('studio_camera_follow'), false);
   assert.equal(isReadOnlyTool('studio_animate_transform'), false);
@@ -321,6 +322,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_create_scene_from_plan'));
   assert.ok(names.includes('studio_render_scene_svg'));
   assert.ok(names.includes('studio_render_scene_to_mp4'));
+  assert.ok(names.includes('studio_list_render_takes'));
+  assert.equal(isReadOnlyTool('studio_list_render_takes'), true);
   assert.ok(names.includes('render_job_download'));
   assert.ok(names.includes('render_queue_list'));
   assert.ok(names.includes('render_job_retry'));
@@ -1110,10 +1113,24 @@ test('MCP headless rigged character scene uploads bounded PNG frames and persist
   assert.equal(rendered.outputSha256, rendered.sha256);
   assert.equal(rendered.checksumAlgorithm, 'sha256');
   assert.equal(rendered.audioIncluded, true, 'headless MCP render must mux the project WAV audio');
-  assert.match(rendered.outputPath, /\.rim-renders\/headless\.rimanim\/scene-headless-mp4-f00002-f00002\.mp4$/);
+  assert.equal(rendered.takeNumber, 1);
+  assert.equal(rendered.takeId, 'take-0001');
+  assert.match(rendered.outputPath, /\.rim-renders\/headless\.rimanim\/scene-headless-mp4-take-0001-f00002-f00002\.mp4$/);
   const saved = await readFile(join(projectRoot, rendered.outputPath));
   assert.equal(saved.toString(), 'mcp-headless-mp4');
-  assert.equal((await readdir(workerRoot)).length, 1, 'successful MP4 downloads remove the completed Worker job');
+  const firstTakeList = await invoke('studio_list_render_takes', { name: 'headless.rimanim', sceneId: 'scene-headless-mp4' });
+  assert.equal(firstTakeList.takes.length, 1);
+  assert.equal(firstTakeList.takes[0].sha256, rendered.sha256);
+  assert.equal(firstTakeList.takes[0].audioIncluded, true);
+  const secondRender = await invoke('studio_render_scene_to_mp4', {
+    name: 'headless.rimanim', sceneId: 'scene-headless-mp4', fromFrame: 2, toFrame: 2, timeoutMs: 10000,
+  });
+  assert.equal(secondRender.takeNumber, 2);
+  assert.notEqual(secondRender.outputPath, rendered.outputPath, 're-rendering the same range must preserve the previous take');
+  const secondTakeList = await invoke('studio_list_render_takes', { name: 'headless.rimanim', sceneId: 'scene-headless-mp4' });
+  assert.equal(secondTakeList.takes.length, 2);
+  assert.equal(secondTakeList.takes[1].takeNumber, 2);
+  assert.equal((await readdir(workerRoot)).length, 1, 'successful MP4 downloads remove completed Worker jobs');
 });
 
 test('headless PNG renderer draws procedural skeleton characters and weighted mesh polygons', () => {
