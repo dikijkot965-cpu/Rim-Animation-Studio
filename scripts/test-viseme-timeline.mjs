@@ -9,6 +9,7 @@ test("phoneme classes cover bilabial, labiodental, vowel and tongue shapes", () 
   assert.equal(phonemeToViseme("i"), "wide");
   assert.equal(phonemeToViseme("u"), "round");
   assert.equal(phonemeToViseme("t"), "teeth");
+  assert.equal(phonemeToViseme("l"), "tongue");
 });
 
 test("phoneme IDs become stable one-based frame events with a final rest pose", () => {
