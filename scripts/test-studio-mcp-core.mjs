@@ -1189,7 +1189,7 @@ test('remote MCP scene quality review renders bounded samples and binds report t
   assert.equal(report.sceneRevision, saved.sha256);
   assert.deepEqual(report.sampleFrames, [1, 24]);
   assert.equal(report.frameCount, 2);
-  assert.equal(report.analysis, 'sampled-rendered-frames');
+  assert.equal(report.analysis, 'sampled-rendered-frames-and-animation-graph');
   await fail('studio_analyze_scene_quality', { name: 'review-pack.rimanim', sceneId: 'scene-1', sampleCount: 17 }, /sampleCount/);
   await fail('studio_analyze_scene_quality', { name: 'review-pack.rimanim', sceneId: 'missing-scene' }, /Scene not found/);
 });
