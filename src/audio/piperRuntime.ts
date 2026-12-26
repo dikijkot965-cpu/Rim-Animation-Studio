@@ -426,7 +426,7 @@ async function synthesizeRussianVoiceoverInternal(
 
 export function synthesizeRussianVoiceover(
   text: string,
-  options: { lengthScale?: number; voiceId?: RussianVoiceId; onProgress?: (message: string) => void } = {},
+  options: { lengthScale?: number; voiceId?: RussianVoiceId; fps?: number; onProgress?: (message: string) => void } = {},
 ): Promise<VoiceoverResult> {
   // The phonemizer instance has mutable stdout state. Serialize all access to it.
   return enqueueRuntimeOperation(() => synthesizeRussianVoiceoverInternal(text, options));
