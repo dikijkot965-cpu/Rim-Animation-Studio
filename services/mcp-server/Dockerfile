@@ -27,6 +27,7 @@ COPY --chown=node:node src/quality/continuityAnalyzer.mjs ./src/quality/continui
 COPY --chown=node:node src/quality/sceneReviewPack.mjs ./src/quality/sceneReviewPack.mjs
 COPY --chown=node:node src/quality/animationGraph.mjs ./src/quality/animationGraph.mjs
 COPY --chown=node:node src/audio/audioEffects.mjs ./src/audio/audioEffects.mjs
+COPY --chown=node:node src/audio/pcmWav.mjs ./src/audio/pcmWav.mjs
 COPY --chown=node:node src/audio/audioDspNode.mjs ./src/audio/audioDspNode.mjs
 COPY --chown=node:node src/audio/audioExportNode.mjs ./src/audio/audioExportNode.mjs
 COPY --chown=node:node services/mcp-server/server.mjs ./services/mcp-server/server.mjs
