@@ -105,8 +105,8 @@ test('OAuth scope map is a complete one-to-one classification of the remote MCP 
   const classifiedNames = Object.keys(MCP_TOOL_SCOPE_MAP).sort();
   assert.deepEqual(classifiedNames, toolNames);
   assert.equal(new Set(classifiedNames).size, classifiedNames.length);
-  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:read').length, 27);
-  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:write').length, MCP_TOOLS.length - 27 - 3);
+  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:read').length, 28);
+  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:write').length, MCP_TOOLS.length - 28 - 3);
   assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:render').length, 3);
   assert.equal(requiredScopeForTool('toString'), null);
   assert.equal(requiredScopeForTool('constructor'), null);
