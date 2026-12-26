@@ -88,7 +88,7 @@ function validProject() {
 }
 
 test('remote AI Director, QC repair and Motion Library stay aligned with editor implementations', async () => {
-  const [remoteDirector, localDirector, remoteRepair, localAnalyzer, remoteMotion, localMotion, remoteAnalyzer, remoteReviewPack, localReviewPack] = await Promise.all([
+  const [remoteDirector, localDirector, remoteRepair, localAnalyzer, remoteMotion, localMotion, remoteAnalyzer, remoteReviewPack, localReviewPack, remoteGraph, localGraph] = await Promise.all([
     readFile(new URL('../supabase/functions/studio-mcp/directorPlanner.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/production/directorPlanner.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../supabase/functions/studio-mcp/qualityRepair.mjs', import.meta.url), 'utf8'),
@@ -98,12 +98,15 @@ test('remote AI Director, QC repair and Motion Library stay aligned with editor 
     readFile(new URL('../supabase/functions/studio-mcp/continuityAnalyzer.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../supabase/functions/studio-mcp/sceneReviewPack.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/quality/sceneReviewPack.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../supabase/functions/studio-mcp/animationGraph.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/quality/animationGraph.mjs', import.meta.url), 'utf8'),
   ]);
   assert.equal(remoteDirector, localDirector);
   assert.equal(remoteRepair.trim(), localAnalyzer.slice(localAnalyzer.indexOf('export function planMinimalRepairs')).trim());
   assert.equal(remoteMotion, localMotion.replace("from '../core/projectSchema.mjs'", "from './projectSchema.mjs'"));
   assert.equal(remoteAnalyzer, localAnalyzer, 'remote continuity analyzer must stay byte-identical to the editor implementation');
   assert.equal(remoteReviewPack, localReviewPack, 'remote scene review pack must stay byte-identical to the local implementation');
+  assert.equal(remoteGraph, localGraph, 'remote animation graph analyzer must stay byte-identical to the local implementation');
 });
 
 test('remote Studio MCP schema stays byte-identical to the editor project schema', async () => {
