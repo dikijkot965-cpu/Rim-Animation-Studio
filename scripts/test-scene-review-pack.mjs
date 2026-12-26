@@ -12,7 +12,7 @@ function rgba(value, width = 8, height = 8) {
 
 test('builds a deterministic evenly spaced scene review with source revision and sample metadata', () => {
   const seen = [];
-  const scene = { id: 'scene-a', durationFrames: 100 };
+  const scene = { id: 'scene-a', durationFrames: 100, layers: [], characters: [] };
   const report = buildSceneReviewPack({ project: { settings: { fps: 24 }, characters: [] },
     scene, sceneRevision: 'a'.repeat(64), sampleCount: 5,
     renderFrame(frame) { seen.push(frame); return { width: 8, height: 8, rgba: rgba(frame * 2), objectCount: 3 }; },
@@ -28,15 +28,16 @@ test('builds a deterministic evenly spaced scene review with source revision and
 
 test('flags large temporal changes in sampled scene renders', () => {
   const report = buildSceneReviewPack({
-    scene: { id: 'scene-b', durationFrames: 12 }, sceneRevision: 'b'.repeat(64), sampleCount: 3,
+    project: { settings: { fps: 24 }, characters: [] },
+    scene: { id: 'scene-b', durationFrames: 12, layers: [], characters: [] }, sceneRevision: 'b'.repeat(64), sampleCount: 3,
     renderFrame(frame) { return { width: 8, height: 8, rgba: rgba(frame === 7 ? 250 : 10) }; },
   });
   assert.ok(report.findings.some(finding => finding.type === 'possible_flicker'));
 });
 
 test('rejects invalid sample counts, oversized frames and malformed renderer output', () => {
-  const scene = { id: 'scene-c', durationFrames: 20 };
-  const base = { scene, sceneRevision: 'c'.repeat(64), renderFrame: () => ({ width: 8, height: 8, rgba: rgba(0) }) };
+  const scene = { id: 'scene-c', durationFrames: 20, layers: [], characters: [] };
+  const base = { project: { settings: { fps: 24 }, characters: [] }, scene, sceneRevision: 'c'.repeat(64), renderFrame: () => ({ width: 8, height: 8, rgba: rgba(0) }) };
   assert.throws(() => buildSceneReviewPack({ ...base, sampleCount: 17 }), /2 to 16/);
   assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => ({ width: 2049, height: 1024, rgba: '' }) }), /2,097,152/);
   assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => ({ width: 8, height: 8, rgba: 'AA==' }) }), /canonical base64/);
