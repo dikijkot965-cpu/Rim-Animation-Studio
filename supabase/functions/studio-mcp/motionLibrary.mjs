@@ -166,6 +166,84 @@ export function applyMotionClipToProject(project, sceneId, instanceId, clipId, s
   if (poseTrack.length) instance.poseKeyframes = nextPose.sort((a, b) => a.frame - b.frame);
   return validateProject({ ...current, updatedAt: new Date().toISOString() });
 }
+
+/**
+ * Author a sampled pose transition from two named Character DNA poses.
+ * Frames are one-based; the inclusive segment ends at startFrame + durationFrames.
+ * Sampling uses the shortest angular path and clamps every sample to joint limits.
+ */
+export function animatePoseClipOnProject(project, sceneId, instanceId, options) {
+  const current = validateProject(project);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Pose clip options must be an object');
+  const { characterId, fromPoseName, toPoseName, startFrame, durationFrames } = options;
+  if (!Number.isInteger(startFrame) || startFrame < 1 || startFrame > 10800) throw new Error('Pose clip startFrame must be an integer from 1 to 10,800');
+  if (!Number.isInteger(durationFrames) || durationFrames < 1 || durationFrames > 10800) throw new Error('Pose clip durationFrames must be an integer from 1 to 10,800');
+  const endFrame = startFrame + durationFrames;
+  const scene = current.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  if (endFrame > scene.durationFrames) throw new Error('Pose clip end frame exceeds the target scene duration');
+  const instance = scene.characters.find(item => item.id === instanceId);
+  if (!instance) throw new Error('Character instance not found in the target scene');
+  if (instance.characterId !== characterId) throw new Error('Target instance does not use the requested Character DNA');
+  const character = current.characters.find(item => item.id === characterId);
+  if (!character?.skeleton?.bones?.length) throw new Error('Character DNA has no skeleton rig');
+  const findPose = name => {
+    if (typeof name !== 'string' || !name.trim()) throw new Error('Pose names must be non-empty strings');
+    return (character.poseLibrary ?? []).find(item => item.name.toLocaleLowerCase('en-US') === name.trim().toLocaleLowerCase('en-US'));
+  };
+  const from = findPose(fromPoseName), to = findPose(toPoseName);
+  if (!from) throw new Error('Source named pose not found: ' + fromPoseName);
+  if (!to) throw new Error('Destination named pose not found: ' + toPoseName);
+  const bones = character.skeleton.bones;
+  const byId = new Map(bones.map(bone => [bone.id, bone]));
+  const normalize = (record, label) => {
+    for (const id of Object.keys(record.pose ?? {})) if (!byId.has(id)) throw new Error(label + ' pose references unknown bone: ' + id);
+    return Object.fromEntries(bones.map(bone => {
+      const angle = record.pose?.[bone.id] ?? bone.rotation;
+      if (!Number.isFinite(angle) || angle < bone.minRotation || angle > bone.maxRotation) {
+        throw new Error(label + ' pose exceeds joint limits for bone: ' + bone.id);
+      }
+      return [bone.id, angle];
+    }));
+  };
+  const fromPose = normalize(from, 'Source'), toPose = normalize(to, 'Destination');
+  const easingMode = options.easing ?? 'linear';
+  if (!['linear','ease-in','ease-out','ease-in-out'].includes(easingMode)) throw new Error('Unsupported pose clip easing');
+  const sampleCount = options.sampleCount ?? Math.min(durationFrames, 24);
+  if (!Number.isInteger(sampleCount) || sampleCount < 1 || sampleCount > 999 || sampleCount > durationFrames) {
+    throw new Error('sampleCount must be an integer from 1 to min(durationFrames, 999)');
+  }
+  const existing = instance.poseKeyframes ?? [];
+  const inRange = key => key.frame >= startFrame && key.frame <= endFrame;
+  const collisions = existing.filter(inRange);
+  if (collisions.length && options.replaceExisting !== true) throw new Error('Character pose track already contains keyframes in the requested pose clip range; set replaceExisting=true to replace them');
+  const retained = existing.filter(key => !inRange(key));
+  if (retained.length + sampleCount + 1 > 1000) throw new Error('Pose clip would exceed the 1,000-keyframe limit');
+  const easeProgress = value => {
+    if (easingMode === 'ease-in') return value * value;
+    if (easingMode === 'ease-out') return 1 - (1 - value) * (1 - value);
+    if (easingMode === 'ease-in-out') return value < .5 ? 2 * value * value : 1 - ((-2 * value + 2) ** 2) / 2;
+    return value;
+  };
+  const keyframes = [];
+  for (let index = 0; index <= sampleCount; index += 1) {
+    const linear = index / sampleCount, t = easeProgress(linear);
+    const frame = startFrame + Math.round(linear * durationFrames);
+    const pose = {};
+    for (const bone of bones) {
+      const a = fromPose[bone.id], b = toPose[bone.id];
+      const delta = ((b - a + 540) % 360) - 180;
+      pose[bone.id] = Math.max(bone.minRotation, Math.min(bone.maxRotation, a + delta * t));
+    }
+    keyframes.push({ id: createId(), frame, pose, ...(index < sampleCount ? { easing: 'linear' } : {}) });
+  }
+  if (new Set(keyframes.map(key => key.frame)).size !== keyframes.length) throw new Error('Pose clip sampling produced duplicate frame positions');
+  instance.poseKeyframes = [...retained, ...keyframes].sort((a,b) => a.frame - b.frame);
+  const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
+  return { project: updated, sceneId, instanceId, characterId, fromPoseName: from.name, toPoseName: to.name,
+    startFrame, endFrame, durationFrames, easing: easingMode, sampleCount, keyframes, replacedKeyframes: collisions.length };
+}
+
 /**
  * Create a deterministic two-key transform block for one character instance.
  * Frames are one-based; durationFrames is the distance from the start key to
