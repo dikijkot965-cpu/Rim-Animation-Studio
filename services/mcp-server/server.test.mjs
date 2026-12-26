@@ -1089,6 +1089,7 @@ test('MCP headless rigged character scene uploads bounded PNG frames and persist
     scenes: [{
       id: 'scene-headless-mp4', name: 'Headless MP4 Scene', durationFrames: 2, background: '#ffffff',
       audioClips: [{ id: 'voice-clip', assetId: 'voice-wav', startFrame: 1, durationFrames: 2, gain: 1 }],
+      assetIds: ['voice-wav'],
       characters: [{ id: 'actor-instance', characterId: 'mp4-character', name: 'Headless actor', keyframes: [
         { id: 'actor-k1', frame: 1, x: 16, y: 52, rotation: 0, scaleX: 1, scaleY: 1 },
       ] }],
