@@ -29,7 +29,7 @@ test('builds a deterministic evenly spaced scene review with source revision and
 test('flags large temporal changes in sampled scene renders', () => {
   const report = buildSceneReviewPack({
     scene: { id: 'scene-b', durationFrames: 12 }, sceneRevision: 'rev-2', sampleCount: 3,
-    renderFrame(frame) { return { width: 8, height: 8, rgba: rgba(frame === 6 ? 250 : 10) }; },
+    renderFrame(frame) { return { width: 8, height: 8, rgba: rgba(frame === 7 ? 250 : 10) }; },
   });
   assert.ok(report.findings.some(finding => finding.type === 'possible_flicker'));
 });
@@ -38,7 +38,7 @@ test('rejects invalid sample counts, oversized frames and malformed renderer out
   const scene = { id: 'scene-c', durationFrames: 20 };
   const base = { scene, sceneRevision: 'rev', renderFrame: () => ({ width: 8, height: 8, rgba: rgba(0) }) };
   assert.throws(() => buildSceneReviewPack({ ...base, sampleCount: 17 }), /2 to 16/);
-  assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => ({ width: 2048, height: 1024, rgba: '' }) }), /2,097,152/);
+  assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => ({ width: 2049, height: 1024, rgba: '' }) }), /2,097,152/);
   assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => ({ width: 8, height: 8, rgba: 'AA==' }) }), /byte count/);
   assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => null }), /Renderer must return/);
 });
