@@ -74,7 +74,7 @@ function capabilityFlags(registry) {
     characterRigReadback: has('studio_read_character_rig'),
     characterPoseLibrary: has('studio_read_character_pose_library', 'studio_manage_character_pose_library'),
     namedBonePoseAuthoring: has('studio_set_character_pose_by_name'),
-    lipSyncAuthoring: has('studio_set_character_mouth_keyframes'),
+    mouthKeyframeAuthoring: has('studio_set_character_mouth_keyframes'),
     characterTimelineReadback: has('studio_read_character_timeline'),
     layerTimelineReadback: has('studio_read_layer_timeline'),
     layerTimelineBatchEditing: has('studio_batch_edit_layer_timeline'),
