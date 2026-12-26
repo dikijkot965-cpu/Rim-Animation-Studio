@@ -110,7 +110,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 93);
+  assert.equal(MCP_TOOLS.length, 94);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
@@ -149,6 +149,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.layerTimelineBatchEditing, true);
   assert.equal(catalog.featureFlags.motionLibrary, true);
   assert.equal(catalog.featureFlags.pathAnimation, true);
+   assert.equal(catalog.featureFlags.cameraShots, true);
   assert.equal(catalog.featureFlags.rasterCelAuthoring, true);
   assert.equal(catalog.featureFlags.renderJobs, true);
   assert.equal(catalog.featureFlags.sceneDiff, true);
@@ -167,6 +168,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_animate_transform'));
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_animate_path'));
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_follow'));
+   assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_shot'));
   assert.ok(catalog.featureDomains.includes('motion-library'));
   assert.ok(catalog.featureDomains.includes('frame-exposure'));
   assert.ok(catalog.featureDomains.includes('character-rig'));
@@ -834,6 +836,13 @@ test('remote MCP creates a revision-guarded camera-follow track from character m
   assert.equal(followed.keyframes.length, 2); assert.equal(followed.keyframes[0].frame, 10); assert.equal(followed.keyframes[1].frame, 22); assert.equal(followed.keyframes[0].zoom, 1.4);
   await fail('studio_camera_follow', { ...args, expectedSha256: followed.sha256 }, /already contains keyframes/);
   const replaced = await call('studio_camera_follow', { ...args, expectedSha256: followed.sha256, replaceExisting: true }); assert.equal(replaced.replacedKeyframes, 2);
+  const shotTool = MCP_TOOLS.find(item => item.name === 'studio_camera_shot'); assert.ok(shotTool);
+  const shotArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: replaced.sha256, startFrame: 10, endFrame: 22, targetInstanceIds: ['instance-1'], shotType: 'close', subjectRadius: 40, padding: 0.2, replaceExisting: true };
+  assert.doesNotThrow(() => validateArgs(shotTool, shotArgs));
+  const shot = await call('studio_camera_shot', shotArgs);
+  assert.equal(shot.shotType, 'close'); assert.equal(shot.keyframes.length, 2); assert.equal(shot.startFraming.targetCount, 1);
+  assert.ok(shot.endFraming.x > shot.startFraming.x, 'camera shot tracks the subject across the range');
+  await fail('studio_camera_shot', { ...shotArgs, expectedSha256: shot.sha256, replaceExisting: false }, /already contains keyframes/);
   const read = await call('studio_read_project', { name: 'camera.rimanim' }); assert.deepEqual(read.project.scenes[0].camera.keyframes.map(key => key.frame), [10, 22]);
 });
 
