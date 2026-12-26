@@ -11,6 +11,7 @@ RIM Studio Audio Studio is a local, non-destructive audio workflow integrated wi
 - **Audio import:** supported browser-decodable audio files are decoded and normalized to project WAV assets.
 - **Waveform overview:** PCM WAV metadata is parsed by RIFF chunks; peak envelopes include all supported channels. Invalid metadata does not crash the panel.
 - **Non-destructive clip editing:** timeline placement, source in-point, duration, split, duplicate, remove, gain, stereo pan, mute and linear fade-in/fade-out.
+- **Clip-linked lip-sync:** generated mouth keyframes carry their owning audio clip ID. Moving, source-trimming, shortening, splitting, duplicating or deleting a voiceover keeps its generated mouth track synchronized; manual and MCP-authored keys remain unlinked and are not moved implicitly.
 - **Mixer buses:** up to 16 named tracks with gain, pan, mute, solo and clip routing.
 - **Track automation:** frame-based gain and pan keyframes with linear interpolation, visual curves and playhead-aware scheduling.
 - **Track effects rack:** three-band EQ (low shelf, parametric mid and high shelf), compressor, feedback delay and algorithmic stereo reverb. Effects are normalized and applied to the routed track bus in offline mixdown.
