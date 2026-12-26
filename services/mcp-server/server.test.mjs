@@ -43,7 +43,7 @@ test('all project-writing MCP tools use per-project optimistic-concurrency seria
     'studio_fill_raster_cel', 'studio_delete_raster_cel',
     'studio_upsert_object_keyframe', 'studio_upsert_character_pose_keyframe',
     'studio_upsert_character_transform_keyframe', 'studio_animate_transform', 'studio_animate_path',
-    'studio_camera_follow', 'studio_create_scene_from_plan',
+    'studio_camera_follow', 'studio_camera_shot', 'studio_create_scene_from_plan',
     'studio_save_motion_clip', 'studio_apply_motion_clip',
     'studio_delete_motion_clip', 'studio_restore_project_revision',
     'studio_set_character_reference_asset', 'studio_batch_edit_character_timeline',
@@ -166,7 +166,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 82, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 83, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
@@ -267,6 +267,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_upsert_character_transform_keyframe'));
   assert.ok(names.includes('studio_animate_transform'));
   assert.ok(names.includes('studio_camera_follow'));
+  assert.ok(names.includes('studio_camera_shot'));
+  assert.equal(isReadOnlyTool('studio_camera_shot'), false);
   assert.ok(names.includes('studio_animate_path'));
   assert.equal(isReadOnlyTool('studio_animate_path'), false);
   assert.equal(isReadOnlyTool('studio_camera_follow'), false);
@@ -768,6 +770,22 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   });
   assert.ok(followedCamera.keyframes.length >= 2);
   assert.equal(followedCamera.keyframes[0].zoom, 1.2);
+  const shot = value('studio_camera_shot', {
+    name: 'character.rimanim', sceneId: 'scene-character', expectedSha256: followedCamera.sha256,
+    startFrame: 1, endFrame: 28, targetInstanceIds: ['instance-kot', added.instance.id], shotType: 'close',
+    subjectRadius: 60, padding: 0.2, replaceExisting: true,
+  });
+  assert.equal(shot.shotType, 'close');
+  assert.equal(shot.keyframes.length, 2);
+  assert.equal(shot.startFraming.targetCount, 2);
+  assert.ok(shot.startFraming.x > 200 && shot.startFraming.x < 450, 'two-shot centers both characters');
+  assert.ok(shot.keyframes[0].zoom <= 1.6, 'close shot never exceeds its preset maximum zoom');
+  const shotCollision = invoke('studio_camera_shot', {
+    name: 'character.rimanim', sceneId: 'scene-character', expectedSha256: shot.sha256,
+    startFrame: 1, endFrame: 28, targetInstanceIds: ['instance-kot'], shotType: 'medium',
+  });
+  assert.equal(shotCollision.isError, true);
+  assert.match(shotCollision.content[0].text, /already contains keyframes/);
   read = value('studio_read_project', { name: 'character.rimanim' });
   assert.equal(read.project.characters[0].name, 'Кот — revised');
   assert.equal(read.project.characters[0].locked, true);

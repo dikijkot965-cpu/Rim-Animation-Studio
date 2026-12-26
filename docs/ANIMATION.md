@@ -145,3 +145,7 @@ The character inspector exposes layer creation, rename, reorder, enable/disable,
 ## Deterministic path animation
 
 The MCP tool `studio_animate_path` generates a bounded character transform track from 2–128 absolute scene-space control points. It samples a Catmull–Rom path into unique one-based frame keys, optionally aligns character rotation to the path tangent, supports fixed rotation/scale and easing, and rejects frame collisions unless replacement is explicit. Sampling is capped at 1,000 total track keys and cannot exceed the scene duration. The same mutation is available to local and remote MCP; `npm run test:path-animation` covers endpoints, tangent orientation, collision guards and immutability.
+
+## Cinematic camera shots
+
+`studio_camera_shot` creates a bounded camera shot for one to eight animated character instances. The `wide`, `medium`, `close`, and `insert` presets set a maximum framing zoom; the solver samples each subject's transform at both shot boundaries, computes a padded group bounding box, and fits the full group inside the scene dimensions. `subjectRadius` is the framing radius around each character origin (default 80 scene units). It writes two camera keys, preserves all keys outside the range, and rejects collisions unless `replaceExisting=true`. Local and remote MCP use the same deterministic implementation.
