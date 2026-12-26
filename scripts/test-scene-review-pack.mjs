@@ -35,6 +35,31 @@ test('flags large temporal changes in sampled scene renders', () => {
   assert.ok(report.findings.some(finding => finding.type === 'possible_flicker'));
 });
 
+test('merges authored pose joint-limit violations into the scored revision-bound review report', () => {
+  const project = {
+    settings: { fps: 24 },
+    characters: [{ id: 'hero', name: 'Hero', skeleton: { bones: [
+      { id: 'arm', name: 'Arm', minRotation: -30, maxRotation: 30 },
+    ] } }],
+  };
+  const scene = {
+    id: 'scene-pose', durationFrames: 24, layers: [],
+    characters: [{ id: 'hero-instance', characterId: 'hero', keyframes: [], poseKeyframes: [
+      { id: 'pose-key', frame: 12, pose: { arm: 52 } },
+    ] }],
+  };
+  const report = buildSceneReviewPack({
+    project, scene, sceneRevision: 'd'.repeat(64), sampleCount: 2,
+    renderFrame: () => ({ width: 8, height: 8, rgba: rgba(90) }),
+  });
+  const finding = report.findings.find(item => item.type === 'pose_joint_limit_violation');
+  assert.equal(finding.frame, 12);
+  assert.equal(finding.boneId, 'arm');
+  assert.equal(finding.value, 52);
+  assert.equal(report.summary.high, 1);
+  assert.ok(report.score < 100);
+});
+
 test('rejects invalid sample counts, oversized frames and malformed renderer output', () => {
   const scene = { id: 'scene-c', durationFrames: 20, layers: [], characters: [] };
   const base = { project: { settings: { fps: 24 }, characters: [] }, scene, sceneRevision: 'c'.repeat(64), renderFrame: () => ({ width: 8, height: 8, rgba: rgba(0) }) };
