@@ -110,13 +110,15 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 100);
+  assert.equal(MCP_TOOLS.length, 101);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_rig'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_manage_character_pose_library'));
+  const mouthKeyframeTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_character_mouth_keyframes');
+  assert.ok(mouthKeyframeTool && mouthKeyframeTool.inputSchema.properties.keyframes.maxItems===1000);
   const rigConstraintTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_rig_constraints');
   assert.ok(rigConstraintTool && rigConstraintTool.inputSchema.properties.constraints.maxItems===128);
   const poseClipTool = MCP_TOOLS.find(tool => tool.name === 'studio_animate_pose_clip');
@@ -225,7 +227,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 100);
+  assert.equal(listed.result.tools.length, 101);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
@@ -486,6 +488,9 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   saved=await call('studio_set_rig_constraints',{name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,constraints:[{id:'gaze-1',type:'look-at',boneId:'lower',target:{x:50,y:20},weight:.75,startFrame:1,endFrame:24}]});
   assert.equal(saved.constraintCount,1);
   assert.equal(saved.constraints[0].type,'look-at');
+  saved=await call('studio_set_character_mouth_keyframes',{name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,keyframes:[{id:'mouth-1',frame:1,viseme:'closed'},{id:'mouth-2',frame:12,viseme:'open'},{id:'mouth-3',frame:24,viseme:'rest'}]});
+  assert.equal(saved.mouthKeyCount,3);
+  assert.deepEqual(saved.mouthKeyframes.map(key=>key.frame),[1,12,24]);
   const rig = await call('studio_read_character_rig', { name: 'episode.rimanim', characterId: character.id });
   assert.equal(rig.rootBoneId, 'root');
   assert.equal(rig.bones[0].name, 'Root');
