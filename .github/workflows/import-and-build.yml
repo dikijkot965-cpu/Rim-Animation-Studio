@@ -101,6 +101,7 @@ jobs:
           docker run --rm --volume "$PWD/scripts/test-project-mp4-audio.mjs:/app/test-project-mp4-audio.mjs:ro" --volume "$PWD/fixtures/first-test-cartoon.rimanim:/tmp/first-test-cartoon.rimanim:ro" rim-render-worker-distributed:ci node /app/test-project-mp4-audio.mjs
 
       - name: Exercise the containerized MCP endpoint and real FFmpeg render
+        id: render
         run: |
           set -euo pipefail
           ENV_FILE="${RUNNER_TEMP}/rim-mcp-smoke.env"
@@ -113,6 +114,7 @@ jobs:
           . "$ENV_FILE"
           set +a
           node --input-type=module <<'NODE'
+          import { readFile, appendFile } from 'node:fs/promises';
           const base = 'http://127.0.0.1:8789';
           const token = process.env.RIM_MCP_TOKEN;
           const origin = 'https://studio.example';
@@ -161,7 +163,6 @@ jobs:
           for (const name of ['studio_task_create','studio_task_status','distributed_render_enqueue','distributed_render_status','distributed_render_cancel']) {
             if (!listed.tools.some(tool => tool.name === name)) throw new Error('Expected production orchestration MCP tool was not advertised: ' + name);
           }
-          import { readFile } from 'node:fs/promises';
           const project = JSON.parse(await readFile('fixtures/first-test-cartoon.rimanim', 'utf8'));
           const written = await invoke(3, 'studio_write_project', { name: 'first-test-cartoon.rimanim', content: JSON.stringify(project) });
           const read = await invoke(4, 'studio_read_project', { name: 'first-test-cartoon.rimanim' });
@@ -171,11 +172,12 @@ jobs:
           const rendered = await invoke(6, 'studio_render_scene_to_mp4', {
             name: 'first-test-cartoon.rimanim', sceneId: 'first-test-scene', timeoutMs: 300000,
           });
-          if (!rendered.bytes || rendered.bytes <= 0) throw new Error('MCP render did not produce a non-empty MP4');
-          console.log('PASS: remote MCP loaded the 5-second 640×360 / 24 FPS first cartoon fixture, reached the Worker and rendered a real FFmpeg MP4 (' + rendered.bytes + ' bytes)');
+          if (!rendered.bytes || rendered.bytes <= 0 || !rendered.outputPath || !rendered.takeId) throw new Error('MCP render did not produce a versioned MP4 take');
+          await appendFile(process.env.GITHUB_OUTPUT, 'output_path=' + rendered.outputPath + '\n');
+          console.log('PASS: remote MCP loaded the 5-second 640×360 / 24 FPS first cartoon fixture, reached the Worker and rendered versioned take ' + rendered.takeId + ' (' + rendered.bytes + ' bytes)');
           NODE
           mkdir -p release
-          docker compose -f compose.mcp.yml --env-file "$ENV_FILE" cp mcp-server:/var/lib/rim-mcp/projects/.rim-renders/first-test-cartoon.rimanim/first-test-scene.mp4 release/RIM-First-Test-Cartoon.mp4
+          docker compose -f compose.mcp.yml --env-file "$ENV_FILE" cp "mcp-server:/var/lib/rim-mcp/projects/${{ steps.render.outputs.output_path }}" release/RIM-First-Test-Cartoon.mp4
 
       - name: Upload first test cartoon MP4
         uses: actions/upload-artifact@v4
