@@ -1,18 +1,14 @@
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 const MAX_WAV_BYTES = 2 * 1024 * 1024;
 function fourCC(bytes, offset) { return String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]); }
-/** Decode a bounded canonical-base64 RIFF/WAVE PCM16 payload, including padded ancillary chunks. */
-export function parsePcm16WavBase64(base64) {
-  if (typeof base64 !== 'string' || !BASE64.test(base64) || base64.length % 4 !== 0) throw new TypeError('WAV payload must be canonical base64');
-  let binary;
-  try { binary = atob(base64); } catch { throw new TypeError('WAV payload must be canonical base64'); }
-  if (binary.length < 44 || binary.length > MAX_WAV_BYTES) throw new RangeError('WAV must be between 44 bytes and 2 MiB');
-  if (btoa(binary) !== base64) throw new TypeError('WAV payload must use canonical base64 padding');
-  const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+/** Validate PCM16 WAV bytes without assuming a 44-byte header or mono layout. */
+export function parsePcm16WavBytes(input) {
+  if (!(input instanceof Uint8Array)) throw new TypeError('WAV bytes must be a Uint8Array');
+  if (input.byteLength < 44 || input.byteLength > MAX_WAV_BYTES) throw new RangeError('WAV must be between 44 bytes and 2 MiB');
+  const bytes = input, view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (fourCC(bytes, 0) !== 'RIFF' || fourCC(bytes, 8) !== 'WAVE') throw new TypeError('Audio payload is not a RIFF/WAVE file');
   const riffEnd = view.getUint32(4, true) + 8;
-  if (riffEnd !== bytes.length || riffEnd < 12) throw new TypeError('WAV RIFF length does not match the payload');
+  if (riffEnd !== bytes.byteLength || riffEnd < 12) throw new TypeError('WAV RIFF length does not match the payload');
   let format = null, data = null, offset = 12;
   while (offset < riffEnd) {
     if (offset + 8 > riffEnd) throw new TypeError('WAV contains a truncated RIFF chunk header');
@@ -36,4 +32,13 @@ export function parsePcm16WavBase64(base64) {
     throw new TypeError('Expected PCM16 mono/stereo WAV, 8–96 kHz, with consistent block alignment');
   }
   return { bytes, view, dataOffset:data.dataOffset, dataBytes:data.dataBytes, channels, sampleRate, bitsPerSample, blockAlign, durationSeconds:data.dataBytes/byteRate };
+}
+/** Decode canonical base64 and apply the same RIFF/PCM validation as byte imports. */
+export function parsePcm16WavBase64(base64) {
+  if (typeof base64 !== 'string' || !BASE64.test(base64) || base64.length % 4 !== 0) throw new TypeError('WAV payload must be canonical base64');
+  let binary;
+  try { binary = atob(base64); } catch { throw new TypeError('WAV payload must be canonical base64'); }
+  if (binary.length < 44 || binary.length > MAX_WAV_BYTES) throw new RangeError('WAV must be between 44 bytes and 2 MiB');
+  if (btoa(binary) !== base64) throw new TypeError('WAV payload must use canonical base64 padding');
+  return parsePcm16WavBytes(Uint8Array.from(binary, character => character.charCodeAt(0)));
 }
