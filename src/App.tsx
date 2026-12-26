@@ -171,7 +171,7 @@ export default function App(){
   if(startFrame+durationFrames-1>10800)throw new Error('Аудиоклип выходит за максимальную длительность сцены 10 800 кадров');
   const digest=await crypto.subtle.digest('SHA-256',bytes);let binary='';for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
   const sha256=Array.from(new Uint8Array(digest)).map(value=>value.toString(16).padStart(2,'0')).join(''),id=uid(),clipId=uid();
-  const asset={id,name:'voiceover-'+new Date().toISOString().replace(/[:.]/g,'-')+'.wav',category:'audio' as const,mimeType:'audio/wav' as const,extension:'wav' as const,bytes:bytes.length,sha256,dataBase64:btoa(binary),description:(voiceId?voiceId+': ':'')+text.slice(0,1900),tags:['voiceover','piper','ru',...(voiceId?[voiceId]:[])],createdAt:new Date().toISOString()};
+  const asset={id,name:'voiceover-'+new Date().toISOString().replace(/[:.]/g,'-')+'.wav',category:'audio' as const,mimeType:'audio/wav' as const,extension:'wav' as const,bytes:bytes.length,sha256,dataBase64:btoa(binary),description:(voiceId?voiceId+': ':'')+text.slice(0,1900),tags:['voiceover',...(voiceId?['piper','ru',voiceId]:['imported'])],createdAt:new Date().toISOString()};
   const absoluteVisemes=visemeKeyframes.map(key=>({id:uid(),frame:startFrame+key.frame-1,viseme:key.viseme,audioClipId:clipId})).filter(key=>key.frame<=10800);
   const rawMouthEndFrame=absoluteVisemes.length?Math.max(...absoluteVisemes.map(key=>key.frame)):startFrame+durationFrames-1;
   const lipSyncTarget=selectedCharacter?.skeleton?target.characters.find(character=>character.id===selectedSceneCharacter?.id)??null:null;
