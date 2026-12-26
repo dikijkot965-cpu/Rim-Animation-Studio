@@ -171,6 +171,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
   assert.ok(names.includes('studio_animate_pose_clip'), 'local MCP must expose named-pose clip authoring');
+  assert.equal(isProjectMutationTool('studio_animate_pose_clip'), true, 'pose clips must use the serialized project mutation queue');
   assert.ok(names.includes('studio_register_asset'));
   assert.ok(names.includes('studio_list_assets'));
   assert.ok(names.includes('studio_read_asset'));
