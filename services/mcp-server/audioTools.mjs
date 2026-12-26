@@ -168,8 +168,7 @@ export function estimateVisemes(words, regions, duration, fps, start) {
   }
   return out.slice(0, 1000);
 }
- const out=[];for(const e of events.sort((a,b)=>a.frame-b.frame)){const p=out.at(-1);if(p&&p.frame===e.frame)out[out.length-1]=e;else if(!p||p.viseme!==e.viseme)out.push(e)}return out;
-}
+
 
 function requireScene(project, sceneId) {
   const scene = project.scenes.find(item => item.id === sceneId);
