@@ -699,7 +699,7 @@ async function callToolUnlocked(name, args = {}) {
   }
   switch (name) {
     case 'studio_capabilities':
-      return { server: 'RIM Studio Local MCP', transport: 'stdio-or-streamable-http', registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION), toolCount: tools.length, tools: tools.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(tools), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','distributed-rendering'] };
+      return { server: 'RIM Studio Local MCP', transport: 'stdio-or-streamable-http', registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION), toolCount: tools.length, tools: tools.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(tools), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','distributed-rendering','audio-mixer','lip-sync'] };
     case 'studio_list_projects':
       return await projectFiles();
     case 'studio_list_assets': {
