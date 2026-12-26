@@ -1556,6 +1556,7 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_animate_transform',
   'studio_animate_path',
   'studio_camera_shot',
+  'studio_camera_move',
   'studio_camera_follow',
   'studio_create_scene_from_plan',
   'studio_save_motion_clip',
