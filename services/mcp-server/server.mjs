@@ -23,6 +23,7 @@ import { getMcpRegistryVersion } from '../../src/core/mcpRegistryVersion.mjs';
 import { diffSceneFrames } from '../../src/animation/sceneDiff.mjs';
 import { buildRigReadback } from './rigReadback.mjs';
 import { manageCharacterPoseLibrary, readCharacterPoseLibrary } from '../../src/animation/poseLibrary.mjs';
+import { AUDIO_MCP_TOOLS, dispatchAudioTool } from './audioTools.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
 const SERVER_VERSION = '0.2.0';
@@ -594,6 +595,7 @@ const tools = [
   { name: 'distributed_render_status', description: 'Read the durable status, attempts, progress and result of a distributed render job.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'distributed_render_cancel', description: 'Cancel a queued or running distributed render; the worker lease is invalidated and the worker stops at its next cancellation check.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
 ];
+tools.push(...AUDIO_MCP_TOOLS);
 
 const READ_ONLY_TOOLS = new Set([
   'studio_capabilities',
@@ -608,6 +610,9 @@ const READ_ONLY_TOOLS = new Set([
   'studio_render_scene_svg',
   'studio_list_assets',
   'studio_read_asset',
+  'studio_audio_voiceover_status',
+  'studio_audio_read_lipsync',
+  'studio_audio_read_timeline',
   'studio_read_raster_cel',
   'studio_render_frame_readback',
   'studio_get_frame',
@@ -673,6 +678,22 @@ async function callToolUnlocked(name, args = {}) {
   const definition = tools.find(tool => tool.name === name);
   if (!definition) throw new Error('Unknown tool: ' + name);
   validateToolInput(args, definition.inputSchema);
+  if (name.startsWith('studio_audio_')) {
+    const currentProject = async (_client, _userId, projectName) => {
+      const path = safeProjectPath(projectName);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const bytes = await readFile(path);
+      return { project: validateProject(JSON.parse(bytes.toString('utf8'))), revision: { sha256: digest(bytes) } };
+    };
+    const mutateProject = async (_client, _userId, toolArgs, mutate) => {
+      const { path, bytes, project } = await readProjectForMutation(toolArgs.name, toolArgs.expectedSha256);
+      const result = await mutate(project);
+      const saved = await commitProjectMutation(toolArgs.name, bytes, path, validateProject(project));
+      return { ...saved, ...(result ?? {}) };
+    };
+    return dispatchAudioTool(null, null, name, args, { currentProject, mutateProject });
+  }
   switch (name) {
     case 'studio_capabilities':
       return { server: 'RIM Studio Local MCP', transport: 'stdio-or-streamable-http', registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION), toolCount: tools.length, tools: tools.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(tools), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','distributed-rendering'] };
@@ -1624,6 +1645,16 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_batch_edit_layer_timeline',
   'studio_set_character_pose_by_name',
   'studio_set_character_mouth_keyframes',
+  'studio_audio_set_lipsync',
+  'studio_audio_align_lipsync_from_transcript',
+  'studio_audio_create_track',
+  'studio_audio_update_track',
+  'studio_audio_delete_track',
+  'studio_audio_create_clip',
+  'studio_audio_update_clip',
+  'studio_audio_delete_clip',
+  'studio_audio_batch_update_clips',
+  'studio_audio_attach_voiceover',
   'studio_manage_character_pose_library',
   'studio_update_character_mesh',
   'studio_upsert_animation_layer',
