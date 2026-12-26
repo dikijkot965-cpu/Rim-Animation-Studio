@@ -65,8 +65,14 @@ export function buildSceneReviewPack({ project, scene, sceneId = scene?.id, scen
     maxPixels: MAX_PIXELS,
     sampleStride: 4,
   });
+  const findings = [...report.findings, ...animationGraph.findings];
+  const score = Math.max(0, Math.min(100, 100 - findings.reduce((sum, finding) => sum + ({ high: 18, medium: 9, low: 3, info: 0 }[finding.severity] ?? 0), 0)));
+  const grade = score >= 90 ? 'excellent' : score >= 75 ? 'review' : score >= 55 ? 'poor' : 'critical';
   return {
     ...report,
+    score, grade,
+    summary: { ...report.summary, findings: findings.length, high: findings.filter(item => item.severity === 'high').length, medium: findings.filter(item => item.severity === 'medium').length },
+    findings,
     sceneId,
     sceneRevision,
     sampleFrames: framesToRender,
