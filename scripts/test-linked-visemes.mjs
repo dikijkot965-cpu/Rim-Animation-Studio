@@ -70,3 +70,11 @@ test('split and trim do not create duplicate frames over manual mouth keys', () 
   assert.ok(!trimmed.some(key => key.id === 'unused-reset'));
   assert.equal(new Set(trimmed.map(key => key.frame)).size, trimmed.length);
 });
+
+test('source trimming preserves manual keys when shifted generated keys collide', () => {
+  const withManual = [...keys, { id: 'manual-at-12', frame: 12, viseme: 'wide' }];
+  const trimmed = trimLinkedVisemes(withManual, 'clip-a', 10, 20, () => 'unused');
+  assert.ok(!trimmed.some(key => key.id === 'b'));
+  assert.equal(trimmed.find(key => key.id === 'manual-at-12').viseme, 'wide');
+  assert.equal(new Set(trimmed.map(key => key.frame)).size, trimmed.length);
+});
