@@ -38,7 +38,7 @@ Unsupported or malformed WAV metadata does not crash the voiceover panel; the pa
 
 ## Existing audio editor integration
 
-Generated WAV files become project assets and scene clips. The surrounding audio editor provides non-destructive source trimming, clip gain/pan/mute/fades, timeline split/duplicate/remove, up to 16 mixer buses, track gain/pan automation, isolated bus Stem WAV export, scene WAV mixdown and audio inclusion in video export.
+Generated WAV files become project assets and scene clips. The surrounding audio editor provides non-destructive source trimming, clip gain/pan/mute/fades, timeline split/duplicate/remove, up to 16 mixer buses, track gain/pan automation, isolated bus Stem WAV export, scene WAV mixdown and audio inclusion in video export. Generated viseme keys are linked to their originating clip so timeline moves, trims, splits, duplication and deletion keep mouth animation synchronized; manually authored keys remain independent.
 
 ## Track effects rack
 
