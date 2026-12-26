@@ -37,4 +37,6 @@ test('MCP production image copies every shared runtime module imported by server
   for (const relativePath of imports) {
     assert.ok(copyLines.some(line => line.includes('src/' + relativePath) && line.endsWith('./src/' + relativePath)), 'Dockerfile must copy imported module: ' + relativePath);
   }
+  assert.match(server, /from ['"]\.\/rigReadback\.mjs['"]/);
+  assert.ok(copyLines.some(line => line.endsWith('src/animation/rigReadback.mjs ./services/mcp-server/rigReadback.mjs')), 'Docker image must copy rig readback beside the local MCP entrypoint');
 });
