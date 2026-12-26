@@ -82,6 +82,7 @@ const READ_TOOLS = new Set([
   'studio_validate_video_export',
   'studio_read_character',
   'studio_read_character_rig',
+  'studio_read_character_pose_library',
   'studio_read_character_timeline',
   'studio_evaluate_character_pose',
   'studio_read_character_mesh',
