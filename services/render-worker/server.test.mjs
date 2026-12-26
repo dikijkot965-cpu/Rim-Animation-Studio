@@ -160,7 +160,7 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
   assert.equal(jobStatus.outputSha256.length, 64);
   assert.equal(jobStatus.checksumAlgorithm, 'sha256');
   assert.equal(jobStatus.audioIncluded, false);
-  assert.equal(jobStatus.downloadUrl, `/v1/jobs/${job.id}/output');
+  assert.equal(jobStatus.downloadUrl, '/v1/jobs/' + job.id + '/output');
   const output = await fetch(`${base}/v1/jobs/${job.id}/output`, { headers: auth });
   assert.equal(output.status, 200);
   assert.equal(output.headers.get('x-rim-output-sha256'), jobStatus.outputSha256);
@@ -211,65 +211,7 @@ test('uploads a validated WAV mix and requires it before MP4 encoding', async (t
   assert.equal(status.status, 'complete');
   assert.equal(status.audioIncluded, true, 'completed audio renders expose the actual muxed-audio state');
   assert.equal(status.checksumAlgorithm, 'sha256');
-  assert.match(status.downloadUrl, new RegExp('^/v1/jobs/' + id + '/output
-
-test('reserves input and output capacity before accepting a job', async (t) => {
-  const rootDir = await mkdtemp(join(tmpdir(), 'rim-render-quota-'));
-  const token = 'quota-test-token-that-is-long-enough-123456';
-  const server = createRenderWorkerServer({
-    token, rootDir, ffmpegPath: '/missing-ffmpeg',
-    limits: { maxJobBytes: 600, maxOutputBytes: 500, maxTotalBytes: 1000 },
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  t.after(async () => {
-    await new Promise((resolve) => server.close(resolve));
-    await rm(rootDir, { recursive: true, force: true });
-  });
-  const response = await fetch(`http://127.0.0.1:${address.port}/v1/jobs`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }),
-  });
-  assert.equal(response.status, 507);
-});
-
-
-test('serializes job deletion against concurrent frame uploads', async (t) => {
-  const rootDir = await mkdtemp(join(tmpdir(), 'rim-render-delete-race-'));
-  const token = 'delete-race-token-that-is-long-enough-12345';
-  const server = createRenderWorkerServer({ token, rootDir });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const address = server.address();
-  const base = `http://127.0.0.1:${address.port}`;
-  const auth = { authorization: `Bearer ${token}` };
-  t.after(async () => {
-    await new Promise((resolve) => server.close(resolve));
-    await rm(rootDir, { recursive: true, force: true });
-  });
-
-  const created = await fetch(`${base}/v1/jobs`, {
-    method: 'POST',
-    headers: { ...auth, 'content-type': 'application/json' },
-    body: JSON.stringify({ width: 1920, height: 1080, fps: 24, frameCount: 1 }),
-  });
-  assert.equal(created.status, 201);
-  const { id } = await created.json();
-  const frame = Buffer.concat([makePngHeader(1920, 1080), Buffer.alloc(256 * 1024, 7)]);
-  const upload = fetch(`${base}/v1/jobs/${id}/frames/1`, {
-    method: 'PUT',
-    headers: { ...auth, 'content-type': 'image/png' },
-    body: frame,
-  });
-  const deletion = fetch(`${base}/v1/jobs/${id}`, { method: 'DELETE', headers: auth });
-  const [uploadResponse, deleteResponse] = await Promise.all([upload, deletion]);
-  assert.ok([201, 404].includes(uploadResponse.status),
-    `upload must either commit before deletion or observe the deleted job (got ${uploadResponse.status})`);
-  assert.equal(deleteResponse.status, 200);
-  const statusAfterDelete = await fetch(`${base}/v1/jobs/${id}`, { headers: auth });
-  assert.equal(statusAfterDelete.status, 404);
-});
-));
+  assert.equal(status.downloadUrl, '/v1/jobs/' + id + '/output');
 });
 
 test('reserves input and output capacity before accepting a job', async (t) => {
