@@ -12,7 +12,7 @@ import { createInterface } from 'node:readline';
 import { renderSceneFramePng, evaluateCameraSettings } from './headlessRenderer.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
 import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../src/core/rasterCel.mjs';
-import { saveMotionClip, applyMotionClipToProject, deleteMotionClip, animateTransformOnProject, animatePathOnProject, cameraShotOnProject, cameraFollowOnProject } from '../../src/animation/motionLibrary.mjs';
+import { saveMotionClip, applyMotionClipToProject, deleteMotionClip, animateTransformOnProject, animatePathOnProject, cameraShotOnProject, cameraMoveOnProject, cameraFollowOnProject } from '../../src/animation/motionLibrary.mjs';
 import { DurableTaskStore, TASK_STAGES } from './taskOrchestrator.mjs';
 import { SupabaseRenderQueue } from '../render-worker/distributedQueue.mjs';
 import { buildDirectorPlan } from '../../src/production/directorPlanner.mjs';
@@ -149,6 +149,7 @@ function capabilityFlags(registry) {
     transformBlocks: has('studio_animate_transform'),
     cameraFollow: has('studio_camera_follow'),
     cameraShots: has('studio_camera_shot'),
+    cameraMoves: has('studio_camera_move'),
     pathAnimation: has('studio_animate_path'),
     motionLibrary: has('studio_list_motion_clips', 'studio_save_motion_clip', 'studio_apply_motion_clip', 'studio_delete_motion_clip'),
     rasterCelAuthoring: has('studio_create_raster_cel', 'studio_read_raster_cel', 'studio_patch_raster_cel', 'studio_brush_raster_cel', 'studio_fill_raster_cel', 'studio_duplicate_raster_cel', 'studio_delete_raster_cel'),
@@ -511,6 +512,1280 @@ const tools = [
   { name: 'studio_upsert_object_keyframe', description: 'Add or explicitly replace one isolated vector-object keyframe; signed scale values support mirroring.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: -100, maximum: 100 }, scaleY: { type: 'number', minimum: -100, maximum: 100 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','expectedSha256','frame','x','y','rotation','scaleX','scaleY','opacity'], additionalProperties: false } },
   { name: 'studio_update_layer', description: 'Update the name, visibility, opacity, z-order or lock state of one scene layer. Requires the latest project SHA-256.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, patch: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 120 }, visible: { type: 'boolean' }, locked: { type: 'boolean' }, opacity: { type: 'number', minimum: 0, maximum: 1 }, zIndex: { type: 'number', minimum: -100000, maximum: 100000 } }, additionalProperties: false } }, required: ['name','sceneId','layerId','expectedSha256','patch'], additionalProperties: false } },
   { name: 'studio_animate_path', description: 'Generate bounded character transform keys along a Catmull-Rom scene-space path, optionally orienting to its tangent.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, points: { type: 'array', minItems: 2, maxItems: 128, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } }, sampleCount: { type: 'integer', minimum: 1, maximum: 999 }, autoOrient: { type: 'boolean' }, rotation: { type: 'number', minimum: -360, maximum: 360 }, orientationOffset: { type: 'number', minimum: -360, maximum: 360 }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','startFrame','durationFrames','points'], additionalProperties: false } },
+  { name: 'studio_camera_move', description: 'Create a bounded cinematic camera pan, tilt, dolly, roll or 2D orbit. Orbit moves the camera around an explicit scene-space focus point; all modes preserve keys outside the range and require explicit collision replacement.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64} description: 'Create a cinematic wide, medium, close or insert camera shot that automatically frames one to eight animated character instances across a bounded frame range.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, targetInstanceIds: { type: 'array', minItems: 1, maxItems: 8, uniqueItems: true, items: { type: 'string' } }, shotType: { type: 'string', enum: ['wide','medium','close','insert'] }, padding: { type: 'number', minimum: 0, maximum: 2 }, subjectRadius: { type: 'number', minimum: 5, maximum: 2000 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','startFrame','endFrame','targetInstanceIds'], additionalProperties: false } },
+  { name: 'studio_camera_follow', description: 'Create a camera track that follows one character across a bounded frame range. Samples range endpoints and every character transform key in range; requires explicit permission to replace existing camera keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','startFrame','endFrame'], additionalProperties: false } },
+  { name: 'studio_upsert_camera_keyframe', description: 'Create or explicitly replace one camera keyframe while preserving all other camera keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','frame','x','y','zoom','rotation'], additionalProperties: false } },
+  { name: 'studio_delete_drawing_object', description: 'Delete one vector object from an unlocked layer without replacing other scene content.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','layerId','objectId','expectedSha256'], additionalProperties: false } },
+  { name: 'studio_batch_edit_character_timeline', description: 'Apply a bounded shift, time-scale, copy or delete operation to a character transform track, pose track or both. Frame ranges are inclusive; collisions require replaceExisting.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, track: { type: 'string', enum: ['transform','pose','both'] }, operation: { type: 'string', enum: ['shift','scale','copy','delete'] }, fromFrame: { type: 'integer', minimum: 1, maximum: 10800 }, toFrame: { type: 'integer', minimum: 1, maximum: 10800 }, offsetFrames: { type: 'integer', minimum: -10800, maximum: 10800 }, scaleFactor: { type: 'number', minimum: 0.01, maximum: 100 }, targetFrame: { type: 'integer', minimum: 1, maximum: 10800 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','track','operation','fromFrame','toFrame'], additionalProperties: false } },
+  { name:'studio_upsert_animation_layer',description:'Create or replace an ordered Override/Additive animation layer with independent transform and pose tracks on a character instance.',inputSchema:{type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},instanceId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},layer:{type:'object',properties:{id:{type:'string',minLength:1,maxLength:128},name:{type:'string',minLength:1,maxLength:120},mode:{type:'string',enum:['override','additive']},weight:{type:'number',minimum:0,maximum:1},enabled:{type:'boolean'},transformKeyframes:{type:'array',maxItems:1000,items:{type:'object'}},poseKeyframes:{type:'array',maxItems:1000,items:{type:'object'}}},required:['id','name','mode','weight','enabled','transformKeyframes','poseKeyframes'],additionalProperties:false},replaceExisting:{type:'boolean'}},required:['name','sceneId','instanceId','expectedSha256','layer'],additionalProperties:false}},
+  { name:'studio_set_secondary_motion',description:'Replace deterministic breathing, idle or overlap secondary-motion settings on a character instance.',inputSchema:{type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},instanceId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},settings:{type:'array',maxItems:16,items:{type:'object',properties:{type:{type:'string',enum:['breathing','idle','overlap']},amplitude:{type:'number',minimum:0,maximum:20},frequency:{type:'number',minimum:0.000001,maximum:8},phase:{type:'number'},boneIds:{type:'array',maxItems:256,items:{type:'string',minLength:1,maxLength:128}}},required:['type','amplitude','frequency'],additionalProperties:false}}},required:['name','sceneId','instanceId','expectedSha256','settings'],additionalProperties:false}},
+  { name:'studio_set_bezier_curve',description:'Set cubic Bézier easing on a character base or animation-layer transform/pose keyframe.',inputSchema:{type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},instanceId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},track:{type:'string',enum:['transform','pose','layer-transform','layer-pose']},layerId:{type:'string'},keyframeId:{type:'string'},x1:{type:'number',minimum:0,maximum:1},y1:{type:'number',minimum:-10,maximum:10},x2:{type:'number',minimum:0,maximum:1},y2:{type:'number',minimum:-10,maximum:10}},required:['name','sceneId','instanceId','expectedSha256','track','keyframeId','x1','y1','x2','y2'],additionalProperties:false}},
+  { name:'studio_solve_character_ik',description:'Solve a two-bone IK chain in character-local rig coordinates at an absolute scene frame and persist the constrained pose keyframe. Returns reachability and endpoint error.',inputSchema:{type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},instanceId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},frame:{type:'integer',minimum:1,maximum:10800},rootBoneId:{type:'string'},childBoneId:{type:'string'},rootPosition:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false},target:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false},bendDirection:{type:'integer',enum:[-1,1]},replaceExisting:{type:'boolean'}},required:['name','sceneId','instanceId','expectedSha256','frame','rootBoneId','childBoneId','rootPosition','target'],additionalProperties:false}},
+  { name:'studio_solve_foot_plant',description:'Solve a two-bone leg IK chain in character-local rig coordinates and orient the foot bone horizontally at the supplied planted endpoint. Persists a pose keyframe and returns endpoint error.',inputSchema:{type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},instanceId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},frame:{type:'integer',minimum:1,maximum:10800},rootBoneId:{type:'string'},childBoneId:{type:'string'},footBoneId:{type:'string'},rootPosition:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false},target:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false},bendDirection:{type:'integer',enum:[-1,1]},replaceExisting:{type:'boolean'}},required:['name','sceneId','instanceId','expectedSha256','frame','rootBoneId','childBoneId','footBoneId','rootPosition','target'],additionalProperties:false}},
+  { name: 'studio_upsert_character_pose_keyframe', description: 'Create or explicitly replace a character skeleton pose keyframe. Enforces scene duration, bone identity and each bone rotation limit; Character DNA Lock preserves design but does not freeze animation.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, pose: { type: 'object' }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','frame','pose'], additionalProperties: false } },
+  { name: 'studio_animate_transform', description: 'Create a deterministic two-key transform block for one character instance. Uses explicit from/to transforms, one-based frames, easing and revision-guarded range replacement.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, from: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: -100, maximum: 100 }, scaleY: { type: 'number', minimum: -100, maximum: 100 } }, required: ['x','y','rotation','scaleX','scaleY'], additionalProperties: false }, to: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: -100, maximum: 100 }, scaleY: { type: 'number', minimum: -100, maximum: 100 } }, required: ['x','y','rotation','scaleX','scaleY'], additionalProperties: false }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','startFrame','durationFrames','from','to'], additionalProperties: false } },
+  { name: 'studio_upsert_character_transform_keyframe', description: 'Create or explicitly replace a character instance transform keyframe (position, rotation and scale). Requires the latest project SHA-256 and preserves Character DNA Lock because it changes scene animation, not character design.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number' }, scaleY: { type: 'number' }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','frame','x','y','rotation','scaleX','scaleY'], additionalProperties: false } },
+  { name: 'studio_read_project', description: 'Read a project and return its content hash for safe optimistic-concurrency updates.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}\\.rimanim$' } }, required: ['name'], additionalProperties: false } },
+  { name: 'studio_list_project_revisions', description: 'List immutable project snapshots created before previous writes and restores.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
+  { name: 'studio_restore_project_revision', description: 'Restore a prior project snapshot, requiring the current project SHA to prevent overwriting concurrent edits.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, revisionId: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'revisionId', 'expectedSha256'], additionalProperties: false } },
+  { name: 'studio_create_scene_from_plan', description: 'AI Director: append a validated vector scene with transform keyframes. Requires the latest project SHA-256 and snapshots the project before writing.', inputSchema: { type: 'object', properties: {
+    name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+    plan: { type: 'object', properties: {
+      sceneId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,80}$' }, name: { type: 'string', minLength: 1, maxLength: 120 },
+      durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, background: { type: 'string', maxLength: 64 },
+      camera: { type: 'object', properties: { x: { type: 'number', minimum: -100000, maximum: 100000 }, y: { type: 'number', minimum: -100000, maximum: 100000 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, keyframes: { type: 'array', maxItems: 1000, items: { type: 'object', properties: { frame: { type: 'integer', minimum: 1 }, x: { type: 'number', minimum: -100000, maximum: 100000 }, y: { type: 'number', minimum: -100000, maximum: 100000 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear', 'ease-in', 'ease-out', 'ease-in-out'] } }, required: ['frame', 'x', 'y', 'zoom', 'rotation'], additionalProperties: false } } }, required: ['x', 'y', 'zoom', 'rotation'], additionalProperties: false },
+      layers: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', properties: {
+        name: { type: 'string', minLength: 1, maxLength: 120 }, visible: { type: 'boolean' }, locked: { type: 'boolean' },
+        opacity: { type: 'number', minimum: 0, maximum: 1 }, zIndex: { type: 'number' },
+        objects: { type: 'array', maxItems: 1000, items: { type: 'object', properties: {
+          kind: { type: 'string', enum: ['rect', 'ellipse', 'path'] }, x: { type: 'number' }, y: { type: 'number' },
+          width: { type: 'number', minimum: 0 }, height: { type: 'number', minimum: 0 },
+          stroke: { type: 'string' }, fill: { type: 'string' }, strokeWidth: { type: 'number', minimum: 0 },
+          opacity: { type: 'number', minimum: 0, maximum: 1 },
+          points: { type: 'array', minItems: 2, maxItems: 10000, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'], additionalProperties: false } },
+          keyframes: { type: 'array', maxItems: 1000, items: { type: 'object', properties: {
+            frame: { type: 'integer', minimum: 1 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' },
+            scaleX: { type: 'number' }, scaleY: { type: 'number' }, opacity: { type: 'number', minimum: 0, maximum: 1 },
+            easing: { type: 'string', enum: ['linear', 'ease-in', 'ease-out', 'ease-in-out'] },
+          }, required: ['frame', 'x', 'y'], additionalProperties: false } },
+        }, required: ['kind', 'x', 'y', 'width', 'height'], additionalProperties: false } },
+      }, required: ['name', 'objects'], additionalProperties: false } },
+    }, required: ['sceneId', 'name', 'durationFrames', 'background', 'layers'], additionalProperties: false },
+  }, required: ['name', 'expectedSha256', 'plan'], additionalProperties: false } },
+  { name: 'studio_render_scene_svg', description: 'Render one vector-only scene frame as deterministic headless SVG. Scenes containing raster cels or character rigs/meshes are explicitly rejected; use PNG readback or MP4 rendering for those scenes.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, frame: { type: 'integer', minimum: 1 } }, required: ['name', 'sceneId'], additionalProperties: false } },
+  { name: 'studio_render_scene_to_mp4', description: 'Render a scene headlessly, including procedural skeleton rigs and weighted character meshes: rasterize one PNG at a time, stream frames to the durable FFmpeg Worker, then save the MP4 under .rim-renders.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, timeoutMs: { type: 'integer', minimum: 10000, maximum: 2100000 } }, required: ['name', 'sceneId'], additionalProperties: false } },
+  { name: 'render_job_download', description: 'Download a completed durable Worker MP4 job into the project render output directory. Use this after a previous MCP call timed out or disconnected.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['name', 'sceneId', 'jobId'], additionalProperties: false } },
+  { name: 'studio_write_project', description: 'Create or replace a structurally checked .rimanim project. Existing files require the current expectedSha256 returned by studio_read_project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, content: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'content'], additionalProperties: false } },
+  { name: 'render_queue_list', description: 'List durable render jobs and their persisted lifecycle state.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'render_job_status', description: 'Get status and progress for one render job.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
+  { name: 'render_job_retry', description: 'Retry a failed or recovered render job when all source frames are present.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
+  { name: 'render_job_cancel', description: 'Cancel and remove a render job. Completed jobs should be downloaded before cancellation.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
+  { name: 'render_worker_health', description: 'Check connectivity and health of the configured FFmpeg render worker.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
+  { name: 'studio_ai_director_plan', description: 'AI Director: inspect a project scene and create an ordered production plan connected to Character Studio, Scene Studio, Animation, Quality Control and Render. Read-only; never mutates the project.', inputSchema: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 124 }, sceneId: { type: 'string', minLength: 1, maxLength: 120 } }, required: ['name','sceneId'], additionalProperties: false } },
+  { name: 'studio_quality_repair_plan', description: 'Convert a validated QC report into minimal, revision-bound repair proposals. Proposal-only; does not mutate the scene.', inputSchema: { type: 'object', properties: { reportJson: { type: 'string', minLength: 2, maxLength: 262144 }, sceneRevision: { type: 'string', minLength: 1, maxLength: 256 } }, required: ['reportJson','sceneRevision'], additionalProperties: false } },
+  { name: 'studio_list_motion_clips', description: 'List reusable motion clips with frame duration, loopability and track counts without returning every keyframe.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
+  { name: 'studio_save_motion_clip', description: 'Validate and save a reusable transform/pose motion clip in the project motion library. Clip tracks are frame-bounded and reusable across compatible character rigs.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, clip: { type: 'object' } }, required: ['name','expectedSha256','clip'], additionalProperties: false } },
+  { name: 'studio_apply_motion_clip', description: 'Apply a saved motion clip to one scene character instance. Supports repeated loopable clips, relative root transforms, bone-pose tracks, conflict detection and explicit range replacement.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, loopCount: { type: 'integer', minimum: 1, maximum: 100 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','clipId','expectedSha256','startFrame'], additionalProperties: false } },
+  { name: 'studio_delete_motion_clip', description: 'Delete a reusable motion-library entry without removing keyframes already copied into scenes.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 } }, required: ['name','clipId','expectedSha256'], additionalProperties: false } },
+  { name: 'studio_task_create', description: 'Create a durable, ordered multi-stage AI production task.', inputSchema: { type: 'object', properties: { projectName: { type: 'string' }, stages: { type: 'array', minItems: 1, maxItems: 9, items: { type: 'string', enum: TASK_STAGES } }, taskId: { type: 'string' } }, required: ['projectName','stages'], additionalProperties: false } },
+  { name: 'studio_task_status', description: 'Read durable AI production task state.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' } }, required: ['taskId'], additionalProperties: false } },
+  { name: 'studio_task_start_stage', description: 'Start the next ordered stage.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','stage','expectedRevision'], additionalProperties: false } },
+  { name: 'studio_task_complete_stage', description: 'Complete the running stage.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, resultJson: { type: 'string', maxLength: 16000 } }, required: ['taskId','stage','expectedRevision','resultJson'], additionalProperties: false } },
+  { name: 'studio_task_fail_stage', description: 'Pause a task after a stage failure.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, stage: { type: 'string', enum: TASK_STAGES }, expectedRevision: { type: 'integer', minimum: 1 }, error: { type: 'string', minLength: 1, maxLength: 2000 } }, required: ['taskId','stage','expectedRevision','error'], additionalProperties: false } },
+  { name: 'studio_task_cancel', description: 'Cancel a non-terminal durable AI production task using optimistic revision control.', inputSchema: { type: 'object', properties: { taskId: { type: 'string' }, expectedRevision: { type: 'integer', minimum: 1 } }, required: ['taskId','expectedRevision'], additionalProperties: false } },
+  { name: 'distributed_render_enqueue', description: 'Enqueue a render whose immutable PNG frames are already uploaded to the private Supabase render-artifact bucket. Multiple worker replicas can claim and encode it.', inputSchema: { type: 'object', properties: { projectId: { type: 'string', minLength: 1, maxLength: 120 }, sceneId: { type: 'string', minLength: 1, maxLength: 120 }, idempotencyKey: { type: 'string', minLength: 1, maxLength: 120 }, ownerId: { type: 'string', pattern: '^[0-9a-f-]{36}$' }, inputPrefix: { type: 'string', minLength: 1, maxLength: 700 }, outputPrefix: { type: 'string', minLength: 1, maxLength: 700 }, width: { type: 'integer', minimum: 16, maximum: 3840 }, height: { type: 'integer', minimum: 16, maximum: 2160 }, fps: { type: 'integer', minimum: 1, maximum: 60 }, frameCount: { type: 'integer', minimum: 1, maximum: 10800 }, maxOutputBytes: { type: 'integer', minimum: 1, maximum: 2147483648 }, priority: { type: 'integer', minimum: -1000, maximum: 1000 }, maxAttempts: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['projectId','sceneId','idempotencyKey','ownerId','inputPrefix','outputPrefix','width','height','fps','frameCount'], additionalProperties: false } },
+  { name: 'distributed_render_status', description: 'Read the durable status, attempts, progress and result of a distributed render job.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
+  { name: 'distributed_render_cancel', description: 'Cancel a queued or running distributed render; the worker lease is invalidated and the worker stops at its next cancellation check.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
+];
+
+const READ_ONLY_TOOLS = new Set([
+  'studio_capabilities',
+  'studio_list_projects',
+  'studio_project_summary',
+  'studio_read_scene',
+  'studio_read_character',
+  'studio_read_character_mesh',
+  'studio_list_motion_clips',
+  'studio_read_project',
+  'studio_list_project_revisions',
+  'studio_render_scene_svg',
+  'studio_list_assets',
+  'studio_read_asset',
+  'studio_read_raster_cel',
+  'studio_render_frame_readback',
+  'studio_get_frame',
+  'studio_get_frames',
+  'studio_diff_scene_frames',
+  'studio_pixel_diff',
+  'render_queue_list',
+  'render_job_status',
+  'render_worker_health',
+  'studio_task_status',
+  'studio_ai_director_plan',
+  'studio_quality_repair_plan',
+  'distributed_render_status',
+  'studio_read_character_rig',
+  'studio_read_character_timeline',
+  'studio_read_layer_timeline',
+  'studio_evaluate_character_pose',
+]);
+
+function isReadOnlyTool(name) {
+  return READ_ONLY_TOOLS.has(name);
+}
+
+function validateToolInput(value, schema, path = 'arguments') {
+  const fail = message => { throw new Error('Invalid ' + path + ': ' + message); };
+  if (schema.type === 'object') {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) fail('must be an object');
+    for (const key of schema.required ?? []) {
+      if (!Object.hasOwn(value, key)) fail('missing required property "' + key + '"');
+    }
+    for (const key of Object.keys(value)) {
+      if (!schema.properties?.[key] && schema.additionalProperties === false) fail('unexpected property "' + key + '"');
+    }
+    for (const [key, childSchema] of Object.entries(schema.properties ?? {})) {
+      if (Object.hasOwn(value, key)) validateToolInput(value[key], childSchema, path + '.' + key);
+    }
+  } else if (schema.type === 'array') {
+    if (!Array.isArray(value)) fail('must be an array');
+    if (schema.minItems !== undefined && value.length < schema.minItems) fail('must contain at least ' + schema.minItems + ' items');
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) fail('must contain at most ' + schema.maxItems + ' items');
+    if (schema.items) value.forEach((item, index) => validateToolInput(item, schema.items, path + '[' + index + ']'));
+  } else if (schema.type === 'string') {
+    if (typeof value !== 'string') fail('must be a string');
+    if (schema.minLength !== undefined && value.length < schema.minLength) fail('is shorter than ' + schema.minLength + ' characters');
+    if (schema.maxLength !== undefined && value.length > schema.maxLength) fail('is longer than ' + schema.maxLength + ' characters');
+    if (schema.pattern && !(new RegExp(schema.pattern)).test(value)) fail('does not match the required format');
+  } else if (schema.type === 'integer') {
+    if (!Number.isInteger(value)) fail('must be an integer');
+  } else if (schema.type === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value)) fail('must be a finite number');
+  } else if (schema.type === 'boolean' && typeof value !== 'boolean') {
+    fail('must be a boolean');
+  }
+  if (schema.enum && !schema.enum.includes(value)) fail('must be one of: ' + schema.enum.join(', '));
+  if (typeof value === 'number') {
+    if (schema.minimum !== undefined && value < schema.minimum) fail('must be at least ' + schema.minimum);
+    if (schema.maximum !== undefined && value > schema.maximum) fail('must be at most ' + schema.maximum);
+  }
+}
+
+async function callToolUnlocked(name, args = {}) {
+  const definition = tools.find(tool => tool.name === name);
+  if (!definition) throw new Error('Unknown tool: ' + name);
+  validateToolInput(args, definition.inputSchema);
+  switch (name) {
+    case 'studio_capabilities':
+      return { server: 'RIM Studio Local MCP', transport: 'stdio-or-streamable-http', registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION), toolCount: tools.length, tools: tools.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(tools), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','distributed-rendering'] };
+    case 'studio_list_projects':
+      return await projectFiles();
+    case 'studio_list_assets': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse((await readFile(path, 'utf8'))));
+      return { assets: (project.assets ?? []).map(publicAssetMetadata) };
+    }
+    case 'studio_read_asset': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse((await readFile(path, 'utf8'))));
+      const asset = (project.assets ?? []).find(item => item.id === args.assetId);
+      if (!asset) throw new Error('Asset not found');
+      verifyAssetRecord(asset);
+      return { asset };
+    }
+    case 'studio_register_asset': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      project.assets ??= [];
+      if (project.assets.length >= MAX_PROJECT_ASSETS) throw new Error('Project asset count exceeds the 100-asset limit');
+      const asset = buildAssetRecord({ name: args.assetName, category: args.category, mimeType: args.mimeType, dataBase64: args.dataBase64, description: args.description, tags: args.tags }, randomUUID());
+      if ((project.assets ?? []).some(item => item.sha256 === asset.sha256 && item.category === asset.category)) throw new Error('An identical asset in this category is already registered; reuse its asset ID');
+      if (args.sceneId) {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        if (!scene) throw new Error('Scene not found');
+        scene.assetIds ??= [];
+        if (scene.assetIds.length >= 100) throw new Error('Scene asset reference limit reached');
+        scene.assetIds.push(asset.id);
+      }
+      project.assets.push(asset);
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), asset: publicAssetMetadata(asset), attachedToSceneId: args.sceneId ?? null };
+    }
+    case 'studio_set_scene_asset': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      if (!(project.assets ?? []).some(item => item.id === args.assetId)) throw new Error('Asset not found');
+      const ids = scene.assetIds ?? [];
+      const exists = ids.includes(args.assetId);
+      if (args.attached && exists) throw new Error('Asset is already attached to this scene');
+      if (!args.attached && !exists) throw new Error('Asset is not attached to this scene');
+      if (args.attached && ids.length >= 100) throw new Error('Scene asset reference limit reached');
+      scene.assetIds = args.attached ? [...ids, args.assetId] : ids.filter(id => id !== args.assetId);
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, assetId: args.assetId, attached: args.attached };
+    }
+
+    case 'studio_set_character_reference_asset': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const character = project.characters.find(item => item.id === args.characterId);
+      if (!character) throw new Error('Character DNA not found');
+      if (character.locked) throw new Error('Character is locked; unlock it before changing reference assets');
+      if (!(project.assets ?? []).some(item => item.id === args.assetId)) throw new Error('Asset not found');
+      const refs = character.referenceAssetIds ?? [];
+      const exists = refs.includes(args.assetId);
+      if (args.attached && exists) throw new Error('Asset is already attached to this Character DNA');
+      if (!args.attached && !exists) throw new Error('Asset is not attached to this Character DNA');
+      character.referenceAssetIds = args.attached ? [...refs, args.assetId] : refs.filter(id => id !== args.assetId);
+      character.revision = (character.revision ?? 1) + 1;
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), character };
+    }
+    case 'studio_project_summary': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse((await readFile(path, 'utf8'))));
+      return { id: project.id, name: project.name, schemaVersion: project.schemaVersion,
+        settings: project.settings, scenes: project.scenes.length, characters: project.characters.length,
+        assets: Array.isArray(project.assets) ? project.assets.length : 0 };
+    }
+    case 'studio_read_scene': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse((await readFile(path, 'utf8'))));
+      const scene = project.scenes.find(item => item?.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return scene;
+    }
+    case 'studio_read_character': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse((await readFile(path, 'utf8'))));
+      const character = project.characters.find(item => item?.id === args.characterId);
+      if (!character) throw new Error('Character DNA not found');
+      return character;
+    }
+    case 'studio_read_character_rig': {
+      const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
+      const project=validateProject(JSON.parse(await readFile(path,'utf8'))),character=project.characters.find(item=>item.id===args.characterId);
+      if(!character)throw new Error('Character DNA not found');if(!character.skeleton)throw new Error('Character DNA has no skeleton rig');
+      const hasScene=typeof args.sceneId==='string',hasInstance=typeof args.instanceId==='string';
+      if(hasScene!==hasInstance)throw new Error('sceneId and instanceId must be supplied together');
+      let instance=null,poseByBoneId=null,frame=args.frame??1;
+      if(hasScene){
+        const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+        instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
+        if(instance.characterId!==character.id)throw new Error('Character instance does not reference the requested Character DNA');
+        if(!Number.isInteger(frame)||frame<1||frame>scene.durationFrames)throw new Error('Rig readback frame must be inside the scene duration');
+        poseByBoneId=evaluateCharacterPoseAtFrame(character,instance,frame,scene.durationFrames,project.settings.fps??24).poseByBoneId;
+      } else if(args.frame!==undefined) throw new Error('frame requires sceneId and instanceId');
+      const rig=buildCharacterRigReadback(character,{instance,poseByBoneId,frame,instanceFallback:{x:project.settings.width/2,y:project.settings.height/2,rotation:0,scaleX:1,scaleY:1}});
+      return { characterId:character.id,characterName:character.name,characterRevision:character.revision??1,locked:character.locked,...rig };
+    }
+    case 'studio_read_character_timeline': {
+      const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
+      const project=validateProject(JSON.parse(await readFile(path,'utf8'))),scene=project.scenes.find(item=>item.id===args.sceneId);
+      if(!scene)throw new Error('Scene not found');const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
+      const character=project.characters.find(item=>item.id===instance.characterId);if(!character)throw new Error('Character DNA referenced by the scene is missing');
+      return {sceneId:scene.id,sceneDurationFrames:scene.durationFrames,instanceId:instance.id,characterId:character.id,characterName:character.name,transformKeyframes:[...(instance.keyframes??[])].sort((a,b)=>a.frame-b.frame),poseKeyframes:[...(instance.poseKeyframes??[])].sort((a,b)=>a.frame-b.frame),animationLayers:instance.animationLayers??[],secondaryMotion:instance.secondaryMotion??[],transformKeyCount:(instance.keyframes??[]).length,poseKeyCount:(instance.poseKeyframes??[]).length};
+    }
+    case 'studio_read_layer_timeline': {
+      const path = safeProjectPath(args.name), info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8'))), scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const layer = scene.layers.find(item => item.id === args.layerId);
+      if (!layer) throw new Error('Layer not found');
+      const objects = layer.objects.map(object => ({ objectId: object.id, kind: object.kind, name: object.name ?? object.id, keyframes: [...(object.keyframes ?? [])].sort((a,b)=>a.frame-b.frame), keyframeCount: (object.keyframes ?? []).length })).sort((a,b)=>a.objectId.localeCompare(b.objectId));
+      const rasterCels = [...(layer.rasterCels ?? [])].sort((a,b)=>a.frame-b.frame).map(cel=>({celId:cel.id,frame:cel.frame,width:cel.width,height:cel.height,format:cel.format}));
+      return {sceneId:scene.id,sceneDurationFrames:scene.durationFrames,layerId:layer.id,layerName:layer.name,locked:layer.locked,objects,objectCount:objects.length,keyframeCount:objects.reduce((sum,item)=>sum+item.keyframeCount,0),rasterCels,rasterCelCount:rasterCels.length};
+    }
+    case 'studio_evaluate_character_pose': {
+      const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
+      const project=validateProject(JSON.parse(await readFile(path,'utf8'))),scene=project.scenes.find(item=>item.id===args.sceneId);
+      if(!scene)throw new Error('Scene not found');const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
+      const character=project.characters.find(item=>item.id===instance.characterId);if(!character)throw new Error('Character DNA referenced by the scene is missing');
+      const evaluated=evaluateCharacterPoseAtFrame(character,instance,args.frame,scene.durationFrames,project.settings.fps??24),bones=character.skeleton.bones.map(bone=>({id:bone.id,name:bone.name,rotation:evaluated.poseByBoneId[bone.id],minRotation:bone.minRotation,maxRotation:bone.maxRotation}));
+      return {...evaluated,bones,poseByBoneName:Object.fromEntries(bones.map(bone=>[bone.name,bone.rotation]))};
+    }
+    case 'studio_read_character_mesh': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const bytes = await readFile(path);
+      const project = validateProject(JSON.parse(bytes.toString('utf8')));
+      const character = project.characters.find(item => item?.id === args.characterId);
+      if (!character) throw new Error('Character DNA not found');
+      const mesh = character.mesh ?? { vertices: [], polygons: [] };
+      return { sha256: digest(bytes), characterId: character.id, characterRevision: character.revision ?? 1, locked: character.locked, skeleton: character.skeleton ? { rootBoneId: character.skeleton.rootBoneId, bones: character.skeleton.bones.map(({ id, name, parentId }) => ({ id, name, parentId })) } : null, counts: { vertices: mesh.vertices.length, polygons: mesh.polygons.length, polygonReferences: mesh.polygons.reduce((sum, polygon) => sum + polygon.vertexIds.length, 0) }, mesh };
+    }
+    case 'studio_create_character_dna': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const inputCharacter = args.character;
+      if (!inputCharacter || typeof inputCharacter !== 'object' || Array.isArray(inputCharacter) || typeof inputCharacter.id !== 'string') throw new Error('Character DNA must be a complete object with a string ID');
+      const character = { ...inputCharacter, revision: 1 };
+      if (character.locked !== false) throw new Error('New Character DNA must start unlocked; use studio_set_character_lock after creation if the design is ready');
+      if (project.characters.length >= 200) throw new Error('Project exceeds the 200-character limit');
+      if (project.characters.some(item => item.id === character.id)) throw new Error('Character ID already exists in this project');
+      project.characters.push(character);
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), character };
+    }
+    case 'studio_add_character_to_scene': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const character = project.characters.find(item => item.id === args.characterId);
+      if (!character) throw new Error('Character DNA not found');
+      const instances = scene.characters ?? [];
+      if (instances.length >= 500) throw new Error('Scene exceeds the 500-character-instance limit');
+      const instanceName = args.instanceName === undefined ? character.name : args.instanceName.trim();
+      if (!instanceName || instanceName.length > 120) throw new Error('Character instance name must contain 1 to 120 characters');
+      const instance = {
+        id: randomUUID(),
+        characterId: character.id,
+        name: instanceName,
+        keyframes: [{
+          id: randomUUID(),
+          frame: 1,
+          x: finiteNumber(args.x ?? project.settings.width / 2, 'Character instance x', -100000, 100000),
+          y: finiteNumber(args.y ?? project.settings.height / 2, 'Character instance y', -100000, 100000),
+          rotation: finiteNumber(args.rotation ?? 0, 'Character instance rotation', -360000, 360000),
+          scaleX: finiteNumber(args.scaleX ?? 1, 'Character instance scaleX', 0.01, 100),
+          scaleY: finiteNumber(args.scaleY ?? 1, 'Character instance scaleY', 0.01, 100),
+        }],
+        poseKeyframes: [],
+      };
+      scene.characters = [...instances, instance];
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, instance };
+    }
+    case 'studio_remove_character_instance': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const index = scene.characters.findIndex(item => item.id === args.instanceId);
+      if (index < 0) throw new Error('Character instance not found in the target scene');
+      const [removed] = scene.characters.splice(index, 1);
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, removedInstanceId: removed.id, characterId: removed.characterId };
+    }
+    case 'studio_update_character_mesh': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const character = project.characters.find(item => item.id === args.characterId);
+      if (!character) throw new Error('Character DNA not found');
+      if (character.locked) throw new Error('Character is locked; unlock it before editing the mesh');
+      const currentRevision = character.revision ?? 1;
+      if (currentRevision !== args.expectedCharacterRevision) throw new Error('Character revision conflict; read the latest character mesh and retry');
+      if (!character.skeleton) throw new Error('A weighted mesh requires a character skeleton');
+      if (Buffer.byteLength(JSON.stringify(args.mesh), 'utf8') > 8 * 1024 * 1024) throw new Error('Character mesh exceeds the 8 MiB update budget');
+      character.mesh = structuredClone(args.mesh);
+      character.revision = currentRevision + 1;
+      const validated = validateProject(project);
+      const saved = await commitProjectMutation(args.name, bytes, path, validated);
+      return { ...saved, characterId: character.id, characterRevision: character.revision, counts: { vertices: character.mesh.vertices.length, polygons: character.mesh.polygons.length, polygonReferences: character.mesh.polygons.reduce((sum, polygon) => sum + polygon.vertexIds.length, 0) } };
+    }
+    case 'studio_update_character_dna': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const index = project.characters.findIndex(item => item.id === args.characterId);
+      if (index < 0) throw new Error('Character DNA not found');
+      const current = project.characters[index];
+      if (current.locked) throw new Error('Character is locked; explicitly unlock it with studio_set_character_lock before editing DNA');
+      if (!args.character || typeof args.character !== 'object' || Array.isArray(args.character)
+        || args.character.id !== current.id || args.character.locked !== current.locked) {
+        throw new Error('Replacement Character DNA must preserve the character ID and current lock state');
+      }
+      const updatedCharacter = { ...args.character, revision: (current.revision ?? 1) + 1 };
+      project.characters[index] = updatedCharacter;
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), character: updatedCharacter };
+    }
+    case 'studio_set_character_lock': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const character = project.characters.find(item => item.id === args.characterId);
+      if (!character) throw new Error('Character DNA not found');
+      if (character.locked !== args.expectedLocked) throw new Error('Character lock state changed; read the project and retry with the current SHA-256 and expectedLocked value');
+      if (character.locked === args.locked) return { name: args.name, characterId: character.id, locked: character.locked, sha256: args.expectedSha256, unchanged: true };
+      character.locked = args.locked;
+      return await commitProjectMutation(args.name, bytes, path, validateProject(project));
+    }
+    case 'studio_create_layer': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      if (scene.layers.length >= 100) throw new Error('Scene exceeds the 100-layer limit');
+      const layerName = args.layerName.trim();
+      if (!layerName || scene.layers.some(layer => layer.name === layerName)) throw new Error('A layer with this name already exists in the scene');
+      const zIndex = scene.layers.reduce((max, layer, index) => Math.max(max, layer.zIndex ?? index), -1) + 1;
+      const layer = { id: randomUUID(), name: layerName, visible: true, locked: false, opacity: 1, objects: [], zIndex };
+      scene.layers.push(layer);
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, layer };
+    }
+    case 'studio_create_raster_cel': {
+      const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256);
+      const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');if(layer.locked)throw new Error('Target layer is locked');
+      if(args.frame>scene.durationFrames)throw new Error('Raster cel frame exceeds scene duration');
+      if(args.width!==project.settings.width||args.height!==project.settings.height)throw new Error('A full-frame raster cel must match the exact project canvas dimensions');
+      if((layer.rasterCels??[]).some(cel=>cel.frame===args.frame))throw new Error('A raster cel already exists on this layer and frame');
+      const cel=createRasterCel({id:randomUUID(),frame:args.frame,width:args.width,height:args.height,data:args.data});
+      layer.rasterCels=[...(layer.rasterCels??[]),cel].sort((a,b)=>a.frame-b.frame);
+      const result=await commitProjectMutation(args.name,bytes,path,validateProject(project));
+      return {...result,sceneId:scene.id,layerId:layer.id,cel:{id:cel.id,frame:cel.frame,width:cel.width,height:cel.height,format:cel.format,rgbaBytes:cel.width*cel.height*4}};
+    }
+    case 'studio_read_raster_cel': {
+      const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
+      const project=validateProject(JSON.parse(await readFile(path,'utf8'))),scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');const cel=layer.rasterCels?.find(item=>item.id===args.celId);if(!cel)throw new Error('Raster cel not found');return readRasterCel(cel);
+    }
+    case 'studio_patch_raster_cel':
+    case 'studio_brush_raster_cel':
+    case 'studio_batch_raster_strokes':
+    case 'studio_fill_raster_cel': {
+      const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256);
+      const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');if(layer.locked)throw new Error('Target layer is locked');
+      const index=(layer.rasterCels??[]).findIndex(item=>item.id===args.celId);if(index<0)throw new Error('Raster cel not found');
+      const current=layer.rasterCels[index];let next=current;if(name==='studio_patch_raster_cel')next=patchRasterCel(current,args);else if(name==='studio_brush_raster_cel')next=strokeRasterCel(current,args);else if(name==='studio_batch_raster_strokes')next=batchStrokeRasterCel(current,args.strokes);else next=fillRasterCel(current,args);
+      layer.rasterCels[index]=next;const result=await commitProjectMutation(args.name,bytes,path,validateProject(project));
+      return {...result,sceneId:scene.id,layerId:layer.id,celId:next.id,frame:next.frame,width:next.width,height:next.height,rgbaBytes:next.width*next.height*4};
+    }
+    case 'studio_duplicate_raster_cel': {
+      const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256);
+      const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');if(layer.locked)throw new Error('Target layer is locked');
+      if(args.sourceFrame===args.targetFrame)throw new Error('Source and target frames must differ');
+      if(args.targetFrame>scene.durationFrames)throw new Error('Target frame exceeds scene duration');
+      const source=(layer.rasterCels??[]).find(item=>item.frame===args.sourceFrame);if(!source)throw new Error('Source raster cel not found');
+      const existing=(layer.rasterCels??[]).findIndex(item=>item.frame===args.targetFrame);
+      if(existing>=0&&args.replaceExisting!==true)throw new Error('Target frame already contains a raster cel');
+      const cel=duplicateRasterCel(source,{id:randomUUID(),frame:args.targetFrame});
+      if(existing>=0)layer.rasterCels[existing]=cel;else layer.rasterCels=[...(layer.rasterCels??[]),cel];
+      layer.rasterCels.sort((a,b)=>a.frame-b.frame);
+      const result=await commitProjectMutation(args.name,bytes,path,validateProject(project));
+      return {...result,sceneId:scene.id,layerId:layer.id,cel:{id:cel.id,frame:cel.frame,width:cel.width,height:cel.height,format:cel.format,rgbaBytes:cel.width*cel.height*4}};
+    }
+    case 'studio_delete_raster_cel': {
+      const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256);
+      const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');if(layer.locked)throw new Error('Target layer is locked');
+      const index=(layer.rasterCels??[]).findIndex(item=>item.id===args.celId);if(index<0)throw new Error('Raster cel not found');layer.rasterCels.splice(index,1);
+      return {...(await commitProjectMutation(args.name,bytes,path,validateProject(project))),sceneId:scene.id,layerId:layer.id,deletedCelId:args.celId};
+    }
+    case 'studio_diff_scene_frames': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return diffSceneFrames(project, scene, args.fromFrame, args.toFrame);
+    }
+    case 'studio_get_frame':
+    case 'studio_render_frame_readback': {
+      const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
+      const project=validateProject(JSON.parse(await readFile(path,'utf8'))),scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      if(args.frame>scene.durationFrames)throw new Error('Frame exceeds scene duration');
+      const rendered=renderSceneFramePng(project,scene,args.frame);
+      if(rendered.png.length>3_500_000)throw new Error('PNG frame exceeds the 3.5 MiB MCP response budget; reduce project dimensions or use a render job');
+      const rgbaBytes=Buffer.from(rendered.rgba,'base64');
+      if(args.includeRgba===true&&rendered.png.length+rgbaBytes.length>3_500_000)throw new Error('Combined PNG and RGBA payload exceeds the 3.5 MiB MCP response budget; request PNG only');
+      const result={frame:rendered.frame,width:rendered.width,height:rendered.height,objectCount:rendered.objectCount,rasterOperations:rendered.rasterOperations,pngBase64:rendered.png.toString('base64'),rgbaSha256:digest(rgbaBytes),pngSha256:digest(rendered.png)};
+      if(args.includeRgba===true){if(rgbaBytes.length>1024*1024)throw new Error('Optional RGBA readback is limited to 1 MiB; request the PNG image without includeRgba');result.rgbaBase64=rendered.rgba;}
+      return result;
+    }
+    case 'studio_get_frames': {
+      const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
+      const project=validateProject(JSON.parse(await readFile(path,'utf8'))),scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+      const step=args.step??1;
+      if(args.fromFrame>args.toFrame)throw new Error('fromFrame must not exceed toFrame');
+      if(args.toFrame>scene.durationFrames)throw new Error('toFrame exceeds scene duration');
+      const count=Math.floor((args.toFrame-args.fromFrame)/step)+1;
+      if(count>8)throw new Error('Frame range exceeds the 8-frame limit; increase step or split the request');
+      const frames=[];let totalPngBytes=0;
+      for(let frame=args.fromFrame;frame<=args.toFrame;frame+=step){
+        const rendered=renderSceneFramePng(project,scene,frame);
+        totalPngBytes+=rendered.png.length;
+        if(totalPngBytes>3_500_000)throw new Error('Frame range exceeds the 3.5 MiB total PNG response budget; increase step or split the request');
+        frames.push({frame:rendered.frame,width:rendered.width,height:rendered.height,objectCount:rendered.objectCount,rasterOperations:rendered.rasterOperations,pngBase64:rendered.png.toString('base64'),pngSha256:digest(rendered.png)});
+      }
+      return {sceneId:scene.id,fromFrame:args.fromFrame,toFrame:args.toFrame,step,frameCount:frames.length,totalPngBytes,frames};
+    }
+    case 'studio_pixel_diff': return diffRgbaFrames(args.width,args.height,args.expectedRgba,args.actualRgba);
+    case 'studio_create_drawing_object': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const layer = scene.layers.find(item => item.id === args.layerId);
+      if (!layer) throw new Error('Layer not found in the target scene');
+      if (layer.locked) throw new Error('Target layer is locked');
+      const objectCount = scene.layers.reduce((sum, item) => sum + item.objects.length, 0);
+      if (objectCount >= 5000 || layer.objects.length >= 1000) throw new Error('Scene/layer drawing-object limit reached');
+      const x = finiteNumber(args.x, 'Object x');
+      const y = finiteNumber(args.y, 'Object y');
+      const width = finiteNumber(args.width, 'Object width', 0, 100000);
+      const height = finiteNumber(args.height, 'Object height', 0, 100000);
+      const stroke = safeSvgColor(args.stroke ?? '#222222', 'Object stroke');
+      const fill = safeSvgColor(args.fill ?? 'transparent', 'Object fill');
+      const strokeWidth = finiteNumber(args.strokeWidth ?? 2, 'Object stroke width', 0, 1000);
+      const opacity = finiteNumber(args.opacity ?? 1, 'Object opacity', 0, 1);
+      if (args.kind === 'path') {
+        if (!Array.isArray(args.points) || args.points.length < 2 || args.points.length > 10000) throw new Error('Path objects require 2 to 10,000 points');
+        for (const point of args.points) { finiteNumber(point.x, 'Path point x'); finiteNumber(point.y, 'Path point y'); }
+      } else if (args.points !== undefined) throw new Error('Only path objects may contain points');
+      if (args.kind === 'image') {
+        if (typeof args.assetId !== 'string') throw new Error('Image objects require an assetId');
+        const asset = project.assets?.find(candidate => candidate.id === args.assetId);
+        if (!asset || asset.mimeType !== 'image/png') throw new Error('Image objects require an existing image/png asset');
+      } else if (args.assetId !== undefined) throw new Error('Only image objects may reference an asset');
+      const frameStart = args.frameStart === undefined ? undefined : finiteNumber(args.frameStart, 'Object frameStart', 1, scene.durationFrames);
+      const frameEnd = args.frameEnd === undefined ? undefined : finiteNumber(args.frameEnd, 'Object frameEnd', 1, scene.durationFrames);
+      if (frameStart !== undefined && frameEnd !== undefined && frameStart > frameEnd) throw new Error('Object frameStart must not exceed frameEnd');
+      const object = { id: randomUUID(), kind: args.kind, x, y, width, height, stroke, fill, strokeWidth, opacity,
+        ...(frameStart !== undefined ? { frameStart } : {}), ...(frameEnd !== undefined ? { frameEnd } : {}),
+        ...(args.kind === 'path' ? { points: args.points.map(point => ({ x: point.x, y: point.y })) } : {}),
+        ...(args.kind === 'image' ? { assetId: args.assetId } : {}) };
+      layer.objects.push(object);
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, layerId: layer.id, object };
+    }
+    case 'studio_update_drawing_object': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const layer = scene.layers.find(item => item.id === args.layerId);
+      if (!layer) throw new Error('Layer not found in the target scene');
+      if (layer.locked) throw new Error('Target layer is locked');
+      const object = layer.objects.find(item => item.id === args.objectId);
+      if (!object) throw new Error('Drawing object not found in the target layer');
+      const patch = args.patch;
+      const allowed = new Set(['x','y','width','height','stroke','fill','strokeWidth','opacity','frameStart','frameEnd','points']);
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch) || !Object.keys(patch).length || Object.keys(patch).some(key => !allowed.has(key))) throw new Error('Object patch must contain only supported geometry/style fields');
+      const next = { ...object };
+      for (const key of ['x','y','width','height','strokeWidth','opacity','frameStart','frameEnd']) if (patch[key] !== undefined) {
+        const limits = key === 'width' || key === 'height' ? [0,100000] : key === 'strokeWidth' ? [0,1000] : key === 'opacity' ? [0,1] : key === 'frameStart' || key === 'frameEnd' ? [1,scene.durationFrames] : [-100000,100000];
+        next[key] = finiteNumber(patch[key], 'Object ' + key, limits[0], limits[1]);
+      }
+      if ((next.frameStart ?? 1) > (next.frameEnd ?? scene.durationFrames)) throw new Error('Object frameStart must not exceed frameEnd');
+      if (patch.stroke !== undefined) next.stroke = safeSvgColor(patch.stroke, 'Object stroke');
+      if (patch.fill !== undefined) next.fill = safeSvgColor(patch.fill, 'Object fill');
+      if (patch.points !== undefined) {
+        if (object.kind !== 'path') throw new Error('Only path objects may update points');
+        if (!Array.isArray(patch.points) || patch.points.length < 2 || patch.points.length > 10000) throw new Error('Path objects require 2 to 10,000 points');
+        next.points = patch.points.map(point => ({ x: finiteNumber(point.x, 'Path point x'), y: finiteNumber(point.y, 'Path point y') }));
+      }
+      const index = layer.objects.findIndex(item => item.id === object.id);
+      layer.objects[index] = next;
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, layerId: layer.id, object: next };
+    }
+    case 'studio_upsert_object_keyframe': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      if (args.frame > scene.durationFrames) throw new Error('Object keyframe frame exceeds the scene duration');
+      const layer = scene.layers.find(item => item.id === args.layerId);
+      if (!layer) throw new Error('Layer not found in the target scene');
+      if (layer.locked) throw new Error('Target layer is locked');
+      const object = layer.objects.find(item => item.id === args.objectId);
+      if (!object) throw new Error('Drawing object not found in the target layer');
+      const keyframes = object.keyframes ?? [];
+      if (keyframes.length > 1000 || (keyframes.length >= 1000 && !keyframes.some(key => key.frame === args.frame))) throw new Error('Object keyframes exceed the 1,000-entry limit');
+      if (new Set(keyframes.map(key => key.frame)).size !== keyframes.length) throw new Error('Existing object keyframes contain duplicate frame positions');
+      const existingIndex = keyframes.findIndex(key => key.frame === args.frame);
+      if (existingIndex >= 0 && args.replaceExisting !== true) throw new Error('An object keyframe already exists at this frame; set replaceExisting=true to replace it');
+      const values = {
+        x: finiteNumber(args.x, 'Keyframe x', -100000, 100000),
+        y: finiteNumber(args.y, 'Keyframe y', -100000, 100000),
+        rotation: finiteNumber(args.rotation, 'Keyframe rotation', -360000, 360000),
+        scaleX: finiteNumber(args.scaleX, 'Keyframe scaleX', -100, 100),
+        scaleY: finiteNumber(args.scaleY, 'Keyframe scaleY', -100, 100),
+        opacity: finiteNumber(args.opacity, 'Keyframe opacity', 0, 1),
+      };
+      if (Math.abs(args.scaleX) < 0.01 || Math.abs(args.scaleY) < 0.01) throw new Error('Object keyframe scale magnitude must be at least 0.01');
+      const previous = existingIndex >= 0 ? keyframes[existingIndex] : null;
+      const keyframe = { id: previous?.id ?? randomUUID(), frame: args.frame, ...values,
+        ...((args.easing ?? previous?.easing) ? { easing: args.easing ?? previous.easing } : {}) };
+      object.keyframes = [...keyframes.filter(key => key.frame !== args.frame), keyframe].sort((a,b) => a.frame-b.frame);
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, layerId: layer.id, objectId: object.id, keyframe };
+    }
+    case 'studio_update_layer': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const layer = scene.layers.find(item => item.id === args.layerId);
+      if (!layer) throw new Error('Layer not found in the target scene');
+      const patch = args.patch;
+      const allowed = new Set(['name','visible','locked','opacity','zIndex']);
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch) || !Object.keys(patch).length || Object.keys(patch).some(key => !allowed.has(key))) throw new Error('Layer patch must contain supported layer metadata only');
+      if (layer.locked && !(Object.keys(patch).length === 1 && patch.locked === false)) throw new Error('A locked layer must be explicitly unlocked before editing its metadata');
+      const next = { ...layer };
+      if (patch.name !== undefined) {
+        const name = patch.name.trim();
+        if (!name || scene.layers.some(item => item.id !== layer.id && item.name === name)) throw new Error('Layer name must be unique and non-empty');
+        next.name = name;
+      }
+      if (patch.visible !== undefined) next.visible = patch.visible;
+      if (patch.locked !== undefined) next.locked = patch.locked;
+      if (patch.opacity !== undefined) next.opacity = finiteNumber(patch.opacity, 'Layer opacity', 0, 1);
+      if (patch.zIndex !== undefined) next.zIndex = finiteNumber(patch.zIndex, 'Layer zIndex', -100000, 100000);
+      scene.layers[scene.layers.findIndex(item => item.id === layer.id)] = next;
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, layer: next };
+    }
+    case 'studio_camera_move': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const result = cameraMoveOnProject(project, args.sceneId, args);
+      const saved = await commitProjectMutation(args.name, bytes, path, result.project);
+      return { ...saved, sceneId: result.sceneId, moveType: result.moveType, amount: result.amount,
+        startFrame: result.startFrame, endFrame: result.endFrame, keyframes: result.keyframes,
+        from: result.from, to: result.to, replacedKeyframes: result.replacedKeyframes };
+    }
+
+    case 'studio_camera_shot': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const result = cameraShotOnProject(project, args.sceneId, args);
+      const saved = await commitProjectMutation(args.name, bytes, path, result.project);
+      return { ...saved, sceneId: result.sceneId, shotType: result.shotType, targetInstanceIds: result.targetInstanceIds,
+        startFrame: result.startFrame, endFrame: result.endFrame, keyframes: result.keyframes,
+        startFraming: result.startFraming, endFraming: result.endFraming, replacedKeyframes: result.replacedKeyframes };
+    }
+
+    case 'studio_camera_follow': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const result = cameraFollowOnProject(project, args.sceneId, args.instanceId, args);
+      const saved = await commitProjectMutation(args.name, bytes, path, result.project);
+      return { ...saved, sceneId: result.sceneId, instanceId: result.instanceId, startFrame: result.startFrame, endFrame: result.endFrame, keyframes: result.keyframes, replacedKeyframes: result.replacedKeyframes };
+    }
+    case 'studio_upsert_camera_keyframe': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      if (args.frame > scene.durationFrames) throw new Error('Camera keyframe frame exceeds the scene duration');
+      const camera = scene.camera ?? { x: project.settings.width / 2, y: project.settings.height / 2, zoom: 1, rotation: 0 };
+      const keyframes = camera.keyframes ?? [];
+      if (keyframes.length > 1000 || (keyframes.length >= 1000 && !keyframes.some(key => key.frame === args.frame))) throw new Error('Camera keyframes exceed the 1,000-entry limit');
+      if (new Set(keyframes.map(key => key.frame)).size !== keyframes.length) throw new Error('Existing camera keyframes contain duplicate frame positions');
+      const existingIndex = keyframes.findIndex(key => key.frame === args.frame);
+      if (existingIndex >= 0 && args.replaceExisting !== true) throw new Error('A camera keyframe already exists at this frame; set replaceExisting=true to replace it');
+      const previous = existingIndex >= 0 ? keyframes[existingIndex] : null;
+      const keyframe = {
+        id: previous?.id ?? randomUUID(), frame: args.frame,
+        x: finiteNumber(args.x, 'Camera x', -100000, 100000),
+        y: finiteNumber(args.y, 'Camera y', -100000, 100000),
+        zoom: finiteNumber(args.zoom, 'Camera zoom', 0.1, 8),
+        rotation: finiteNumber(args.rotation, 'Camera rotation', -360, 360),
+        ...((args.easing ?? previous?.easing) ? { easing: args.easing ?? previous.easing } : {}),
+      };
+      scene.camera = { ...camera, keyframes: [...keyframes.filter(key => key.frame !== args.frame), keyframe].sort((a,b) => a.frame-b.frame) };
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, keyframe };
+    }
+    case 'studio_delete_drawing_object': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const layer = scene.layers.find(item => item.id === args.layerId);
+      if (!layer) throw new Error('Layer not found in the target scene');
+      if (layer.locked) throw new Error('Target layer is locked');
+      const index = layer.objects.findIndex(item => item.id === args.objectId);
+      if (index < 0) throw new Error('Drawing object not found in the target layer');
+      const [deleted] = layer.objects.splice(index, 1);
+      const validated = validateProject(project);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: scene.id, layerId: layer.id, deletedObjectId: deleted.id };
+    }
+    case 'studio_set_character_pose_by_name': {
+      const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256),scene=project.scenes.find(item=>item.id===args.sceneId);
+      if(!scene)throw new Error('Scene not found');if(args.frame>scene.durationFrames)throw new Error('Pose keyframe frame exceeds the scene duration');
+      const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Scene character instance not found');
+      const character=project.characters.find(item=>item.id===instance.characterId);if(!character?.skeleton)throw new Error('Character DNA has no skeleton rig');
+      if(!args.poseByBoneName||typeof args.poseByBoneName!=='object'||Array.isArray(args.poseByBoneName))throw new Error('poseByBoneName must be an object keyed by exact bone names');
+      const byName=new Map();for(const bone of character.skeleton.bones){const key=bone.name.trim().toLocaleLowerCase('en-US');if(byName.has(key))byName.set(key,null);else byName.set(key,bone);}
+      const pose={};for(const [name,angle] of Object.entries(args.poseByBoneName)){const key=name.trim().toLocaleLowerCase('en-US'),bone=byName.get(key);if(!bone){if(byName.has(key))throw new Error('Bone name is ambiguous: '+name+'; use bone IDs');throw new Error('Unknown bone name: '+name);}if(!Number.isFinite(angle)||angle<bone.minRotation||angle>bone.maxRotation)throw new Error('Pose rotation for '+bone.name+' must be within ['+bone.minRotation+', '+bone.maxRotation+'] degrees');pose[bone.id]=angle;}
+      const keys=instance.poseKeyframes??[],index=keys.findIndex(key=>key.frame===args.frame);if(keys.length>=1000&&index<0)throw new Error('Character pose keyframes exceed the 1,000-entry limit');
+      if(index>=0&&args.replaceExisting!==true)throw new Error('A pose keyframe already exists at this frame; set replaceExisting=true to replace it');
+      const previous=index>=0?keys[index]:null,keyframe={id:previous?.id??randomUUID(),frame:args.frame,pose,...(args.easing??previous?.easing?{easing:args.easing??previous.easing}:{})};
+      if(index>=0)keys[index]=keyframe;else keys.push(keyframe);instance.poseKeyframes=keys.sort((a,b)=>a.frame-b.frame);
+      const saved=await commitProjectMutation(args.name,bytes,path,validateProject(project));return {...saved,sceneId:scene.id,instanceId:instance.id,keyframe};
+    }
+    case 'studio_batch_edit_character_timeline': {
+      const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256),scene=project.scenes.find(item=>item.id===args.sceneId);
+      if(!scene)throw new Error('Scene not found');const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
+      const tracks=args.track==='both'?['transform','pose']:[args.track],trackResults={};
+      for(const track of tracks){const field=track==='transform'?'keyframes':'poseKeyframes',before=instance[field]??[];const edit=applyTimelineRangeEdit(before,args,scene.durationFrames,()=>randomUUID());instance[field]=edit.keys;trackResults[track]=edit;}
+      const saved=await commitProjectMutation(args.name,bytes,path,validateProject(project));return {...saved,sceneId:scene.id,instanceId:instance.id,trackResults};
+    }
+    case 'studio_batch_edit_layer_timeline': {
+      const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256),scene=project.scenes.find(item=>item.id===args.sceneId);
+      if(!scene)throw new Error('Scene not found');
+      const layer=scene.layers.find(item=>item.id===args.layerId);if(!layer)throw new Error('Layer not found');
+      if(layer.locked)throw new Error('Target layer is locked');
+      const object=layer.objects.find(item=>item.id===args.objectId);if(!object)throw new Error('Drawing object not found in the target layer');
+      const edit=applyTimelineRangeEdit(object.keyframes??[],args,scene.durationFrames,()=>randomUUID());object.keyframes=edit.keys;
+      const saved=await commitProjectMutation(args.name,bytes,path,validateProject(project));return {...saved,sceneId:scene.id,layerId:layer.id,objectId:object.id,trackResult:edit};
+    }
+    case 'studio_upsert_animation_layer':
+    case 'studio_set_secondary_motion':
+    case 'studio_set_bezier_curve':
+    case 'studio_solve_character_ik':
+    case 'studio_solve_foot_plant': {
+      const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256),scene=project.scenes.find(item=>item.id===args.sceneId);
+      if(!scene)throw new Error('Scene not found');if(args.frame!==undefined&&args.frame>scene.durationFrames)throw new Error('IK frame exceeds scene duration');
+      const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
+      const character=project.characters.find(item=>item.id===instance.characterId);if(!character)throw new Error('Character DNA not found');
+      let result={};
+      if(args.layer){const layers=instance.animationLayers??[],index=layers.findIndex(item=>item.id===args.layer.id);if(index>=0&&args.replaceExisting!==true)throw new Error('Animation layer already exists; set replaceExisting=true');if(index>=0)layers[index]=args.layer;else layers.push(args.layer);if(layers.length>32)throw new Error('Maximum 32 animation layers');instance.animationLayers=layers;result={layer:args.layer,layerCount:layers.length};}
+      else if(args.settings){instance.secondaryMotion=args.settings;result={secondaryMotion:args.settings};}
+      else if(args.track){let keys;if(args.track==='transform')keys=instance.keyframes;else if(args.track==='pose')keys=instance.poseKeyframes??[];else{const layer=(instance.animationLayers??[]).find(item=>item.id===args.layerId);if(!layer)throw new Error('Animation layer not found');keys=args.track==='layer-transform'?layer.transformKeyframes:layer.poseKeyframes;}const key=keys.find(item=>item.id===args.keyframeId);if(!key)throw new Error('Keyframe not found in selected track');key.easing=`cubic-bezier(${args.x1},${args.y1},${args.x2},${args.y2})`;result={keyframe:key};}
+      else {const rig=character.skeleton;if(!rig)throw new Error('Character DNA has no skeleton');const root=rig.bones.find(item=>item.id===args.rootBoneId),child=rig.bones.find(item=>item.id===args.childBoneId);if(!root||!child||child.parentId!==root.id||(child.attachment??1)!==1)throw new Error('IK requires a direct two-bone chain with endpoint attachment');const base=(instance.poseKeyframes??[]).filter(key=>key.frame<=args.frame).sort((a,b)=>a.frame-b.frame).at(-1)?.pose??{},transforms=new Map(),byId=new Map(rig.bones.map(bone=>[bone.id,bone]));const visit=bone=>{if(transforms.has(bone.id))return transforms.get(bone.id);const parent=bone.parentId?visit(byId.get(bone.parentId)):null,angle=(parent?.worldAngle??0)+bone.restAngle+(base[bone.id]??bone.rotation),start=parent?{x:parent.start.x+Math.cos(parent.worldAngle*Math.PI/180)*byId.get(bone.parentId).length*(bone.attachment??1),y:parent.start.y+Math.sin(parent.worldAngle*Math.PI/180)*byId.get(bone.parentId).length*(bone.attachment??1)}:args.rootPosition,end={x:start.x+Math.cos(angle*Math.PI/180)*bone.length,y:start.y+Math.sin(angle*Math.PI/180)*bone.length},item={start,end,worldAngle:angle};transforms.set(bone.id,item);return item;};for(const bone of rig.bones)visit(bone);const foot=args.footBoneId?rig.bones.find(item=>item.id===args.footBoneId):null;if(args.footBoneId&&(!foot||foot.parentId!==child.id||(foot.attachment??1)!==1))throw new Error('Foot bone must be a direct child of the IK lower bone');const target=args.footBoneId?{x:args.target.x-foot.length,y:args.target.y}:args.target,origin=transforms.get(root.id).start,L1=root.length,L2=child.length,dx=target.x-origin.x,dy=target.y-origin.y,d=Math.hypot(dx,dy),safe=Math.max(Math.abs(L1-L2)+1e-8,Math.min(L1+L2-1e-8,d)),angle=Math.atan2(dy,dx),offset=Math.acos(Math.max(-1,Math.min(1,(L1*L1+safe*safe-L2*L2)/(2*L1*safe)))),desired=angle-(args.bendDirection??1)*offset,elbow={x:origin.x+Math.cos(desired)*L1,y:origin.y+Math.sin(desired)*L1},childAngle=Math.atan2(target.y-elbow.y,target.x-elbow.x)*180/Math.PI,norm=v=>{let a=v%360;if(a>180)a-=360;if(a< -180)a+=360;return a;},parentAngle=root.parentId?transforms.get(root.parentId).worldAngle:0;const pose={...base,[root.id]:Math.max(root.minRotation,Math.min(root.maxRotation,norm(desired*180/Math.PI-parentAngle-root.restAngle))),[child.id]:Math.max(child.minRotation,Math.min(child.maxRotation,norm(childAngle-desired*180/Math.PI-child.restAngle)))},actualRoot=parentAngle+root.restAngle+pose[root.id],actualChild=actualRoot+child.restAngle+pose[child.id];if(foot){pose[foot.id]=Math.max(foot.minRotation,Math.min(foot.maxRotation,norm(-actualChild-foot.restAngle)));}const keys=instance.poseKeyframes??[],index=keys.findIndex(key=>key.frame===args.frame);if(index>=0&&args.replaceExisting!==true)throw new Error('Pose keyframe exists; set replaceExisting=true');const key={id:index>=0?keys[index].id:randomUUID(),frame:args.frame,pose};if(index>=0)keys[index]=key;else keys.push(key);instance.poseKeyframes=keys.sort((a,b)=>a.frame-b.frame);const finalRoot=parentAngle+root.restAngle+pose[root.id],finalChild=finalRoot+child.restAngle+pose[child.id],footAngle=foot?finalChild+foot.restAngle+pose[foot.id]:0,actualEnd={x:origin.x+Math.cos(finalRoot*Math.PI/180)*L1+Math.cos(finalChild*Math.PI/180)*L2+(foot?Math.cos(footAngle*Math.PI/180)*foot.length:0),y:origin.y+Math.sin(finalRoot*Math.PI/180)*L1+Math.sin(finalChild*Math.PI/180)*L2+(foot?Math.sin(footAngle*Math.PI/180)*foot.length:0)},error=Math.hypot(actualEnd.x-args.target.x,actualEnd.y-args.target.y);result={keyframe:key,requestedTarget:args.target,actualEnd,error,reachable:error<.01};}
+      const saved=await commitProjectMutation(args.name,bytes,path,validateProject(project));return {...saved,sceneId:scene.id,instanceId:instance.id,...result};
+    }
+    case 'studio_upsert_character_pose_keyframe': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      if (args.frame > scene.durationFrames) throw new Error('Pose keyframe frame exceeds the scene duration');
+      const instance = scene.characters.find(item => item.id === args.instanceId);
+      if (!instance) throw new Error('Scene character instance not found');
+      const character = project.characters.find(item => item.id === instance.characterId);
+      if (!character) throw new Error('Character DNA referenced by the scene is missing');
+      if (!character.skeleton) throw new Error('Character DNA has no skeleton rig');
+      if (!args.pose || typeof args.pose !== 'object' || Array.isArray(args.pose)) throw new Error('Pose must be an object keyed by bone IDs');
+      const entries = Object.entries(args.pose);
+      if (entries.length > 256) throw new Error('Pose exceeds the 256-bone rotation limit');
+      const bones = new Map(character.skeleton.bones.map(bone => [bone.id, bone]));
+      for (const [boneId, angle] of entries) {
+        const bone = bones.get(boneId);
+        if (!bone) throw new Error('Pose references an unknown skeleton bone: ' + boneId);
+        if (!Number.isFinite(angle) || angle < bone.minRotation || angle > bone.maxRotation) {
+          throw new Error('Pose rotation for bone ' + boneId + ' must be within [' + bone.minRotation + ', ' + bone.maxRotation + '] degrees');
+        }
+      }
+      const keyframes = instance.poseKeyframes ?? [];
+      if (keyframes.length >= 1000 && !keyframes.some(key => key.frame === args.frame)) throw new Error('Character pose keyframes exceed the 1,000-entry limit');
+      const existingIndex = keyframes.findIndex(key => key.frame === args.frame);
+      if (existingIndex >= 0 && args.replaceExisting !== true) throw new Error('A pose keyframe already exists at this frame; set replaceExisting=true to replace it');
+      const previous = existingIndex >= 0 ? keyframes[existingIndex] : null;
+      const next = {
+        id: previous?.id ?? randomUUID(),
+        frame: args.frame,
+        pose: Object.fromEntries(entries),
+        ...(args.easing ?? previous?.easing ? { easing: args.easing ?? previous.easing } : {}),
+      };
+      if (existingIndex >= 0) keyframes[existingIndex] = next;
+      else keyframes.push(next);
+      instance.poseKeyframes = keyframes.sort((a, b) => a.frame - b.frame);
+      const validated = validateProject(project);
+      const saved = await commitProjectMutation(args.name, bytes, path, validated);
+      return { ...saved, sceneId: scene.id, instanceId: instance.id, keyframe: next };
+    }
+    case 'studio_animate_transform': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const result = animateTransformOnProject(project, args.sceneId, args.instanceId, args);
+      const saved = await commitProjectMutation(args.name, bytes, path, result.project);
+      return { ...saved, sceneId: result.sceneId, instanceId: result.instanceId, startFrame: result.startFrame, endFrame: result.endFrame, durationFrames: result.durationFrames, easing: result.easing, keyframes: result.keyframes, replacedKeyframes: result.replacedKeyframes };
+    }
+    case 'studio_animate_path': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const result = animatePathOnProject(project, args.sceneId, args.instanceId, args);
+      const saved = await commitProjectMutation(args.name, bytes, path, result.project);
+      return { ...saved, sceneId: result.sceneId, instanceId: result.instanceId, startFrame: result.startFrame, endFrame: result.endFrame,
+        durationFrames: result.durationFrames, sampleCount: result.sampleCount, interpolation: result.interpolation,
+        autoOrient: result.autoOrient, keyframes: result.keyframes, replacedKeyframes: result.replacedKeyframes };
+    }
+    case 'studio_upsert_character_transform_keyframe': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      if (args.frame > scene.durationFrames) throw new Error('Character transform keyframe frame exceeds the scene duration');
+      const instance = scene.characters.find(item => item.id === args.instanceId);
+      if (!instance) throw new Error('Scene character instance not found');
+      if (!project.characters.some(character => character.id === instance.characterId)) throw new Error('Character DNA referenced by the scene is missing');
+      const keyframes = instance.keyframes ?? [];
+      if (keyframes.length >= 1000 && !keyframes.some(key => key.frame === args.frame)) throw new Error('Character transform keyframes exceed the 1,000-entry limit');
+      const existingIndex = keyframes.findIndex(key => key.frame === args.frame);
+      if (existingIndex >= 0 && args.replaceExisting !== true) throw new Error('A character transform keyframe already exists at this frame; set replaceExisting=true to replace it');
+      const previous = existingIndex >= 0 ? keyframes[existingIndex] : null;
+      const next = {
+        id: previous?.id ?? randomUUID(),
+        frame: args.frame,
+        x: finiteNumber(args.x, 'Character transform x'),
+        y: finiteNumber(args.y, 'Character transform y'),
+        rotation: finiteNumber(args.rotation, 'Character transform rotation', -360000, 360000),
+        scaleX: finiteNumber(args.scaleX, 'Character transform scaleX', -100, 100),
+        scaleY: finiteNumber(args.scaleY, 'Character transform scaleY', -100, 100),
+      };
+      if (existingIndex >= 0) keyframes[existingIndex] = next;
+      else keyframes.push(next);
+      instance.keyframes = keyframes.sort((a, b) => a.frame - b.frame);
+      const validated = validateProject(project);
+      const saved = await commitProjectMutation(args.name, bytes, path, validated);
+      return { ...saved, sceneId: scene.id, instanceId: instance.id, keyframe: next };
+    }
+    case 'studio_read_project': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink()) throw new Error('Project entry must be a regular file');
+      if (info.size > MAX_PROJECT_BYTES) throw new Error('Project exceeds the 64 MiB MCP read limit');
+      const file = await readFile(path);
+      if (file.length > MAX_PROJECT_BYTES) throw new Error('Project exceeds the 64 MiB MCP read limit');
+      const project = validateProject(JSON.parse(file.toString('utf8')));
+      return { name: args.name, project, sha256: digest(file) };
+    }
+    case 'studio_create_scene_from_plan': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = validateDirectorScenePlan(args.plan, project);
+      project.scenes.push(scene);
+      const saved = await commitProjectMutation(args.name, bytes, path, project);
+      return { ...saved, scene: { id: scene.id, name: scene.name, durationFrames: scene.durationFrames, layers: scene.layers.length, objects: scene.layers.reduce((sum, layer) => sum + layer.objects.length, 0) } };
+    }
+    case 'studio_render_scene_svg': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const rendered = renderSceneFrameSvg(project, scene, args.frame ?? 1);
+      return { sceneId: scene.id, sceneName: scene.name, fps: project.settings.fps, ...rendered };
+    }
+    case 'studio_render_scene_to_mp4': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return await renderSceneToWorker(project, scene, args.name, args.timeoutMs);
+    }
+    case 'render_job_download': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      if (!project.scenes.some(scene => scene.id === args.sceneId)) throw new Error('Scene not found in the selected project');
+      const output = await downloadWorkerJobOutput(args.jobId, args.name, args.sceneId);
+      await workerRequest('/v1/jobs/' + safeJobId(args.jobId), { method: 'DELETE' }).catch(() => {});
+      return output;
+    }
+    case 'studio_write_project': {
+      const path = safeProjectPath(args.name);
+      const content = Buffer.from(args.content ?? '', 'utf8');
+      if (content.length > MAX_PROJECT_BYTES) throw new Error('Project exceeds the 64 MiB MCP write limit');
+      const project = validateProject(JSON.parse(content.toString('utf8')));
+      const entryInfo = await lstat(path).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+      if (entryInfo && (!entryInfo.isFile() || entryInfo.isSymbolicLink())) throw new Error('Project entry must be a regular file');
+      if (entryInfo && entryInfo.size > MAX_PROJECT_BYTES) throw new Error('Existing project exceeds the 64 MiB limit');
+      const existing = entryInfo ? await readFile(path) : null;
+      if (existing && (!args.expectedSha256 || digest(existing) !== args.expectedSha256)) {
+        throw new Error('Project changed since it was read; fetch it again and retry with the new expectedSha256');
+      }
+      if (existing) {
+        const previousProject = validateProject(JSON.parse(existing.toString('utf8')));
+        const nextCharacters = new Map(project.characters.map(character => [character.id, character]));
+        for (const previousCharacter of previousProject.characters) {
+          if (!previousCharacter.locked) continue;
+          const nextCharacter = nextCharacters.get(previousCharacter.id);
+          if (!nextCharacter || !isDeepStrictEqual(previousCharacter, nextCharacter)) {
+            throw new Error('Project write cannot alter or remove locked Character DNA; use studio_set_character_lock first');
+          }
+        }
+      }
+      if (!existing && args.expectedSha256) throw new Error('Project does not exist; omit expectedSha256 to create it');
+      if (existing) await snapshotProject(args.name, existing);
+      const serialized = Buffer.from(JSON.stringify(project, null, 2));
+      await saveAtomic(path, serialized);
+      return { name: args.name, sha256: digest(serialized), bytes: serialized.length, snapshotCreated: Boolean(existing) };
+    }
+    case 'studio_list_project_revisions': {
+      const directory = await historyDirectory(args.name);
+      const entries = await readdir(directory, { withFileTypes: true });
+      const revisions = [];
+      for (const entry of entries) {
+        if (!entry.isFile() || !/^[0-9a-f-]{36}\.rimanim$/i.test(entry.name)) continue;
+        const path = join(directory, entry.name);
+        const info = await lstat(path);
+        if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) continue;
+        const bytes = await readFile(path);
+        revisions.push({ revisionId: entry.name.slice(0, -8), sha256: digest(bytes), bytes: info.size, createdAt: info.mtime.toISOString() });
+      }
+      revisions.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return { name: args.name, revisions };
+    }
+    case 'studio_restore_project_revision': {
+      const path = safeProjectPath(args.name);
+      if (typeof args.revisionId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.revisionId)) {
+        throw new Error('Invalid project revision ID');
+      }
+      const currentInfo = await lstat(path);
+      if (!currentInfo.isFile() || currentInfo.isSymbolicLink() || currentInfo.size > MAX_PROJECT_BYTES) throw new Error('Current project is not a permitted regular file');
+      const current = await readFile(path);
+      if (digest(current) !== args.expectedSha256) throw new Error('Current project changed; read it again before restoring a revision');
+      const directory = await historyDirectory(args.name);
+      const revisionPath = join(directory, args.revisionId + '.rimanim');
+      const revisionInfo = await lstat(revisionPath);
+      if (!revisionInfo.isFile() || revisionInfo.isSymbolicLink() || revisionInfo.size > MAX_PROJECT_BYTES) throw new Error('Revision is not a permitted regular file');
+      const revision = await readFile(revisionPath);
+      const project = validateProject(JSON.parse(revision.toString('utf8')));
+      await snapshotProject(args.name, current);
+      const serialized = Buffer.from(JSON.stringify(project, null, 2));
+      await saveAtomic(path, serialized);
+      return { name: args.name, restoredRevisionId: args.revisionId, sha256: digest(serialized), bytes: serialized.length };
+    }
+    case 'render_queue_list':
+      return await workerRequest('/v1/jobs');
+    case 'render_job_status':
+      return await workerRequest('/v1/jobs/' + safeJobId(args.jobId));
+    case 'render_job_retry':
+      return await workerRequest('/v1/jobs/' + safeJobId(args.jobId) + '/retry', { method: 'POST' });
+    case 'render_job_cancel':
+      return await workerRequest('/v1/jobs/' + safeJobId(args.jobId), { method: 'DELETE' });
+    case 'render_worker_health': {
+      if (!workerUrl) throw new Error('RIM_RENDER_WORKER_URL is not configured');
+      const response = await fetch(workerUrl + '/healthz', { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error('Render worker health check failed: HTTP ' + response.status);
+      return await response.json();
+    }
+    case 'studio_ai_director_plan': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      return buildDirectorPlan(project, args.sceneId);
+    }
+    case 'studio_quality_repair_plan': {
+      if (Buffer.byteLength(args.reportJson, 'utf8') > 256 * 1024) throw new Error('QC report exceeds the 256 KiB limit');
+      let report;
+      try { report = JSON.parse(args.reportJson); } catch { throw new Error('reportJson must contain valid JSON'); }
+      if (!report || report.schemaVersion !== 1 || !Array.isArray(report.findings) || report.findings.length > 1000) throw new Error('QC report schemaVersion/findings are invalid');
+      return planMinimalRepairs(report, args.sceneRevision);
+    }
+    case 'studio_list_motion_clips': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      return (project.motionLibrary ?? []).map(clip => ({
+        id: clip.id, name: clip.name, description: clip.description, durationFrames: clip.durationFrames,
+        loopable: clip.loopable, transformKeyframeCount: clip.transformKeyframes.length,
+        poseKeyframeCount: clip.poseKeyframes.length,
+      }));
+    }
+    case 'studio_save_motion_clip': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const validated = validateProject(saveMotionClip(project, args.clip));
+      const clip = validated.motionLibrary.find(item => item.id === args.clip.id);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), clip };
+    }
+    case 'studio_apply_motion_clip': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const updated = applyMotionClipToProject(project, args.sceneId, args.instanceId, args.clipId, args.startFrame, {
+        loopCount: args.loopCount ?? 1, replaceExisting: args.replaceExisting === true,
+      });
+      const validated = validateProject(updated);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), sceneId: args.sceneId, instanceId: args.instanceId, clipId: args.clipId, startFrame: args.startFrame, loopCount: args.loopCount ?? 1 };
+    }
+    case 'studio_delete_motion_clip': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const updated = deleteMotionClip(project, args.clipId);
+      const validated = validateProject(updated);
+      return { ...(await commitProjectMutation(args.name, bytes, path, validated)), deletedClipId: args.clipId };
+    }
+    case 'studio_task_create':
+      return await taskStore.create({ projectName: args.projectName, stages: args.stages, taskId: args.taskId });
+    case 'studio_task_status':
+      return await taskStore.get(args.taskId);
+    case 'studio_task_start_stage':
+      return await taskStore.startStage(args.taskId, args.stage, args.expectedRevision);
+    case 'studio_task_complete_stage': {
+      let result;
+      try { result = JSON.parse(args.resultJson); } catch { throw new Error('resultJson must contain valid JSON'); }
+      return await taskStore.completeStage(args.taskId, args.stage, args.expectedRevision, result);
+    }
+    case 'studio_task_fail_stage':
+      return await taskStore.failStage(args.taskId, args.stage, args.expectedRevision, args.error);
+    case 'studio_task_cancel':
+      return await taskStore.cancel(args.taskId, args.expectedRevision);
+    case 'distributed_render_enqueue': {
+      const allowedOwnerId = process.env.RIM_MCP_CLOUD_OWNER_ID;
+      if (!allowedOwnerId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(allowedOwnerId) || args.ownerId !== allowedOwnerId) throw new Error('ownerId must match the valid RIM_MCP_CLOUD_OWNER_ID bound to this MCP instance');
+      const safeSegment = value => typeof value === 'string' && /^[A-Za-z0-9._-]{1,120}$/.test(value) && !value.includes('..');
+      const expectedPrefix = args.ownerId + '/' + args.projectId + '/' + args.sceneId + '/';
+      if (!safeSegment(args.projectId) || !safeSegment(args.sceneId) || !args.inputPrefix.startsWith(expectedPrefix) || !args.outputPrefix.startsWith(expectedPrefix)) throw new Error('Render prefixes must belong to the configured owner, project and scene');
+      const payload = { ownerId: args.ownerId, inputPrefix: args.inputPrefix, outputPrefix: args.outputPrefix, width: args.width, height: args.height, fps: args.fps, frameCount: args.frameCount };
+      if (args.maxOutputBytes !== undefined) payload.maxOutputBytes = args.maxOutputBytes;
+      return await getDistributedQueue().enqueue({ projectId: args.projectId, sceneId: args.sceneId, idempotencyKey: args.ownerId + ':' + args.idempotencyKey, payload, priority: args.priority ?? 0, maxAttempts: args.maxAttempts ?? 3 });
+    }
+    case 'distributed_render_status': {
+      const allowedOwnerId = process.env.RIM_MCP_CLOUD_OWNER_ID;
+      if (!allowedOwnerId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(allowedOwnerId)) throw new Error('A valid RIM_MCP_CLOUD_OWNER_ID is required to scope distributed render status');
+      const job = await getDistributedQueue().get(args.jobId);
+      if (job.payload?.ownerId !== allowedOwnerId) throw new Error('Distributed render job not found for this MCP owner');
+      return job;
+    }
+    case 'distributed_render_cancel': {
+      const allowedOwnerId = process.env.RIM_MCP_CLOUD_OWNER_ID;
+      if (!allowedOwnerId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(allowedOwnerId)) throw new Error('A valid RIM_MCP_CLOUD_OWNER_ID is required to scope distributed render cancellation');
+      const queue = getDistributedQueue();
+      const job = await queue.get(args.jobId);
+      if (job.payload?.ownerId !== allowedOwnerId) throw new Error('Distributed render job not found for this MCP owner');
+      return await queue.cancel(args.jobId, allowedOwnerId);
+    }
+    default:
+      throw new Error('Unknown tool: ' + name);
+  }
+}
+
+
+// Project mutations are serialized per filename for the lifetime of this MCP process.
+// The SHA-256 check must run inside this queue, not before it, to prevent lost updates.
+const PROJECT_MUTATION_TOOLS = new Set([
+  'studio_write_project',
+  'studio_register_asset',
+  'studio_set_scene_asset',
+  'studio_create_character_dna',
+  'studio_add_character_to_scene',
+  'studio_remove_character_instance',
+  'studio_update_character_dna',
+  'studio_set_character_lock',
+  'studio_create_layer',
+  'studio_update_layer',
+  'studio_upsert_camera_keyframe',
+  'studio_delete_drawing_object',
+  'studio_create_drawing_object',
+  'studio_create_raster_cel',
+  'studio_duplicate_raster_cel',
+  'studio_patch_raster_cel',
+  'studio_brush_raster_cel',
+  'studio_batch_raster_strokes',
+  'studio_fill_raster_cel',
+  'studio_delete_raster_cel',
+  'studio_update_drawing_object',
+  'studio_upsert_object_keyframe',
+  'studio_upsert_character_pose_keyframe',
+  'studio_upsert_character_transform_keyframe',
+  'studio_animate_transform',
+  'studio_animate_path',
+  'studio_camera_shot',
+  'studio_camera_follow',
+  'studio_create_scene_from_plan',
+  'studio_save_motion_clip',
+  'studio_apply_motion_clip',
+  'studio_delete_motion_clip',
+  'studio_restore_project_revision',
+  'studio_set_character_reference_asset',
+  // Keep every project-writing timeline/rig operation inside the same per-file
+  // optimistic-concurrency queue. These tools previously bypassed serialization,
+  // allowing simultaneous edits to read the same revision and overwrite each other.
+  'studio_batch_edit_character_timeline',
+  'studio_batch_edit_layer_timeline',
+  'studio_set_character_pose_by_name',
+  'studio_update_character_mesh',
+  'studio_upsert_animation_layer',
+  'studio_set_secondary_motion',
+  'studio_set_bezier_curve',
+  'studio_solve_character_ik',
+]);
+const projectMutationQueues = new Map();
+
+async function callTool(name, args = {}) {
+  if (!PROJECT_MUTATION_TOOLS.has(name) || typeof args?.name !== 'string') {
+    return callToolUnlocked(name, args);
+  }
+  const key = safeProjectPath(args.name);
+  const previous = projectMutationQueues.get(key) ?? Promise.resolve();
+  const current = previous.catch(() => {}).then(() => callToolUnlocked(name, args));
+  projectMutationQueues.set(key, current);
+  try {
+    return await current;
+  } finally {
+    if (projectMutationQueues.get(key) === current) projectMutationQueues.delete(key);
+  }
+}
+
+function send(message) {
+  process.stdout.write(JSON.stringify(message) + '\n');
+}
+async function dispatch(message) {
+  if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
+    return { jsonrpc: '2.0', id: message?.id ?? null, error: { code: -32600, message: 'Invalid JSON-RPC request' } };
+  }
+  const { id, method, params = {} } = message;
+  if (method.startsWith('notifications/')) return null;
+  if (method === 'initialize') {
+    return { jsonrpc: '2.0', id, result: { protocolVersion: PROTOCOL_VERSION, capabilities: { tools: {} }, serverInfo: { name: SERVER_NAME, version: getMcpRegistryVersion(tools, SERVER_VERSION) } } };
+  }
+  if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
+  if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools, _meta: { registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION) } } };
+  if (method === 'tools/call') {
+    try {
+      const value = await callTool(params.name, params.arguments ?? {});
+      if (params.name === 'studio_read_asset' && value?.asset?.dataBase64) {
+        const { dataBase64, ...metadata } = value.asset;
+        const mediaType = value.asset.mimeType.startsWith('image/') ? 'image' : 'audio';
+        return { jsonrpc: '2.0', id, result: { content: [
+          { type: mediaType, data: dataBase64, mimeType: value.asset.mimeType },
+          { type: 'text', text: JSON.stringify({ asset: metadata }) },
+        ], isError: false } };
+      }
+      if ((params.name === 'studio_get_frame' || params.name === 'studio_render_frame_readback') && value?.pngBase64) {
+        const { pngBase64, ...metadata } = value;
+        return { jsonrpc: '2.0', id, result: { content: [
+          { type: 'image', data: pngBase64, mimeType: 'image/png' },
+          { type: 'text', text: JSON.stringify(metadata) },
+        ], isError: false } };
+      }
+      if (params.name === 'studio_get_frames' && Array.isArray(value?.frames)) {
+        const content = value.frames.map(({ pngBase64, ...frame }) => ({ type: 'image', data: pngBase64, mimeType: 'image/png' }));
+        content.push({ type: 'text', text: JSON.stringify({ ...value, frames: value.frames.map(({ pngBase64, ...frame }) => frame) }) });
+        return { jsonrpc: '2.0', id, result: { content, isError: false } };
+      }
+      return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: false } };
+    } catch (error) {
+      return { jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }], isError: true } };
+    }
+  }
+  return { jsonrpc: '2.0', id, error: { code: -32601, message: 'Method not found: ' + method } };
+}
+async function handle(message) {
+  const response = await dispatch(message);
+  if (response) send(response);
+}
+function httpJson(res, status, value) {
+  const body = JSON.stringify(value);
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body), 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+  res.end(body);
+}
+function bearerRole(req, tokens) {
+  const supplied = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
+  if (!supplied) return null;
+  const matches = (expected) => {
+    if (typeof expected !== 'string' || !expected) return false;
+    const a = Buffer.from(expected);
+    const b = Buffer.from(supplied);
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
+  if (matches(tokens.admin)) return 'admin';
+  if (matches(tokens.write)) return 'write';
+  if (matches(tokens.read)) return 'read';
+  return null;
+}
+async function readHttpJson(req, maxBytes = 70 * 1024 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) throw new Error('MCP request body exceeds the configured limit');
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw new Error('Malformed JSON-RPC request'); }
+}
+export function createMcpHttpServer(options = {}) {
+  // RIM_MCP_TOKEN remains a backwards-compatible full-access credential.
+  // Split credentials allow deployments to issue read-only and write-capable clients.
+  const tokens = {
+    admin: options.token ?? process.env.RIM_MCP_TOKEN ?? '',
+    read: options.readToken ?? process.env.RIM_MCP_READ_TOKEN ?? '',
+    write: options.writeToken ?? process.env.RIM_MCP_WRITE_TOKEN ?? '',
+  };
+  const configured = Object.entries(tokens).filter(([, value]) => value);
+  const weakToken = configured.find(([, value]) => value.length < 32);
+  if (weakToken) throw new Error(weakToken[0] + ' must contain at least 32 characters');
+  if (new Set(configured.map(([, value]) => value)).size !== configured.length) {
+    throw new Error('MCP admin, read and write tokens must be distinct');
+  }
+  const originInput = options.allowedOrigins ?? process.env.RIM_MCP_ALLOWED_ORIGINS ?? '';
+  const allowedOrigins = new Set((Array.isArray(originInput) ? originInput : String(originInput).split(','))
+    .map(value => String(value).trim()).filter(Boolean));
+  return createServer(async (req, res) => {
+    try {
+      const origin = req.headers.origin;
+      if (origin) {
+        if (!allowedOrigins.has(origin)) return httpJson(res, 403, { error: 'Origin is not allowed' });
+        res.setHeader('access-control-allow-origin', origin);
+        res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
+        res.setHeader('access-control-allow-headers', 'Authorization, Content-Type, Accept, MCP-Protocol-Version');
+        res.setHeader('access-control-max-age', '600');
+        res.setHeader('vary', 'Origin');
+      }
+      const url = new URL(req.url ?? '/', 'http://localhost');
+      if (req.method === 'GET' && url.pathname === '/healthz') return httpJson(res, 200, { status: 'ok', service: SERVER_NAME, transport: 'streamable-http' });
+      if (req.method === 'OPTIONS') {
+        if (!origin) return httpJson(res, 400, { error: 'CORS preflight requires Origin' });
+        res.writeHead(204, { 'cache-control': 'no-store' });
+        return res.end();
+      }
+      if (url.pathname === '/mcp' && req.method !== 'POST') {
+        res.setHeader('allow', 'POST, OPTIONS');
+        return httpJson(res, 405, { error: 'This stateless MCP endpoint accepts POST requests only; SSE streaming and session deletion are not enabled' });
+      }
+      if (req.method !== 'POST' || url.pathname !== '/mcp') return httpJson(res, 404, { error: 'Route not found' });
+      const role = bearerRole(req, tokens);
+      if (!role) return httpJson(res, 401, { error: 'Unauthorized' });
+      if (!String(req.headers['content-type'] ?? '').toLowerCase().includes('application/json')) {
+        return httpJson(res, 415, { error: 'MCP requests must use application/json' });
+      }
+      const accept = String(req.headers.accept ?? '');
+      if ((!accept.includes('application/json') && accept !== '*/*') ||
+          (accept.includes('text/event-stream') && !accept.includes('application/json'))) {
+        return httpJson(res, 406, { error: 'This stateless transport returns application/json; Accept must include application/json' });
+      }
+      const requestedVersion = req.headers['mcp-protocol-version'];
+      if (requestedVersion && requestedVersion !== PROTOCOL_VERSION) {
+        return httpJson(res, 400, { error: 'Unsupported MCP-Protocol-Version' });
+      }
+      const message = await readHttpJson(req);
+      if (role === 'read' && message?.method === 'tools/call' &&
+          !isReadOnlyTool(message?.params?.name)) {
+        return httpJson(res, 403, { error: 'This MCP credential is read-only; a write-capable token is required for this tool' });
+      }
+      res.setHeader('MCP-Protocol-Version', PROTOCOL_VERSION);
+      const response = await dispatch(message);
+      if (!response) {
+        res.writeHead(202, { 'cache-control': 'no-store' });
+        return res.end();
+      }
+      // A read credential must not discover write-capable tools through tools/list.
+      // Invocation is still independently guarded above; this keeps discovery aligned
+      // with the same least-privilege boundary.
+      if (role === 'read' && message?.method === 'tools/list' && Array.isArray(response.result?.tools)) {
+        const visibleTools = response.result.tools.filter(tool => isReadOnlyTool(tool.name));
+        response.result.tools = visibleTools;
+        if (response.result._meta && typeof response.result._meta === 'object') {
+          response.result._meta.registryVersion = getMcpRegistryVersion(visibleTools, SERVER_VERSION);
+        }
+      }
+      return httpJson(res, 200, response);
+    } catch (error) {
+      return httpJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  if (process.env.RIM_MCP_TRANSPORT === 'http') {
+    const tokens = ['RIM_MCP_TOKEN', 'RIM_MCP_READ_TOKEN', 'RIM_MCP_WRITE_TOKEN']
+      .map(name => [name, process.env[name] ?? '']).filter(([, value]) => value);
+    const invalid = tokens.find(([, value]) => value.length < 32);
+    const duplicate = new Set(tokens.map(([, value]) => value)).size !== tokens.length;
+    if (!tokens.length || invalid || duplicate) {
+      process.stderr.write(invalid
+        ? invalid[0] + ' must contain at least 32 characters for HTTP transport\\n'
+        : duplicate ? 'MCP admin, read and write tokens must be distinct\\n'
+          : 'Configure at least one MCP token (RIM_MCP_TOKEN, RIM_MCP_READ_TOKEN or RIM_MCP_WRITE_TOKEN)\\n');
+      process.exitCode = 1;
+    } else {
+      const server = createMcpHttpServer();
+      const port = Number(process.env.PORT ?? process.env.RIM_MCP_PORT ?? 8788);
+      server.listen(port, process.env.HOST ?? '0.0.0.0', () => {
+        process.stderr.write('RIM MCP HTTP server listening on ' + port + '\n');
+      });
+    }
+  } else {
+    const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
+    for await (const line of input) {
+      if (!line.trim()) continue;
+      try { await handle(JSON.parse(line)); }
+      catch (error) { process.stderr.write('RIM MCP protocol error: ' + (error instanceof Error ? error.message : String(error)) + '\n'); }
+    }
+  }
+}
+
+export function isProjectMutationTool(name) {
+  return PROJECT_MUTATION_TOOLS.has(name);
+}
+
+export { callTool, handle, tools, safeProjectPath, validateProject, isReadOnlyTool };
+ }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, moveType: { type: 'string', enum: ['pan','tilt','dolly','roll','orbit'] }, amount: { type: 'number' }, focusX: { type: 'number' }, focusY: { type: 'number' }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','startFrame','endFrame','moveType','amount'], additionalProperties: false } },
   { name: 'studio_camera_shot', description: 'Create a cinematic wide, medium, close or insert camera shot that automatically frames one to eight animated character instances across a bounded frame range.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, targetInstanceIds: { type: 'array', minItems: 1, maxItems: 8, uniqueItems: true, items: { type: 'string' } }, shotType: { type: 'string', enum: ['wide','medium','close','insert'] }, padding: { type: 'number', minimum: 0, maximum: 2 }, subjectRadius: { type: 'number', minimum: 5, maximum: 2000 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','startFrame','endFrame','targetInstanceIds'], additionalProperties: false } },
   { name: 'studio_camera_follow', description: 'Create a camera track that follows one character across a bounded frame range. Samples range endpoints and every character transform key in range; requires explicit permission to replace existing camera keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','startFrame','endFrame'], additionalProperties: false } },
   { name: 'studio_upsert_camera_keyframe', description: 'Create or explicitly replace one camera keyframe while preserving all other camera keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','frame','x','y','zoom','rotation'], additionalProperties: false } },

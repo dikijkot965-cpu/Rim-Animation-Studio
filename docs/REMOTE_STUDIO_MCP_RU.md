@@ -157,3 +157,7 @@ Both local and remote MCP registries expose `studio_read_character_rig`. The res
 - `defaultWorld`: skeleton geometry using each bone's authored default rotation.
 
 Coordinates use +X right, +Y down and clockwise-positive degrees. A DNA-only call returns the rest/default rig without inventing an instance. To read a live character in one response, also pass `sceneId`, `instanceId`, and optional one-based `frame` (defaults to frame 1). The response then includes `currentPose`, the interpolated instance transform, per-bone `currentWorld` endpoints and lengths, plus `worldSpace.currentBones`, `restBones`, and `defaultBones` after instance translation, rotation and scale. The instance must reference the requested Character DNA; partial scene/instance arguments and out-of-range frames are rejected. `studio_evaluate_character_pose` remains the focused pose-only readback, while `studio_read_character_timeline` returns the source tracks. Rig inspection is read-only and does not increment the Character DNA revision.
+
+### Camera move authoring
+
+The remote `studio_camera_move` tool exposes pan, tilt, dolly, roll and 2D orbit camera moves. Orbit requires an explicit scene-space focus point. All operations write two deterministic camera keys, evaluate the start camera state from its existing track, preserve keys outside the target interval, and use optimistic project revision checks. Collision replacement is opt-in.

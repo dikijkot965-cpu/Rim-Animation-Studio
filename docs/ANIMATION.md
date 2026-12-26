@@ -149,3 +149,7 @@ The MCP tool `studio_animate_path` generates a bounded character transform track
 ## Cinematic camera shots
 
 `studio_camera_shot` creates a bounded camera shot for one to eight animated character instances. The `wide`, `medium`, `close`, and `insert` presets set a maximum framing zoom; the solver samples each subject's transform at both shot boundaries, computes a padded group bounding box, and fits the full group inside the scene dimensions. `subjectRadius` is the framing radius around each character origin (default 80 scene units). It writes two camera keys, preserves all keys outside the range, and rejects collisions unless `replaceExisting=true`. Local and remote MCP use the same deterministic implementation.
+
+## Cinematic camera moves
+
+`studio_camera_move` authors a bounded two-key camera move: `pan` shifts the camera horizontally in scene units, `tilt` shifts it vertically, `dolly` multiplies zoom, and `roll` rotates the view. `orbit` moves the camera centre around an explicit `focusX/focusY` point and rotates the view by the same angle. The starting state is evaluated from the camera track at `startFrame`; the end state is derived from the requested move. Existing keys outside the interval are preserved, in-range collisions require `replaceExisting=true`, and the 1,000-key limit is enforced. Local and remote MCP share the same implementation; the operation is covered by motion-library and remote-dispatch tests.

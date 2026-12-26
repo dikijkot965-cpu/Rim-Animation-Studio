@@ -43,7 +43,7 @@ test('all project-writing MCP tools use per-project optimistic-concurrency seria
     'studio_fill_raster_cel', 'studio_delete_raster_cel',
     'studio_upsert_object_keyframe', 'studio_upsert_character_pose_keyframe',
     'studio_upsert_character_transform_keyframe', 'studio_animate_transform', 'studio_animate_path',
-    'studio_camera_follow', 'studio_camera_shot', 'studio_create_scene_from_plan',
+    'studio_camera_follow', 'studio_camera_shot', 'studio_camera_move', 'studio_create_scene_from_plan',
     'studio_save_motion_clip', 'studio_apply_motion_clip',
     'studio_delete_motion_clip', 'studio_restore_project_revision',
     'studio_set_character_reference_asset', 'studio_batch_edit_character_timeline',

@@ -245,6 +245,75 @@ export function cameraFollowOnProject(project, sceneId, instanceId, options) {
 
 
 
+
+/** Author a bounded pan, tilt, dolly, roll or 2D orbit camera move. */
+export function cameraMoveOnProject(project, sceneId, options) {
+  const current = validateProject(project);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Camera move options must be an object');
+  const { startFrame, endFrame, moveType } = options;
+  if (!Number.isInteger(startFrame) || startFrame < 1 || startFrame > 10800) throw new Error('Camera move startFrame must be an integer from 1 to 10,800');
+  if (!Number.isInteger(endFrame) || endFrame <= startFrame || endFrame > 10800) throw new Error('Camera move endFrame must be greater than startFrame and no greater than 10,800');
+  const scene = current.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  if (endFrame > scene.durationFrames) throw new Error('Camera move endFrame exceeds the target scene duration');
+  const modes = ['pan', 'tilt', 'dolly', 'roll', 'orbit'];
+  if (!modes.includes(moveType)) throw new Error('Camera moveType must be pan, tilt, dolly, roll or orbit');
+  const amount = assertFinite(options.amount, 'Camera move amount', moveType === 'dolly' ? 0.1 : -100000, moveType === 'dolly' ? 8 : 100000);
+  if (moveType === 'dolly' && amount <= 0) throw new Error('Dolly multiplier must be greater than zero');
+  const easingMode = options.easing ?? 'ease-in-out';
+  if (!['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(easingMode)) throw new Error('Unsupported camera move easing');
+  const camera = scene.camera ?? { x: current.settings.width / 2, y: current.settings.height / 2, zoom: 1, rotation: 0 };
+  const existing = camera.keyframes ?? [];
+  if (new Set(existing.map(key => key.frame)).size !== existing.length) throw new Error('Existing camera keyframes contain duplicate frame positions');
+  const ordered = [...existing].sort((a, b) => a.frame - b.frame);
+  const evaluate = frame => {
+    const base = { x: camera.x, y: camera.y, zoom: camera.zoom, rotation: camera.rotation };
+    if (!ordered.length) return base;
+    const safe = key => ({ x: key.x, y: key.y, zoom: key.zoom, rotation: key.rotation });
+    if (frame <= ordered[0].frame) return safe(ordered[0]);
+    if (frame >= ordered.at(-1).frame) return safe(ordered.at(-1));
+    const rightIndex = ordered.findIndex(key => key.frame >= frame);
+    const a = ordered[rightIndex - 1], b = ordered[rightIndex];
+    const t = (frame - a.frame) / (b.frame - a.frame);
+    let delta = (b.rotation - a.rotation) % 360;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
+      zoom: a.zoom + (b.zoom - a.zoom) * t, rotation: a.rotation + delta * t };
+  };
+  const from = evaluate(startFrame);
+  let to = { ...from };
+  if (moveType === 'pan') to.x += amount;
+  if (moveType === 'tilt') to.y += amount;
+  if (moveType === 'dolly') to.zoom *= amount;
+  if (moveType === 'roll') to.rotation += amount;
+  if (moveType === 'orbit') {
+    const focusX = assertFinite(options.focusX, 'Camera orbit focusX', -100000, 100000);
+    const focusY = assertFinite(options.focusY, 'Camera orbit focusY', -100000, 100000);
+    const radians = amount * Math.PI / 180, cosine = Math.cos(radians), sine = Math.sin(radians);
+    const dx = from.x - focusX, dy = from.y - focusY;
+    to.x = focusX + dx * cosine - dy * sine;
+    to.y = focusY + dx * sine + dy * cosine;
+    to.rotation += amount;
+  }
+  to.x = assertFinite(to.x, 'Camera move end x', -100000, 100000);
+  to.y = assertFinite(to.y, 'Camera move end y', -100000, 100000);
+  to.zoom = assertFinite(to.zoom, 'Camera move end zoom', 0.1, 8);
+  to.rotation = assertFinite(to.rotation, 'Camera move end rotation', -360, 360);
+  const collisions = existing.filter(key => key.frame >= startFrame && key.frame <= endFrame);
+  if (collisions.length && options.replaceExisting !== true) throw new Error('Camera track already contains keyframes in the requested move range; set replaceExisting=true to replace them');
+  const retained = existing.filter(key => key.frame < startFrame || key.frame > endFrame);
+  if (retained.length + 2 > 1000) throw new Error('Camera move would exceed the 1,000-keyframe limit');
+  const keyframes = [
+    { id: createId(), frame: startFrame, ...from, easing: easingMode },
+    { id: createId(), frame: endFrame, ...to },
+  ];
+  scene.camera = { ...camera, keyframes: [...retained, ...keyframes].sort((a, b) => a.frame - b.frame) };
+  const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
+  return { project: updated, sceneId, moveType, amount, startFrame, endFrame, keyframes, from, to, replacedKeyframes: collisions.length };
+}
+
+
 /** Frame one or more characters with a deterministic cinematic shot preset. */
 export function cameraShotOnProject(project, sceneId, options) {
   const current = validateProject(project);
