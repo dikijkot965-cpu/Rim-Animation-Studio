@@ -110,13 +110,15 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 99);
+  assert.equal(MCP_TOOLS.length, 100);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_rig'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_manage_character_pose_library'));
+  const rigConstraintTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_rig_constraints');
+  assert.ok(rigConstraintTool && rigConstraintTool.inputSchema.properties.constraints.maxItems===128);
   const poseClipTool = MCP_TOOLS.find(tool => tool.name === 'studio_animate_pose_clip');
   assert.ok(poseClipTool, 'remote MCP must expose named-pose clip authoring');
   assert.ok(poseClipTool.inputSchema.properties.sampleCount && poseClipTool.inputSchema.properties.fromPoseName && poseClipTool.inputSchema.properties.toPoseName);
@@ -481,6 +483,9 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(saved.keyframe.easing,'cubic-bezier(0.25,0.1,0.25,1)');
   saved = await call('studio_set_secondary_motion', {name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,settings:[{type:'breathing',amplitude:2,frequency:.25,boneIds:['root']}]});
   assert.equal(saved.secondaryMotion[0].type,'breathing');
+  saved=await call('studio_set_rig_constraints',{name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,constraints:[{id:'gaze-1',type:'look-at',boneId:'root',target:{x:50,y:20},weight:.75,startFrame:1,endFrame:40}]});
+  assert.equal(saved.constraintCount,1);
+  assert.equal(saved.constraints[0].type,'look-at');
   const rig = await call('studio_read_character_rig', { name: 'episode.rimanim', characterId: character.id });
   assert.equal(rig.rootBoneId, 'root');
   assert.equal(rig.bones[0].name, 'Root');
