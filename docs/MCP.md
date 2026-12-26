@@ -30,7 +30,7 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 
 ## Scene quality review
 
-`studio_analyze_scene_quality` renders 2–16 evenly spaced samples (8 by default) from a scene and runs the technical continuity analyzer. The report is bound to the exact project-file SHA-256 so a repair proposal can be associated with the reviewed revision. The operation is read-only. Each sample is limited to 2,097,152 pixels and the aggregate decoded RGBA budget is 128 MiB.
+`studio_analyze_scene_quality` is exposed by both the local Node MCP and the OAuth-scoped remote MCP. It renders 2–16 evenly spaced samples (8 by default) from a scene and runs the technical continuity analyzer. The report is bound to the exact project-file SHA-256 so a repair proposal can be associated with the reviewed revision. The operation is read-only. Each sample is limited to 2,097,152 pixels and the aggregate decoded RGBA budget is 128 MiB.
 
 The analyzer reports technical proxies such as large frame-to-frame changes, exposure clipping, low visual variance and caller-supplied character signature/motion findings. It does not judge artistic quality, infer character identity, or guarantee detection of defects between sampled frames. Use `studio_quality_repair_plan` to turn a report into approval-only proposals; no automatic scene mutation occurs.
 
