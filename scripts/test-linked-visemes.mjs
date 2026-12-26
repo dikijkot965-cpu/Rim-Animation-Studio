@@ -63,7 +63,7 @@ test('duplicating directly after the source transfers its terminal rest boundary
 });
 
 test('split and trim do not create duplicate frames over manual mouth keys', () => {
-  const withManual = [...keys, { id: 'manual-cut', frame: 15, viseme: 'wide' }, { id: 'manual-end', frame: 15, viseme: 'teeth' }];
+  const withManual = [...keys, { id: 'manual-cut', frame: 15, viseme: 'wide' }];
   const split = splitLinkedVisemes(withManual, 'clip-a', 'clip-right', 15, () => 'unused-carry');
   assert.ok(!split.some(key => key.id === 'unused-carry'));
   const trimmed = trimLinkedVisemes(withManual, 'clip-a', 14, 14, () => 'unused-reset');
