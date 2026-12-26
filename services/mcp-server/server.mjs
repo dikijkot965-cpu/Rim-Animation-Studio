@@ -1678,7 +1678,7 @@ async function callToolUnlocked(name, args = {}) {
       const scene = project.scenes.find(item => item.id === args.sceneId);
       if (!scene) throw new Error('Scene not found');
       return buildSceneReviewPack({
-        scene, sceneId: scene.id, sceneRevision: digest(bytes), sampleCount: args.sampleCount ?? 8,
+        project, scene, sceneId: scene.id, sceneRevision: digest(bytes), sampleCount: args.sampleCount ?? 8,
         renderFrame: frame => renderSceneFramePng(project, scene, frame),
       });
     }
