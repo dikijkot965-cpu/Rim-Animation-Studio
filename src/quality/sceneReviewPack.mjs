@@ -22,7 +22,8 @@ function sampleFrames(durationFrames, sampleCount) {
  */
 export function buildSceneReviewPack({ scene, sceneId = scene?.id, sceneRevision, sampleCount = 8, renderFrame }) {
   if (!scene || typeof scene !== 'object') throw new TypeError('scene is required');
-  if (typeof sceneRevision !== 'string' || !sceneRevision) throw new TypeError('sceneRevision is required');
+  if (typeof sceneRevision !== 'string' || !/^[a-f0-9]{64}$/.test(sceneRevision)) throw new TypeError('sceneRevision must be a SHA-256 hex digest');
+  if (typeof sceneId !== 'string' || !sceneId.trim()) throw new TypeError('sceneId must be a non-empty string');
   if (typeof renderFrame !== 'function') throw new TypeError('renderFrame must be a function');
   const framesToRender = sampleFrames(scene.durationFrames, sampleCount);
   const frames = [];
@@ -35,14 +36,20 @@ export function buildSceneReviewPack({ scene, sceneId = scene?.id, sceneRevision
     if (!rendered || !Number.isInteger(rendered.width) || !Number.isInteger(rendered.height) || typeof rendered.rgba !== 'string') {
       throw new TypeError('Renderer must return width, height and base64 RGBA data');
     }
+    if (rendered.width < 1 || rendered.height < 1) throw new RangeError('Rendered frame dimensions must be positive');
     const pixels = rendered.width * rendered.height;
-    if (pixels < 1 || pixels > MAX_PIXELS) throw new RangeError('Scene review supports at most 2,097,152 pixels per sampled frame');
+    if (!Number.isSafeInteger(pixels) || pixels > MAX_PIXELS) throw new RangeError('Scene review supports at most 2,097,152 pixels per sampled frame');
     if (dimensions && (dimensions.width !== rendered.width || dimensions.height !== rendered.height)) {
       throw new TypeError('Rendered sample dimensions changed during review');
     }
     dimensions ??= { width: rendered.width, height: rendered.height };
+    const expectedBytes = pixels * 4;
+    const expectedBase64Length = 4 * Math.ceil(expectedBytes / 3);
+    if (rendered.rgba.length !== expectedBase64Length || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(rendered.rgba)) {
+      throw new TypeError('Renderer RGBA payload must be canonical base64');
+    }
     const data = Buffer.from(rendered.rgba, 'base64');
-    if (data.length !== pixels * 4) throw new TypeError('Rendered RGBA byte count does not match frame dimensions');
+    if (data.length !== expectedBytes) throw new TypeError('Rendered RGBA byte count does not match frame dimensions');
     totalBytes += data.length;
     if (totalBytes > MAX_TOTAL_RGBA_BYTES) throw new RangeError('Scene review exceeds the 128 MiB aggregate pixel budget');
     frames.push({ width: rendered.width, height: rendered.height, data: new Uint8Array(data) });
