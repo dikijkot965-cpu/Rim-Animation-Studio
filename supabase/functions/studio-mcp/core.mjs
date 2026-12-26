@@ -1445,3 +1445,4 @@ export async function handleMcpMessage(client, userId, message) {
   } catch (error) {
     return { jsonrpc: '2.0', id, error: { code: -32603, message: error instanceof Error ? error.message : String(error) } };
   }
+}
