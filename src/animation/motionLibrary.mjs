@@ -258,7 +258,7 @@ export function cameraMoveOnProject(project, sceneId, options) {
   if (endFrame > scene.durationFrames) throw new Error('Camera move endFrame exceeds the target scene duration');
   const modes = ['pan', 'tilt', 'dolly', 'roll', 'orbit'];
   if (!modes.includes(moveType)) throw new Error('Camera moveType must be pan, tilt, dolly, roll or orbit');
-  const amount = assertFinite(options.amount, 'Camera move amount', moveType === 'dolly' ? 0.1 : -100000, moveType === 'dolly' ? 8 : 100000);
+  const amount = assertFinite(options.amount, 'Camera move amount', moveType === 'dolly' ? 0.1 : ['orbit', 'roll'].includes(moveType) ? -180 : -100000, moveType === 'dolly' ? 8 : ['orbit', 'roll'].includes(moveType) ? 180 : 100000);
   if (moveType === 'dolly' && amount <= 0) throw new Error('Dolly multiplier must be greater than zero');
   const easingMode = options.easing ?? 'ease-in-out';
   if (!['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(easingMode)) throw new Error('Unsupported camera move easing');
@@ -274,7 +274,7 @@ export function cameraMoveOnProject(project, sceneId, options) {
     if (frame >= ordered.at(-1).frame) return safe(ordered.at(-1));
     const rightIndex = ordered.findIndex(key => key.frame >= frame);
     const a = ordered[rightIndex - 1], b = ordered[rightIndex];
-    const t = (frame - a.frame) / (b.frame - a.frame);
+    const t = easing((frame - a.frame) / (b.frame - a.frame), a.easing ?? 'linear');
     let delta = (b.rotation - a.rotation) % 360;
     if (delta > 180) delta -= 360;
     if (delta < -180) delta += 360;
@@ -299,6 +299,7 @@ export function cameraMoveOnProject(project, sceneId, options) {
   to.x = assertFinite(to.x, 'Camera move end x', -100000, 100000);
   to.y = assertFinite(to.y, 'Camera move end y', -100000, 100000);
   to.zoom = assertFinite(to.zoom, 'Camera move end zoom', 0.1, 8);
+  to.rotation = ((to.rotation + 180) % 360 + 360) % 360 - 180;
   to.rotation = assertFinite(to.rotation, 'Camera move end rotation', -360, 360);
   const collisions = existing.filter(key => key.frame >= startFrame && key.frame <= endFrame);
   if (collisions.length && options.replaceExisting !== true) throw new Error('Camera track already contains keyframes in the requested move range; set replaceExisting=true to replace them');

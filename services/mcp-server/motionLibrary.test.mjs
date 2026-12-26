@@ -184,6 +184,13 @@ test('cameraMoveOnProject authors pan, dolly and orbit moves with collision safe
   assert.equal(pan.to.x, 1080);
   assert.deepEqual(pan.keyframes.map(key => key.frame), [5, 17]);
   assert.throws(() => cameraMoveOnProject(pan.project, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'pan', amount: 20 }), /already contains keyframes/);
+  const easedProject = fixture();
+  easedProject.scenes[0].camera = { x: 960, y: 540, zoom: 1, rotation: 0, keyframes: [
+    { id: 'camera-a', frame: 1, x: 0, y: 0, zoom: 1, rotation: 0, easing: 'ease-in' },
+    { id: 'camera-b', frame: 21, x: 100, y: 0, zoom: 1, rotation: 0 },
+  ] };
+  const easedMove = cameraMoveOnProject(easedProject, 'scene-1', { startFrame: 11, endFrame: 17, moveType: 'pan', amount: 10 });
+  assert.equal(easedMove.from.x, 25, 'camera move start state respects the preceding keyframe easing');
   const dolly = cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'dolly', amount: 1.5 });
   assert.equal(dolly.to.zoom, 1.5);
   const orbit = cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'orbit', amount: 90, focusX: 0, focusY: 0 });
@@ -195,5 +202,6 @@ test('cameraMoveOnProject authors pan, dolly and orbit moves with collision safe
   assert.deepEqual(replaced.project.scenes[0].camera.keyframes.map(key => key.frame), [5, 17]);
   assert.throws(() => cameraMoveOnProject(original, 'scene-1', { startFrame: 40, endFrame: 49, moveType: 'pan', amount: 10 }), /exceeds the target scene duration/);
   assert.throws(() => cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'dolly', amount: 0 }), /outside supported bounds/);
+  assert.throws(() => cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'orbit', amount: 270, focusX: 0, focusY: 0 }), /outside supported bounds/);
   assert.throws(() => cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'orbit', amount: 30 }), /focusX/);
 });
