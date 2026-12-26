@@ -46,3 +46,27 @@ test('trimming the source head carries the active viseme to the new clip start',
   assert.ok(!trimmed.some(key => key.id === 'a' || key.id === 'b'));
   assert.ok(trimmed.some(key => key.id === 'head-carry' && key.frame === 14 && key.viseme === 'open'));
 });
+
+test('manual keyframes win when a moved voiceover would collide with them', () => {
+  const withManual = [...keys, { id: 'manual-collision', frame: 19, viseme: 'wide' }];
+  const moved = shiftLinkedVisemes(withManual, 'clip-a', 7);
+  assert.ok(!moved.some(key => key.id === 'b'));
+  assert.equal(moved.find(key => key.id === 'manual-collision').viseme, 'wide');
+  assert.equal(new Set(moved.map(key => key.frame)).size, moved.length);
+});
+
+test('duplicating directly after the source transfers its terminal rest boundary to the copy', () => {
+  const copied = cloneLinkedVisemes(keys, 'clip-a', 'clip-b', 8, (() => { let n = 0; return () => 'adjacent-' + ++n; })());
+  assert.ok(!copied.some(key => key.id === 'c'));
+  assert.ok(copied.some(key => key.audioClipId === 'clip-b' && key.frame === 18 && key.viseme === 'rest'));
+  assert.equal(new Set(copied.map(key => key.frame)).size, copied.length);
+});
+
+test('split and trim do not create duplicate frames over manual mouth keys', () => {
+  const withManual = [...keys, { id: 'manual-cut', frame: 15, viseme: 'wide' }, { id: 'manual-end', frame: 15, viseme: 'teeth' }];
+  const split = splitLinkedVisemes(withManual, 'clip-a', 'clip-right', 15, () => 'unused-carry');
+  assert.ok(!split.some(key => key.id === 'unused-carry'));
+  const trimmed = trimLinkedVisemes(withManual, 'clip-a', 14, 14, () => 'unused-reset');
+  assert.ok(!trimmed.some(key => key.id === 'unused-reset'));
+  assert.equal(new Set(trimmed.map(key => key.frame)).size, trimmed.length);
+});
