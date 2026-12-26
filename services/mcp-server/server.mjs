@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdir, readdir, readFile, rename, rm, stat, lstat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile, rename, rm, stat, lstat } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -165,6 +165,7 @@ function capabilityFlags(registry) {
     motionLibrary: has('studio_list_motion_clips', 'studio_save_motion_clip', 'studio_apply_motion_clip', 'studio_delete_motion_clip'),
     rasterCelAuthoring: has('studio_create_raster_cel', 'studio_read_raster_cel', 'studio_patch_raster_cel', 'studio_brush_raster_cel', 'studio_fill_raster_cel', 'studio_duplicate_raster_cel', 'studio_delete_raster_cel'),
     renderJobs: hasAny('studio_enqueue_scene_render', 'studio_enqueue_render') && has('studio_get_render_job', 'studio_cancel_render_job'),
+    renderTakeManagement: has('studio_list_render_takes'),
     sceneDiff: has('studio_diff_scene_frames'),
     animationLayers: has('studio_upsert_animation_layer'),
     bezierCurves: has('studio_set_bezier_curve'),
@@ -465,8 +466,6 @@ async function renderSceneToWorker(project, scene, name, timeoutMs = 30 * 60 * 1
     body: JSON.stringify({ width: project.settings.width, height: project.settings.height, fps: project.settings.fps, frameCount, hasAudio: Boolean(audio) }),
   });
   const jobId = safeJobId(created.id);
-  const outputStem = fromFrame === 1 && toFrame === scene.durationFrames
-    ? scene.id : scene.id + '-f' + String(fromFrame).padStart(5, '0') + '-f' + String(toFrame).padStart(5, '0');
   try {
     for (let frame = fromFrame; frame <= toFrame; frame += 1) {
       const outputFrame = frame - fromFrame + 1;
@@ -485,14 +484,110 @@ async function renderSceneToWorker(project, scene, name, timeoutMs = 30 * 60 * 1
       await new Promise(resolve => setTimeout(resolve, 1000));
     }
     if (status?.status !== 'complete') throw new Error('Timed out waiting for FFmpeg output; job remains in the durable Worker queue');
-    const output = await downloadWorkerJobOutput(jobId, name, scene.id, outputStem);
+    const recorded = await persistRenderTake(name, scene.id, {
+      jobId, fromFrame, toFrame, frameCount, sceneDurationFrames: scene.durationFrames, fps: project.settings.fps,
+      width: project.settings.width, height: project.settings.height, audioIncluded: status.audioIncluded === true,
+    });
     await workerRequest('/v1/jobs/' + jobId, { method: 'DELETE' }).catch(() => {});
-    return { ...output, sceneId: scene.id, sceneName: scene.name, fromFrame, toFrame, frameCount, fps: project.settings.fps };
+    return {
+      ...recorded.output, sceneId: scene.id, sceneName: scene.name, fromFrame, toFrame, frameCount, fps: project.settings.fps,
+      takeId: recorded.take.id, takeNumber: recorded.take.takeNumber, takeManifestPath: relative(projectRoot, recorded.manifestPath),
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(message + '; durable Worker job retained for inspection/retry: ' + jobId);
   }
 }
+const renderTakeQueues = new Map();
+const MAX_RENDER_TAKES = 1000;
+async function withRenderTakeLock(key, operation) {
+  const previous = renderTakeQueues.get(key) ?? Promise.resolve();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const queued = previous.then(() => gate);
+  renderTakeQueues.set(key, queued);
+  await previous;
+  try { return await operation(); }
+  finally {
+    release();
+    if (renderTakeQueues.get(key) === queued) renderTakeQueues.delete(key);
+  }
+}
+async function loadRenderTakeManifest(directory, sceneId) {
+  const manifestPath = join(directory, sceneId + '.takes.json');
+  const info = await lstat(manifestPath).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+  if (!info) return { manifestPath, manifest: { version: 1, sceneId, updatedAt: null, takes: [] } };
+  if (!info.isFile() || info.isSymbolicLink() || info.size > 2 * 1024 * 1024) throw new Error('Render take manifest must be a regular file no larger than 2 MiB');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  if (manifest.version !== 1 || manifest.sceneId !== sceneId || !Array.isArray(manifest.takes) || manifest.takes.length > MAX_RENDER_TAKES) {
+    throw new Error('Render take manifest has an unsupported or invalid structure');
+  }
+  const numbers = new Set(), ids = new Set(), names = new Set();
+  for (const take of manifest.takes) {
+    if (!take || typeof take !== 'object' || !Number.isInteger(take.takeNumber) || take.takeNumber < 1 ||
+        typeof take.id !== 'string' || !/^take-[0-9]{4,6}$/.test(take.id) ||
+        typeof take.fileName !== 'string' || !/^[A-Za-z0-9_-]{1,140}\.mp4$/.test(take.fileName) ||
+        !/^[0-9a-f]{64}$/.test(take.sha256 ?? '') || !Number.isSafeInteger(take.bytes) || take.bytes < 1 ||
+        !Number.isInteger(take.fromFrame) || !Number.isInteger(take.toFrame) || take.fromFrame < 1 || take.toFrame < take.fromFrame ||
+        !Number.isInteger(take.frameCount) || take.frameCount !== take.toFrame - take.fromFrame + 1 ||
+        !Number.isInteger(take.fps) || take.fps < 1 || take.fps > 60 || !Number.isInteger(take.width) || take.width < 16 || take.width > 3840 || !Number.isInteger(take.height) || take.height < 16 || take.height > 2160 || typeof take.audioIncluded !== 'boolean' || typeof take.createdAt !== 'string') {
+      throw new Error('Render take manifest contains an invalid take record');
+    }
+    if (numbers.has(take.takeNumber) || ids.has(take.id) || names.has(take.fileName)) throw new Error('Render take manifest contains duplicate take identities');
+    numbers.add(take.takeNumber); ids.add(take.id); names.add(take.fileName);
+  }
+  return { manifestPath, manifest };
+}
+async function persistRenderTake(name, sceneId, metadata) {
+  const { directory } = await renderOutputDirectory(name, sceneId);
+  return withRenderTakeLock(directory, async () => {
+    const { manifestPath, manifest } = await loadRenderTakeManifest(directory, sceneId);
+    if (manifest.takes.length >= MAX_RENDER_TAKES) throw new Error('Scene has reached the 1,000 versioned render take limit');
+    let takeNumber = manifest.takes.reduce((maximum, take) => Math.max(maximum, take.takeNumber), 0) + 1;
+    let outputStem, outputPath;
+    while (takeNumber <= 999999) {
+      const suffix = metadata.fromFrame === 1 && metadata.toFrame === metadata.sceneDurationFrames
+        ? '' : '-f' + String(metadata.fromFrame).padStart(5, '0') + '-f' + String(metadata.toFrame).padStart(5, '0');
+      outputStem = sceneId + '-take-' + String(takeNumber).padStart(4, '0') + suffix;
+      outputPath = join(directory, outputStem + '.mp4');
+      const existing = await lstat(outputPath).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+      if (!existing) break;
+      takeNumber += 1;
+    }
+    if (takeNumber > 999999) throw new Error('No safe render take number remains');
+    const output = await downloadWorkerJobOutput(metadata.jobId, name, sceneId, outputStem);
+    const createdAt = new Date().toISOString();
+    const take = {
+      id: 'take-' + String(takeNumber).padStart(4, '0'), takeNumber, fileName: outputStem + '.mp4',
+      fromFrame: metadata.fromFrame, toFrame: metadata.toFrame, frameCount: metadata.frameCount,
+      fps: metadata.fps, width: metadata.width, height: metadata.height, audioIncluded: output.audioIncluded,
+      bytes: output.bytes, sha256: output.sha256, checksumAlgorithm: 'sha256', createdAt,
+    };
+    const nextManifest = { version: 1, sceneId, updatedAt: createdAt, takes: [...manifest.takes, take] };
+    const temporary = manifestPath + '.' + randomUUID() + '.tmp';
+    try {
+      await writeFile(temporary, JSON.stringify(nextManifest, null, 2), { flag: 'wx', mode: 0o600 });
+      await rename(temporary, manifestPath);
+    } catch (error) {
+      await rm(temporary, { force: true });
+      await rm(outputPath, { force: true });
+      throw error;
+    }
+    return { output, take, manifestPath };
+  });
+}
+async function readRenderTakeManifest(name, sceneId) {
+  const root = join(projectRoot, '.rim-renders');
+  const rootInfo = await lstat(root).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+  if (!rootInfo) return { version: 1, sceneId, updatedAt: null, takes: [] };
+  if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) throw new Error('Render output root must be a regular directory');
+  const directory = join(root, name);
+  const directoryInfo = await lstat(directory).catch(error => error.code === 'ENOENT' ? null : Promise.reject(error));
+  if (!directoryInfo) return { version: 1, sceneId, updatedAt: null, takes: [] };
+  if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) throw new Error('Render output project entry must be a regular directory');
+  return (await loadRenderTakeManifest(directory, sceneId)).manifest;
+}
+
 async function workerRequest(path, options = {}) {
   if (!workerUrl || !workerToken) throw new Error('Set RIM_RENDER_WORKER_URL and RIM_RENDER_TOKEN to enable render queue tools');
   const response = await fetch(workerUrl + path, {
@@ -600,7 +695,8 @@ const tools = [
     }, required: ['sceneId', 'name', 'durationFrames', 'background', 'layers'], additionalProperties: false },
   }, required: ['name', 'expectedSha256', 'plan'], additionalProperties: false } },
   { name: 'studio_render_scene_svg', description: 'Render one vector-only scene frame as deterministic headless SVG. Scenes containing raster cels or character rigs/meshes are explicitly rejected; use PNG readback or MP4 rendering for those scenes.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, frame: { type: 'integer', minimum: 1 } }, required: ['name', 'sceneId'], additionalProperties: false } },
-  { name: 'studio_render_scene_to_mp4', description: 'Render an inclusive scene frame range headlessly, including procedural skeleton rigs, weighted meshes and the matching WAV audio mix. Source frame numbers remain absolute; partial renders are saved as separate range-named MP4 artifacts.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, fromFrame: { type: 'integer', minimum: 1, maximum: 10800 }, toFrame: { type: 'integer', minimum: 1, maximum: 10800 }, timeoutMs: { type: 'integer', minimum: 10000, maximum: 2100000 } }, required: ['name', 'sceneId'], additionalProperties: false } },
+  { name: 'studio_render_scene_to_mp4', description: 'Render an inclusive scene frame range headlessly, including procedural skeleton rigs, weighted meshes and the matching WAV audio mix. Source frame numbers remain absolute; every successful render is stored as a versioned take with an immutable artifact and checksum.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, fromFrame: { type: 'integer', minimum: 1, maximum: 10800 }, toFrame: { type: 'integer', minimum: 1, maximum: 10800 }, timeoutMs: { type: 'integer', minimum: 10000, maximum: 2100000 } }, required: ['name', 'sceneId'], additionalProperties: false } },
+  { name: 'studio_list_render_takes', description: 'List immutable, versioned MP4 takes for one scene, including frame range, audio inclusion, dimensions, checksum and artifact filename.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name', 'sceneId'], additionalProperties: false } },
   { name: 'render_job_download', description: 'Download a completed durable Worker MP4 job into the project render output directory. Use this after a previous MCP call timed out or disconnected.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['name', 'sceneId', 'jobId'], additionalProperties: false } },
   { name: 'studio_write_project', description: 'Create or replace a structurally checked .rimanim project. Existing files require the current expectedSha256 returned by studio_read_project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, content: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'content'], additionalProperties: false } },
   { name: 'render_queue_list', description: 'List durable render jobs and their persisted lifecycle state.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
@@ -637,6 +733,7 @@ const READ_ONLY_TOOLS = new Set([
   'studio_read_project',
   'studio_list_project_revisions',
   'studio_render_scene_svg',
+  'studio_list_render_takes',
   'studio_list_assets',
   'studio_read_asset',
   'studio_audio_voiceover_status',
@@ -1449,6 +1546,14 @@ async function callToolUnlocked(name, args = {}) {
       const fromFrame = args.fromFrame ?? 1, toFrame = args.toFrame ?? scene.durationFrames;
       if (!Number.isInteger(fromFrame) || !Number.isInteger(toFrame) || fromFrame < 1 || toFrame < fromFrame || toFrame > scene.durationFrames) throw new Error('Render frame range must be an inclusive interval inside the scene duration');
       return await renderSceneToWorker(project, scene, args.name, args.timeoutMs, fromFrame, toFrame);
+    }
+    case 'studio_list_render_takes': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
+      if (!project.scenes.some(scene => scene.id === args.sceneId)) throw new Error('Scene not found');
+      return { name: args.name, ...await readRenderTakeManifest(args.name, args.sceneId) };
     }
     case 'render_job_download': {
       const path = safeProjectPath(args.name);
