@@ -10,10 +10,11 @@ export function phonemeToViseme(symbol) {
   if (!value || SILENCE.has(value)) return "rest";
   if (/^[pbm]/u.test(value)) return "closed";
   if (/^[fv]/u.test(value)) return "fv";
-  if (/^[iuɪʊeɛæ]/u.test(value)) return "wide";
-  if (/^[uoɔɒɵ]/u.test(value)) return "round";
+  if (/^[uoɔɒɵʊ]/u.test(value)) return "round";
+  if (/^[iɪeɛæɨɘ]/u.test(value)) return "wide";
   if (/^[aɑʌɐəɜ]/u.test(value)) return "open";
-  if (/^[tdnlszθðrʃʒkghxj]/u.test(value)) return "teeth";
+  if (/^[lrɾɹ]/u.test(value)) return "tongue";
+  if (/^[tdnszθðʃʒkghxj]/u.test(value)) return "teeth";
   return "rest";
 }
 
