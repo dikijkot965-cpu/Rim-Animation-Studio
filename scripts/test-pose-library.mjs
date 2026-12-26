@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import{animatePoseClipOnProject}from'../src/animation/motionLibrary.mjs';import{manageCharacterPoseLibrary,readCharacterPoseLibrary}from'../src/animation/poseLibrary.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import { readFile } from 'node:fs/promises';import{animatePoseClipOnProject}from'../src/animation/motionLibrary.mjs';import{manageCharacterPoseLibrary,readCharacterPoseLibrary}from'../src/animation/poseLibrary.mjs';
 const character={id:'hero',name:'Hero',locked:false,revision:1,skeleton:{rootBoneId:'root',bones:[{id:'root',name:'Root',parentId:null,length:10,restAngle:0,rotation:0,minRotation:-90,maxRotation:90},{id:'arm',name:'Arm',parentId:'root',length:8,restAngle:0,rotation:0,minRotation:-120,maxRotation:120}]}};
 const makeProject=()=>({id:'p',settings:{width:640,height:360,fps:24},characters:[structuredClone(character)],scenes:[{id:'s',durationFrames:48,characters:[{id:'i',characterId:'hero',poseKeyframes:[]}]}]});
 const id=(()=>{let n=0;return()=>'pose-'+(++n);})();
