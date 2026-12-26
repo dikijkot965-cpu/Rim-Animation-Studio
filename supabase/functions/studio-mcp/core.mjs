@@ -406,7 +406,7 @@ async function callTool(client, userId, name, args) {
       const scene = current.project.scenes.find(item => item.id === args.sceneId);
       if (!scene) throw new Error('Scene not found');
       return buildSceneReviewPack({
-        scene, sceneId: scene.id, sceneRevision: current.revision.sha256, sampleCount: args.sampleCount ?? 8,
+        project: current.project, scene, sceneId: scene.id, sceneRevision: current.revision.sha256, sampleCount: args.sampleCount ?? 8,
         renderFrame: frame => {
           const rendered = renderSceneFramePng(current.project, scene, frame);
           return { width: rendered.width, height: rendered.height, rgba: rendered.rgba, objectCount: rendered.objectCount, rasterOperations: rendered.rasterOperations };
