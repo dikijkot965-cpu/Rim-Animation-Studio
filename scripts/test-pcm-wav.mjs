@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePcm16WavBase64 } from '../src/audio/pcmWav.mjs';
+import { parsePcm16WavBase64, parsePcm16WavBytes } from '../src/audio/pcmWav.mjs';
 function chunk(id, body) { const h=Buffer.alloc(8);h.write(id,0,4,'ascii');h.writeUInt32LE(body.length,4);return Buffer.concat([h,body,body.length%2?Buffer.from([0]):Buffer.alloc(0)]); }
 function fmt({channels=1,sampleRate=22050,bits=16,byteRate,blockAlign}={}) { const b=Buffer.alloc(16);b.writeUInt16LE(1,0);b.writeUInt16LE(channels,2);b.writeUInt32LE(sampleRate,4);b.writeUInt32LE(byteRate??sampleRate*channels*2,8);b.writeUInt16LE(blockAlign??channels*2,12);b.writeUInt16LE(bits,14);return chunk('fmt ',b); }
 function wav(chunks) { const body=Buffer.concat([Buffer.from('WAVE'),...chunks]),h=Buffer.alloc(8);h.write('RIFF');h.writeUInt32LE(body.length,4);return Buffer.concat([h,body]).toString('base64'); }
@@ -10,3 +10,17 @@ test('rejects non-canonical base64 and mismatched RIFF lengths',()=>{const valid
 test('rejects duplicate format and data chunks',()=>{assert.throws(()=>parsePcm16WavBase64(wav([fmt(),fmt(),data()])),/duplicate format/);assert.throws(()=>parsePcm16WavBase64(wav([fmt(),data(),data()])),/duplicate data/);});
 test('rejects inconsistent PCM metadata and misaligned sample data',()=>{assert.throws(()=>parsePcm16WavBase64(wav([fmt({byteRate:1}),data()])),/consistent block alignment/);assert.throws(()=>parsePcm16WavBase64(wav([fmt({channels:2}),chunk('data',Buffer.from([0,0,1,0,2,0]))])),/consistent block alignment/);});
 test('rejects truncated chunks and missing odd-byte RIFF padding',()=>{const body=Buffer.concat([Buffer.from('WAVE'),fmt(),Buffer.from('JUNK'),Buffer.from([1,0,0,0]),Buffer.from([7])]),h=Buffer.alloc(8);h.write('RIFF');h.writeUInt32LE(body.length,4);assert.throws(()=>parsePcm16WavBase64(Buffer.concat([h,body]).toString('base64')),/padding/);});
+
+test('accepts stereo PCM16 bytes for normalized external-audio imports', () => {
+  const stereo = parsePcm16WavBase64(wav([fmt({ channels: 2 }), chunk('data', Buffer.from([0,0,1,0]))]));
+  assert.equal(stereo.channels, 2);
+  assert.equal(stereo.blockAlign, 4);
+  assert.equal(stereo.durationSeconds, 1 / 22050);
+});
+
+test('byte parser accepts the same RIFF metadata without a base64 round trip', () => {
+  const bytes = Buffer.from(wav([fmt({ channels: 2 }), chunk('data', Buffer.from([0,0,1,0]))]), 'base64');
+  const result = parsePcm16WavBytes(new Uint8Array(bytes));
+  assert.equal(result.channels, 2);
+  assert.equal(result.durationSeconds, 1 / 22050);
+});
