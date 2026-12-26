@@ -118,11 +118,56 @@ function russianVisemes(transcript){
  const map={а:'open',я:'open',о:'round',ё:'round',у:'round',ю:'round',э:'wide',е:'wide',ы:'wide',и:'wide',м:'closed',б:'closed',п:'closed',ф:'fv',в:'fv',т:'teeth',д:'teeth',с:'teeth',з:'teeth',ц:'teeth',ш:'round',щ:'round',ж:'round',ч:'round',н:'teeth',л:'wide',р:'open',к:'open',г:'open',х:'open',й:'wide'};
  return words.map(word=>({word,weight:Math.max(1,[...word].length),v:[...word].map(c=>map[c]).filter(Boolean)}));
 }
-function estimateVisemes(words,regions,duration,fps,start){
- const all=regions.length?regions:[[0,duration]],total=words.reduce((n,w)=>n+w.weight,0),events=[{frame:start,viseme:'rest'}];let wi=0;
- for(const [a,z] of all){if(wi>=words.length)break;const remain=words.slice(wi),weight=remain.reduce((n,w)=>n+w.weight,0);let cursor=a;
-  for(let k=wi;k<words.length;k++){const w=words[k],wd=(z-a)*w.weight/weight,vs=w.v.length?w.v:['rest'],step=wd/vs.length;vs.forEach((v,j)=>events.push({frame:start+Math.round((cursor+j*step)*fps),viseme:v}));cursor+=wd;wi=k+1}
- }
+export function estimateVisemes(words, regions, duration, fps, start) {
+  if (!Array.isArray(words) || !words.length || !Number.isFinite(duration) || duration <= 0 ||
+      !Number.isInteger(fps) || fps < 1 || fps > 120 || !Number.isInteger(start) || start < 1) {
+    throw new TypeError('Invalid transcript viseme estimation input');
+  }
+  const normalizedRegions = (Array.isArray(regions) ? regions : [])
+    .filter(region => Array.isArray(region) && Number.isFinite(region[0]) && Number.isFinite(region[1]) &&
+      region[0] >= 0 && region[1] > region[0] && region[0] < duration)
+    .map(([a, z]) => [Math.max(0, a), Math.min(duration, z)])
+    .filter(([a, z]) => z > a)
+    .sort((a, b) => a[0] - b[0]);
+  const active = normalizedRegions.length ? normalizedRegions : [[0, duration]];
+  const activeDuration = active.reduce((sum, [a, z]) => sum + z - a, 0);
+  const totalWeight = words.reduce((sum, word) => sum + Math.max(1, Number(word?.weight) || 1), 0);
+  const events = [{ frame: start, viseme: 'rest' }];
+  const activeTimeToSeconds = offset => {
+    let remaining = Math.max(0, Math.min(activeDuration, offset));
+    for (const [a, z] of active) {
+      const span = z - a;
+      if (remaining <= span) return a + remaining;
+      remaining -= span;
+    }
+    return active.at(-1)[1];
+  };
+  let consumedWeight = 0;
+  for (const word of words) {
+    const weight = Math.max(1, Number(word?.weight) || 1);
+    const wordStart = activeDuration * consumedWeight / totalWeight;
+    const wordEnd = activeDuration * (consumedWeight + weight) / totalWeight;
+    const visemes = Array.isArray(word?.v) ? word.v.filter(value =>
+      ['rest','closed','open','wide','round','teeth','fv','tongue'].includes(value)) : [];
+    const shapes = visemes.length ? visemes : ['rest'];
+    for (let index = 0; index < shapes.length; index += 1) {
+      const fraction = index / shapes.length;
+      const seconds = activeTimeToSeconds(wordStart + (wordEnd - wordStart) * fraction);
+      events.push({ frame: start + Math.round(seconds * fps), viseme: shapes[index] });
+    }
+    consumedWeight += weight;
+  }
+  for (const [, end] of active) {
+    events.push({ frame: start + Math.round(end * fps), viseme: 'rest' });
+  }
+  const out = [];
+  for (const event of events.sort((a, b) => a.frame - b.frame)) {
+    const previous = out.at(-1);
+    if (previous && previous.frame === event.frame) out[out.length - 1] = event;
+    else if (!previous || previous.viseme !== event.viseme) out.push(event);
+  }
+  return out.slice(0, 1000);
+}
  const out=[];for(const e of events.sort((a,b)=>a.frame-b.frame)){const p=out.at(-1);if(p&&p.frame===e.frame)out[out.length-1]=e;else if(!p||p.viseme!==e.viseme)out.push(e)}return out;
 }
 
