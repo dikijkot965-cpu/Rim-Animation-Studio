@@ -37,6 +37,22 @@ function projectWithAssets(assets) {
     }], assets,
   };
 }
+test("Character DNA persists an optional, bounded Piper voice profile", () => {
+  const character = {
+    id: "character-voice", name: "Voice actor", description: "", palette: [], locked: false, referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: "", eyes: "", clothing: "", accessories: [] },
+    voiceProfileId: "ru_RU-irina-medium",
+  };
+  const project = projectWithAssets([]);
+  project.characters = [character];
+  assert.equal(projectSchema.safeParse(project).success, true);
+  project.characters = [{ ...character, voiceProfileId: "" }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+  project.characters = [{ ...character, voiceProfileId: "x".repeat(81) }];
+  assert.equal(projectSchema.safeParse(project).success, false);
+});
+
 test("schema accepts a bounded WAV voiceover asset linked to a scene", () => {
   const result = projectSchema.safeParse(projectWithAssets([asset]));
   assert.equal(result.success, true, result.success ? "" : JSON.stringify(result.error.issues));
@@ -294,5 +310,7 @@ test("Piper voice runtime exposes four Russian profiles and bounds model downloa
   assert.ok(panel.includes("fps: project.settings.fps"), "viseme timing must use the active project frame rate");
   assert.ok(panel.includes("previewVisemes"), "the voiceover preview must retain generated viseme events");
   assert.ok(app.includes("lipSyncApplied") && app.includes("mouthKeyframes:"), "adding voiceover must attach viseme keys to the selected character");
+  assert.ok(app.includes("voiceProfileId") && app.includes("RUSSIAN_VOICE_PROFILES"), "Character DNA must expose persistent voice-profile selection");
+  assert.ok(panel.includes("defaultVoiceId"), "voiceover generation must default to the selected character voice");
 
 });

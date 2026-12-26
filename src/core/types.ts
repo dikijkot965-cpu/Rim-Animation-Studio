@@ -40,6 +40,8 @@ export type CharacterDNA = {
   locked: boolean; referenceAssetIds: string[];
   /** Monotonic design revision; absent on legacy projects until first MCP edit. */
   revision?: number;
+  /** Optional persistent offline TTS voice profile for this character. */
+  voiceProfileId?: string;
   proportions: { headScale: number; torsoScale: number; limbScale: number };
   appearance: { hair: string; eyes: string; clothing: string; accessories: string[] };
   /** Optional for backwards compatibility with existing schema-v1 projects. */

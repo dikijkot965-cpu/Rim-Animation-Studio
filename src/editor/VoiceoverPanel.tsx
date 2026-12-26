@@ -13,6 +13,7 @@ type Props = {
   scene: Scene;
   frame: number;
   lipSyncTargetName?: string;
+  defaultVoiceId?: RussianVoiceId;
   onClose: () => void;
   onAddAudio: (blob: Blob, text: string, voiceId?: RussianVoiceId, visemes?: VisemeKeyframe[]) => Promise<void>;
   onRemoveAudio: (assetId: string) => void;
@@ -70,10 +71,14 @@ function waveformPeaks(asset: StudioAsset): number[] {
   }
 }
 
-export function VoiceoverPanel({ project, scene, frame, lipSyncTargetName, onClose, onAddAudio, onRemoveAudio, onUpdateAudioClip, onSplitAudioClip, onDuplicateAudioClip, onRemoveAudioClip, onAddAudioTrack, onUpdateAudioTrack, onRemoveAudioTrack }: Props) {
+export function VoiceoverPanel({ project, scene, frame, lipSyncTargetName, defaultVoiceId, onClose, onAddAudio, onRemoveAudio, onUpdateAudioClip, onSplitAudioClip, onDuplicateAudioClip, onRemoveAudioClip, onAddAudioTrack, onUpdateAudioTrack, onRemoveAudioTrack }: Props) {
   const [text, setText] = useState("");
   const [lengthScale, setLengthScale] = useState(1);
-  const [voiceId, setVoiceId] = useState<RussianVoiceId>("ru_RU-ruslan-medium");
+  const [voiceId, setVoiceId] = useState<RussianVoiceId>(defaultVoiceId ?? "ru_RU-ruslan-medium");
+  useEffect(() => {
+    const profile = RUSSIAN_VOICE_PROFILES.find(item => item.id === defaultVoiceId);
+    setVoiceId(profile?.id ?? "ru_RU-ruslan-medium");
+  }, [defaultVoiceId]);
   const selectedVoice = RUSSIAN_VOICE_PROFILES.find(profile => profile.id === voiceId) ?? RUSSIAN_VOICE_PROFILES[0];
   const [busy, setBusy] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
