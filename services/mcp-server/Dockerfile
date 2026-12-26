@@ -21,6 +21,7 @@ COPY --chown=node:node src/animation/motionLibrary.mjs ./src/animation/motionLib
 COPY --chown=node:node src/animation/sceneDiff.mjs ./src/animation/sceneDiff.mjs
 COPY --chown=node:node src/animation/rigReadback.mjs ./src/animation/rigReadback.mjs
 COPY --chown=node:node src/animation/poseLibrary.mjs ./src/animation/poseLibrary.mjs
+COPY --chown=node:node src/animation/constraints.mjs ./src/animation/constraints.mjs
 COPY --chown=node:node src/production/directorPlanner.mjs ./src/production/directorPlanner.mjs
 COPY --chown=node:node src/quality/continuityAnalyzer.mjs ./src/quality/continuityAnalyzer.mjs
 COPY --chown=node:node services/mcp-server/server.mjs ./services/mcp-server/server.mjs
