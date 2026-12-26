@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { analyzeFrameSequence } from './continuityAnalyzer.mjs';
+import { analyzeAnimationGraph } from './animationGraph.mjs';
 
 const MAX_SAMPLES = 16;
 const MAX_PIXELS = 2_097_152;
@@ -21,7 +22,7 @@ function sampleFrames(durationFrames, sampleCount) {
  * Build a deterministic, bounded technical review pack from rendered scene samples.
  * Rendering is injected so the helper can be tested without filesystem or renderer state.
  */
-export function buildSceneReviewPack({ scene, sceneId = scene?.id, sceneRevision, sampleCount = 8, renderFrame }) {
+export function buildSceneReviewPack({ project, scene, sceneId = scene?.id, sceneRevision, sampleCount = 8, renderFrame }) {
   if (!scene || typeof scene !== 'object') throw new TypeError('scene is required');
   if (typeof sceneRevision !== 'string' || !/^[a-f0-9]{64}$/.test(sceneRevision)) throw new TypeError('sceneRevision must be a SHA-256 hex digest');
   if (typeof sceneId !== 'string' || !sceneId.trim()) throw new TypeError('sceneId must be a non-empty string');
@@ -57,6 +58,8 @@ export function buildSceneReviewPack({ scene, sceneId = scene?.id, sceneRevision
     samples.push({ frame: frameNumber, objectCount: rendered.objectCount ?? null, rasterOperations: rendered.rasterOperations ?? null });
   }
 
+  if (!project || !Array.isArray(project.characters)) throw new TypeError('project is required for animation graph analysis');
+  const animationGraph = analyzeAnimationGraph(project, scene);
   const report = analyzeFrameSequence(frames, {
     maxFrames: MAX_SAMPLES,
     maxPixels: MAX_PIXELS,
@@ -68,11 +71,13 @@ export function buildSceneReviewPack({ scene, sceneId = scene?.id, sceneRevision
     sceneRevision,
     sampleFrames: framesToRender,
     samples,
-    analysis: 'sampled-rendered-frames',
+    animationGraph,
+    analysis: 'sampled-rendered-frames-and-animation-graph',
     limitations: [
       ...report.limitations,
       'The review analyzes evenly spaced samples, not every frame; short-lived defects between samples may be missed.',
       'This MCP review is limited to 16 samples and 2,097,152 pixels per sample to bound CPU and memory use.',
+      ...animationGraph.limitations,
     ],
   };
 }
