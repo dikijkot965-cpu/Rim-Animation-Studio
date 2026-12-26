@@ -8,6 +8,10 @@ The browser renderer is intentionally capped at 3840×2160 and 60 FPS to reduce 
 
 WebM is not MP4. MediaRecorder codec support varies by browser, so the exporter selects VP9, VP8 or the browser's WebM default. When a scene contains WAV voiceover clips, browser export mixes them into an Opus audio track and respects clip placement, mute, gain, fade-in and fade-out. Browser support for WebM audio codecs varies; export fails with an explicit error rather than silently dropping audio when no supported audio codec is available.
 
+## Versioned render takes
+
+Every successful MCP MP4 render is recorded as a new immutable take. The output filename contains a monotonically increasing take number and, for partial exports, the inclusive source frame range. A per-scene in-process lock prevents concurrent render requests from selecting the same take number. The manifest is written atomically to `.rim-renders/<project>/<scene>.takes.json`; each record includes dimensions, FPS, range, audio inclusion, byte size and SHA-256. `studio_list_render_takes` reads the manifest without modifying the project. Existing takes are never overwritten; orphaned files from an interrupted manifest write are skipped when allocating the next number.
+
 ## MCP headless MP4 range rendering
 
 `studio_render_scene_to_mp4` accepts optional one-based inclusive `fromFrame` and `toFrame` values. Omitted values render the full scene. The renderer evaluates each selected source frame at its original absolute scene frame, but numbers the uploaded Worker sequence from 1 so the MP4 has no gaps. A partial artifact is saved under a range-specific filename (`scene-f00024-f00072.mp4`); it never overwrites the full-scene export. The matching project audio is mixed once for the complete scene, then sliced at the same frame interval to preserve track automation, fades and effect tails. The Worker receives an explicit `hasAudio` flag, and the final response reports the selected range, exact frame count, checksum and audio inclusion.
