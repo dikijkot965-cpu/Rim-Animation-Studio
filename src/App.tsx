@@ -18,6 +18,7 @@ import { worldVectorToRigLocal } from './animation/rigGeometry';
 import { exportProject, importProject, listProjects, loadProject, saveProject, saveAsset, listAssets, loadAsset, deleteAsset, getLocalStorageUsage, requestPersistentStorage, downloadBlob, type AssetInfo } from './storage/projectStore';
 import { ProductionControlPanel } from './editor/ProductionControlPanel';
 import { VoiceoverPanel } from './editor/VoiceoverPanel';
+import type { VisemeKeyframe } from './audio/visemeTimeline.mjs';
 import { scheduleAudioAutomation } from './audio/audioAutomation.mjs';
 import { AudioLines } from 'lucide-react';
 import { CloudSyncPanel } from './editor/CloudSyncPanel';
@@ -151,7 +152,7 @@ export default function App(){
  };
 
 
- const addVoiceoverAudio=async(blob:Blob,text:string,voiceId?:string)=>{
+ const addVoiceoverAudio=async(blob:Blob,text:string,voiceId?:string,visemeKeyframes:VisemeKeyframe[]=[] )=>{
   if(blob.type!=='audio/wav'||blob.size<44||blob.size>2*1024*1024)throw new Error('WAV-файл должен быть от 44 байт до 2 MiB');
   const bytes=new Uint8Array(await blob.arrayBuffer());const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);const ascii=(offset:number)=>String.fromCharCode(bytes[offset],bytes[offset+1],bytes[offset+2],bytes[offset+3]);
   const channels=view.getUint16(22,true),sampleRate=view.getUint32(24,true),bits=view.getUint16(34,true),dataBytes=view.getUint32(40,true);
@@ -163,8 +164,21 @@ export default function App(){
   const digest=await crypto.subtle.digest('SHA-256',bytes);let binary='';for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
   const sha256=Array.from(new Uint8Array(digest)).map(value=>value.toString(16).padStart(2,'0')).join(''),id=uid(),clipId=uid();
   const asset={id,name:'voiceover-'+new Date().toISOString().replace(/[:.]/g,'-')+'.wav',category:'audio' as const,mimeType:'audio/wav' as const,extension:'wav' as const,bytes:bytes.length,sha256,dataBase64:btoa(binary),description:(voiceId?voiceId+': ':'')+text.slice(0,1900),tags:['voiceover','piper','ru',...(voiceId?[voiceId]:[])],createdAt:new Date().toISOString()};
-  const next={...current,assets:[...existing,asset],scenes:current.scenes.map(item=>item.id===sceneId?{...item,durationFrames:Math.max(item.durationFrames,startFrame+durationFrames-1),assetIds:[...new Set([...(item.assetIds??[]),id])],audioTracks, audioClips:[...(item.audioClips??[]),{id:clipId,assetId:id,trackId:dialogueTrack.id,startFrame,durationFrames,gain:1,muted:false,sourceStartFrame:1,pan:0}]}:item)};
-  applyProject(next);setNotice(`Озвучка размещена на Timeline · кадр ${startFrame} · ${durationFrames} кадров`);
+  const absoluteVisemes=visemeKeyframes.map(key=>({id:uid(),frame:startFrame+key.frame-1,viseme:key.viseme})).filter(key=>key.frame<=10800);
+  const mouthEndFrame=absoluteVisemes.length?Math.max(...absoluteVisemes.map(key=>key.frame)):startFrame+durationFrames-1;
+  const lipSyncApplied=Boolean(selectedSceneCharacter&&absoluteVisemes.length);
+  const next={...current,assets:[...existing,asset],scenes:current.scenes.map(item=>item.id===sceneId?{
+    ...item,
+    durationFrames:Math.max(item.durationFrames,startFrame+durationFrames-1,lipSyncApplied?mouthEndFrame:0),
+    assetIds:[...new Set([...(item.assetIds??[]),id])],
+    audioTracks,
+    audioClips:[...(item.audioClips??[]),{id:clipId,assetId:id,trackId:dialogueTrack.id,startFrame,durationFrames,gain:1,muted:false,sourceStartFrame:1,pan:0}],
+    characters:lipSyncApplied?item.characters.map(character=>character.id===selectedSceneCharacter!.id?{
+      ...character,
+      mouthKeyframes:[...(character.mouthKeyframes??[]).filter(key=>key.frame<startFrame||key.frame>mouthEndFrame),...absoluteVisemes].sort((a,b)=>a.frame-b.frame),
+    }:character):item.characters,
+  }:item)};
+  applyProject(next);setNotice(`Озвучка размещена · кадр ${startFrame} · ${durationFrames} кадров${lipSyncApplied?' · липсинк: '+absoluteVisemes.length+' ключей на выбранном персонаже':''}`);
  };
  const moveAudioClip=(clipId:string,toFrame:number)=>patchScene(current=>({...current,audioClips:(current.audioClips??[]).map(clip=>clip.id===clipId?{...clip,startFrame:Math.max(1,Math.min(current.durationFrames-clip.durationFrames+1,toFrame))}:clip)}));
  const updateAudioClip=(clipId:string,patch:Partial<Pick<import('./core/types').AudioClip,'gain'|'muted'|'fadeInFrames'|'fadeOutFrames'|'pan'|'sourceStartFrame'|'durationFrames'|'trackId'>>)=>patchScene(current=>{const audioClips=(current.audioClips??[]).map(clip=>clip.id===clipId?{...clip,...patch}:clip);return{...current,audioClips,durationFrames:Math.max(current.durationFrames,...audioClips.map(clip=>clip.startFrame+clip.durationFrames-1))}});
