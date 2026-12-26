@@ -48,6 +48,7 @@
     "test:audio-import": "node --test scripts/test-audio-import.mjs",
     "test:audio-node": "node --test scripts/test-audio-export-node.mjs scripts/test-audio-dsp-node.mjs",
     "test:rig": "node --test services/mcp-server/rigReadback.test.mjs",
+    "test:rig-constraints": "node --test scripts/test-rig-constraints.mjs",
     "test:path-animation": "node scripts/test-path-animation.mjs",
     "test:pose-library": "node --test scripts/test-pose-library.mjs"
   },
