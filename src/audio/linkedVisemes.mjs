@@ -49,7 +49,8 @@ export function trimLinkedVisemes(keys, clipId, startFrame, endFrame, createId) 
   const linked = keys.filter(key => key.audioClipId === clipId).sort((a, b) => a.frame - b.frame);
   const activeAtStart = linked.filter(key => key.frame <= startFrame).at(-1);
   const activeAtEnd = linked.filter(key => key.frame <= endFrame).at(-1);
-  const kept = keys.filter(key => key.audioClipId !== clipId || (key.frame >= startFrame && key.frame <= endFrame + 1));
+  const protectedFrames = new Set(keys.filter(key => key.audioClipId !== clipId).map(key => key.frame));
+  const kept = keys.filter(key => key.audioClipId !== clipId || ((key.frame >= startFrame && key.frame <= endFrame + 1) && !protectedFrames.has(key.frame)));
   if (activeAtStart && activeAtStart.frame < startFrame && !kept.some(key => key.frame === startFrame) && typeof createId === 'function') {
     kept.push({ ...activeAtStart, id: createId(), frame: startFrame });
   }
