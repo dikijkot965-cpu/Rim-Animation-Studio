@@ -52,16 +52,17 @@ The server filters `tools/list` to the scopes granted to the client and checks t
 
 ## Remote tool surface
 
-The Supabase Edge Function currently publishes 79 tools in source (verify the deployed registry fingerprint before assuming production has the same revision). The OAuth scope registry is derived from this list, so new tools are surfaced without maintaining a second tool-name list:
+The Supabase Edge Function currently publishes 97 tools in source (verify the deployed registry fingerprint before assuming production has the same revision). The OAuth scope registry is derived from this list, so new tools are surfaced without maintaining a second tool-name list:
 
 - Registry discovery and fingerprint (`studio_capabilities`).
 - Project list, cloud starter-project creation, read, write, revision list and revision restore.
 - Scene and Character DNA read.
 - Video-export preflight.
 - Character DNA create/update and explicit lock/unlock.
-- Full Character DNA rig readback, including named parent/child hierarchy, depth and chain path, joint limits, attachment ratios, and computed rest/default world-space bone segments. Character timeline readback returns complete transform/pose tracks, animation layers and secondary-motion settings; range readback returns up to eight rendered PNG frames per call.
+- Full Character DNA rig readback, including named parent/child hierarchy, depth and chain path, joint limits, attachment ratios, and computed rest/default world-space bone segments, and optional exact-frame instance world-space pose and endpoints. Character timeline readback returns complete transform/pose tracks, animation layers and secondary-motion settings; range readback returns up to eight rendered PNG frames per call.
 - Character instance add/remove.
-- Character pose and transform keyframes.
+- Character pose and transform keyframes; named per-character pose libraries with save, delete, apply and shortest-path blend.
+- Deterministic Catmull–Rom path animation, cinematic wide/medium/close/insert shot framing for up to eight characters, and bounded pan/tilt/dolly/roll/orbit camera moves.
 - Layer create/update.
 - Drawing object create/update/delete, inclusive frame exposure bounds and object keyframes.
 - Atomic batch vector creation (`studio_batch_create_drawing_objects`, up to 128 objects), batch style/geometry/exposure updates (`studio_batch_update_drawing_objects`, up to 128 objects), and batch object transform keys (`studio_batch_upsert_object_keyframes`, up to 256 keys). Each batch validates fully before committing one immutable project revision; duplicate IDs/frames and invalid members reject the whole operation.
@@ -74,7 +75,7 @@ The Supabase Edge Function currently publishes 79 tools in source (verify the de
 - Direct cloud-scene MP4 render enqueue.
 - PNG-frame render enqueue, render-job status and cancellation.
 
-The local Node.js MCP server currently defines 83 tools in source; 71 are shared with the cloud endpoint. Its 12 local-only tools are `studio_create_scene_from_plan`, `studio_render_scene_svg`, `studio_render_scene_to_mp4`, `render_job_download`, `render_queue_list`, `render_job_status`, `render_job_retry`, `render_job_cancel`, `render_worker_health`, `distributed_render_enqueue`, `distributed_render_status` and `distributed_render_cancel`. These depend on the local filesystem or local worker administration and are intentionally not mirrored by the stateless Edge Function. The cloud render-job equivalents are `studio_get_render_job`, `studio_cancel_render_job` and `studio_enqueue_render`; these use account-scoped Supabase queue records rather than the local queue. The cloud endpoint has six cloud-specific tools: `studio_create_starter_project`, `studio_validate_video_export`, `studio_enqueue_scene_render`, `studio_enqueue_render`, `studio_get_render_job` and `studio_cancel_render_job`. Remote project operations use owner-scoped Supabase storage and immutable revisions, remote production tasks use a private Supabase table with compare-and-swap transitions, and remote render jobs use the distributed queue. Do not treat machine-local filesystem tools as cloud capabilities.
+The local Node.js MCP server currently defines 86 tools in source; 71 are shared with the cloud endpoint. Its 12 local-only tools are `studio_create_scene_from_plan`, `studio_render_scene_svg`, `studio_render_scene_to_mp4`, `render_job_download`, `render_queue_list`, `render_job_status`, `render_job_retry`, `render_job_cancel`, `render_worker_health`, `distributed_render_enqueue`, `distributed_render_status` and `distributed_render_cancel`. These depend on the local filesystem or local worker administration and are intentionally not mirrored by the stateless Edge Function. The cloud render-job equivalents are `studio_get_render_job`, `studio_cancel_render_job` and `studio_enqueue_render`; these use account-scoped Supabase queue records rather than the local queue. The cloud endpoint has six cloud-specific tools: `studio_create_starter_project`, `studio_validate_video_export`, `studio_enqueue_scene_render`, `studio_enqueue_render`, `studio_get_render_job` and `studio_cancel_render_job`. Remote project operations use owner-scoped Supabase storage and immutable revisions, remote production tasks use a private Supabase table with compare-and-swap transitions, and remote render jobs use the distributed queue. Do not treat machine-local filesystem tools as cloud capabilities.
 
 ## Ownership, data integrity and secrets
 
