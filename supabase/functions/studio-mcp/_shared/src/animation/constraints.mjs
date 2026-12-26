@@ -1,5 +1,5 @@
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
-const norm=a=>((a+540)%360)-180;
+const norm=a=>((a%360+540)%360)-180;
 const rad=a=>a*Math.PI/180;
 const finitePoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
 function rigWorld(rig,pose){
