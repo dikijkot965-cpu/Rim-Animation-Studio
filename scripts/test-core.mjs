@@ -34,6 +34,8 @@ try {
     assert.ok(rendered.png.length > 100, 'starter render must produce a PNG');
   }
 
+  copyFileSync(join(root, 'src/animation/constraints.mjs'), join(out, 'animation/constraints.mjs'));
+  assert.ok(readFileSync(join(out, 'animation/constraints.mjs'), 'utf8').includes('evaluateRigConstraints'), 'compiled core harness must stage the rig constraint module beside sceneEvaluator.js');
   const { sortCompositorItems, evaluateSceneFrame, isDrawingObjectVisibleAtFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { defaultCamera, resolveCamera, screenToWorldPoint, evaluateCamera } = await import(`file://${join(out, 'animation/camera.js')}`);
   const cameraDefault = defaultCamera(1920, 1080);
