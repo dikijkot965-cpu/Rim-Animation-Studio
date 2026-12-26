@@ -89,3 +89,12 @@ The latest observed worker run skipped checkout, FFmpeg installation and job pro
 - [Animation engine](ANIMATION.md)
 - [Pixel-Diff](PIXEL-DIFF.md)
 - [Production deployment](SUPABASE_STUDIO_DEPLOYMENT_RU.md)
+
+
+## Scene quality review
+
+`studio_analyze_scene_quality` is a read-only tool exposed by both the local Node MCP server and the OAuth-scoped remote MCP. It renders 2–16 evenly spaced frames (8 by default) from an owned scene and returns a technical continuity report bound to the exact project SHA-256 revision.
+
+The review is intentionally bounded to 2,097,152 pixels per sampled frame and 128 MiB of aggregate decoded RGBA data. It reports sampled-frame metrics and explicitly states that short-lived defects between samples may be missed; it does not claim to measure artistic quality or replace a frame-by-frame review.
+
+`studio_quality_repair_plan` accepts only a SHA-256 revision and a report carrying the same `sceneRevision`. It returns approval-required proposals and never mutates the project. A report from an older project revision cannot be rebound to a newer revision.
