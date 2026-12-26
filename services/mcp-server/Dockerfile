@@ -25,6 +25,7 @@ COPY --chown=node:node src/animation/constraints.mjs ./src/animation/constraints
 COPY --chown=node:node src/production/directorPlanner.mjs ./src/production/directorPlanner.mjs
 COPY --chown=node:node src/quality/continuityAnalyzer.mjs ./src/quality/continuityAnalyzer.mjs
 COPY --chown=node:node services/mcp-server/server.mjs ./services/mcp-server/server.mjs
+COPY --chown=node:node services/mcp-server/audioTools.mjs ./services/mcp-server/audioTools.mjs
 COPY --chown=node:node services/mcp-server/rigReadback.mjs ./services/mcp-server/rigReadback.mjs
 COPY --chown=node:node services/mcp-server/headlessRenderer.mjs ./services/mcp-server/headlessRenderer.mjs
 COPY --chown=node:node services/mcp-server/headlessCharacterRenderer.mjs ./services/mcp-server/headlessCharacterRenderer.mjs
