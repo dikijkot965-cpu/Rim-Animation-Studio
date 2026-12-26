@@ -1,4 +1,4 @@
-import { motionClipSchema, projectSchema } from '../core/projectSchema.mjs';
+import { motionClipSchema, projectSchema } from './projectSchema.mjs';
 
 const easing = (progress, mode = 'linear') => {
   const t = Math.max(0, Math.min(1, progress));
