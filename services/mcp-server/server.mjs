@@ -438,8 +438,6 @@ async function downloadWorkerJobOutput(jobId, name, sceneId) {
     return {
       outputPath: relative(projectRoot, outputPath), bytes, sha256, outputSha256: sha256,
       checksumAlgorithm: 'sha256', audioIncluded, jobId: id,
-      downloadUrl: status.downloadUrl ? new URL(status.downloadUrl, workerUrl).toString() : null,
-      downloadRequiresBearerToken: true,
     };
   } catch (error) {
     await rm(temporary, { force: true });
