@@ -21,6 +21,14 @@ function pcmWavBase64({ sampleRate = 44100, frames = 4410, sample = 0.25 } = {})
   for (let i = 0; i < frames; i += 1) wav.writeInt16LE(Math.round(sample * 32767), 44 + i * 2);
   return wav.toString('base64');
 }
+function pcmWavAsset() {
+  const dataBase64 = pcmWavBase64(), bytes = Buffer.from(dataBase64, 'base64');
+  return {
+    id: 'voice-wav', name: 'Voice', category: 'audio', mimeType: 'audio/wav', extension: 'wav',
+    bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+    dataBase64, description: '', tags: [], createdAt: new Date().toISOString(),
+  };
+}
 function pngHeader(width, height) {
   const data = Buffer.alloc(24);
   Buffer.from([137,80,78,71,13,10,26,10]).copy(data);
@@ -1077,7 +1085,7 @@ test('MCP headless rigged character scene uploads bounded PNG frames and persist
       appearance: { hair: 'dark', eyes: 'dark', clothing: 'green', accessories: [] },
       skeleton: { rootBoneId: 'head', bones: [{ id: 'head', name: 'Head', parentId: null, length: 44, restAngle: -90, rotation: 0, minRotation: -35, maxRotation: 35 }] },
     }],
-    assets: [{ id: 'voice-wav', category: 'audio', mimeType: 'audio/wav', name: 'Voice', dataBase64: pcmWavBase64() }],
+    assets: [pcmWavAsset()],
     scenes: [{
       id: 'scene-headless-mp4', name: 'Headless MP4 Scene', durationFrames: 2, background: '#ffffff',
       audioClips: [{ id: 'voice-clip', assetId: 'voice-wav', startFrame: 1, durationFrames: 2, gain: 1 }],
