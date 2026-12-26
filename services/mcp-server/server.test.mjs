@@ -1784,5 +1784,5 @@ test('QC repair proposals cannot be rebound to a different project revision', as
   }), /revision does not match/);
   await assert.rejects(() => callTool('studio_quality_repair_plan', {
     reportJson, sceneRevision: 'not-a-hash',
-  }), /SHA-256/);
+  }), /required format/);
 });
