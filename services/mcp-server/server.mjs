@@ -20,7 +20,7 @@ import { planMinimalRepairs } from '../../src/quality/continuityAnalyzer.mjs';
 import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from '../../src/core/assetPipeline.mjs';
 import { getMcpRegistryVersion } from '../../src/core/mcpRegistryVersion.mjs';
 import { diffSceneFrames } from '../../src/animation/sceneDiff.mjs';
-import { buildRigReadback } from '../../src/animation/rigReadback.mjs';
+import { buildRigReadback } from './rigReadback.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
 const SERVER_VERSION = '0.2.0';
