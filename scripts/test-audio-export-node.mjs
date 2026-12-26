@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderSceneAudioWavNode } from '../src/audio/audioExportNode.mjs';
+import { renderSceneAudioWavNode, slicePcmWav } from '../src/audio/audioExportNode.mjs';
 
 function makeWav({ sampleRate = 22050, frames = 22050, channels = 1, sample = 0.5 } = {}) {
   const blockAlign = channels * 2;
@@ -95,6 +95,18 @@ test('silent/muted scenes return no audio stream and invalid WAV assets fail clo
   const invalid = projectFor({ clips: [{ id: 'clip-1', assetId: 'wav-1', startFrame: 1, durationFrames: 24, gain: 1 }] });
   invalid.assets[0].dataBase64 = Buffer.from('not a wav file').toString('base64');
   assert.throws(() => renderSceneAudioWavNode(invalid, 'scene-1'), /RIFF\/WAVE/);
+});
+
+test('partial WAV slices preserve the exact requested sample window and rebuild RIFF lengths', () => {
+  const project = projectFor({ clips: [{ id: 'clip-1', assetId: 'wav-1', startFrame: 1, durationFrames: 24, gain: 1 }] });
+  const full = renderSceneAudioWavNode(project, 'scene-1');
+  const sliced = slicePcmWav(full, { startSample: 4410, sampleCount: 2205 });
+  assert.equal(sliced.readUInt32LE(40), 2205 * 4);
+  assert.equal(sliced.length, 44 + 2205 * 4);
+  assert.equal(sliced.readUInt32LE(4), sliced.length - 8);
+  assert.ok(Math.abs(sample(sliced, 100, 0) - sample(full, 4510, 0)) < 0.0001);
+  assert.throws(() => slicePcmWav(full, { startSample: 44099, sampleCount: 2 }), /exceeds the source mix/);
+  assert.throws(() => slicePcmWav(full, { startSample: -1, sampleCount: 2 }), /non-negative/);
 });
 
 test('server audio render refuses scenes exceeding the five-minute worker quota', () => {

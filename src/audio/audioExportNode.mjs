@@ -132,4 +132,33 @@ export function renderSceneAudioWavNode(project, sceneId, { sampleRate = DEFAULT
   processMasterAudioNode(left,right,sampleRate);
   return encodeStereoPcm16(left,right,sampleRate);
 }
+/**
+ * Slice the canonical stereo PCM16/44.1 kHz mix without re-running track effects.
+ * A one-sample pad is permitted only for frame/sample rounding at the final boundary.
+ */
+export function slicePcmWav(input,{startSample,sampleCount}={}) {
+  if(!(input instanceof Uint8Array)||input.byteLength<44)throw new TypeError('A complete PCM WAV buffer is required');
+  if(!Number.isSafeInteger(startSample)||startSample<0||!Number.isSafeInteger(sampleCount)||sampleCount<1)throw new TypeError('WAV slice requires a non-negative startSample and positive sampleCount');
+  const bytes=Buffer.from(input.buffer,input.byteOffset,input.byteLength);
+  if(bytes.toString('ascii',0,4)!=='RIFF'||bytes.toString('ascii',8,12)!=='WAVE'||bytes.readUInt32LE(4)+8>bytes.length)throw new TypeError('WAV slice input has an invalid RIFF/WAVE container');
+  let format,channels,sampleRate,bits,blockAlign,dataOffset,dataBytes;
+  const riffEnd=bytes.readUInt32LE(4)+8;
+  for(let offset=12;offset+8<=riffEnd;){
+    const id=bytes.toString('ascii',offset,offset+4),size=bytes.readUInt32LE(offset+4),body=offset+8;
+    if(body+size>riffEnd)throw new TypeError('WAV slice input contains an invalid chunk length');
+    if(id==='fmt '&&size>=16){format=bytes.readUInt16LE(body);channels=bytes.readUInt16LE(body+2);sampleRate=bytes.readUInt32LE(body+4);blockAlign=bytes.readUInt16LE(body+12);bits=bytes.readUInt16LE(body+14);}
+    else if(id==='data'){dataOffset=body;dataBytes=size;}
+    offset=body+size+(size%2);
+  }
+  if(format!==1||channels!==2||sampleRate!==DEFAULT_SAMPLE_RATE||bits!==16||blockAlign!==4||dataOffset!==44||!Number.isInteger(dataBytes)||dataBytes%blockAlign!==0)throw new TypeError('WAV slicing requires canonical stereo PCM16 at 44.1 kHz');
+  const available=dataBytes/blockAlign,endSample=startSample+sampleCount;
+  if(startSample>available||endSample>available+1)throw new RangeError('WAV slice exceeds the source mix');
+  const output=Buffer.alloc(44+sampleCount*blockAlign);
+  bytes.copy(output,0,0,44);
+  const copied=Math.max(0,Math.min(sampleCount,available-startSample));
+  if(copied)bytes.copy(output,44,dataOffset+startSample*blockAlign,dataOffset+(startSample+copied)*blockAlign);
+  output.writeUInt32LE(36+sampleCount*blockAlign,4);
+  output.writeUInt32LE(sampleCount*blockAlign,40);
+  return output;
+}
 export const NODE_AUDIO_RENDER_LIMITS=Object.freeze({sampleRate:DEFAULT_SAMPLE_RATE,maxDurationSeconds:MAX_MIX_SECONDS,maxChannels:2,bitDepth:16});

@@ -12,6 +12,15 @@ import { createRenderWorkerServer } from '../render-worker/server.mjs';
 import { safeProjectPath, validateProject, tools as mcpTools, createMcpHttpServer, isReadOnlyTool, isProjectMutationTool, callTool } from './server.mjs';
 import { getMcpRegistryVersion } from '../../src/core/mcpRegistryVersion.mjs';
 
+function pcmWavBase64({ sampleRate = 44100, frames = 4410, sample = 0.25 } = {}) {
+  const dataBytes = frames * 2, wav = Buffer.alloc(44 + dataBytes);
+  wav.write('RIFF', 0, 'ascii'); wav.writeUInt32LE(36 + dataBytes, 4); wav.write('WAVE', 8, 'ascii');
+  wav.write('fmt ', 12, 'ascii'); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24); wav.writeUInt32LE(sampleRate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write('data', 36, 'ascii'); wav.writeUInt32LE(dataBytes, 40);
+  for (let i = 0; i < frames; i += 1) wav.writeInt16LE(Math.round(sample * 32767), 44 + i * 2);
+  return wav.toString('base64');
+}
 function pngHeader(width, height) {
   const data = Buffer.alloc(24);
   Buffer.from([137,80,78,71,13,10,26,10]).copy(data);
@@ -1068,8 +1077,10 @@ test('MCP headless rigged character scene uploads bounded PNG frames and persist
       appearance: { hair: 'dark', eyes: 'dark', clothing: 'green', accessories: [] },
       skeleton: { rootBoneId: 'head', bones: [{ id: 'head', name: 'Head', parentId: null, length: 44, restAngle: -90, rotation: 0, minRotation: -35, maxRotation: 35 }] },
     }],
+    assets: [{ id: 'voice-wav', category: 'audio', mimeType: 'audio/wav', name: 'Voice', dataBase64: pcmWavBase64() }],
     scenes: [{
       id: 'scene-headless-mp4', name: 'Headless MP4 Scene', durationFrames: 2, background: '#ffffff',
+      audioClips: [{ id: 'voice-clip', assetId: 'voice-wav', startFrame: 1, durationFrames: 2, gain: 1 }],
       characters: [{ id: 'actor-instance', characterId: 'mp4-character', name: 'Headless actor', keyframes: [
         { id: 'actor-k1', frame: 1, x: 16, y: 52, rotation: 0, scaleX: 1, scaleY: 1 },
       ] }],
@@ -1080,15 +1091,17 @@ test('MCP headless rigged character scene uploads bounded PNG frames and persist
   };
   await invoke('studio_write_project', { name: 'headless.rimanim', content: JSON.stringify(project) });
   const rendered = await invoke('studio_render_scene_to_mp4', {
-    name: 'headless.rimanim', sceneId: 'scene-headless-mp4', timeoutMs: 10000,
+    name: 'headless.rimanim', sceneId: 'scene-headless-mp4', fromFrame: 2, toFrame: 2, timeoutMs: 10000,
   });
-  assert.equal(rendered.frameCount, 2);
+  assert.equal(rendered.frameCount, 1);
+  assert.equal(rendered.fromFrame, 2);
+  assert.equal(rendered.toFrame, 2);
   assert.equal(rendered.bytes, Buffer.byteLength('mcp-headless-mp4'));
   assert.match(rendered.sha256, /^[0-9a-f]{64}$/);
   assert.equal(rendered.outputSha256, rendered.sha256);
   assert.equal(rendered.checksumAlgorithm, 'sha256');
-  assert.equal(rendered.audioIncluded, false, 'headless MCP render must state explicitly that it did not mux audio');
-  assert.match(rendered.outputPath, /\.rim-renders\/headless\.rimanim\/scene-headless-mp4\.mp4$/);
+  assert.equal(rendered.audioIncluded, true, 'headless MCP render must mux the project WAV audio');
+  assert.match(rendered.outputPath, /\.rim-renders\/headless\.rimanim\/scene-headless-mp4-f00002-f00002\.mp4$/);
   const saved = await readFile(join(projectRoot, rendered.outputPath));
   assert.equal(saved.toString(), 'mcp-headless-mp4');
   assert.equal((await readdir(workerRoot)).length, 1, 'successful MP4 downloads remove the completed Worker job');
