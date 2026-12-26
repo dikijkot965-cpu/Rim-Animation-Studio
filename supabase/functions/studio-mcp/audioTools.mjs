@@ -166,7 +166,39 @@ export function estimateVisemes(words, regions, duration, fps, start) {
     if (previous && previous.frame === event.frame) out[out.length - 1] = event;
     else if (!previous || previous.viseme !== event.viseme) out.push(event);
   }
-  return out.slice(0, 1000);
+  return limitVisemeEvents(out, 1000);
+}
+
+/**
+ * Keep the entire speech interval represented when the project keyframe budget
+ * is reached. Silence boundaries are structural; preserve them before sampling
+ * interior mouth-shape changes, and always retain the terminal rest key.
+ */
+function limitVisemeEvents(events, limit) {
+  if (events.length <= limit) return events;
+  const mandatory = new Set([0, events.length - 1]);
+  for (let index = 0; index < events.length; index += 1) {
+    if (events[index].viseme === 'rest') mandatory.add(index);
+  }
+  const required = [...mandatory].sort((a, b) => a - b);
+  if (required.length >= limit) {
+    const selected = new Set([required[0], required[required.length - 1]]);
+    const slots = limit - selected.size;
+    for (let index = 1; index <= slots; index += 1) {
+      selected.add(required[Math.round(index * (required.length - 1) / (slots + 1))]);
+    }
+    return [...selected].sort((a, b) => a - b).map(index => events[index]);
+  }
+  const selected = new Set(required);
+  const candidates = [];
+  for (let index = 0; index < events.length; index += 1) {
+    if (!mandatory.has(index)) candidates.push(index);
+  }
+  const slots = Math.min(limit - selected.size, candidates.length);
+  for (let index = 0; index < slots; index += 1) {
+    selected.add(candidates[Math.round(index * (candidates.length - 1) / Math.max(1, slots - 1))]);
+  }
+  return [...selected].sort((a, b) => a - b).map(index => events[index]);
 }
 
 
