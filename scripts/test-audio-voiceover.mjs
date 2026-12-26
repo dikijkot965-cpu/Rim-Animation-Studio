@@ -311,6 +311,7 @@ test("Piper voice runtime exposes four Russian profiles and bounds model downloa
   assert.ok(panel.includes("previewVisemes"), "the voiceover preview must retain generated viseme events");
   assert.ok(app.includes("lipSyncApplied") && app.includes("mouthKeyframes:"), "adding voiceover must attach viseme keys to the selected character");
   assert.ok(app.includes("mouth-viseme-editor") && app.includes("setMouthVisemeAtFrame"), "the rig inspector must support manual viseme correction");
+  assert.ok(app.includes("const selectedMouthKeyframe") && app.includes("const activeMouthViseme") && app.includes("const nearbyMouthKeyframes"), "manual viseme editor state must be derived from the selected scene character");
   assert.ok(app.includes("voiceProfileId") && app.includes("RUSSIAN_VOICE_PROFILES"), "Character DNA must expose persistent voice-profile selection");
   assert.ok(panel.includes("defaultVoiceId"), "voiceover generation must default to the selected character voice");
 

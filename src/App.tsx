@@ -83,6 +83,9 @@ export default function App(){
  const selectedCharacterPose=useMemo(()=>{try{return evaluatePoseKeyframes(selectedSceneCharacter?.poseKeyframes,frame)}catch{return {}}},[selectedSceneCharacter?.poseKeyframes,frame]);
  const selectedBone=selectedCharacter?.skeleton?.bones.find(bone=>bone.id===selectedBoneId)??null;
  const selectedPoseKeyframe=selectedSceneCharacter?.poseKeyframes?.find(key=>key.frame===frame)??null;
+ const selectedMouthKeyframe=selectedSceneCharacter?.mouthKeyframes?.find(key=>key.frame===frame)??null;
+ const activeMouthViseme=selectedSceneCharacter?.mouthKeyframes?.filter(key=>key.frame<=frame).sort((a,b)=>a.frame-b.frame).at(-1)?.viseme??'rest';
+ const nearbyMouthKeyframes=selectedSceneCharacter?.mouthKeyframes?.filter(key=>Math.abs(key.frame-frame)<=24).sort((a,b)=>a.frame-b.frame)??[];
  const selectedBoneRotation=selectedBoneId?(((selectedCharacterPose[selectedBoneId]??0)+180)%360+360)%360-180:0;
  const rigOverlays=useMemo(()=>evaluateSceneFrame(scene,project.characters,frame,project.settings.width,project.settings.height,project.settings.fps).items.flatMap(item=>item.kind==='character'?[{characterId:item.instance.characterId,character:item.character,rig:item.character.skeleton!,pose:item.pose,rootPosition:{x:item.transform.x,y:item.transform.y},rotation:item.transform.rotation,scaleX:item.transform.scaleX,scaleY:item.transform.scaleY,mouthViseme:[...(item.instance.mouthKeyframes??[])].filter(key=>key.frame<=frame).sort((a,b)=>b.frame-a.frame)[0]?.viseme??'rest',zIndex:item.zIndex,selectedBoneId:item.instance.characterId===selectedCharacterId?selectedBoneId:null}]:[]),[scene,project.characters,project.settings.width,project.settings.height,project.settings.fps,frame,selectedCharacterId,selectedBoneId]);
  const selectedEvaluatedPose=rigOverlays.find(item=>item.characterId===selectedCharacterId)?.pose??selectedCharacterPose;
