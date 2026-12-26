@@ -310,7 +310,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(director.plan.automaticMutation, false);
   assert.equal(director.plan.readiness.ready, false);
   const repair = await call('studio_quality_repair_plan', {
-    reportJson: JSON.stringify({ schemaVersion: 1, findings: [{ type: 'motion_jump', frame: 12, severity: 'medium' }] }),
+    reportJson: JSON.stringify({ schemaVersion: 1, sceneRevision: read.sha256, findings: [{ type: 'motion_jump', frame: 12, severity: 'medium' }] }),
     sceneRevision: read.sha256,
   });
   assert.equal(repair.sceneRevision, read.sha256);
