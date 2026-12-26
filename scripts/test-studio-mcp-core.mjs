@@ -110,7 +110,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 92);
+  assert.equal(MCP_TOOLS.length, 93);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
@@ -148,6 +148,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.layerTimelineReadback, true);
   assert.equal(catalog.featureFlags.layerTimelineBatchEditing, true);
   assert.equal(catalog.featureFlags.motionLibrary, true);
+  assert.equal(catalog.featureFlags.pathAnimation, true);
   assert.equal(catalog.featureFlags.rasterCelAuthoring, true);
   assert.equal(catalog.featureFlags.renderJobs, true);
   assert.equal(catalog.featureFlags.sceneDiff, true);
@@ -164,6 +165,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.ikPoseAuthoring, true);
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_create_drawing_object'));
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_animate_transform'));
+  assert.ok(catalog.tools.some(tool => tool.name === 'studio_animate_path'));
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_follow'));
   assert.ok(catalog.featureDomains.includes('motion-library'));
   assert.ok(catalog.featureDomains.includes('frame-exposure'));
@@ -779,6 +781,38 @@ test('remote MCP creates revision-guarded high-level character transform blocks'
   assert.equal(replaced.replacedKeyframes, 2);
   const read = await call('studio_read_project', { name: 'animate.rimanim' });
   assert.deepEqual(read.project.scenes[0].characters[0].keyframes.map(key => key.frame), [1, 10, 22]);
+});
+
+test('remote MCP generates revision-guarded Catmull-Rom character path tracks', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-56565656-5656-4565-8565-565656565656';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => { const response = await handleMcpMessage(client, userId, request(name, args)); assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text); return JSON.parse(response.result.content[0].text); };
+  const fail = async (name, args = {}, pattern) => { const response = await handleMcpMessage(client, userId, request(name, args)); assert.equal(response.result?.isError, true); if (pattern) assert.match(response.result.content[0].text, pattern); };
+  const project = validProject();
+  project.id = 'path-animation-project';
+  project.characters = [{ id: 'dna-path', name: 'Path actor', description: '', palette: [], locked: true, referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 }, appearance: { hair: '', eyes: '', clothing: '', accessories: [] } }];
+  project.scenes[0].durationFrames = 48;
+  project.scenes[0].characters = [{ id: 'instance-path', characterId: 'dna-path', name: 'Path actor',
+    keyframes: [{ id: 'base-path', frame: 1, x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1 }] }];
+  const created = await call('studio_write_project', { name: 'path.rimanim', project });
+  const args = { name: 'path.rimanim', sceneId: 'scene-1', instanceId: 'instance-path', expectedSha256: created.sha256,
+    startFrame: 10, durationFrames: 12, points: [{ x: 40, y: 80 }, { x: 100, y: 80 }, { x: 100, y: 140 }],
+    sampleCount: 6, autoOrient: true, easing: 'ease-in-out' };
+  const tool = MCP_TOOLS.find(item => item.name === 'studio_animate_path');
+  assert.doesNotThrow(() => validateArgs(tool, args));
+  const result = await call('studio_animate_path', args);
+  assert.equal(result.interpolation, 'catmull-rom');
+  assert.equal(result.keyframes.length, 7);
+  assert.equal(result.keyframes[0].frame, 10);
+  assert.equal(result.keyframes.at(-1).frame, 22);
+  assert.ok(Math.abs(result.keyframes[0].rotation) < 1e-8);
+  assert.ok(Math.abs(result.keyframes.at(-1).rotation - 90) < 1e-8);
+  await fail('studio_animate_path', { ...args, expectedSha256: result.sha256 }, /already contains keyframes/);
+  const read = await call('studio_read_project', { name: 'path.rimanim' });
+  assert.equal(read.project.scenes[0].characters[0].keyframes.length, 8);
 });
 
 test('remote MCP creates a revision-guarded camera-follow track from character motion', async () => {

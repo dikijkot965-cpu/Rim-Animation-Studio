@@ -42,7 +42,7 @@ test('all project-writing MCP tools use per-project optimistic-concurrency seria
     'studio_brush_raster_cel', 'studio_batch_raster_strokes',
     'studio_fill_raster_cel', 'studio_delete_raster_cel',
     'studio_upsert_object_keyframe', 'studio_upsert_character_pose_keyframe',
-    'studio_upsert_character_transform_keyframe', 'studio_animate_transform',
+    'studio_upsert_character_transform_keyframe', 'studio_animate_transform', 'studio_animate_path',
     'studio_camera_follow', 'studio_create_scene_from_plan',
     'studio_save_motion_clip', 'studio_apply_motion_clip',
     'studio_delete_motion_clip', 'studio_restore_project_revision',
@@ -267,6 +267,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_upsert_character_transform_keyframe'));
   assert.ok(names.includes('studio_animate_transform'));
   assert.ok(names.includes('studio_camera_follow'));
+  assert.ok(names.includes('studio_animate_path'));
+  assert.equal(isReadOnlyTool('studio_animate_path'), false);
   assert.equal(isReadOnlyTool('studio_camera_follow'), false);
   assert.equal(isReadOnlyTool('studio_animate_transform'), false);
   assert.ok(names.includes('studio_list_project_revisions'));
@@ -753,9 +755,16 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   });
   assert.equal(motionBlock.keyframes.length, 2);
   assert.equal(motionBlock.endFrame, 23);
+  const pathBlock = value('studio_animate_path', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: motionBlock.sha256, startFrame: 24, durationFrames: 4,
+    points: [{ x: 180, y: 220 }, { x: 210, y: 210 }, { x: 240, y: 230 }], sampleCount: 4,
+  });
+  assert.equal(pathBlock.keyframes.length, 5);
+  assert.equal(pathBlock.endFrame, 28);
   const followedCamera = value('studio_camera_follow', {
     name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
-    expectedSha256: motionBlock.sha256, startFrame: 1, endFrame: 23, zoom: 1.2,
+    expectedSha256: pathBlock.sha256, startFrame: 1, endFrame: 28, zoom: 1.2,
   });
   assert.ok(followedCamera.keyframes.length >= 2);
   assert.equal(followedCamera.keyframes[0].zoom, 1.2);
