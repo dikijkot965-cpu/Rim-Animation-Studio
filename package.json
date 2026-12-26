@@ -25,7 +25,7 @@
     "test:camera": "node scripts/test-camera-timeline.mjs",
     "test:motion": "node --test services/mcp-server/motionLibrary.test.mjs",
     "test:mesh-domain": "node scripts/test-mesh-domain-guards.mjs",
-    "test:quality": "node --test scripts/test-quality-continuity.mjs",
+    "test:quality": "node --test scripts/test-quality-continuity.mjs scripts/test-scene-review-pack.mjs",
     "test:cloud": "node --test scripts/test-cloud-storage.mjs scripts/test-supabase-project-transport.mjs",
     "test:tasks": "node --test services/mcp-server/taskOrchestrator.test.mjs services/mcp-server/task-tools.test.mjs",
     "test:distributed-queue": "node --test services/render-worker/distributedQueue.test.mjs services/render-worker/distributedRenderer.test.mjs services/render-worker/supabaseObjectStorage.test.mjs scripts/test-distributed-worker-workflow.mjs",
