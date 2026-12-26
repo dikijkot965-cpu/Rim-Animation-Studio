@@ -483,7 +483,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(saved.keyframe.easing,'cubic-bezier(0.25,0.1,0.25,1)');
   saved = await call('studio_set_secondary_motion', {name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,settings:[{type:'breathing',amplitude:2,frequency:.25,boneIds:['root']}]});
   assert.equal(saved.secondaryMotion[0].type,'breathing');
-  saved=await call('studio_set_rig_constraints',{name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,constraints:[{id:'gaze-1',type:'look-at',boneId:'root',target:{x:50,y:20},weight:.75,startFrame:1,endFrame:24}]});
+  saved=await call('studio_set_rig_constraints',{name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,constraints:[{id:'gaze-1',type:'look-at',boneId:'lower',target:{x:50,y:20},weight:.75,startFrame:1,endFrame:24}]});
   assert.equal(saved.constraintCount,1);
   assert.equal(saved.constraints[0].type,'look-at');
   const rig = await call('studio_read_character_rig', { name: 'episode.rimanim', characterId: character.id });
