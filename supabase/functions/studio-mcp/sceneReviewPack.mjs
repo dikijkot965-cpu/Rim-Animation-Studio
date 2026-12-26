@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { analyzeFrameSequence } from './continuityAnalyzer.mjs';
 
 const MAX_SAMPLES = 16;
