@@ -1,3 +1,9 @@
+## Unreleased — Character pose library
+
+- Added a character-specific named pose library with bounded save/list/delete, exact-frame apply and shortest-path blend through local and remote MCP.
+- Added strict project validation for pose count, unique names, rig bone references and joint limits; legacy `.rimanim` projects remain compatible.
+- Added deterministic tests for replacement, deletion, invalid bone data, locked DNA, frame collision protection and angular blending.
+
 # Changelog
 
 ## 2026-12-25 — animation and image-render parity hardening

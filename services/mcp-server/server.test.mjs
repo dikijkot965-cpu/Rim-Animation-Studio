@@ -47,12 +47,12 @@ test('all project-writing MCP tools use per-project optimistic-concurrency seria
     'studio_save_motion_clip', 'studio_apply_motion_clip',
     'studio_delete_motion_clip', 'studio_restore_project_revision',
     'studio_set_character_reference_asset', 'studio_batch_edit_character_timeline',
-    'studio_batch_edit_layer_timeline', 'studio_set_character_pose_by_name',
+    'studio_batch_edit_layer_timeline', 'studio_set_character_pose_by_name', 'studio_manage_character_pose_library',
     'studio_upsert_animation_layer', 'studio_set_secondary_motion',
     'studio_set_bezier_curve', 'studio_solve_character_ik',
   ];
   for (const name of writes) assert.equal(isProjectMutationTool(name), true, name + ' must be serialized');
-  for (const name of ['studio_read_project', 'studio_read_character_rig', 'studio_read_character_timeline', 'studio_get_frames', 'studio_list_assets', 'studio_read_asset']) {
+  for (const name of ['studio_read_project', 'studio_read_character_rig', 'studio_read_character_pose_library', 'studio_read_character_timeline', 'studio_get_frames', 'studio_list_assets', 'studio_read_asset']) {
     assert.equal(isProjectMutationTool(name), false, name + ' must remain read-only');
   }
 });
@@ -211,6 +211,11 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_read_character'));
   assert.ok(names.includes('studio_read_character_mesh'));
   assert.ok(names.includes('studio_read_character_rig'));
+  assert.ok(names.includes('studio_read_character_pose_library'));
+  assert.ok(names.includes('studio_manage_character_pose_library'));
+  assert.equal(capabilityCatalog.featureFlags.characterPoseLibrary, true);
+  assert.equal(isReadOnlyTool('studio_read_character_pose_library'), true);
+  assert.equal(isProjectMutationTool('studio_manage_character_pose_library'), true);
   assert.ok(names.includes('studio_read_character_timeline'));
   assert.ok(names.includes('studio_evaluate_character_pose'));
   assert.ok(names.includes('studio_set_character_pose_by_name'));

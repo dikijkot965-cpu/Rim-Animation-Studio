@@ -26,6 +26,7 @@ export type SkeletonBone = {
 };
 export type SkeletonRig = { rootBoneId: string; bones: SkeletonBone[] };
 export type SkeletonPose = Record<string, number>;
+export type NamedCharacterPose = { id: string; name: string; description: string; pose: SkeletonPose };
 export type SkeletonPoseKeyframe = { id: string; frame: number; pose: SkeletonPose; easing?: KeyframeEasing };
 export type MotionTransformKeyframe = { id: string; frame: number; dx: number; dy: number; rotation: number; scaleX: number; scaleY: number; easing?: KeyframeEasing };
 export type MotionClip = { id: string; name: string; description: string; durationFrames: number; loopable: boolean; transformKeyframes: MotionTransformKeyframe[]; poseKeyframes: SkeletonPoseKeyframe[] };
@@ -45,6 +46,8 @@ export type CharacterDNA = {
   skeleton?: SkeletonRig;
   /** Optional weighted vector skin; absent on legacy projects. */
   mesh?: CharacterMesh;
+  /** Optional reusable, character-specific poses; absent on legacy projects. */
+  poseLibrary?: NamedCharacterPose[];
 };
 export type RasterTile = { x: number; y: number; data: string };
 export type RasterCel =

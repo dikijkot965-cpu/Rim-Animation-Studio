@@ -141,3 +141,10 @@ Animation layers are stored per character instance and evaluated in order. `over
 ### Editor controls
 
 The character inspector exposes layer creation, rename, reorder, enable/disable, Override/Additive mode, weight, transform and per-bone pose keyframes, value editing, and deletion at the current frame. The Timeline can move layer keys with collision protection. Cubic Bézier keys expose editable x1/y1/x2/y2 controls in the inspector. Secondary-motion controls expose type, amplitude, frequency, phase and optional bone IDs. IK target inputs are scene-space; the editor inverse-transforms them into character-local rig coordinates, including rotation and non-uniform scale. Foot Plant compensates the local foot angle so the planted foot remains horizontal in scene space.
+
+
+## Character-specific named pose library
+
+Character DNA may store an optional `poseLibrary` (maximum 100 named poses). Legacy projects without the field remain valid. Each entry has a stable ID, case-insensitively unique name, description and bounded bone-ID-to-local-rotation map. Project validation checks rig membership and joint limits.
+
+MCP exposes `studio_read_character_pose_library` and `studio_manage_character_pose_library`. The latter supports `save`, `delete`, `apply` and `blend`. Save/delete increment Character DNA revision and reject locked characters. Apply/blend require an instance of the same Character DNA, an in-range scene frame and explicit collision replacement. Blending follows the shortest angular path and clamps to each bone's limits. All writes use the existing optimistic SHA-256 guard and recoverable revision path; local and Supabase MCP expose the same contract.

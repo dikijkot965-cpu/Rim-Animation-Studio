@@ -219,7 +219,17 @@ const characterSchema = z.object({
   appearance: z.object({ hair: z.string(), eyes: z.string(), clothing: z.string(), accessories: z.array(z.string()) }),
   skeleton: skeletonRigSchema.optional(),
   mesh: characterMeshSchema.optional(),
+  poseLibrary: z.array(z.object({ id: z.string().min(1).max(128), name: z.string().min(1).max(80), description: z.string().max(500), pose: z.record(z.string().min(1).max(128), z.number().finite().min(-360).max(360)).refine(pose => Object.keys(pose).length > 0 && Object.keys(pose).length <= 256, 'A named pose must contain 1–256 bone rotations') }).strict()).max(100).optional(),
 }).superRefine((character, context) => {
+  const poseNames = new Set();
+  if (character.poseLibrary && !character.skeleton) context.addIssue({ code: z.ZodIssueCode.custom, path: ['poseLibrary'], message: 'Named poses require a skeleton' });
+  character.poseLibrary?.forEach((item, index) => {
+    const key = item.name.trim().toLocaleLowerCase('en-US');
+    if (!key) context.addIssue({ code: z.ZodIssueCode.custom, path: ['poseLibrary', index, 'name'], message: 'Pose name cannot be blank' });
+    if (poseNames.has(key)) context.addIssue({ code: z.ZodIssueCode.custom, path: ['poseLibrary', index, 'name'], message: 'Pose names must be unique ignoring case' });
+    poseNames.add(key);
+    if (character.skeleton) { const bones = new Map(character.skeleton.bones.map(bone => [bone.id, bone])); for (const [boneId, angle] of Object.entries(item.pose)) { const bone = bones.get(boneId); if (!bone) context.addIssue({ code: z.ZodIssueCode.custom, path: ['poseLibrary', index, 'pose', boneId], message: 'Named pose references an unknown bone' }); else if (angle < bone.minRotation || angle > bone.maxRotation) context.addIssue({ code: z.ZodIssueCode.custom, path: ['poseLibrary', index, 'pose', boneId], message: 'Named pose rotation exceeds joint limits' }); } }
+  });
   if (character.mesh && !character.skeleton) context.addIssue({ code: z.ZodIssueCode.custom, path: ['mesh'], message: 'A weighted character mesh requires a skeleton' });
   if (character.mesh && character.skeleton) {
     const boneIds = new Set(character.skeleton.bones.map(bone => bone.id));
