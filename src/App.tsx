@@ -22,6 +22,7 @@ import { RUSSIAN_VOICE_PROFILES, type RussianVoiceId } from './audio/piperRuntim
 import type { VisemeKeyframe } from './audio/visemeTimeline.mjs';
 import { shiftLinkedVisemes, cloneLinkedVisemes, splitLinkedVisemes, removeLinkedVisemes, trimLinkedVisemes } from './audio/linkedVisemes.mjs';
 import { scheduleAudioAutomation } from './audio/audioAutomation.mjs';
+import { parsePcm16WavBytes } from './audio/pcmWav.mjs';
 import { AudioLines } from 'lucide-react';
 import { CloudSyncPanel } from './editor/CloudSyncPanel';
 import { createRasterCel, duplicateRasterCel, strokeRasterCel, fillRasterCel } from './core/rasterCel.mjs';
@@ -163,10 +164,8 @@ export default function App(){
 
  const addVoiceoverAudio=async(blob:Blob,text:string,voiceId?:string,visemeKeyframes:VisemeKeyframe[]=[] )=>{
   if(blob.type!=='audio/wav'||blob.size<44||blob.size>2*1024*1024)throw new Error('WAV-файл должен быть от 44 байт до 2 MiB');
-  const bytes=new Uint8Array(await blob.arrayBuffer());const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);const ascii=(offset:number)=>String.fromCharCode(bytes[offset],bytes[offset+1],bytes[offset+2],bytes[offset+3]);
-  const channels=view.getUint16(22,true),sampleRate=view.getUint32(24,true),bits=view.getUint16(34,true),dataBytes=view.getUint32(40,true);
-  if(ascii(0)!=='RIFF'||ascii(8)!=='WAVE'||ascii(12)!=='fmt '||ascii(36)!=='data'||view.getUint16(20,true)!==1||channels!==1||bits!==16||sampleRate<8000||sampleRate>96000||dataBytes%2!==0||dataBytes+44>bytes.length)throw new Error('Файл не соответствует поддерживаемому PCM WAV (моно, 16 бит)');
-  const current=projectRef.current,existing=current.assets??[],fps=current.settings.fps,durationFrames=Math.max(1,Math.ceil(dataBytes/(sampleRate*2)*fps));
+  const bytes=new Uint8Array(await blob.arrayBuffer()),wavMetadata=parsePcm16WavBytes(bytes);
+  const current=projectRef.current,existing=current.assets??[],fps=current.settings.fps,durationFrames=Math.max(1,Math.ceil(wavMetadata.durationSeconds*fps));
   if(existing.reduce((sum,asset)=>sum+asset.bytes,0)+blob.size>9*1024*1024)throw new Error('Достигнут общий лимит встроенных ресурсов проекта 9 MiB');
   const target=current.scenes.find(item=>item.id===sceneId);if(!target)throw new Error('Текущая сцена не найдена');const startFrame=frameRef.current;const dialogueTrack=target.audioTracks?.find(track=>track.name==='Диалоги')??{id:uid(),name:'Диалоги',gain:1,pan:0,muted:false,solo:false};const audioTracks=target.audioTracks?.some(track=>track.id===dialogueTrack.id)?target.audioTracks:[...(target.audioTracks??[]),dialogueTrack];
   if(startFrame+durationFrames-1>10800)throw new Error('Аудиоклип выходит за максимальную длительность сцены 10 800 кадров');
