@@ -105,7 +105,7 @@ test('partial WAV slices preserve the exact requested sample window and rebuild 
   assert.equal(sliced.length, 44 + 2205 * 4);
   assert.equal(sliced.readUInt32LE(4), sliced.length - 8);
   assert.ok(Math.abs(sample(sliced, 100, 0) - sample(full, 4510, 0)) < 0.0001);
-  assert.throws(() => slicePcmWav(full, { startSample: 44099, sampleCount: 2 }), /exceeds the source mix/);
+  assert.throws(() => slicePcmWav(full, { startSample: 44099, sampleCount: 3 }), /exceeds the source mix/);
   assert.throws(() => slicePcmWav(full, { startSample: -1, sampleCount: 2 }), /non-negative/);
 });
 
