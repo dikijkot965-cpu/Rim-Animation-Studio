@@ -53,7 +53,7 @@ export function buildSceneReviewPack({ scene, sceneId = scene?.id, sceneRevision
     if (data.length !== expectedBytes) throw new TypeError('Rendered RGBA byte count does not match frame dimensions');
     totalBytes += data.length;
     if (totalBytes > MAX_TOTAL_RGBA_BYTES) throw new RangeError('Scene review exceeds the 128 MiB aggregate pixel budget');
-    frames.push({ width: rendered.width, height: rendered.height, data: new Uint8Array(data) });
+    frames.push({ width: rendered.width, height: rendered.height, data });
     samples.push({ frame: frameNumber, objectCount: rendered.objectCount ?? null, rasterOperations: rendered.rasterOperations ?? null });
   }
 
