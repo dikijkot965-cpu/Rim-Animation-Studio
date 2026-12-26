@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -21,6 +21,7 @@ try {
     '--outDir', out, '--strict', '--skipLibCheck',
   ], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
+  copyFileSync(join(root, 'src/animation/constraints.mjs'), join(out, 'animation/constraints.mjs'));
 
   const { defaultCamera, resolveCamera, evaluateCamera, screenToWorldPoint, applyCameraTransform } =
     await import(`file://${join(out, 'animation/camera.js')}`);
