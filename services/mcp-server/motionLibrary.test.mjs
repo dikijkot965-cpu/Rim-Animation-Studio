@@ -186,9 +186,9 @@ test('cameraMoveOnProject authors pan, dolly and orbit moves with collision safe
   assert.throws(() => cameraMoveOnProject(pan.project, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'pan', amount: 20 }), /already contains keyframes/);
   const dolly = cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'dolly', amount: 1.5 });
   assert.equal(dolly.to.zoom, 1.5);
-  const orbit = cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'orbit', amount: 90, focusX: 960, focusY: 540 });
-  assert.ok(Math.abs(orbit.to.x - 960) < 1e-8);
-  assert.ok(Math.abs(orbit.to.y - 540) < 1e-8);
+  const orbit = cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'orbit', amount: 90, focusX: 0, focusY: 0 });
+  assert.ok(Math.abs(orbit.to.x + 540) < 1e-8);
+  assert.ok(Math.abs(orbit.to.y - 960) < 1e-8);
   assert.equal(orbit.to.rotation, 90);
   const replaced = cameraMoveOnProject(pan.project, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'tilt', amount: 45, replaceExisting: true });
   assert.equal(replaced.replacedKeyframes, 2);

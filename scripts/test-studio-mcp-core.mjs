@@ -846,11 +846,12 @@ test('remote MCP creates a revision-guarded camera-follow track from character m
   assert.ok(shot.endFraming.x > shot.startFraming.x, 'camera shot tracks the subject across the range');
   await fail('studio_camera_shot', { ...shotArgs, expectedSha256: shot.sha256, replaceExisting: false }, /already contains keyframes/);
   const moveTool = MCP_TOOLS.find(item => item.name === 'studio_camera_move'); assert.ok(moveTool);
-  const moveArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: shot.sha256, startFrame: 24, endFrame: 36, moveType: 'orbit', amount: 45, focusX: 320, focusY: 180 };
+  const moveArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: shot.sha256, startFrame: 24, endFrame: 36, moveType: 'orbit', amount: 45, focusX: 0, focusY: 0 };
   assert.doesNotThrow(() => validateArgs(moveTool, moveArgs));
   const moved = await call('studio_camera_move', moveArgs);
   assert.equal(moved.moveType, 'orbit'); assert.equal(moved.keyframes.length, 2);
   assert.ok(Math.abs(moved.to.rotation - (moved.from.rotation + 45)) < 1e-8);
+  assert.ok(Math.hypot(moved.to.x - moved.from.x, moved.to.y - moved.from.y) > 1, 'orbit moves camera centre around its focus point');
   await fail('studio_camera_move', { ...moveArgs, expectedSha256: moved.sha256, replaceExisting: false }, /already contains keyframes/);
   const read = await call('studio_read_project', { name: 'camera.rimanim' }); assert.deepEqual(read.project.scenes[0].camera.keyframes.map(key => key.frame), [10, 22, 24, 36]);
 });
