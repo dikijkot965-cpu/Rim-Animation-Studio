@@ -1,4 +1,5 @@
 import { buildAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from '../../src/core/assetPipeline.mjs';
+import { parsePcm16WavBase64 } from '../../src/audio/pcmWav.mjs';
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const CLIP_PATCH_FIELDS = new Set(['startFrame','durationFrames','sourceStartFrame','trackId','gain','pan','muted','fadeInFrames','fadeOutFrames']);
@@ -68,42 +69,14 @@ export const AUDIO_MCP_TOOLS = [
 ];
 
 function wavDurationFrames(dataBase64, fps) {
-  let binary;
-  try { binary = atob(dataBase64); } catch { throw new Error('Voiceover payload must be canonical base64 WAV data'); }
-  if (binary.length < 44 || binary.length > 2 * 1024 * 1024) throw new Error('Voiceover WAV must be between 44 bytes and 2 MiB');
-  const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
-  const view = new DataView(bytes.buffer);
-  if (view.getUint32(0, false) !== 0x52494646 || view.getUint32(8, false) !== 0x57415645) throw new Error('Voiceover must be a RIFF/WAVE file');
-  const riffEnd = view.getUint32(4, true) + 8;
-  if (riffEnd !== bytes.length) throw new Error('WAV RIFF length does not match the payload');
-  let format, channels, sampleRate, bits, blockAlign, dataBytes;
-  for (let offset = 12; offset + 8 <= riffEnd;) {
-    const id = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
-    const size = view.getUint32(offset + 4, true), body = offset + 8;
-    if (body + size > riffEnd) throw new Error('WAV contains an invalid RIFF chunk length');
-    if (id === 'fmt ') {
-      if (size < 16) throw new Error('WAV format chunk is incomplete');
-      format = view.getUint16(body, true); channels = view.getUint16(body + 2, true);
-      sampleRate = view.getUint32(body + 4, true); blockAlign = view.getUint16(body + 12, true); bits = view.getUint16(body + 14, true);
-    } else if (id === 'data') dataBytes = size;
-    offset = body + size + (size % 2);
-  }
-  if (format !== 1 || ![1, 2].includes(channels) || sampleRate < 8000 || sampleRate > 96000 || bits !== 16 || blockAlign !== channels * 2 || !Number.isInteger(dataBytes) || dataBytes % blockAlign !== 0) {
-    throw new Error('Voiceover WAV must be PCM16 mono or stereo at 8–96 kHz');
-  }
-  return Math.max(1, Math.ceil(dataBytes / (sampleRate * blockAlign) * fps));
+  const wav = parsePcm16WavBase64(dataBase64);
+  return Math.max(1, Math.ceil(wav.durationSeconds * fps));
 }
 
 
-function decodeWavPcm16(b64){
- let s;try{s=atob(b64)}catch{throw new Error('Invalid WAV base64')}
- if(s.length<44||s.length>2097152)throw new Error('WAV must be 44 bytes–2 MiB');
- const b=Uint8Array.from(s,c=>c.charCodeAt(0)),v=new DataView(b.buffer);
- if(v.getUint32(0,false)!==0x52494646||v.getUint32(8,false)!==0x57415645||v.getUint32(4,true)+8!==b.length)throw new Error('Invalid RIFF/WAVE');
- let fmt=0,ch=0,rate=0,bits=0,align=0,off=-1,size=0;
- for(let p=12;p+8<=b.length;){const id=String.fromCharCode(...b.subarray(p,p+4)),n=v.getUint32(p+4,true),q=p+8;if(q+n>b.length)throw new Error('Invalid WAV chunk');if(id==='fmt '&&n>=16){fmt=v.getUint16(q,true);ch=v.getUint16(q+2,true);rate=v.getUint32(q+4,true);align=v.getUint16(q+12,true);bits=v.getUint16(q+14,true)}if(id==='data'){off=q;size=n}p=q+n+(n%2)}
- if(fmt!==1||bits!==16||![1,2].includes(ch)||rate<8000||rate>96000||align!==ch*2||off<0||size%align)throw new Error('Expected PCM16 mono/stereo WAV, 8–96 kHz');
- return {v,off,size,ch,rate,duration:size/(rate*align)};
+function decodeWavPcm16(base64) {
+ const wav = parsePcm16WavBase64(base64);
+ return { v:wav.view, off:wav.dataOffset, size:wav.dataBytes, ch:wav.channels, rate:wav.sampleRate, duration:wav.durationSeconds };
 }
 function getSpeechRegions(w){
  const win=Math.max(80,Math.floor(w.rate*.02)),count=Math.ceil(w.size/(w.ch*2*win)),vals=[];let peak=0;
