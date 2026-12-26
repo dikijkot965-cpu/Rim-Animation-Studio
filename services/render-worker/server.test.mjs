@@ -158,8 +158,13 @@ test('requires auth, accepts ordered PNG frames and supports idempotent retry', 
   }
   assert.equal(jobStatus.status, 'complete');
   assert.equal(jobStatus.outputSha256.length, 64);
+  assert.equal(jobStatus.checksumAlgorithm, 'sha256');
+  assert.equal(jobStatus.audioIncluded, false);
+  assert.equal(jobStatus.downloadUrl, '/v1/jobs/' + job.id + '/output');
   const output = await fetch(`${base}/v1/jobs/${job.id}/output`, { headers: auth });
   assert.equal(output.status, 200);
+  assert.equal(output.headers.get('x-rim-output-sha256'), jobStatus.outputSha256);
+  assert.equal(output.headers.get('x-rim-audio-included'), 'false');
   assert.equal(await output.text(), 'fake-mp4-content');
 });
 
@@ -204,6 +209,9 @@ test('uploads a validated WAV mix and requires it before MP4 encoding', async (t
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   assert.equal(status.status, 'complete');
+  assert.equal(status.audioIncluded, true, 'completed audio renders expose the actual muxed-audio state');
+  assert.equal(status.checksumAlgorithm, 'sha256');
+  assert.equal(status.downloadUrl, '/v1/jobs/' + id + '/output');
 });
 
 test('reserves input and output capacity before accepting a job', async (t) => {

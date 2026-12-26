@@ -1024,6 +1024,40 @@ test('MCP headless rigged character scene uploads bounded PNG frames and persist
     child.stdin.end(input);
   });
 
+  // Exercise the read-only MCP artifact status contract independently from
+  // studio_render_scene_to_mp4, which downloads and then deletes its worker job.
+  const statusJobResponse = await fetch(workerUrl + '/v1/jobs', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ width: 32, height: 32, fps: 24, frameCount: 1 }),
+  });
+  assert.equal(statusJobResponse.status, 201);
+  const statusJob = await statusJobResponse.json();
+  const statusFrame = await fetch(workerUrl + '/v1/jobs/' + statusJob.id + '/frames/1', {
+    method: 'PUT', headers: { authorization: 'Bearer ' + token, 'content-type': 'image/png' }, body: pngHeader(32, 32),
+  });
+  assert.equal(statusFrame.status, 201);
+  assert.equal((await fetch(workerUrl + '/v1/jobs/' + statusJob.id + '/complete', {
+    method: 'POST', headers: { authorization: 'Bearer ' + token },
+  })).status, 202);
+  let completedStatus;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    completedStatus = await (await fetch(workerUrl + '/v1/jobs/' + statusJob.id, {
+      headers: { authorization: 'Bearer ' + token },
+    })).json();
+    if (completedStatus.status === 'complete' || completedStatus.status === 'failed') break;
+    await new Promise(resolveWait => setTimeout(resolveWait, 20));
+  }
+  assert.equal(completedStatus.status, 'complete');
+  const reportedStatus = await invoke('render_job_status', { jobId: statusJob.id });
+  assert.equal(reportedStatus.outputSha256, completedStatus.outputSha256);
+  assert.equal(reportedStatus.checksumAlgorithm, 'sha256');
+  assert.equal(reportedStatus.audioIncluded, false);
+  assert.equal(reportedStatus.downloadUrl, workerUrl + '/v1/jobs/' + statusJob.id + '/output');
+  assert.equal(reportedStatus.downloadRequiresBearerToken, true);
+  assert.ok(!reportedStatus.downloadUrl.includes(token), 'bearer credentials must never be embedded in artifact URLs');
+  await fetch(workerUrl + '/v1/jobs/' + statusJob.id, { method: 'DELETE', headers: { authorization: 'Bearer ' + token } });
+
   const project = {
     format: 'rimanim', schemaVersion: 1, id: 'mp4-project', name: 'Headless MP4',
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
@@ -1051,6 +1085,9 @@ test('MCP headless rigged character scene uploads bounded PNG frames and persist
   assert.equal(rendered.frameCount, 2);
   assert.equal(rendered.bytes, Buffer.byteLength('mcp-headless-mp4'));
   assert.match(rendered.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(rendered.outputSha256, rendered.sha256);
+  assert.equal(rendered.checksumAlgorithm, 'sha256');
+  assert.equal(rendered.audioIncluded, false, 'headless MCP render must state explicitly that it did not mux audio');
   assert.match(rendered.outputPath, /\.rim-renders\/headless\.rimanim\/scene-headless-mp4\.mp4$/);
   const saved = await readFile(join(projectRoot, rendered.outputPath));
   assert.equal(saved.toString(), 'mcp-headless-mp4');

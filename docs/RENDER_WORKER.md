@@ -74,3 +74,17 @@ For container deployment, use `deploy/distributed-render-worker.compose.yml` and
 ## Verification
 
 The CI suite runs the worker and queue tests as part of `npm run test:all`, then typechecks/builds the Studio, validates worker/MCP container images, and exercises the containerized MCP-to-FFmpeg render path. Passing unit/integration tests do not by themselves prove a multi-user production deployment: that additionally requires live Supabase policies, authenticated per-user owner context, storage lifecycle monitoring and operational load testing.
+
+
+## Completed artifact contract
+
+A completed local render job exposes an authenticated artifact manifest from `GET /v1/jobs/:id` and `GET /v1/jobs`:
+
+- `downloadUrl`: relative `/v1/jobs/:id/output` URL only after successful encoding; otherwise `null`.
+- `outputSha256` and `checksumAlgorithm: "sha256"`: the persisted checksum of the final MP4.
+- `audioIncluded`: `true` only when the job completed with a validated WAV uploaded and muxed; a requested audio stream or an uploaded-but-failed job is not reported as included.
+- The MP4 response repeats the manifest in `x-rim-output-sha256` and `x-rim-audio-included` headers.
+
+The URL is relative at the worker API boundary and requires the same bearer authorization as every other `/v1/*` route. Local MCP resolves it to an absolute worker URL and explicitly marks `downloadRequiresBearerToken: true`; it never embeds the bearer token in the URL. The MCP download operation verifies both response metadata and the downloaded file SHA-256 before atomically publishing the local artifact. If any check fails, the temporary file is removed and the output is not presented as complete.
+
+Audio truth is intentionally conservative: the current headless local MCP render path does not upload a WAV mix, so its result reports `audioIncluded: false`. Browser MP4 exports may include audio when the project has active audio clips and the validated WAV mix has been accepted by the worker.
