@@ -18,13 +18,14 @@ test('MCP exposes AI Director and QC proposal tools as read-only operations', as
   const plan = await callTool('studio_ai_director_plan', { name: filename, sceneId: fixture.scenes[0].id });
   assert.equal(plan.mode, 'deterministic-orchestration');
   assert.equal(plan.automaticMutation, false);
-  const report = { schemaVersion: 1, findings: [{ type: 'possible_flicker', frame: 2, severity: 'medium' }] };
-  const repairs = await callTool('studio_quality_repair_plan', { reportJson: JSON.stringify(report), sceneRevision: 'test-revision' });
+  const revision = 'a'.repeat(64);
+  const report = { schemaVersion: 1, sceneRevision: revision, findings: [{ type: 'possible_flicker', frame: 2, severity: 'medium' }] };
+  const repairs = await callTool('studio_quality_repair_plan', { reportJson: JSON.stringify(report), sceneRevision: revision });
   assert.equal(repairs.automaticMutation, false);
   assert.equal(repairs.proposals.length, 1);
 });
 
 test('MCP QC proposal tool rejects malformed or oversized reports', async () => {
-  await assert.rejects(callTool('studio_quality_repair_plan', { reportJson: '{bad', sceneRevision: 'test' }), /valid JSON/);
-  await assert.rejects(callTool('studio_quality_repair_plan', { reportJson: JSON.stringify({ schemaVersion: 2, findings: [] }), sceneRevision: 'test' }), /schemaVersion/);
+  await assert.rejects(callTool('studio_quality_repair_plan', { reportJson: '{bad', sceneRevision: 'a'.repeat(64) }), /valid JSON/);
+  await assert.rejects(callTool('studio_quality_repair_plan', { reportJson: JSON.stringify({ schemaVersion: 2, sceneRevision: 'a'.repeat(64), findings: [] }), sceneRevision: 'a'.repeat(64) }), /schemaVersion/);
 });
