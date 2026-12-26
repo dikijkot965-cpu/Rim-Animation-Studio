@@ -33,3 +33,12 @@ test("repeated visemes collapse and unknown phonemes do not create fake mouth mo
 test("viseme mapping rejects invalid frame rate and duration", () => {
   assert.throws(() => createVisemeKeyframes({ phonemeIds: [1], phonemeIdMap: { a: [1] }, durationSeconds: 1, fps: 0 }), /Invalid viseme/);
 });
+
+test("viseme generation remains inside the project 1,000-keyframe budget", () => {
+  const phonemeIds = Array.from({ length: 1400 }, (_, index) => index % 2 ? 1 : 2);
+  const keys = createVisemeKeyframes({
+    phonemeIds, phonemeIdMap: { p: [1], a: [2] }, durationSeconds: 100, fps: 24,
+  });
+  assert.ok(keys.length <= 1000);
+  assert.equal(keys.at(-1).viseme, "rest");
+});
