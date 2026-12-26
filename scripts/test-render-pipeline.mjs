@@ -34,6 +34,7 @@ try {
     '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck',
   ], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
+  await copyFile(join(root, 'src/animation/constraints.mjs'), join(out, 'animation/constraints.mjs'));
   // The CommonJS test build still loads the app's native ESM audio helpers.
   // Mirror the production module layout so videoExport can resolve its audio dependencies.
   await mkdir(join(out, 'audio'), { recursive: true });
