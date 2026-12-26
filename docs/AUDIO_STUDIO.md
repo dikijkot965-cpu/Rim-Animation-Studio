@@ -5,6 +5,7 @@ RIM Studio Audio Studio is a local, non-destructive audio workflow integrated wi
 ## Implemented workflow
 
 - **Offline Russian voiceover:** Piper VITS with ONNX Runtime Web and WebAssembly phonemization. The Ruslan medium model is cached in IndexedDB after its first download; synthesis then runs locally.
+- **Estimated viseme generation:** Piper phoneme IDs are mapped to eight mouth-shape classes and distributed across measured audio-segment durations. The voiceover panel inserts these keyframes on the selected scene character alongside the WAV clip; this is explicitly estimated timing, not forced alignment.
 - **Audio import:** supported browser-decodable audio files are decoded and normalized to project WAV assets.
 - **Waveform overview:** PCM WAV metadata is parsed by RIFF chunks; peak envelopes include all supported channels. Invalid metadata does not crash the panel.
 - **Non-destructive clip editing:** timeline placement, source in-point, duration, split, duplicate, remove, gain, stereo pan, mute and linear fade-in/fade-out.
@@ -37,7 +38,7 @@ The effects rack is currently an offline-mixdown feature. Real-time preview sche
 
 ## Not yet a full DAW
 
-The current system is a functional integrated voiceover, clip editor, mixer and offline effects/mixdown workflow, but it is not equivalent to a dedicated DAW. Remaining audio milestones include live effect monitoring, sample-accurate waveform editing, non-linear automation curves, clip crossfades, streaming/worker-side audio rendering beyond the browser mixdown limit, dialogue transcription, phoneme alignment, lip-sync authoring, additional voice profiles and perceptual browser regression tests.
+The current system is a functional integrated voiceover, clip editor, mixer and offline effects/mixdown workflow, but it is not equivalent to a dedicated DAW. Remaining audio milestones include live effect monitoring, sample-accurate waveform editing, non-linear automation curves, clip crossfades, streaming/worker-side audio rendering beyond the browser mixdown limit, dialogue transcription, forced phoneme alignment, additional voice profiles and perceptual browser regression tests.
 
 ## Verification
 
@@ -59,6 +60,10 @@ The remote MCP exposes:
 - `studio_audio_create_clip`, `studio_audio_update_clip`, `studio_audio_delete_clip`.
 - `studio_audio_batch_update_clips` — up to 128 bounded clip edits in one revision.
 - `studio_audio_attach_voiceover` — atomically register an already-generated WAV and place its clip, retaining the chosen voice ID and text metadata.
+- `studio_audio_read_lipsync`, `studio_audio_set_lipsync` and `studio_audio_align_lipsync_from_transcript` — inspect, replace or transcript-guide the character mouth track.
+- `studio_set_character_mouth_keyframes` — replace up to 1,000 validated viseme keys directly, with scene-frame bounds.
+
+The local MCP server now exposes the same audio tool family as the remote endpoint; both use revision-guarded project mutations.
 
 **Important boundary:** Piper inference is still executed in the Studio browser. Remote MCP cannot reach into a browser tab and start that local ONNX session. MCP can import a generated WAV, edit its timeline, route it through the mixer and include it in server MP4 rendering; it does not pretend that browser-only TTS is remotely callable.
 
