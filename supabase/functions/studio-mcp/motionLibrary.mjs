@@ -52,7 +52,20 @@ function evaluateTransform(keys, frame, fallback) {
   const rightIndex = ordered.findIndex(key => key.frame >= frame);
   const a = ordered[rightIndex - 1];
   const b = ordered[rightIndex];
-  const t = easing((frame - a.frame) / (b.frame - a.frame), a.easing ?? 'linear');
+  const progress = (frame - a.frame) / (b.frame - a.frame);
+    const bezier = /^cubic-bezier\\(\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*\\)$/.exec(a.easing ?? '');
+    let t = easing(progress, a.easing ?? 'linear');
+    if (bezier) {
+      const [x1, y1, x2, y2] = bezier.slice(1).map(Number);
+      const sample = (p1, p2, value) => 3 * (1 - value) ** 2 * value * p1 + 3 * (1 - value) * value ** 2 * p2 + value ** 3;
+      let low = 0, high = 1;
+      for (let iteration = 0; iteration < 24; iteration += 1) {
+        const middle = (low + high) / 2;
+        if (sample(x1, x2, middle) < progress) low = middle;
+        else high = middle;
+      }
+      t = sample(y1, y2, (low + high) / 2);
+    }
   let rotationDelta = (b.rotation - a.rotation) % 360;
   if (rotationDelta > 180) rotationDelta -= 360;
   if (rotationDelta < -180) rotationDelta += 360;

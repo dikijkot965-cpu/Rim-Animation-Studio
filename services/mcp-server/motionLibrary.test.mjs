@@ -191,6 +191,13 @@ test('cameraMoveOnProject authors pan, dolly and orbit moves with collision safe
   ] };
   const easedMove = cameraMoveOnProject(easedProject, 'scene-1', { startFrame: 11, endFrame: 17, moveType: 'pan', amount: 10 });
   assert.equal(easedMove.from.x, 25, 'camera move start state respects the preceding keyframe easing');
+  const bezierProject = fixture();
+  bezierProject.scenes[0].camera = { x: 960, y: 540, zoom: 1, rotation: 0, keyframes: [
+    { id: 'bezier-a', frame: 1, x: 0, y: 0, zoom: 1, rotation: 0, easing: 'cubic-bezier(0.42, 0, 1, 1)' },
+    { id: 'bezier-b', frame: 21, x: 100, y: 0, zoom: 1, rotation: 0 },
+  ] };
+  const bezierMove = cameraMoveOnProject(bezierProject, 'scene-1', { startFrame: 11, endFrame: 17, moveType: 'pan', amount: 10 });
+  assert.ok(bezierMove.from.x > 25 && bezierMove.from.x < 50, 'camera move start state evaluates cubic-bezier camera easing');
   const dolly = cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'dolly', amount: 1.5 });
   assert.equal(dolly.to.zoom, 1.5);
   const orbit = cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'orbit', amount: 90, focusX: 0, focusY: 0 });
