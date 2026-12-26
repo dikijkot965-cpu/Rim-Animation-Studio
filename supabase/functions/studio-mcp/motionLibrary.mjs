@@ -244,6 +244,58 @@ export function cameraFollowOnProject(project, sceneId, instanceId, options) {
 }
 
 
+
+/** Frame one or more characters with a deterministic cinematic shot preset. */
+export function cameraShotOnProject(project, sceneId, options) {
+  const current = validateProject(project);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Camera shot options must be an object');
+  const { startFrame, endFrame, targetInstanceIds } = options;
+  if (!Number.isInteger(startFrame) || startFrame < 1 || startFrame > 10800) throw new Error('Camera shot startFrame must be an integer from 1 to 10,800');
+  if (!Number.isInteger(endFrame) || endFrame <= startFrame || endFrame > 10800) throw new Error('Camera shot endFrame must be an integer greater than startFrame and no greater than 10,800');
+  const scene = current.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  if (endFrame > scene.durationFrames) throw new Error('Camera shot endFrame exceeds the target scene duration');
+  if (!Array.isArray(targetInstanceIds) || targetInstanceIds.length < 1 || targetInstanceIds.length > 8 || new Set(targetInstanceIds).size !== targetInstanceIds.length) throw new Error('Camera shot requires 1 to 8 unique target instance IDs');
+  const targets = targetInstanceIds.map(id => {
+    const index = scene.characters.findIndex(item => item.id === id);
+    if (index < 0) throw new Error('Camera shot target instance not found: ' + id);
+    const instance = scene.characters[index];
+    if (!current.characters.some(item => item.id === instance.characterId)) throw new Error('Character DNA not found for camera shot target: ' + id);
+    return { instance, fallback: { x: current.settings.width * (0.32 + index * 0.24), y: current.settings.height * 0.72, rotation: 0, scaleX: 1, scaleY: 1 } };
+  });
+  const shotType = options.shotType ?? 'medium';
+  const shotZoom = { wide: 0.65, medium: 1, close: 1.6, insert: 2.4 };
+  if (!Object.hasOwn(shotZoom, shotType)) throw new Error('Camera shotType must be wide, medium, close or insert');
+  const padding = assertFinite(options.padding ?? 0.25, 'Camera shot padding', 0, 2);
+  const subjectRadius = assertFinite(options.subjectRadius ?? 80, 'Camera shot subjectRadius', 5, 2000);
+  const rotation = assertFinite(options.rotation ?? scene.camera?.rotation ?? 0, 'Camera shot rotation', -360, 360);
+  const easing = options.easing ?? 'ease-in-out';
+  if (!['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(easing)) throw new Error('Unsupported camera shot easing');
+  const frameBounds = frame => {
+    const positions = targets.map(({ instance, fallback }) => {
+      const value = evaluateTransform([...(instance.keyframes ?? [])].sort((a, b) => a.frame - b.frame), frame, fallback);
+      return { x: value.x, y: value.y };
+    });
+    const xs = positions.map(point => point.x), ys = positions.map(point => point.y);
+    const minX = Math.min(...xs) - subjectRadius, maxX = Math.max(...xs) + subjectRadius;
+    const minY = Math.min(...ys) - subjectRadius, maxY = Math.max(...ys) + subjectRadius;
+    const spanX = Math.max(1, maxX - minX), spanY = Math.max(1, maxY - minY);
+    const fitZoom = Math.min(current.settings.width / (spanX * (1 + padding * 2)), current.settings.height / (spanY * (1 + padding * 2)));
+    return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom: assertFinite(Math.min(shotZoom[shotType], fitZoom), 'Camera shot zoom', 0.1, 8), targetCount: positions.length };
+  };
+  const camera = scene.camera ?? { x: current.settings.width / 2, y: current.settings.height / 2, zoom: 1, rotation: 0 };
+  const existing = camera.keyframes ?? [];
+  const collisions = existing.filter(key => key.frame >= startFrame && key.frame <= endFrame);
+  if (collisions.length && options.replaceExisting !== true) throw new Error('Camera track already contains keyframes in the requested shot range; set replaceExisting=true to replace them');
+  const retained = existing.filter(key => key.frame < startFrame || key.frame > endFrame);
+  if (retained.length + 2 > 1000) throw new Error('Camera shot would exceed the 1,000-keyframe limit');
+  const start = frameBounds(startFrame), end = frameBounds(endFrame);
+  const keyframes = [{ id: createId(), frame: startFrame, ...start, rotation, easing }, { id: createId(), frame: endFrame, ...end, rotation }];
+  scene.camera = { ...camera, keyframes: [...retained, ...keyframes].sort((a, b) => a.frame - b.frame) };
+  const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
+  return { project: updated, sceneId, shotType, targetInstanceIds: [...targetInstanceIds], startFrame, endFrame, keyframes, startFraming: start, endFraming: end, replacedKeyframes: collisions.length };
+}
+
 /** Generate deterministic character transform keys along a Catmull-Rom path. */
 export function animatePathOnProject(project, sceneId, instanceId, options) {
   const current = validateProject(project);
