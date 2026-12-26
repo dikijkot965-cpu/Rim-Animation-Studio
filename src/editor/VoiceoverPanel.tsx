@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AudioLines, Download, LoaderCircle, Trash2, Volume2, X } from "lucide-react";
 import type { AudioAutomationPoint, AudioClip, AudioTrack, RimProject, Scene, StudioAsset } from "../core/types";
+import type { VisemeKeyframe } from "../audio/visemeTimeline.mjs";
 import { downloadBlob } from "../storage/projectStore";
 import { RUSSIAN_VOICE_PROFILES, synthesizeRussianVoiceover, type RussianVoiceId } from "../audio/piperRuntime";
 import { exportSceneAudioWav } from "../audio/audioExport";
@@ -12,7 +13,7 @@ type Props = {
   scene: Scene;
   frame: number;
   onClose: () => void;
-  onAddAudio: (blob: Blob, text: string, voiceId?: RussianVoiceId) => Promise<void>;
+  onAddAudio: (blob: Blob, text: string, voiceId?: RussianVoiceId, visemes?: VisemeKeyframe[]) => Promise<void>;
   onRemoveAudio: (assetId: string) => void;
   onUpdateAudioClip: (clipId: string, patch: Partial<Pick<AudioClip, "gain" | "muted" | "fadeInFrames" | "fadeOutFrames" | "pan" | "sourceStartFrame" | "durationFrames" | "trackId">>) => void;
   onSplitAudioClip: (clipId: string) => void;
@@ -81,6 +82,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
   const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
   const [previewText, setPreviewText] = useState("");
   const [previewAdded, setPreviewAdded] = useState(false);
+  const [previewVisemes, setPreviewVisemes] = useState<VisemeKeyframe[]>([]);
   const [error, setError] = useState("");
   const sceneAssets = useMemo(() => {
     const ids = new Set(scene.assetIds ?? []);
@@ -142,14 +144,16 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
       const result = await synthesizeRussianVoiceover(text, {
         lengthScale,
         voiceId,
+        fps: project.settings.fps,
         onProgress: setStatus,
       });
       const url = URL.createObjectURL(result.wav);
       setPreviewBlob(result.wav);
       setPreviewText(text.trim());
+      setPreviewVisemes(result.visemeKeyframes);
       setPreviewAdded(false);
       setPreviewUrl(current => { if (current) URL.revokeObjectURL(current); return url; });
-      setStatus("Предпрослушивание готово: " + result.durationSeconds.toFixed(1) + " с · " + Math.round(result.wav.size / 1024) + " KiB · можно добавить в проект");
+      setStatus("Предпрослушивание готово: " + result.durationSeconds.toFixed(1) + " с · " + Math.round(result.wav.size / 1024) + " KiB · viseme-ключей: " + result.visemeKeyframes.length + " (оценка)");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
       setStatus("Озвучка не создана");
@@ -163,7 +167,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
     setBusy(true);
     setError("");
     try {
-      await onAddAudio(previewBlob, previewText, voiceId);
+      await onAddAudio(previewBlob, previewText, voiceId, previewVisemes);
       setPreviewAdded(true);
       setStatus("Готово: реплика добавлена в проект на кадре " + frame);
     } catch (cause) {
