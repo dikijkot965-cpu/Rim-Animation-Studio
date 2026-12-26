@@ -17,8 +17,8 @@ export function cloneLinkedVisemes(keys, sourceClipId, targetClipId, deltaFrames
   if (!sourceClipId || !targetClipId || sourceClipId === targetClipId || !Number.isInteger(deltaFrames) || typeof createId !== 'function') return keys;
   const source = keys.filter(key => key.audioClipId === sourceClipId).sort((a, b) => a.frame - b.frame);
   const copies = source.map(key => ({ ...key, id: createId(), audioClipId: targetClipId, frame: key.frame + deltaFrames }));
-  const terminalRestFrames = new Set(source.filter((key, index) => index === source.length - 1 && key.viseme === 'rest').map(key => key.frame + deltaFrames));
   const copiedFrames = new Set(copies.map(key => key.frame));
+  const terminalRestFrames = new Set(source.filter((key, index) => index === source.length - 1 && key.viseme === 'rest' && copiedFrames.has(key.frame)).map(key => key.frame));
   const protectedKeys = keys.filter(key => {
     if (key.audioClipId !== sourceClipId) return true;
     return !terminalRestFrames.has(key.frame);
