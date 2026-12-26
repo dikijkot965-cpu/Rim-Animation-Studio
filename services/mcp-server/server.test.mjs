@@ -166,7 +166,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 81, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 82, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
@@ -612,7 +612,7 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
     id: 'character-project',
     characters: [character],
     scenes: [{
-      id: 'scene-character', name: 'Character scene', durationFrames: 24, background: '#ffffff',
+      id: 'scene-character', name: 'Character scene', durationFrames: 32, background: '#ffffff',
       layers: [], characters: [{
         id: 'instance-kot', characterId: character.id, name: 'Кот',
         keyframes: [{ id: 'transform-1', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }],
