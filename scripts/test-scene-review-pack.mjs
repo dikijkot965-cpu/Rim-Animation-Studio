@@ -39,7 +39,7 @@ test('rejects invalid sample counts, oversized frames and malformed renderer out
   const base = { scene, sceneRevision: 'c'.repeat(64), renderFrame: () => ({ width: 8, height: 8, rgba: rgba(0) }) };
   assert.throws(() => buildSceneReviewPack({ ...base, sampleCount: 17 }), /2 to 16/);
   assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => ({ width: 2049, height: 1024, rgba: '' }) }), /2,097,152/);
-  assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => ({ width: 8, height: 8, rgba: 'AA==' }) }), /byte count/);
+  assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => ({ width: 8, height: 8, rgba: 'AA==' }) }), /canonical base64/);
   assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => null }), /Renderer must return/);
   assert.throws(() => buildSceneReviewPack({ ...base, sceneRevision: 'not-a-hash' }), /SHA-256/);
   assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => ({ width: -8, height: -8, rgba: rgba(0) }) }), /positive/);
