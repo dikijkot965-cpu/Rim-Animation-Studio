@@ -20,7 +20,7 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 |---|---|
 | Projects and revisions | List/read/create/update projects, immutable revisions, SHA-256 optimistic concurrency and restore |
 | Character DNA and rig | Character/mesh/rig readback, bone hierarchy, rest pose, joint limits, pose evaluation and named-pose authoring |
-| Animation and camera | Full character/layer timelines, keyframes, batch range edits, transform blocks, camera keyframes and camera follow |
+| Animation and camera | Full character/layer timelines, named-pose clip transitions, keyframes, batch range edits, procedural cycles, path animation, camera shots, camera moves and camera follow |
 | Frames and raster | Single/range PNG readback, RGBA raster cels, pixel editing, compositing and semantic frame diffs |
 | Audio and mixer | Voiceover status, WAV attachment, timeline readback, mixer-track/clip CRUD, batch clip edits, gain/pan automation and fades |
 | Lip-sync | Read/set viseme keyframes and transcript-guided energy-assisted estimation |
