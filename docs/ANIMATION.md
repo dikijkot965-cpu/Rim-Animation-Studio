@@ -80,6 +80,12 @@ This suite covers camera forward/inverse transforms, camera keyframe interpolati
 Run `npm run test:all` for the full regression suite, including browser Canvas versus Node PNG parity. A passing math suite does not replace the Pixel-Diff browser/export test.
 
 
+## Named-pose clip authoring
+
+`studio_animate_pose_clip` creates an inclusive pose transition from two poses stored in one Character DNA pose library. The caller supplies the scene, instance, Character DNA ID, source/destination pose names, `startFrame`, and `durationFrames`. The end frame is `startFrame + durationFrames`.
+
+The helper samples the transition on the shortest angular path, clamps every sample to the corresponding joint limits, and writes deterministic pose keys. `sampleCount` controls the number of intervals (1–999, never greater than the duration); it defaults to at most 24 intervals. `easing` supports linear, ease-in, ease-out and ease-in-out. Existing pose keys inside the inclusive range are rejected by default; set `replaceExisting=true` to replace keys in that range. Keys outside the range are retained. The source project is not mutated, the 1,000-keyframe limit is enforced, and MCP writes require the current project SHA-256.
+
 ## High-level character transform blocks
 
 `studio_animate_transform` creates a deterministic two-key transform segment for a character instance. The caller supplies explicit `from` and `to` transforms (`x`, `y`, `rotation`, `scaleX`, `scaleY`), a one-based `startFrame`, and `durationFrames`. The end key is written at `startFrame + durationFrames`; the interval is inclusive. Supported easing modes are `linear`, `ease-in`, `ease-out` and `ease-in-out`, applied from the start key toward the end key.
