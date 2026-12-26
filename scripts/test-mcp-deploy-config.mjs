@@ -2,6 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
+test('MCP production image includes the Node audio renderer and its runtime dependencies', async () => {
+  const dockerfile = await readFile(new URL('../services/mcp-server/Dockerfile', import.meta.url), 'utf8');
+  assert.match(dockerfile, /\/app\/src\/audio/);
+  assert.match(dockerfile, /src\/audio\/audioEffects\.mjs/);
+  assert.match(dockerfile, /src\/audio\/audioDspNode\.mjs/);
+  assert.match(dockerfile, /src\/audio\/audioExportNode\.mjs/);
+});
+
 test('MCP Compose supports least-privilege credentials without requiring admin', async () => {
   const compose = await readFile(new URL('../compose.mcp.yml', import.meta.url), 'utf8');
   assert.match(compose, /RIM_MCP_TOKEN:\s*\$\{RIM_MCP_TOKEN:-\}/);

@@ -6,7 +6,7 @@ ENV NODE_ENV=production \
     RIM_MCP_TRANSPORT=http \
     RIM_PROJECT_DIR=/var/lib/rim-mcp/projects
 
-RUN mkdir -p /app/services/mcp-server /app/services/render-worker /app/src/core /app/src/animation /app/src/production /app/src/quality /var/lib/rim-mcp/projects \
+RUN mkdir -p /app/services/mcp-server /app/services/render-worker /app/src/core /app/src/animation /app/src/production /app/src/quality /app/src/audio /var/lib/rim-mcp/projects \
     && chown -R node:node /app /var/lib/rim-mcp
 
 WORKDIR /app
@@ -24,6 +24,9 @@ COPY --chown=node:node src/animation/poseLibrary.mjs ./src/animation/poseLibrary
 COPY --chown=node:node src/animation/constraints.mjs ./src/animation/constraints.mjs
 COPY --chown=node:node src/production/directorPlanner.mjs ./src/production/directorPlanner.mjs
 COPY --chown=node:node src/quality/continuityAnalyzer.mjs ./src/quality/continuityAnalyzer.mjs
+COPY --chown=node:node src/audio/audioEffects.mjs ./src/audio/audioEffects.mjs
+COPY --chown=node:node src/audio/audioDspNode.mjs ./src/audio/audioDspNode.mjs
+COPY --chown=node:node src/audio/audioExportNode.mjs ./src/audio/audioExportNode.mjs
 COPY --chown=node:node services/mcp-server/server.mjs ./services/mcp-server/server.mjs
 COPY --chown=node:node services/mcp-server/audioTools.mjs ./services/mcp-server/audioTools.mjs
 COPY --chown=node:node services/mcp-server/rigReadback.mjs ./services/mcp-server/rigReadback.mjs

@@ -8,6 +8,12 @@ The browser renderer is intentionally capped at 3840×2160 and 60 FPS to reduce 
 
 WebM is not MP4. MediaRecorder codec support varies by browser, so the exporter selects VP9, VP8 or the browser's WebM default. When a scene contains WAV voiceover clips, browser export mixes them into an Opus audio track and respects clip placement, mute, gain, fade-in and fade-out. Browser support for WebM audio codecs varies; export fails with an explicit error rather than silently dropping audio when no supported audio codec is available.
 
+## MCP headless MP4 range rendering
+
+`studio_render_scene_to_mp4` accepts optional one-based inclusive `fromFrame` and `toFrame` values. Omitted values render the full scene. The renderer evaluates each selected source frame at its original absolute scene frame, but numbers the uploaded Worker sequence from 1 so the MP4 has no gaps. A partial artifact is saved under a range-specific filename (`scene-f00024-f00072.mp4`); it never overwrites the full-scene export. The matching project audio is mixed once for the complete scene, then sliced at the same frame interval to preserve track automation, fades and effect tails. The Worker receives an explicit `hasAudio` flag, and the final response reports the selected range, exact frame count, checksum and audio inclusion.
+
+Frame ranges must be ordered and remain within the scene duration. Audio slicing accepts only the canonical stereo PCM16/44.1 kHz mix and permits at most one zero-padded sample at the final frame/sample rounding boundary. This keeps FFmpeg's frame-derived audio duration exact without silently accepting malformed WAV data.
+
 ## Current MP4 worker and production architecture
 
 The repository has two distinct render paths; do not confuse a local/container smoke test with the separately deployed production queue.
