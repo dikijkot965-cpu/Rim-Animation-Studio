@@ -158,3 +158,8 @@ The MCP tool `studio_animate_path` generates a bounded character transform track
 ## Character-specific named pose library
 
 Character DNA may store an optional `poseLibrary` (maximum 100 named poses). Legacy projects without the field remain valid. Each entry has a stable ID, case-insensitively unique name, description and bounded bone-ID-to-local-rotation map. Project validation checks rig membership and joint limits. MCP exposes `studio_read_character_pose_library` and `studio_manage_character_pose_library`; the latter supports `save`, `delete`, `apply` and `blend`. Save/delete increment Character DNA revision and reject locked characters. Apply/blend require an instance of the same Character DNA, an in-range scene frame and explicit collision replacement. Blending follows the shortest angular path and clamps to each bone's limits. All writes use the existing optimistic SHA-256 guard and recoverable revision path.
+
+
+## Procedural walk, run and idle cycles
+
+`studio_generate_character_cycle` creates a deterministic, bounded transform track for a selected character instance and can also create a bone-pose track using explicit semantic bone-ID mappings (`leftHip`, `rightHip`, `leftKnee`, `rightKnee`, `leftShoulder`, `rightShoulder`). `speed` is cycles per second, `stride` is scene units per cycle, and body bob, arm swing and knee bend are independently parameterized. Sampling is frame-based and capped at 1,000 keys per track. Existing keys outside the requested range are preserved; collisions require explicit replacement. Bone rotations are clamped to each joint's limits.

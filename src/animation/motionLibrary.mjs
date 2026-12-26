@@ -454,3 +454,131 @@ export function animatePathOnProject(project, sceneId, instanceId, options) {
   const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
   return { project: updated, sceneId, instanceId, startFrame, endFrame, durationFrames, sampleCount, interpolation: 'catmull-rom', autoOrient, keyframes, replacedKeyframes: collisions.length };
 }
+
+
+/**
+ * Generate deterministic, parameterized walk/run/idle motion on one character.
+ * Speed is measured in gait cycles per second; stride is scene units per cycle.
+ */
+export function generateCharacterCycleOnProject(project, sceneId, instanceId, options) {
+  const current = validateProject(project);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Character cycle options must be an object');
+  const { startFrame, durationFrames } = options;
+  if (!Number.isInteger(startFrame) || startFrame < 1 || startFrame > 10800) throw new Error('Cycle startFrame must be an integer from 1 to 10,800');
+  if (!Number.isInteger(durationFrames) || durationFrames < 1 || durationFrames > 10800) throw new Error('Cycle durationFrames must be an integer from 1 to 10,800');
+  const endFrame = startFrame + durationFrames;
+  const scene = current.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  if (endFrame > scene.durationFrames) throw new Error('Character cycle exceeds the target scene duration');
+  const instance = scene.characters.find(item => item.id === instanceId);
+  if (!instance) throw new Error('Character instance not found in the target scene');
+  const character = current.characters.find(item => item.id === instance.characterId);
+  if (!character) throw new Error('Character DNA not found for the target instance');
+
+  const cycleType = options.cycleType ?? 'walk';
+  if (!['walk', 'run', 'idle'].includes(cycleType)) throw new Error('cycleType must be walk, run or idle');
+  const defaults = cycleType === 'run'
+    ? { speed: 2.4, stride: 85, bodyBob: 5, armSwing: 50, kneeBend: 65 }
+    : cycleType === 'idle'
+      ? { speed: 0.6, stride: 0, bodyBob: 1.5, armSwing: 2, kneeBend: 0 }
+      : { speed: 1.2, stride: 55, bodyBob: 3, armSwing: 30, kneeBend: 35 };
+  const speed = assertFinite(options.speed ?? defaults.speed, 'Cycle speed (cycles/second)', 0.05, 8);
+  const stride = assertFinite(options.stride ?? defaults.stride, 'Cycle stride (scene units/cycle)', 0, 2000);
+  const bodyBob = assertFinite(options.bodyBob ?? defaults.bodyBob, 'Cycle bodyBob', 0, 100);
+  const armSwing = assertFinite(options.armSwing ?? defaults.armSwing, 'Cycle armSwing', 0, 120);
+  const kneeBend = assertFinite(options.kneeBend ?? defaults.kneeBend, 'Cycle kneeBend', 0, 150);
+  const sampleCount = options.sampleCount ?? Math.min(48, durationFrames);
+  if (!Number.isInteger(sampleCount) || sampleCount < 1 || sampleCount > 999 || sampleCount > durationFrames) {
+    throw new Error('Cycle sampleCount must be an integer from 1 to min(999, durationFrames)');
+  }
+  const fps = current.settings.fps ?? 24;
+  const boneRoles = ['leftHip', 'rightHip', 'leftKnee', 'rightKnee', 'leftShoulder', 'rightShoulder'];
+  const boneIds = options.boneIds ?? {};
+  if (!boneIds || typeof boneIds !== 'object' || Array.isArray(boneIds)) throw new Error('boneIds must be an object');
+  for (const role of Object.keys(boneIds)) if (!boneRoles.includes(role)) throw new Error('Unsupported cycle bone role: ' + role);
+  const rigBones = new Map((character.skeleton?.bones ?? []).map(bone => [bone.id, bone]));
+  const mappedIds = Object.values(boneIds);
+  if (mappedIds.length && !character.skeleton) throw new Error('Bone-driven cycles require a Character DNA skeleton');
+  if (new Set(mappedIds).size !== mappedIds.length) throw new Error('Each cycle role must map to a distinct bone');
+  for (const [role, boneId] of Object.entries(boneIds)) {
+    if (typeof boneId !== 'string' || !rigBones.has(boneId)) throw new Error('Cycle role ' + role + ' references an unknown bone');
+  }
+
+  const transformTrack = instance.keyframes ?? [];
+  const poseTrack = instance.poseKeyframes ?? [];
+  const inRange = key => key.frame >= startFrame && key.frame <= endFrame;
+  const transformCollisions = transformTrack.filter(inRange);
+  const poseCollisions = mappedIds.length ? poseTrack.filter(inRange) : [];
+  if (options.replaceExisting !== true && (transformCollisions.length || poseCollisions.length)) {
+    throw new Error('Character cycle range already contains transform or pose keyframes; set replaceExisting=true to replace them');
+  }
+  const retainedTransforms = transformTrack.filter(key => !inRange(key));
+  const retainedPoses = poseTrack.filter(key => !inRange(key));
+  const frames = Array.from({ length: sampleCount + 1 }, (_, index) => startFrame + Math.round(durationFrames * index / sampleCount));
+  if (new Set(frames).size !== frames.length) throw new Error('Cycle sample frames are not unique');
+  if (retainedTransforms.length + frames.length > 1000) throw new Error('Cycle would exceed the 1,000 transform-keyframe limit');
+  if (mappedIds.length && retainedPoses.length + frames.length > 1000) throw new Error('Cycle would exceed the 1,000 pose-keyframe limit');
+
+  const fallback = { x: current.settings.width / 2, y: current.settings.height / 2, rotation: 0, scaleX: 1, scaleY: 1 };
+  const baseline = evaluateTransform(transformTrack, startFrame, fallback);
+  const orderedPose = [...poseTrack].sort((a, b) => a.frame - b.frame);
+  const samplePose = frame => {
+    if (!orderedPose.length) return {};
+    if (frame <= orderedPose[0].frame) return { ...orderedPose[0].pose };
+    if (frame >= orderedPose.at(-1).frame) return { ...orderedPose.at(-1).pose };
+    const index = orderedPose.findIndex(key => key.frame >= frame);
+    const a = orderedPose[index - 1], b = orderedPose[index];
+    const raw = (frame - a.frame) / (b.frame - a.frame);
+    const t = easing(raw, a.easing ?? 'linear');
+    const pose = {};
+    for (const boneId of new Set([...Object.keys(a.pose), ...Object.keys(b.pose)])) {
+      const start = a.pose[boneId] ?? 0, end = b.pose[boneId] ?? 0;
+      let delta = (end - start) % 360;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      pose[boneId] = start + delta * t;
+    }
+    return pose;
+  };
+
+  const transformKeys = [];
+  const poseKeys = [];
+  for (let index = 0; index < frames.length; index += 1) {
+    const frame = frames[index];
+    const elapsedSeconds = (frame - startFrame) / fps;
+    const phase = Math.PI * 2 * speed * elapsedSeconds;
+    const swing = Math.sin(phase) * armSwing * (cycleType === 'idle' ? 0.12 : 1);
+    const leftKnee = Math.max(0, Math.sin(phase + Math.PI / 2)) * kneeBend;
+    const rightKnee = Math.max(0, Math.sin(phase - Math.PI / 2)) * kneeBend;
+    const transform = {
+      x: assertFinite(baseline.x + stride * speed * elapsedSeconds, 'Cycle transform x', -100000, 100000),
+      y: assertFinite(baseline.y - Math.abs(Math.sin(phase)) * bodyBob, 'Cycle transform y', -100000, 100000),
+      rotation: baseline.rotation, scaleX: baseline.scaleX, scaleY: baseline.scaleY,
+    };
+    transformKeys.push({ id: createId(), frame, ...transform });
+    if (mappedIds.length) {
+      const pose = samplePose(frame);
+      const offsets = {
+        leftHip: swing, rightHip: -swing,
+        leftKnee: cycleType === 'idle' ? 0 : leftKnee,
+        rightKnee: cycleType === 'idle' ? 0 : rightKnee,
+        leftShoulder: -swing, rightShoulder: swing,
+      };
+      for (const [role, boneId] of Object.entries(boneIds)) {
+        const bone = rigBones.get(boneId);
+        pose[boneId] = Math.max(bone.minRotation, Math.min(bone.maxRotation, (pose[boneId] ?? bone.rotation ?? 0) + offsets[role]));
+      }
+      poseKeys.push({ id: createId(), frame, pose });
+    }
+  }
+
+  instance.keyframes = [...retainedTransforms, ...transformKeys].sort((a, b) => a.frame - b.frame);
+  if (mappedIds.length) instance.poseKeyframes = [...retainedPoses, ...poseKeys].sort((a, b) => a.frame - b.frame);
+  const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
+  return {
+    project: updated, sceneId, instanceId, cycleType, startFrame, endFrame, durationFrames,
+    speed, stride, bodyBob, armSwing, kneeBend, sampleCount, keyframes: transformKeys,
+    poseKeyframes: poseKeys, replacedTransformKeyframes: transformCollisions.length,
+    replacedPoseKeyframes: poseCollisions.length,
+  };
+}

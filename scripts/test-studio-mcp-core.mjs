@@ -110,7 +110,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 97);
+  assert.equal(MCP_TOOLS.length, 98);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
@@ -220,7 +220,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 97);
+  assert.equal(listed.result.tools.length, 98);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
@@ -1102,4 +1102,33 @@ test('remote MCP voiceover and mixer tools complete an optimistic-concurrency au
   for (const name of ['studio_audio_voiceover_status','studio_audio_read_timeline','studio_audio_create_track','studio_audio_update_track','studio_audio_delete_track','studio_audio_create_clip','studio_audio_update_clip','studio_audio_delete_clip','studio_audio_batch_update_clips','studio_audio_attach_voiceover']) {
     assert.ok(MCP_TOOLS.some(tool => tool.name === name), 'missing remote MCP tool ' + name);
   }
+});
+
+
+test('remote MCP authors bounded procedural character cycles with pose and transform tracks', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-67676767-6767-4676-8676-676767676767';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => { const response = await handleMcpMessage(client, userId, request(name, args)); assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text); return JSON.parse(response.result.content[0].text); };
+  const fail = async (name, args = {}, pattern) => { const response = await handleMcpMessage(client, userId, request(name, args)); assert.equal(response.result?.isError, true); if (pattern) assert.match(response.result.content[0].text, pattern); };
+  const project = validProject();
+  project.id = 'procedural-cycle-project';
+  project.scenes[0].durationFrames = 48;
+  project.characters = [{ id: 'dna-cycle', name: 'Cycle actor', description: '', palette: [], locked: true, referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 }, appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
+    skeleton: { rootBoneId: 'root', bones: [{ id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -45, maxRotation: 45 }] } }];
+  project.scenes[0].characters = [{ id: 'instance-cycle', characterId: 'dna-cycle', name: 'Cycle actor',
+    keyframes: [{ id: 'base-cycle', frame: 1, x: 100, y: 200, rotation: 0, scaleX: 1, scaleY: 1 }],
+    poseKeyframes: [{ id: 'pose-cycle', frame: 1, pose: { root: 0 } }] }];
+  const created = await call('studio_write_project', { name: 'cycle.rimanim', project });
+  const args = { name: 'cycle.rimanim', sceneId: 'scene-1', instanceId: 'instance-cycle', expectedSha256: created.sha256,
+    startFrame: 5, durationFrames: 24, cycleType: 'walk', speed: 1, stride: 40, bodyBob: 4,
+    armSwing: 20, kneeBend: 30, sampleCount: 12, boneIds: { leftHip: 'root' } };
+  const tool = MCP_TOOLS.find(item => item.name === 'studio_generate_character_cycle');
+  assert.ok(tool); assert.doesNotThrow(() => validateArgs(tool, args));
+  const result = await call('studio_generate_character_cycle', args);
+  assert.equal(result.keyframes.length, 13); assert.equal(result.poseKeyframes.length, 13);
+  assert.equal(result.keyframes[0].frame, 5); assert.equal(result.keyframes.at(-1).frame, 29);
+  await fail('studio_generate_character_cycle', { ...args, expectedSha256: result.sha256 }, /already contains/);
 });

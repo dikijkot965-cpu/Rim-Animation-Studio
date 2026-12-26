@@ -43,7 +43,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Node.js headless PNG rendering, including procedural character rigs and weighted mesh deformation
 - Project-to-video pipeline: the trusted distributed worker validates an immutable cloud `.rimanim` snapshot, rasterizes frames with the shared Node.js renderer, encodes MP4/H.264 with FFmpeg, and publishes a private checksum-addressed artifact
 - Durable single-worker render jobs with on-disk manifests, restart reconciliation, retry, cancellation, quotas and retention
-- Full Node MCP server with 86 local tools, local stdio and stateless Streamable HTTP transports
+- Full Node MCP server with 87 local tools, local stdio and stateless Streamable HTTP transports
 - High-level `studio_animate_transform` blocks create bounded, revision-safe character motion from explicit start/end transforms and easing.
 - Remote Grok MCP video-export preflight (`studio_validate_video_export`) for render profile, visible content, Character DNA references and animation-track checks
 - MCP project read/write with the same full Zod schema as the editor, SHA-256 optimistic concurrency, per-project serialized mutations, immutable revisions and restore

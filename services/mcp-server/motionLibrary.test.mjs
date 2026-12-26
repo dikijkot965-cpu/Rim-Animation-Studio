@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, validateMotionClip, animateTransformOnProject, cameraFollowOnProject, cameraMoveOnProject } from '../../src/animation/motionLibrary.mjs';
+import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, validateMotionClip, animateTransformOnProject, cameraFollowOnProject, cameraMoveOnProject, generateCharacterCycleOnProject } from '../../src/animation/motionLibrary.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
 
 const now = '2026-12-08T00:00:00.000Z';
@@ -211,4 +211,27 @@ test('cameraMoveOnProject authors pan, dolly and orbit moves with collision safe
   assert.throws(() => cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'dolly', amount: 0 }), /outside supported bounds/);
   assert.throws(() => cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'orbit', amount: 270, focusX: 0, focusY: 0 }), /outside supported bounds/);
   assert.throws(() => cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'orbit', amount: 30 }), /focusX/);
+});
+
+
+test('procedural walk/run/idle cycles create bounded transform and pose keys deterministically', () => {
+  const original = fixture();
+  const result = generateCharacterCycleOnProject(original, 'scene-1', 'instance-1', {
+    startFrame: 5, durationFrames: 24, cycleType: 'walk', speed: 1, stride: 40,
+    bodyBob: 4, armSwing: 20, kneeBend: 30, sampleCount: 12, boneIds: { leftHip: 'root' },
+  });
+  assert.equal(original.scenes[0].characters[0].keyframes.length, 3, 'cycle generation is immutable');
+  assert.equal(result.keyframes.length, 13);
+  assert.equal(result.keyframes[0].frame, 5);
+  assert.equal(result.keyframes.at(-1).frame, 29);
+  assert.ok(Math.abs(result.keyframes.at(-1).x - result.keyframes[0].x - 40) < 1e-8);
+  assert.equal(result.poseKeyframes.length, 13);
+  assert.ok(result.poseKeyframes.some(key => key.pose.root > 10));
+  assert.equal(projectSchema.safeParse(result.project).success, true);
+  assert.throws(() => generateCharacterCycleOnProject(result.project, 'scene-1', 'instance-1', {
+    startFrame: 5, durationFrames: 24, cycleType: 'walk', boneIds: { leftHip: 'missing' },
+  }), /unknown bone/);
+  assert.throws(() => generateCharacterCycleOnProject(result.project, 'scene-1', 'instance-1', {
+    startFrame: 5, durationFrames: 24, cycleType: 'walk', boneIds: { leftHip: 'root' },
+  }), /already contains/);
 });
