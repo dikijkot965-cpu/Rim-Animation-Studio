@@ -242,3 +242,67 @@ export function cameraFollowOnProject(project, sceneId, instanceId, options) {
   const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
   return { project: updated, sceneId, instanceId, startFrame, endFrame, keyframes: cameraKeys, replacedKeyframes: collisions.length };
 }
+
+
+/** Generate deterministic character transform keys along a Catmull-Rom path. */
+export function animatePathOnProject(project, sceneId, instanceId, options) {
+  const current = validateProject(project);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Path animation options must be an object');
+  const { startFrame, durationFrames } = options;
+  if (!Number.isInteger(startFrame) || startFrame < 1 || startFrame > 10800) throw new Error('Path startFrame must be an integer from 1 to 10,800');
+  if (!Number.isInteger(durationFrames) || durationFrames < 1 || durationFrames > 10800) throw new Error('Path durationFrames must be an integer from 1 to 10,800');
+  const endFrame = startFrame + durationFrames;
+  const scene = current.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  if (endFrame > scene.durationFrames) throw new Error('Path animation end frame exceeds the target scene duration');
+  const instance = scene.characters.find(item => item.id === instanceId);
+  if (!instance) throw new Error('Character instance not found in the target scene');
+  if (!current.characters.some(item => item.id === instance.characterId)) throw new Error('Character DNA not found for the target instance');
+  const points = options.points;
+  if (!Array.isArray(points) || points.length < 2 || points.length > 128) throw new Error('Path requires 2 to 128 control points');
+  for (const [index, point] of points.entries()) {
+    if (!point || typeof point !== 'object' || Array.isArray(point)) throw new Error('Path point ' + index + ' must be an object');
+    assertFinite(point.x, 'Path point ' + index + ' x', -100000, 100000);
+    assertFinite(point.y, 'Path point ' + index + ' y', -100000, 100000);
+  }
+  const sampleCount = options.sampleCount ?? Math.min(120, durationFrames);
+  if (!Number.isInteger(sampleCount) || sampleCount < 1 || sampleCount > 999 || sampleCount > durationFrames) throw new Error('Path sampleCount must be an integer from 1 to min(999, durationFrames)');
+  const easingModes = ['linear', 'ease-in', 'ease-out', 'ease-in-out'];
+  const easingMode = options.easing ?? 'linear';
+  if (!easingModes.includes(easingMode)) throw new Error('Unsupported path easing');
+  const autoOrient = options.autoOrient !== false;
+  const fixedRotation = assertFinite(options.rotation ?? 0, 'Path rotation', -360, 360);
+  const orientationOffset = assertFinite(options.orientationOffset ?? 0, 'Path orientationOffset', -360, 360);
+  const scaleX = assertFinite(options.scaleX ?? 1, 'Path scaleX', 0.01, 100);
+  const scaleY = assertFinite(options.scaleY ?? 1, 'Path scaleY', 0.01, 100);
+  const keys = instance.keyframes ?? [];
+  const collisions = keys.filter(key => key.frame >= startFrame && key.frame <= endFrame);
+  if (collisions.length && options.replaceExisting !== true) throw new Error('Character transform track already contains keyframes in the requested path range; set replaceExisting=true to replace them');
+  const retained = keys.filter(key => key.frame < startFrame || key.frame > endFrame);
+  if (retained.length + sampleCount + 1 > 1000) throw new Error('Path animation would exceed the 1,000-keyframe limit');
+  const pathPoint = progress => {
+    const scaled = Math.max(0, Math.min(1, progress)) * (points.length - 1);
+    const segment = Math.min(points.length - 2, Math.floor(scaled));
+    const t = progress >= 1 ? 1 : scaled - segment;
+    const p0 = points[Math.max(0, segment - 1)], p1 = points[segment], p2 = points[segment + 1], p3 = points[Math.min(points.length - 1, segment + 2)];
+    const sample = axis => {
+      const a = 2 * p1[axis], b = -p0[axis] + p2[axis], c = 2 * p0[axis] - 5 * p1[axis] + 4 * p2[axis] - p3[axis], d = -p0[axis] + 3 * p1[axis] - 3 * p2[axis] + p3[axis];
+      return { value: 0.5 * (a + b * t + c * t * t + d * t * t * t), tangent: 0.5 * (b + 2 * c * t + 3 * d * t * t) };
+    };
+    const x = sample('x'), y = sample('y');
+    return { x: x.value, y: y.value, tangentX: x.tangent, tangentY: y.tangent };
+  };
+  const keyframes = [];
+  for (let index = 0; index <= sampleCount; index += 1) {
+    const progress = index / sampleCount, point = pathPoint(progress);
+    assertFinite(point.x, 'Generated path x', -100000, 100000);
+    assertFinite(point.y, 'Generated path y', -100000, 100000);
+    let rotation = autoOrient && Math.hypot(point.tangentX, point.tangentY) > 1e-8 ? Math.atan2(point.tangentY, point.tangentX) * 180 / Math.PI + orientationOffset : fixedRotation;
+    if (keyframes.length) { const previous = keyframes.at(-1).rotation; while (rotation - previous > 180) rotation -= 360; while (rotation - previous < -180) rotation += 360; }
+    const frame = startFrame + Math.round(progress * durationFrames);
+    keyframes.push({ id: createId(), frame, x: point.x, y: point.y, rotation: assertFinite(rotation, 'Generated path rotation', -360000, 360000), scaleX, scaleY, ...(index < sampleCount ? { easing: easingMode } : {}) });
+  }
+  instance.keyframes = [...retained, ...keyframes].sort((a, b) => a.frame - b.frame);
+  const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
+  return { project: updated, sceneId, instanceId, startFrame, endFrame, durationFrames, sampleCount, interpolation: 'catmull-rom', autoOrient, keyframes, replacedKeyframes: collisions.length };
+}

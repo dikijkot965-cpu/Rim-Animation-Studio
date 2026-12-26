@@ -141,3 +141,7 @@ Animation layers are stored per character instance and evaluated in order. `over
 ### Editor controls
 
 The character inspector exposes layer creation, rename, reorder, enable/disable, Override/Additive mode, weight, transform and per-bone pose keyframes, value editing, and deletion at the current frame. The Timeline can move layer keys with collision protection. Cubic Bézier keys expose editable x1/y1/x2/y2 controls in the inspector. Secondary-motion controls expose type, amplitude, frequency, phase and optional bone IDs. IK target inputs are scene-space; the editor inverse-transforms them into character-local rig coordinates, including rotation and non-uniform scale. Foot Plant compensates the local foot angle so the planted foot remains horizontal in scene space.
+
+## Deterministic path animation
+
+The MCP tool `studio_animate_path` generates a bounded character transform track from 2–128 absolute scene-space control points. It samples a Catmull–Rom path into unique one-based frame keys, optionally aligns character rotation to the path tangent, supports fixed rotation/scale and easing, and rejects frame collisions unless replacement is explicit. Sampling is capped at 1,000 total track keys and cannot exceed the scene duration. The same mutation is available to local and remote MCP; `npm run test:path-animation` covers endpoints, tangent orientation, collision guards and immutability.

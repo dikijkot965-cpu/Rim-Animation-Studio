@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { animatePathOnProject } from '../src/animation/motionLibrary.mjs';
+const project = JSON.parse(await readFile(new URL('../fixtures/first-test-cartoon.rimanim', import.meta.url), 'utf8'));
+const scene = project.scenes[0], instance = scene.characters[0], originalCount = instance.keyframes.length;
+const result = animatePathOnProject(project, scene.id, instance.id, { startFrame: 10, durationFrames: 24,
+  points: [{ x: 40, y: 80 }, { x: 100, y: 80 }, { x: 100, y: 140 }], sampleCount: 12, autoOrient: true, easing: 'ease-in-out' });
+const updated = result.project.scenes[0].characters[0].keyframes;
+assert.equal(result.interpolation, 'catmull-rom');
+assert.equal(result.sampleCount, 12);
+assert.equal(result.keyframes.length, 13);
+assert.equal(result.keyframes[0].frame, 10);
+assert.equal(result.keyframes.at(-1).frame, 34);
+assert.ok(Math.abs(result.keyframes[0].x - 40) < 1e-8);
+assert.ok(Math.abs(result.keyframes[0].y - 80) < 1e-8);
+assert.ok(Math.abs(result.keyframes.at(-1).x - 100) < 1e-8);
+assert.ok(Math.abs(result.keyframes.at(-1).y - 140) < 1e-8);
+assert.ok(Math.abs(result.keyframes[0].rotation) < 1e-8);
+assert.ok(Math.abs(result.keyframes.at(-1).rotation - 90) < 1e-8);
+assert.equal(updated.length, originalCount + 13);
+assert.equal(instance.keyframes.length, originalCount, 'path generation must not mutate caller project');
+assert.equal(new Set(result.keyframes.map(key => key.frame)).size, 13);
+assert.throws(() => animatePathOnProject(result.project, scene.id, instance.id, { startFrame: 10, durationFrames: 24, points: [{ x: 0, y: 0 }, { x: 10, y: 10 }], sampleCount: 4 }), /already contains keyframes/);
+assert.throws(() => animatePathOnProject(project, scene.id, instance.id, { startFrame: 10, durationFrames: 1, points: [{ x: 0, y: 0 }, { x: 10, y: 10 }], sampleCount: 2 }), /sampleCount/);
+assert.throws(() => animatePathOnProject(project, scene.id, instance.id, { startFrame: 10, durationFrames: 24, points: [{ x: 0, y: 0 }, { x: Number.NaN, y: 10 }] }), /outside supported bounds/);
+console.log('PASS: Catmull-Rom path generation, tangent orientation, frame bounds, collision protection and immutable project input');
