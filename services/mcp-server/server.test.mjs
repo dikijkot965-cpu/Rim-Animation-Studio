@@ -1771,3 +1771,18 @@ test('MCP saves, applies and deletes reusable motion clips without damaging scen
   assert.deepEqual(stored.scenes[0].characters[0].poseKeyframes.map(key => key.frame), [5, 16, 17, 28]);
   assert.equal(deleted.deletedClipId, 'walk-cycle');
 });
+
+
+test('QC repair proposals cannot be rebound to a different project revision', async () => {
+  const revision = 'a'.repeat(64);
+  const reportJson = JSON.stringify({ schemaVersion: 1, sceneRevision: revision, findings: [] });
+  const result = await callTool('studio_quality_repair_plan', { reportJson, sceneRevision: revision });
+  assert.equal(result.sceneRevision, revision);
+  assert.equal(result.automaticMutation, false);
+  await assert.rejects(() => callTool('studio_quality_repair_plan', {
+    reportJson, sceneRevision: 'b'.repeat(64),
+  }), /revision does not match/);
+  await assert.rejects(() => callTool('studio_quality_repair_plan', {
+    reportJson, sceneRevision: 'not-a-hash',
+  }), /SHA-256/);
+});
