@@ -90,6 +90,7 @@ const READ_TOOLS = new Set([
   'studio_project_summary',
   'studio_ai_director_plan',
   'studio_quality_repair_plan',
+  'studio_analyze_scene_quality',
   'studio_list_motion_clips',
   'studio_task_status',
   'studio_read_raster_cel',
