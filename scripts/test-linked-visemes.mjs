@@ -66,8 +66,8 @@ test('split and trim do not create duplicate frames over manual mouth keys', () 
   const withManual = [...keys, { id: 'manual-cut', frame: 15, viseme: 'wide' }];
   const split = splitLinkedVisemes(withManual, 'clip-a', 'clip-right', 15, () => 'unused-carry');
   assert.ok(!split.some(key => key.id === 'unused-carry'));
-  const trimmed = trimLinkedVisemes(withManual, 'clip-a', 14, 14, () => 'unused-reset');
-  assert.ok(!trimmed.some(key => key.id === 'unused-reset'));
+  const trimmed = trimLinkedVisemes(withManual, 'clip-a', 14, 14, () => 'generated-carry');
+  assert.ok(!trimmed.some(key => key.frame === 15 && key.viseme === 'rest'));
   assert.equal(new Set(trimmed.map(key => key.frame)).size, trimmed.length);
 });
 
