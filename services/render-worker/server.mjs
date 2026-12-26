@@ -377,7 +377,10 @@ export function createRenderWorkerServer(options = {}) {
             const item = await readJob(join(rootDir, entry.name));
             jobs.push({ id: item.id, status: item.status, width: item.width, height: item.height, fps: item.fps,
               frameCount: item.frameCount, uploadedFrames: item.uploadedFrames, createdAt: item.createdAt,
-              updatedAt: item.updatedAt, error: item.error });
+              updatedAt: item.updatedAt, outputBytes: item.outputBytes ?? 0, outputSha256: item.outputSha256 ?? null,
+              checksumAlgorithm: item.outputSha256 ? 'sha256' : null,
+              audioIncluded: item.status === 'complete' && item.hasAudio === true && item.audioUploaded === true,
+              downloadUrl: item.status === 'complete' ? `/v1/jobs/${item.id}/output` : null, error: item.error });
           } catch { /* Skip corrupt metadata without hiding other jobs. */ }
         }
         jobs.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
@@ -441,7 +444,11 @@ export function createRenderWorkerServer(options = {}) {
           id: job.id, status: job.status, width: job.width, height: job.height, fps: job.fps,
           frameCount: job.frameCount, uploadedFrames: job.uploadedFrames,
           createdAt: job.createdAt, completedAt: job.completedAt,
-          outputBytes: job.outputBytes, outputSha256: job.outputSha256, error: job.error,
+          outputBytes: job.outputBytes, outputSha256: job.outputSha256,
+          checksumAlgorithm: job.outputSha256 ? 'sha256' : null,
+          audioIncluded: job.status === 'complete' && job.hasAudio === true && job.audioUploaded === true,
+          downloadUrl: job.status === 'complete' ? `/v1/jobs/${id}/output` : null,
+          error: job.error,
         });
       }
 
@@ -577,6 +584,8 @@ export function createRenderWorkerServer(options = {}) {
           'content-disposition': `attachment; filename="rim-render-${basename(id)}.mp4"`,
           'cache-control': 'private, no-store',
           'x-content-type-options': 'nosniff',
+          'x-rim-output-sha256': job.outputSha256 ?? '',
+          'x-rim-audio-included': job.hasAudio === true && job.audioUploaded === true ? 'true' : 'false',
         });
         const outputStream = createReadStream(outputPath);
         outputStream.on('error', () => res.destroy());

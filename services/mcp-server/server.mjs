@@ -410,7 +410,12 @@ async function downloadWorkerJobOutput(jobId, name, sceneId) {
   const id = safeJobId(jobId);
   const status = await workerRequest('/v1/jobs/' + id);
   if (status.status !== 'complete') throw new Error('Render job must be complete before output download; current state: ' + status.status);
+  if (!/^[0-9a-f]{64}$/i.test(status.outputSha256 ?? '')) throw new Error('Completed render job has no valid SHA-256 artifact checksum');
   const response = await workerBinaryRequest('/v1/jobs/' + id + '/output');
+  if (response.headers.get('x-rim-output-sha256') !== status.outputSha256) throw new Error('Render artifact checksum header does not match the persisted job manifest');
+  const headerAudioIncluded = response.headers.get('x-rim-audio-included');
+  const audioIncluded = status.audioIncluded === true;
+  if (headerAudioIncluded !== (audioIncluded ? 'true' : 'false')) throw new Error('Render artifact audio metadata does not match the persisted job manifest');
   if (!(response.headers.get('content-type') ?? '').toLowerCase().includes('video/mp4')) throw new Error('Render worker did not return an MP4 file');
   const { directory, outputPath } = await renderOutputDirectory(name, sceneId);
   const temporary = join(directory, sceneId + '.' + randomUUID() + '.tmp');
@@ -427,8 +432,15 @@ async function downloadWorkerJobOutput(jobId, name, sceneId) {
   try {
     await pipeline(Readable.fromWeb(response.body), limiter, createWriteStream(temporary, { flags: 'wx', mode: 0o600 }));
     if (bytes < 1) throw new Error('Render worker returned an empty MP4 file');
+    const sha256 = hash.digest('hex');
+    if (sha256 !== status.outputSha256) throw new Error('Downloaded MP4 SHA-256 does not match the completed render job manifest');
     await rename(temporary, outputPath);
-    return { outputPath: relative(projectRoot, outputPath), bytes, sha256: hash.digest('hex'), jobId: id };
+    return {
+      outputPath: relative(projectRoot, outputPath), bytes, sha256, outputSha256: sha256,
+      checksumAlgorithm: 'sha256', audioIncluded, jobId: id,
+      downloadUrl: status.downloadUrl ? new URL(status.downloadUrl, workerUrl).toString() : null,
+      downloadRequiresBearerToken: true,
+    };
   } catch (error) {
     await rm(temporary, { force: true });
     throw error;
@@ -1497,10 +1509,25 @@ async function callToolUnlocked(name, args = {}) {
       await saveAtomic(path, serialized);
       return { name: args.name, restoredRevisionId: args.revisionId, sha256: digest(serialized), bytes: serialized.length };
     }
-    case 'render_queue_list':
-      return await workerRequest('/v1/jobs');
-    case 'render_job_status':
-      return await workerRequest('/v1/jobs/' + safeJobId(args.jobId));
+    case 'render_queue_list': {
+      const queue = await workerRequest('/v1/jobs');
+      return {
+        ...queue,
+        jobs: (queue.jobs ?? []).map(job => ({
+          ...job,
+          downloadUrl: job.downloadUrl ? new URL(job.downloadUrl, workerUrl).toString() : null,
+          downloadRequiresBearerToken: true,
+        })),
+      };
+    }
+    case 'render_job_status': {
+      const job = await workerRequest('/v1/jobs/' + safeJobId(args.jobId));
+      return {
+        ...job,
+        downloadUrl: job.downloadUrl ? new URL(job.downloadUrl, workerUrl).toString() : null,
+        downloadRequiresBearerToken: true,
+      };
+    }
     case 'render_job_retry':
       return await workerRequest('/v1/jobs/' + safeJobId(args.jobId) + '/retry', { method: 'POST' });
     case 'render_job_cancel':

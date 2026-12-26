@@ -1051,6 +1051,12 @@ test('MCP headless rigged character scene uploads bounded PNG frames and persist
   assert.equal(rendered.frameCount, 2);
   assert.equal(rendered.bytes, Buffer.byteLength('mcp-headless-mp4'));
   assert.match(rendered.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(rendered.outputSha256, rendered.sha256);
+  assert.equal(rendered.checksumAlgorithm, 'sha256');
+  assert.equal(rendered.audioIncluded, false, 'headless MCP render must state explicitly that it did not mux audio');
+  assert.equal(rendered.downloadRequiresBearerToken, true);
+  assert.match(rendered.downloadUrl, new RegExp('^' + workerUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\  assert.match(rendered.sha256, /^[0-9a-f]{64}$/);
+  assert.match(rendered.outputPath, /\.rim-renders\/headless\.rimanim\/scene-headless-mp4\.mp4$/);') + '/v1/jobs/'));
   assert.match(rendered.outputPath, /\.rim-renders\/headless\.rimanim\/scene-headless-mp4\.mp4$/);
   const saved = await readFile(join(projectRoot, rendered.outputPath));
   assert.equal(saved.toString(), 'mcp-headless-mp4');
