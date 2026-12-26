@@ -209,7 +209,7 @@ export default function App(){
    let mouthKeyframes=character.mouthKeyframes??[];
    if(timelineDelta)mouthKeyframes=shiftLinkedVisemes(mouthKeyframes,clipId,timelineDelta);
    if(sourceDelta)mouthKeyframes=shiftLinkedVisemes(mouthKeyframes,clipId,-sourceDelta);
-   if(updated.durationFrames!==previous.durationFrames)mouthKeyframes=trimLinkedVisemes(mouthKeyframes,clipId,updated.startFrame,updated.startFrame+updated.durationFrames-1,uid);
+   if(sourceDelta||updated.durationFrames!==previous.durationFrames)mouthKeyframes=trimLinkedVisemes(mouthKeyframes,clipId,updated.startFrame,updated.startFrame+updated.durationFrames-1,uid);
    return{...character,mouthKeyframes};
   });
   return{...current,characters,audioClips,durationFrames:Math.max(current.durationFrames,...audioClips.map(clip=>clip.startFrame+clip.durationFrames-1))};
