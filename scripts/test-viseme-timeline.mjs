@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createVisemeKeyframes, phonemeToViseme } from "../src/audio/visemeTimeline.mjs";
+
+test("phoneme classes cover bilabial, labiodental, vowel and tongue shapes", () => {
+  assert.equal(phonemeToViseme("p"), "closed");
+  assert.equal(phonemeToViseme("f"), "fv");
+  assert.equal(phonemeToViseme("a"), "open");
+  assert.equal(phonemeToViseme("i"), "wide");
+  assert.equal(phonemeToViseme("u"), "round");
+  assert.equal(phonemeToViseme("t"), "teeth");
+});
+
+test("phoneme IDs become stable one-based frame events with a final rest pose", () => {
+  const keys = createVisemeKeyframes({
+    phonemeIds: [1, 2, 3, 4], phonemeIdMap: { p: [1], a: [2], i: [3], f: [4] },
+    durationSeconds: 1, fps: 24,
+  });
+  assert.deepEqual(keys.map(key => key.viseme), ["closed", "open", "wide", "fv", "rest"]);
+  assert.equal(keys[0].frame, 1);
+  assert.equal(keys.at(-1).frame, 25);
+  assert.ok(keys.every((key, index) => index === 0 || key.frame > keys[index - 1].frame));
+});
+
+test("repeated visemes collapse and unknown phonemes do not create fake mouth motion", () => {
+  const keys = createVisemeKeyframes({
+    phonemeIds: [1, 1, 9, 2], phonemeIdMap: { m: [1], a: [2] }, durationSeconds: 0.8, fps: 24,
+  });
+  assert.deepEqual(keys.map(key => key.viseme), ["closed", "open", "rest"]);
+});
+
+test("viseme mapping rejects invalid frame rate and duration", () => {
+  assert.throws(() => createVisemeKeyframes({ phonemeIds: [1], phonemeIdMap: { a: [1] }, durationSeconds: 1, fps: 0 }), /Invalid viseme/);
+});
