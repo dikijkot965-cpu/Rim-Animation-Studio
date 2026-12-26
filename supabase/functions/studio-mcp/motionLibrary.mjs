@@ -52,7 +52,20 @@ function evaluateTransform(keys, frame, fallback) {
   const rightIndex = ordered.findIndex(key => key.frame >= frame);
   const a = ordered[rightIndex - 1];
   const b = ordered[rightIndex];
-  const t = easing((frame - a.frame) / (b.frame - a.frame), a.easing ?? 'linear');
+  const progress = (frame - a.frame) / (b.frame - a.frame);
+    const bezier = /^cubic-bezier\(\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\)$/.exec(a.easing ?? '');
+    let t = easing(progress, a.easing ?? 'linear');
+    if (bezier) {
+      const [x1, y1, x2, y2] = bezier.slice(1).map(Number);
+      const sample = (p1, p2, value) => 3 * (1 - value) ** 2 * value * p1 + 3 * (1 - value) * value ** 2 * p2 + value ** 3;
+      let low = 0, high = 1;
+      for (let iteration = 0; iteration < 24; iteration += 1) {
+        const middle = (low + high) / 2;
+        if (sample(x1, x2, middle) < progress) low = middle;
+        else high = middle;
+      }
+      t = sample(y1, y2, (low + high) / 2);
+    }
   let rotationDelta = (b.rotation - a.rotation) % 360;
   if (rotationDelta > 180) rotationDelta -= 360;
   if (rotationDelta < -180) rotationDelta += 360;
@@ -241,4 +254,203 @@ export function cameraFollowOnProject(project, sceneId, instanceId, options) {
   scene.camera = { ...camera, keyframes: [...retained, ...cameraKeys].sort((a, b) => a.frame - b.frame) };
   const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
   return { project: updated, sceneId, instanceId, startFrame, endFrame, keyframes: cameraKeys, replacedKeyframes: collisions.length };
+}
+
+
+
+
+/** Author a bounded pan, tilt, dolly, roll or 2D orbit camera move. */
+export function cameraMoveOnProject(project, sceneId, options) {
+  const current = validateProject(project);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Camera move options must be an object');
+  const { startFrame, endFrame, moveType } = options;
+  if (!Number.isInteger(startFrame) || startFrame < 1 || startFrame > 10800) throw new Error('Camera move startFrame must be an integer from 1 to 10,800');
+  if (!Number.isInteger(endFrame) || endFrame <= startFrame || endFrame > 10800) throw new Error('Camera move endFrame must be greater than startFrame and no greater than 10,800');
+  const scene = current.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  if (endFrame > scene.durationFrames) throw new Error('Camera move endFrame exceeds the target scene duration');
+  const modes = ['pan', 'tilt', 'dolly', 'roll', 'orbit'];
+  if (!modes.includes(moveType)) throw new Error('Camera moveType must be pan, tilt, dolly, roll or orbit');
+  const amount = assertFinite(options.amount, 'Camera move amount', moveType === 'dolly' ? 0.1 : ['orbit', 'roll'].includes(moveType) ? -180 : -100000, moveType === 'dolly' ? 8 : ['orbit', 'roll'].includes(moveType) ? 180 : 100000);
+  if (moveType === 'dolly' && amount <= 0) throw new Error('Dolly multiplier must be greater than zero');
+  const easingMode = options.easing ?? 'ease-in-out';
+  if (!['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(easingMode)) throw new Error('Unsupported camera move easing');
+  const camera = scene.camera ?? { x: current.settings.width / 2, y: current.settings.height / 2, zoom: 1, rotation: 0 };
+  const existing = camera.keyframes ?? [];
+  if (new Set(existing.map(key => key.frame)).size !== existing.length) throw new Error('Existing camera keyframes contain duplicate frame positions');
+  const ordered = [...existing].sort((a, b) => a.frame - b.frame);
+  const evaluate = frame => {
+    const base = { x: camera.x, y: camera.y, zoom: camera.zoom, rotation: camera.rotation };
+    if (!ordered.length) return base;
+    const safe = key => ({ x: key.x, y: key.y, zoom: key.zoom, rotation: key.rotation });
+    if (frame <= ordered[0].frame) return safe(ordered[0]);
+    if (frame >= ordered.at(-1).frame) return safe(ordered.at(-1));
+    const rightIndex = ordered.findIndex(key => key.frame >= frame);
+    const a = ordered[rightIndex - 1], b = ordered[rightIndex];
+    const progress = (frame - a.frame) / (b.frame - a.frame);
+    const bezier = /^cubic-bezier\(\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\)$/.exec(a.easing ?? '');
+    let t = easing(progress, a.easing ?? 'linear');
+    if (bezier) {
+      const [x1, y1, x2, y2] = bezier.slice(1).map(Number);
+      const sample = (p1, p2, value) => 3 * (1 - value) ** 2 * value * p1 + 3 * (1 - value) * value ** 2 * p2 + value ** 3;
+      let low = 0, high = 1;
+      for (let iteration = 0; iteration < 24; iteration += 1) {
+        const middle = (low + high) / 2;
+        if (sample(x1, x2, middle) < progress) low = middle;
+        else high = middle;
+      }
+      t = sample(y1, y2, (low + high) / 2);
+    }
+    let delta = (b.rotation - a.rotation) % 360;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t,
+      zoom: a.zoom + (b.zoom - a.zoom) * t, rotation: a.rotation + delta * t };
+  };
+  const from = evaluate(startFrame);
+  let to = { ...from };
+  if (moveType === 'pan') to.x += amount;
+  if (moveType === 'tilt') to.y += amount;
+  if (moveType === 'dolly') to.zoom *= amount;
+  if (moveType === 'roll') to.rotation += amount;
+  if (moveType === 'orbit') {
+    const focusX = assertFinite(options.focusX, 'Camera orbit focusX', -100000, 100000);
+    const focusY = assertFinite(options.focusY, 'Camera orbit focusY', -100000, 100000);
+    const radians = amount * Math.PI / 180, cosine = Math.cos(radians), sine = Math.sin(radians);
+    const dx = from.x - focusX, dy = from.y - focusY;
+    to.x = focusX + dx * cosine - dy * sine;
+    to.y = focusY + dx * sine + dy * cosine;
+    to.rotation += amount;
+  }
+  to.x = assertFinite(to.x, 'Camera move end x', -100000, 100000);
+  to.y = assertFinite(to.y, 'Camera move end y', -100000, 100000);
+  to.zoom = assertFinite(to.zoom, 'Camera move end zoom', 0.1, 8);
+  to.rotation = ((to.rotation + 180) % 360 + 360) % 360 - 180;
+  to.rotation = assertFinite(to.rotation, 'Camera move end rotation', -360, 360);
+  const collisions = existing.filter(key => key.frame >= startFrame && key.frame <= endFrame);
+  if (collisions.length && options.replaceExisting !== true) throw new Error('Camera track already contains keyframes in the requested move range; set replaceExisting=true to replace them');
+  const retained = existing.filter(key => key.frame < startFrame || key.frame > endFrame);
+  if (retained.length + 2 > 1000) throw new Error('Camera move would exceed the 1,000-keyframe limit');
+  const keyframes = [
+    { id: createId(), frame: startFrame, ...from, easing: easingMode },
+    { id: createId(), frame: endFrame, ...to },
+  ];
+  scene.camera = { ...camera, keyframes: [...retained, ...keyframes].sort((a, b) => a.frame - b.frame) };
+  const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
+  return { project: updated, sceneId, moveType, amount, startFrame, endFrame, keyframes, from, to, replacedKeyframes: collisions.length };
+}
+
+
+/** Frame one or more characters with a deterministic cinematic shot preset. */
+export function cameraShotOnProject(project, sceneId, options) {
+  const current = validateProject(project);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Camera shot options must be an object');
+  const { startFrame, endFrame, targetInstanceIds } = options;
+  if (!Number.isInteger(startFrame) || startFrame < 1 || startFrame > 10800) throw new Error('Camera shot startFrame must be an integer from 1 to 10,800');
+  if (!Number.isInteger(endFrame) || endFrame <= startFrame || endFrame > 10800) throw new Error('Camera shot endFrame must be an integer greater than startFrame and no greater than 10,800');
+  const scene = current.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  if (endFrame > scene.durationFrames) throw new Error('Camera shot endFrame exceeds the target scene duration');
+  if (!Array.isArray(targetInstanceIds) || targetInstanceIds.length < 1 || targetInstanceIds.length > 8 || new Set(targetInstanceIds).size !== targetInstanceIds.length) throw new Error('Camera shot requires 1 to 8 unique target instance IDs');
+  const targets = targetInstanceIds.map(id => {
+    const index = scene.characters.findIndex(item => item.id === id);
+    if (index < 0) throw new Error('Camera shot target instance not found: ' + id);
+    const instance = scene.characters[index];
+    if (!current.characters.some(item => item.id === instance.characterId)) throw new Error('Character DNA not found for camera shot target: ' + id);
+    return { instance, fallback: { x: current.settings.width * (0.32 + index * 0.24), y: current.settings.height * 0.72, rotation: 0, scaleX: 1, scaleY: 1 } };
+  });
+  const shotType = options.shotType ?? 'medium';
+  const shotZoom = { wide: 0.65, medium: 1, close: 1.6, insert: 2.4 };
+  if (!Object.hasOwn(shotZoom, shotType)) throw new Error('Camera shotType must be wide, medium, close or insert');
+  const padding = assertFinite(options.padding ?? 0.25, 'Camera shot padding', 0, 2);
+  const subjectRadius = assertFinite(options.subjectRadius ?? 80, 'Camera shot subjectRadius', 5, 2000);
+  const rotation = assertFinite(options.rotation ?? scene.camera?.rotation ?? 0, 'Camera shot rotation', -360, 360);
+  const easing = options.easing ?? 'ease-in-out';
+  if (!['linear', 'ease-in', 'ease-out', 'ease-in-out'].includes(easing)) throw new Error('Unsupported camera shot easing');
+  const frameBounds = frame => {
+    const positions = targets.map(({ instance, fallback }) => {
+      const value = evaluateTransform([...(instance.keyframes ?? [])].sort((a, b) => a.frame - b.frame), frame, fallback);
+      return { x: value.x, y: value.y };
+    });
+    const xs = positions.map(point => point.x), ys = positions.map(point => point.y);
+    const minX = Math.min(...xs) - subjectRadius, maxX = Math.max(...xs) + subjectRadius;
+    const minY = Math.min(...ys) - subjectRadius, maxY = Math.max(...ys) + subjectRadius;
+    const spanX = Math.max(1, maxX - minX), spanY = Math.max(1, maxY - minY);
+    const fitZoom = Math.min(current.settings.width / (spanX * (1 + padding * 2)), current.settings.height / (spanY * (1 + padding * 2)));
+    return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom: assertFinite(Math.min(shotZoom[shotType], fitZoom), 'Camera shot zoom', 0.1, 8), targetCount: positions.length };
+  };
+  const camera = scene.camera ?? { x: current.settings.width / 2, y: current.settings.height / 2, zoom: 1, rotation: 0 };
+  const existing = camera.keyframes ?? [];
+  const collisions = existing.filter(key => key.frame >= startFrame && key.frame <= endFrame);
+  if (collisions.length && options.replaceExisting !== true) throw new Error('Camera track already contains keyframes in the requested shot range; set replaceExisting=true to replace them');
+  const retained = existing.filter(key => key.frame < startFrame || key.frame > endFrame);
+  if (retained.length + 2 > 1000) throw new Error('Camera shot would exceed the 1,000-keyframe limit');
+  const start = frameBounds(startFrame), end = frameBounds(endFrame);
+  const keyframes = [{ id: createId(), frame: startFrame, ...start, rotation, easing }, { id: createId(), frame: endFrame, ...end, rotation }];
+  scene.camera = { ...camera, keyframes: [...retained, ...keyframes].sort((a, b) => a.frame - b.frame) };
+  const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
+  return { project: updated, sceneId, shotType, targetInstanceIds: [...targetInstanceIds], startFrame, endFrame, keyframes, startFraming: start, endFraming: end, replacedKeyframes: collisions.length };
+}
+
+/** Generate deterministic character transform keys along a Catmull-Rom path. */
+export function animatePathOnProject(project, sceneId, instanceId, options) {
+  const current = validateProject(project);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Path animation options must be an object');
+  const { startFrame, durationFrames } = options;
+  if (!Number.isInteger(startFrame) || startFrame < 1 || startFrame > 10800) throw new Error('Path startFrame must be an integer from 1 to 10,800');
+  if (!Number.isInteger(durationFrames) || durationFrames < 1 || durationFrames > 10800) throw new Error('Path durationFrames must be an integer from 1 to 10,800');
+  const endFrame = startFrame + durationFrames;
+  const scene = current.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  if (endFrame > scene.durationFrames) throw new Error('Path animation end frame exceeds the target scene duration');
+  const instance = scene.characters.find(item => item.id === instanceId);
+  if (!instance) throw new Error('Character instance not found in the target scene');
+  if (!current.characters.some(item => item.id === instance.characterId)) throw new Error('Character DNA not found for the target instance');
+  const points = options.points;
+  if (!Array.isArray(points) || points.length < 2 || points.length > 128) throw new Error('Path requires 2 to 128 control points');
+  for (const [index, point] of points.entries()) {
+    if (!point || typeof point !== 'object' || Array.isArray(point)) throw new Error('Path point ' + index + ' must be an object');
+    assertFinite(point.x, 'Path point ' + index + ' x', -100000, 100000);
+    assertFinite(point.y, 'Path point ' + index + ' y', -100000, 100000);
+  }
+  const sampleCount = options.sampleCount ?? Math.min(120, durationFrames);
+  if (!Number.isInteger(sampleCount) || sampleCount < 1 || sampleCount > 999 || sampleCount > durationFrames) throw new Error('Path sampleCount must be an integer from 1 to min(999, durationFrames)');
+  const easingModes = ['linear', 'ease-in', 'ease-out', 'ease-in-out'];
+  const easingMode = options.easing ?? 'linear';
+  if (!easingModes.includes(easingMode)) throw new Error('Unsupported path easing');
+  const autoOrient = options.autoOrient !== false;
+  const fixedRotation = assertFinite(options.rotation ?? 0, 'Path rotation', -360, 360);
+  const orientationOffset = assertFinite(options.orientationOffset ?? 0, 'Path orientationOffset', -360, 360);
+  const scaleX = assertFinite(options.scaleX ?? 1, 'Path scaleX', 0.01, 100);
+  const scaleY = assertFinite(options.scaleY ?? 1, 'Path scaleY', 0.01, 100);
+  const keys = instance.keyframes ?? [];
+  const collisions = keys.filter(key => key.frame >= startFrame && key.frame <= endFrame);
+  if (collisions.length && options.replaceExisting !== true) throw new Error('Character transform track already contains keyframes in the requested path range; set replaceExisting=true to replace them');
+  const retained = keys.filter(key => key.frame < startFrame || key.frame > endFrame);
+  if (retained.length + sampleCount + 1 > 1000) throw new Error('Path animation would exceed the 1,000-keyframe limit');
+  const pathPoint = progress => {
+    const scaled = Math.max(0, Math.min(1, progress)) * (points.length - 1);
+    const segment = Math.min(points.length - 2, Math.floor(scaled));
+    const t = progress >= 1 ? 1 : scaled - segment;
+    const p0 = points[Math.max(0, segment - 1)], p1 = points[segment], p2 = points[segment + 1], p3 = points[Math.min(points.length - 1, segment + 2)];
+    const sample = axis => {
+      const a = 2 * p1[axis], b = -p0[axis] + p2[axis], c = 2 * p0[axis] - 5 * p1[axis] + 4 * p2[axis] - p3[axis], d = -p0[axis] + 3 * p1[axis] - 3 * p2[axis] + p3[axis];
+      return { value: 0.5 * (a + b * t + c * t * t + d * t * t * t), tangent: 0.5 * (b + 2 * c * t + 3 * d * t * t) };
+    };
+    const x = sample('x'), y = sample('y');
+    return { x: x.value, y: y.value, tangentX: x.tangent, tangentY: y.tangent };
+  };
+  const keyframes = [];
+  for (let index = 0; index <= sampleCount; index += 1) {
+    const progress = index / sampleCount, point = pathPoint(progress);
+    assertFinite(point.x, 'Generated path x', -100000, 100000);
+    assertFinite(point.y, 'Generated path y', -100000, 100000);
+    let rotation = autoOrient && Math.hypot(point.tangentX, point.tangentY) > 1e-8 ? Math.atan2(point.tangentY, point.tangentX) * 180 / Math.PI + orientationOffset : fixedRotation;
+    if (keyframes.length) { const previous = keyframes.at(-1).rotation; while (rotation - previous > 180) rotation -= 360; while (rotation - previous < -180) rotation += 360; }
+    const frame = startFrame + Math.round(progress * durationFrames);
+    keyframes.push({ id: createId(), frame, x: point.x, y: point.y, rotation: assertFinite(rotation, 'Generated path rotation', -360000, 360000), scaleX, scaleY, ...(index < sampleCount ? { easing: easingMode } : {}) });
+  }
+  instance.keyframes = [...retained, ...keyframes].sort((a, b) => a.frame - b.frame);
+  const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
+  return { project: updated, sceneId, instanceId, startFrame, endFrame, durationFrames, sampleCount, interpolation: 'catmull-rom', autoOrient, keyframes, replacedKeyframes: collisions.length };
 }

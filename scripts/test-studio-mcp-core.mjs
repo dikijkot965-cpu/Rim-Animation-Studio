@@ -104,11 +104,13 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
   assert.equal(edge, root);
+  const rigReadbackTool = MCP_TOOLS.find(tool => tool.name === 'studio_read_character_rig');
+  assert.ok(rigReadbackTool.inputSchema.properties.sceneId && rigReadbackTool.inputSchema.properties.instanceId && rigReadbackTool.inputSchema.properties.frame, 'rig readback must accept an optional scene instance and exact frame');
   const createCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_create_drawing_object');
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 92);
+  assert.equal(MCP_TOOLS.length, 95);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
@@ -146,6 +148,9 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.layerTimelineReadback, true);
   assert.equal(catalog.featureFlags.layerTimelineBatchEditing, true);
   assert.equal(catalog.featureFlags.motionLibrary, true);
+  assert.equal(catalog.featureFlags.pathAnimation, true);
+   assert.equal(catalog.featureFlags.cameraShots, true);
+  assert.equal(catalog.featureFlags.cameraMoves, true);
   assert.equal(catalog.featureFlags.rasterCelAuthoring, true);
   assert.equal(catalog.featureFlags.renderJobs, true);
   assert.equal(catalog.featureFlags.sceneDiff, true);
@@ -162,7 +167,10 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.ikPoseAuthoring, true);
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_create_drawing_object'));
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_animate_transform'));
+  assert.ok(catalog.tools.some(tool => tool.name === 'studio_animate_path'));
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_follow'));
+   assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_shot'));
+  assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_move'));
   assert.ok(catalog.featureDomains.includes('motion-library'));
   assert.ok(catalog.featureDomains.includes('frame-exposure'));
   assert.ok(catalog.featureDomains.includes('character-rig'));
@@ -173,6 +181,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
 test('remote MCP bundles stay byte-identical to their source dependencies', async () => {
   const pairs = [
     ['../src/animation/sceneDiff.mjs', '../supabase/functions/studio-mcp/_shared/src/animation/sceneDiff.mjs'],
+    ['../src/animation/rigReadback.mjs', '../supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs'],
     ['../src/core/mcpRegistryVersion.mjs', '../supabase/functions/studio-mcp/_shared/src/core/mcpRegistryVersion.mjs'],
     ['../src/core/assetPipeline.mjs', '../supabase/functions/studio-mcp/_shared/src/core/assetPipeline.mjs'],
     ['../src/core/rasterCel.mjs', '../supabase/functions/studio-mcp/_shared/src/core/rasterCel.mjs'],
@@ -209,7 +218,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 92);
+  assert.equal(listed.result.tools.length, 95);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
@@ -778,6 +787,38 @@ test('remote MCP creates revision-guarded high-level character transform blocks'
   assert.deepEqual(read.project.scenes[0].characters[0].keyframes.map(key => key.frame), [1, 10, 22]);
 });
 
+test('remote MCP generates revision-guarded Catmull-Rom character path tracks', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-56565656-5656-4565-8565-565656565656';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => { const response = await handleMcpMessage(client, userId, request(name, args)); assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text); return JSON.parse(response.result.content[0].text); };
+  const fail = async (name, args = {}, pattern) => { const response = await handleMcpMessage(client, userId, request(name, args)); assert.equal(response.result?.isError, true); if (pattern) assert.match(response.result.content[0].text, pattern); };
+  const project = validProject();
+  project.id = 'path-animation-project';
+  project.characters = [{ id: 'dna-path', name: 'Path actor', description: '', palette: [], locked: true, referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 }, appearance: { hair: '', eyes: '', clothing: '', accessories: [] } }];
+  project.scenes[0].durationFrames = 48;
+  project.scenes[0].characters = [{ id: 'instance-path', characterId: 'dna-path', name: 'Path actor',
+    keyframes: [{ id: 'base-path', frame: 1, x: 10, y: 20, rotation: 0, scaleX: 1, scaleY: 1 }] }];
+  const created = await call('studio_write_project', { name: 'path.rimanim', project });
+  const args = { name: 'path.rimanim', sceneId: 'scene-1', instanceId: 'instance-path', expectedSha256: created.sha256,
+    startFrame: 10, durationFrames: 12, points: [{ x: 40, y: 80 }, { x: 100, y: 80 }, { x: 100, y: 140 }],
+    sampleCount: 6, autoOrient: true, easing: 'ease-in-out' };
+  const tool = MCP_TOOLS.find(item => item.name === 'studio_animate_path');
+  assert.doesNotThrow(() => validateArgs(tool, args));
+  const result = await call('studio_animate_path', args);
+  assert.equal(result.interpolation, 'catmull-rom');
+  assert.equal(result.keyframes.length, 7);
+  assert.equal(result.keyframes[0].frame, 10);
+  assert.equal(result.keyframes.at(-1).frame, 22);
+  assert.ok(Math.abs(result.keyframes[0].rotation) < 1e-8);
+  assert.ok(Math.abs(result.keyframes.at(-1).rotation - 90) < 1e-8);
+  await fail('studio_animate_path', { ...args, expectedSha256: result.sha256 }, /already contains keyframes/);
+  const read = await call('studio_read_project', { name: 'path.rimanim' });
+  assert.equal(read.project.scenes[0].characters[0].keyframes.length, 8);
+});
+
 test('remote MCP creates a revision-guarded camera-follow track from character motion', async () => {
   const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
   const userId = 'user-55555555-5555-4555-8555-555555555555';
@@ -797,7 +838,22 @@ test('remote MCP creates a revision-guarded camera-follow track from character m
   assert.equal(followed.keyframes.length, 2); assert.equal(followed.keyframes[0].frame, 10); assert.equal(followed.keyframes[1].frame, 22); assert.equal(followed.keyframes[0].zoom, 1.4);
   await fail('studio_camera_follow', { ...args, expectedSha256: followed.sha256 }, /already contains keyframes/);
   const replaced = await call('studio_camera_follow', { ...args, expectedSha256: followed.sha256, replaceExisting: true }); assert.equal(replaced.replacedKeyframes, 2);
-  const read = await call('studio_read_project', { name: 'camera.rimanim' }); assert.deepEqual(read.project.scenes[0].camera.keyframes.map(key => key.frame), [10, 22]);
+  const shotTool = MCP_TOOLS.find(item => item.name === 'studio_camera_shot'); assert.ok(shotTool);
+  const shotArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: replaced.sha256, startFrame: 10, endFrame: 22, targetInstanceIds: ['instance-1'], shotType: 'close', subjectRadius: 40, padding: 0.2, replaceExisting: true };
+  assert.doesNotThrow(() => validateArgs(shotTool, shotArgs));
+  const shot = await call('studio_camera_shot', shotArgs);
+  assert.equal(shot.shotType, 'close'); assert.equal(shot.keyframes.length, 2); assert.equal(shot.startFraming.targetCount, 1);
+  assert.ok(shot.endFraming.x > shot.startFraming.x, 'camera shot tracks the subject across the range');
+  await fail('studio_camera_shot', { ...shotArgs, expectedSha256: shot.sha256, replaceExisting: false }, /already contains keyframes/);
+  const moveTool = MCP_TOOLS.find(item => item.name === 'studio_camera_move'); assert.ok(moveTool);
+  const moveArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: shot.sha256, startFrame: 24, endFrame: 36, moveType: 'orbit', amount: 45, focusX: 0, focusY: 0 };
+  assert.doesNotThrow(() => validateArgs(moveTool, moveArgs));
+  const moved = await call('studio_camera_move', moveArgs);
+  assert.equal(moved.moveType, 'orbit'); assert.equal(moved.keyframes.length, 2);
+  assert.ok(Math.abs(moved.to.rotation - (moved.from.rotation + 45)) < 1e-8);
+  assert.ok(Math.hypot(moved.to.x - moved.from.x, moved.to.y - moved.from.y) > 1, 'orbit moves camera centre around its focus point');
+  await fail('studio_camera_move', { ...moveArgs, expectedSha256: moved.sha256, replaceExisting: false }, /already contains keyframes/);
+  const read = await call('studio_read_project', { name: 'camera.rimanim' }); assert.deepEqual(read.project.scenes[0].camera.keyframes.map(key => key.frame), [10, 22, 24, 36]);
 });
 
 
@@ -810,6 +866,11 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
     const response = await handleMcpMessage(client, userId, request(name, args));
     assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text);
     return JSON.parse(response.result.content[0].text);
+  };
+  const fail = async (name, args, pattern) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, true);
+    if (pattern) assert.match(response.result.content[0].text, pattern);
   };
 
   const created = await call('studio_create_starter_project', {
@@ -838,6 +899,23 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   assert.equal(rig.bones.length, 16);
   assert.equal(rig.rootBoneId, 'pelvis');
   assert.equal(rig.hierarchy[0].name, 'Таз');
+  assert.equal(rig.instance, null, 'DNA-only readback must not invent a scene instance');
+  const posedRig = await call('studio_read_character_rig', {
+    name: 'starter-character.rimanim', characterId: created.characterId,
+    sceneId: created.sceneId, instanceId: created.instanceId, frame: 24,
+  });
+  assert.equal(posedRig.instance.frame, 24);
+  assert.ok(posedRig.currentPose);
+  assert.equal(posedRig.bones.length, 16);
+  assert.equal(posedRig.worldSpace.currentBones.pelvis.start.x, posedRig.instance.transform.x);
+  assert.ok(posedRig.bones.every(bone => Number.isFinite(bone.currentWorld.end.x) && bone.length >= 0));
+  await fail('studio_read_character_rig', {
+    name: 'starter-character.rimanim', characterId: created.characterId, sceneId: created.sceneId,
+  }, /must be supplied together/);
+  await fail('studio_read_character_rig', {
+    name: 'starter-character.rimanim', characterId: created.characterId,
+    sceneId: created.sceneId, instanceId: created.instanceId, frame: 999,
+  }, /inside the scene duration/);
 
   const timeline = await call('studio_read_character_timeline', {
     name: 'starter-character.rimanim', sceneId: created.sceneId, instanceId: created.instanceId,

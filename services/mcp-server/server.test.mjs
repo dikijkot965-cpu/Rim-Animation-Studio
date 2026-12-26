@@ -42,8 +42,8 @@ test('all project-writing MCP tools use per-project optimistic-concurrency seria
     'studio_brush_raster_cel', 'studio_batch_raster_strokes',
     'studio_fill_raster_cel', 'studio_delete_raster_cel',
     'studio_upsert_object_keyframe', 'studio_upsert_character_pose_keyframe',
-    'studio_upsert_character_transform_keyframe', 'studio_animate_transform',
-    'studio_camera_follow', 'studio_create_scene_from_plan',
+    'studio_upsert_character_transform_keyframe', 'studio_animate_transform', 'studio_animate_path',
+    'studio_camera_follow', 'studio_camera_shot', 'studio_camera_move', 'studio_create_scene_from_plan',
     'studio_save_motion_clip', 'studio_apply_motion_clip',
     'studio_delete_motion_clip', 'studio_restore_project_revision',
     'studio_set_character_reference_asset', 'studio_batch_edit_character_timeline',
@@ -166,7 +166,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 81, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 84, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
@@ -189,6 +189,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(isReadOnlyTool('studio_capabilities'));
   const capabilityCatalog = await callTool('studio_capabilities', {});
   assert.equal(capabilityCatalog.toolCount, mcpTools.length);
+  assert.equal(capabilityCatalog.featureFlags.cameraMoves, true);
   assert.equal(capabilityCatalog.featureFlags.layerTimelineReadback, true);
   assert.equal(capabilityCatalog.featureFlags.layerTimelineBatchEditing, true);
   assert.equal(capabilityCatalog.registryVersion, getMcpRegistryVersion(mcpTools, '0.2.0'));
@@ -211,6 +212,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_read_character'));
   assert.ok(names.includes('studio_read_character_mesh'));
   assert.ok(names.includes('studio_read_character_rig'));
+  const rigReadbackTool = mcpTools.find(tool => tool.name === 'studio_read_character_rig');
+  assert.ok(rigReadbackTool.inputSchema.properties.sceneId && rigReadbackTool.inputSchema.properties.instanceId && rigReadbackTool.inputSchema.properties.frame);
   assert.ok(names.includes('studio_read_character_timeline'));
   assert.ok(names.includes('studio_evaluate_character_pose'));
   assert.ok(names.includes('studio_set_character_pose_by_name'));
@@ -265,6 +268,10 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_upsert_character_transform_keyframe'));
   assert.ok(names.includes('studio_animate_transform'));
   assert.ok(names.includes('studio_camera_follow'));
+  assert.ok(names.includes('studio_camera_shot'));
+  assert.equal(isReadOnlyTool('studio_camera_shot'), false);
+  assert.ok(names.includes('studio_animate_path'));
+  assert.equal(isReadOnlyTool('studio_animate_path'), false);
   assert.equal(isReadOnlyTool('studio_camera_follow'), false);
   assert.equal(isReadOnlyTool('studio_animate_transform'), false);
   assert.ok(names.includes('studio_list_project_revisions'));
@@ -330,7 +337,15 @@ test('Character DNA rig readback exposes named hierarchy and rest/default world-
       { id: 'hand', name: 'Hand', parentId: 'arm', length: 4, restAngle: 0, rotation: 0, minRotation: -90, maxRotation: 90 },
     ] },
   };
-  await writeFile(path, JSON.stringify(validProject({ id: 'rig-project', characters: [character] })));
+  const scene = { id: 'scene-rig', name: 'Rig Scene', durationFrames: 24, background: '#ffffff', layers: [], characters: [{
+    id: 'rig-instance', characterId: character.id, name: 'Rig Instance',
+    keyframes: [
+      { id: 'transform-1', frame: 1, x: 100, y: 120, rotation: 0, scaleX: 2, scaleY: 2 },
+      { id: 'transform-24', frame: 24, x: 200, y: 220, rotation: 90, scaleX: 2, scaleY: 2 },
+    ],
+    poseKeyframes: [{ id: 'pose-1', frame: 1, pose: { root: 10, arm: 20 } }, { id: 'pose-24', frame: 24, pose: { root: 30, arm: 40 } }],
+  }] };
+  await writeFile(path, JSON.stringify(validProject({ id: 'rig-project', characters: [character], scenes: [scene] })));
   t.after(async () => { await rm(path, { force: true }); });
   const rig = await callTool('studio_read_character_rig', { name, characterId: character.id });
   assert.equal(rig.characterRevision, 3);
@@ -345,6 +360,17 @@ test('Character DNA rig readback exposes named hierarchy and rest/default world-
   assert.ok(Math.abs(rig.bones.find(bone => bone.id === 'arm').defaultWorld.worldAngle - 120) < 1e-9);
   assert.equal(rig.hierarchy[0].hierarchy[0].name, 'Arm');
   assert.equal(rig.hierarchy[0].hierarchy[0].hierarchy[0].name, 'Hand');
+  assert.equal(rig.instance, null);
+  const posedRig = await callTool('studio_read_character_rig', {
+    name, characterId: character.id, sceneId: 'scene-rig', instanceId: 'rig-instance', frame: 12,
+  });
+  assert.equal(posedRig.instance.frame, 12);
+  assert.ok(posedRig.currentPose);
+  assert.ok(Number.isFinite(posedRig.worldSpace.currentBones.root.start.x));
+  assert.equal(posedRig.worldSpace.currentBones.root.start.x, posedRig.instance.transform.x);
+  assert.ok(posedRig.bones.every(bone => Number.isFinite(bone.currentWorld.end.x) && Number.isFinite(bone.scaledLength ?? bone.currentWorld.scaledLength)));
+  await assert.rejects(callTool('studio_read_character_rig', { name, characterId: character.id, sceneId: 'scene-rig' }), /must be supplied together/);
+  await assert.rejects(callTool('studio_read_character_rig', { name, characterId: character.id, sceneId: 'scene-rig', instanceId: 'rig-instance', frame: 25 }), /inside the scene duration/);
 });
 
 test('local MCP reads and atomically updates weighted character meshes with revision and lock guards', async t => {
@@ -589,7 +615,7 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
     id: 'character-project',
     characters: [character],
     scenes: [{
-      id: 'scene-character', name: 'Character scene', durationFrames: 24, background: '#ffffff',
+      id: 'scene-character', name: 'Character scene', durationFrames: 32, background: '#ffffff',
       layers: [], characters: [{
         id: 'instance-kot', characterId: character.id, name: 'Кот',
         keyframes: [{ id: 'transform-1', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }],
@@ -732,12 +758,35 @@ test('MCP edits Character DNA and pose keyframes with Character Lock and revisio
   });
   assert.equal(motionBlock.keyframes.length, 2);
   assert.equal(motionBlock.endFrame, 23);
+  const pathBlock = value('studio_animate_path', {
+    name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
+    expectedSha256: motionBlock.sha256, startFrame: 24, durationFrames: 4,
+    points: [{ x: 180, y: 220 }, { x: 210, y: 210 }, { x: 240, y: 230 }], sampleCount: 4,
+  });
+  assert.equal(pathBlock.keyframes.length, 5);
+  assert.equal(pathBlock.endFrame, 28);
   const followedCamera = value('studio_camera_follow', {
     name: 'character.rimanim', sceneId: 'scene-character', instanceId: 'instance-kot',
-    expectedSha256: motionBlock.sha256, startFrame: 1, endFrame: 23, zoom: 1.2,
+    expectedSha256: pathBlock.sha256, startFrame: 1, endFrame: 28, zoom: 1.2,
   });
   assert.ok(followedCamera.keyframes.length >= 2);
   assert.equal(followedCamera.keyframes[0].zoom, 1.2);
+  const shot = value('studio_camera_shot', {
+    name: 'character.rimanim', sceneId: 'scene-character', expectedSha256: followedCamera.sha256,
+    startFrame: 1, endFrame: 28, targetInstanceIds: ['instance-kot', added.instance.id], shotType: 'close',
+    subjectRadius: 60, padding: 0.2, replaceExisting: true,
+  });
+  assert.equal(shot.shotType, 'close');
+  assert.equal(shot.keyframes.length, 2);
+  assert.equal(shot.startFraming.targetCount, 2);
+  assert.ok(shot.startFraming.x > 200 && shot.startFraming.x < 450, 'two-shot centers both characters');
+  assert.ok(shot.keyframes[0].zoom <= 1.6, 'close shot never exceeds its preset maximum zoom');
+  const shotCollision = invoke('studio_camera_shot', {
+    name: 'character.rimanim', sceneId: 'scene-character', expectedSha256: shot.sha256,
+    startFrame: 1, endFrame: 28, targetInstanceIds: ['instance-kot'], shotType: 'medium',
+  });
+  assert.equal(shotCollision.isError, true);
+  assert.match(shotCollision.content[0].text, /already contains keyframes/);
   read = value('studio_read_project', { name: 'character.rimanim' });
   assert.equal(read.project.characters[0].name, 'Кот — revised');
   assert.equal(read.project.characters[0].locked, true);

@@ -9,7 +9,8 @@ import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, str
 import { renderSceneFramePng } from './_shared/services/mcp-server/headlessRenderer.mjs';
 import { buildDirectorPlan } from './directorPlanner.mjs';
 import { planMinimalRepairs } from './qualityRepair.mjs';
-import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, animateTransformOnProject, cameraFollowOnProject } from './motionLibrary.mjs';
+import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, animateTransformOnProject, animatePathOnProject, cameraShotOnProject, cameraMoveOnProject, cameraFollowOnProject } from './motionLibrary.mjs';
+import { buildRigReadback } from './_shared/src/animation/rigReadback.mjs';
 import { cancelRemoteTask, completeRemoteTaskStage, createRemoteTask, failRemoteTaskStage, getRemoteTask, startRemoteTaskStage, REMOTE_TASK_STAGES } from './taskStore.mjs';
 
 const BUCKET = 'rim-projects';
@@ -42,64 +43,7 @@ function applyTimelineRangeEdit(keys,args,durationFrames,createId) {
   if(result.length>1000)throw new Error('Timeline track would exceed the 1,000-keyframe limit');
   return {keys:result,affected:selected.length,inserted:moved.length,deleted:copy?0:selected.length};
 }
-function buildCharacterRigReadback(character) {
-  const rig = character?.skeleton;
-  if (!rig?.bones?.length) throw new Error('Character DNA has no skeleton rig');
-  const bones = rig.bones;
-  const byId = new Map(bones.map(bone => [bone.id, bone]));
-  const childrenById = new Map(bones.map(bone => [bone.id, []]));
-  for (const bone of bones) if (bone.parentId) childrenById.get(bone.parentId)?.push(bone.id);
-  const evaluate = pose => {
-    const cache = new Map();
-    const visit = id => {
-      if (cache.has(id)) return cache.get(id);
-      const bone = byId.get(id);
-      if (!bone) throw new Error('Rig hierarchy references a missing parent: ' + id);
-      const parent = bone.parentId ? visit(bone.parentId) : null;
-      const localRotation = pose ? (pose[id] ?? bone.rotation) : 0;
-      const worldAngle = (parent?.worldAngle ?? 0) + bone.restAngle + localRotation;
-      const start = parent
-        ? { x: parent.start.x + Math.cos(parent.worldAngle * Math.PI / 180) * byId.get(bone.parentId).length * (bone.attachment ?? 1),
-            y: parent.start.y + Math.sin(parent.worldAngle * Math.PI / 180) * byId.get(bone.parentId).length * (bone.attachment ?? 1) }
-        : { x: 0, y: 0 };
-      const end = { x: start.x + Math.cos(worldAngle * Math.PI / 180) * bone.length,
-        y: start.y + Math.sin(worldAngle * Math.PI / 180) * bone.length };
-      const result = { start, end, worldAngle, localRotation };
-      cache.set(id, result);
-      return result;
-    };
-    for (const bone of bones) visit(bone.id);
-    return cache;
-  };
-  const restWorld = evaluate(null);
-  const defaultPose = Object.fromEntries(bones.map(bone => [bone.id, bone.rotation]));
-  const defaultWorld = evaluate(defaultPose);
-  const describe = (bone, depth, ancestors) => {
-    const childIds = childrenById.get(bone.id) ?? [];
-    const path = [...ancestors, bone.name];
-    return { ...bone, parentName: bone.parentId ? byId.get(bone.parentId)?.name ?? null : null,
-      children: childIds.map(id => byId.get(id).name), childIds, depth, chainPath: path,
-      restWorld: restWorld.get(bone.id), defaultWorld: defaultWorld.get(bone.id),
-      hierarchy: childIds.map(id => describe(byId.get(id), depth + 1, path)) };
-  };
-  const roots = bones.filter(bone => !bone.parentId);
-  return {
-    rootBoneId: rig.rootBoneId,
-    coordinateSystem: { xAxis: 'right', yAxis: 'down', positiveRotation: 'clockwise', angleUnit: 'degrees', worldOrigin: 'character-root' },
-    restPose: Object.fromEntries(bones.map(bone => [bone.id, bone.restAngle])),
-    defaultPose,
-    bones: bones.map(bone => ({
-      ...bone,
-      parentName: bone.parentId ? byId.get(bone.parentId)?.name ?? null : null,
-      children: (childrenById.get(bone.id) ?? []).map(id => byId.get(id).name),
-      childIds: childrenById.get(bone.id) ?? [],
-      depth: (() => { let n = 0, current = bone; while (current.parentId) { n++; current = byId.get(current.parentId); } return n; })(),
-      chainPath: (() => { const path = []; let current = bone; while (current) { path.unshift(current.name); current = current.parentId ? byId.get(current.parentId) : null; } return path; })(),
-      restWorld: restWorld.get(bone.id), defaultWorld: defaultWorld.get(bone.id),
-    })),
-    hierarchy: roots.map(root => describe(root, 0, [])),
-  };
-}
+function buildCharacterRigReadback(character, options = {}) { return buildRigReadback(character, options); }
 
 function evaluateCharacterPoseAtFrame(character, instance, requestedFrame, durationFrames, fps = 24) {
   const rig=character?.skeleton;if(!rig?.bones?.length)throw new Error('Character DNA has no skeleton rig');
@@ -129,6 +73,9 @@ function capabilityFlags(registry) {
     timelineBatchEditing: has('studio_batch_edit_character_timeline'),
     transformBlocks: has('studio_animate_transform'),
     cameraFollow: has('studio_camera_follow'),
+    cameraShots: has('studio_camera_shot'),
+    cameraMoves: has('studio_camera_move'),
+    pathAnimation: has('studio_animate_path'),
     motionLibrary: has('studio_list_motion_clips', 'studio_save_motion_clip', 'studio_apply_motion_clip', 'studio_delete_motion_clip'),
     rasterCelAuthoring: has('studio_create_raster_cel', 'studio_read_raster_cel', 'studio_patch_raster_cel', 'studio_brush_raster_cel', 'studio_fill_raster_cel', 'studio_duplicate_raster_cel', 'studio_delete_raster_cel'),
     renderJobs: hasAny('studio_enqueue_scene_render', 'studio_enqueue_render') && has('studio_get_render_job', 'studio_cancel_render_job'),
@@ -169,7 +116,7 @@ export const MCP_TOOLS = [
   { name: 'studio_validate_video_export', description: 'Read-only preflight for a Grok-authored scene before MP4 export. Reports profile, visible content, animation tracks, blockers and next action; it does not render or enqueue frames.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_enqueue_scene_render', description: 'Render an owned cloud .rimanim scene directly on the trusted server-side worker and enqueue MP4 encoding. No browser-generated PNG upload is required.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, idempotencyKey: { type: 'string', minLength: 1, maxLength: 160 }, priority: { type: 'integer', minimum: -1000, maximum: 1000 }, maxAttempts: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['name','sceneId','expectedSha256','idempotencyKey'], additionalProperties: false } },
   { name: 'studio_read_character', description: 'Read one Character DNA record from an owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name','characterId'], additionalProperties: false } },
-  { name: 'studio_read_character_rig', description: 'Read the complete named Character DNA rig: parent hierarchy, rest angles, default rotations, joint limits and attachment points.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name','characterId'], additionalProperties: false } },
+  { name: 'studio_read_character_rig', description: 'Read the complete Character DNA rig and, optionally, one scene instance at an exact frame: hierarchy, rest pose, joint limits, attachment points, bone lengths, interpolated pose and instance world-space bone endpoints.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, frame: { type: 'integer', minimum: 1, maximum: 10800 } }, required: ['name','characterId'], additionalProperties: false } },
   { name: 'studio_read_character_timeline', description: 'Read every transform and pose keyframe for one character instance in chronological order.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' } }, required: ['name','sceneId','instanceId'], additionalProperties: false } },
   { name: 'studio_read_layer_timeline', description: 'Read all drawing-object transform keyframes and raster cel frame exposures for one scene layer in chronological order.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' } }, required: ['name','sceneId','layerId'], additionalProperties: false } },
   { name: 'studio_batch_edit_layer_timeline', description: 'Apply a bounded shift, time-scale, copy or delete operation to one drawing-object transform track. Frame ranges are inclusive; collisions require replaceExisting.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, operation: { type: 'string', enum: ['shift','scale','copy','delete'] }, fromFrame: { type: 'integer', minimum: 1, maximum: 10800 }, toFrame: { type: 'integer', minimum: 1, maximum: 10800 }, offsetFrames: { type: 'integer', minimum: -10800, maximum: 10800 }, scaleFactor: { type: 'number', minimum: 0.01, maximum: 100 }, targetFrame: { type: 'integer', minimum: 1, maximum: 10800 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','expectedSha256','operation','fromFrame','toFrame'], additionalProperties: false } },
@@ -213,6 +160,9 @@ export const MCP_TOOLS = [
   { name: 'studio_upsert_object_keyframe', description: 'Create or replace one object transform keyframe with frame bounds and optimistic revision control.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: -100, maximum: 100 }, scaleY: { type: 'number', minimum: -100, maximum: 100 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','expectedSha256','frame','x','y','rotation','scaleX','scaleY','opacity'], additionalProperties: false } },
   { name: 'studio_batch_upsert_object_keyframes', description: 'Write up to 256 transform keyframes for one vector object in a single atomic revision. Existing frames are preserved unless replaceExisting=true; duplicate frames in the request are rejected.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, replaceExisting: { type: 'boolean' }, keyframes: { type: 'array', minItems: 1, maxItems: 256, items: { type: 'object', properties: { frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: -100, maximum: 100 }, scaleY: { type: 'number', minimum: -100, maximum: 100 }, opacity: { type: 'number', minimum: 0, maximum: 1 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] } }, required: ['frame','x','y','rotation','scaleX','scaleY','opacity'], additionalProperties: false } } }, required: ['name','sceneId','layerId','objectId','expectedSha256','keyframes'], additionalProperties: false } },
   { name: 'studio_update_layer', description: 'Update layer name, visibility, lock state, opacity and z-order.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, patch: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 120 }, visible: { type: 'boolean' }, locked: { type: 'boolean' }, opacity: { type: 'number', minimum: 0, maximum: 1 }, zIndex: { type: 'number', minimum: -100000, maximum: 100000 } }, additionalProperties: false } }, required: ['name','sceneId','layerId','expectedSha256','patch'], additionalProperties: false } },
+  { name: 'studio_animate_path', description: 'Generate bounded character transform keys along a Catmull-Rom scene-space path, optionally orienting to its tangent.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, points: { type: 'array', minItems: 2, maxItems: 128, items: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x','y'], additionalProperties: false } }, sampleCount: { type: 'integer', minimum: 1, maximum: 999 }, autoOrient: { type: 'boolean' }, rotation: { type: 'number', minimum: -360, maximum: 360 }, orientationOffset: { type: 'number', minimum: -360, maximum: 360 }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','startFrame','durationFrames','points'], additionalProperties: false } },
+  { name: 'studio_camera_move', description: 'Create a bounded cinematic camera pan, tilt, dolly, roll or 2D orbit. Orbit moves the camera around an explicit scene-space focus point; all modes preserve keys outside the range and require explicit collision replacement.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, moveType: { type: 'string', enum: ['pan','tilt','dolly','roll','orbit'] }, amount: { type: 'number' }, focusX: { type: 'number' }, focusY: { type: 'number' }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','startFrame','endFrame','moveType','amount'], additionalProperties: false } },
+  { name: 'studio_camera_shot', description: 'Create a cinematic wide, medium, close or insert camera shot that automatically frames one to eight animated character instances across a bounded frame range.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, targetInstanceIds: { type: 'array', minItems: 1, maxItems: 8, uniqueItems: true, items: { type: 'string' } }, shotType: { type: 'string', enum: ['wide','medium','close','insert'] }, padding: { type: 'number', minimum: 0, maximum: 2 }, subjectRadius: { type: 'number', minimum: 5, maximum: 2000 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','startFrame','endFrame','targetInstanceIds'], additionalProperties: false } },
   { name: 'studio_camera_follow', description: 'Create a camera track that follows one character across a bounded frame range. Samples range endpoints and every character transform key in range; requires explicit permission to replace existing camera keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','startFrame','endFrame'], additionalProperties: false } },
   { name: 'studio_upsert_camera_keyframe', description: 'Create or replace one camera keyframe without disturbing neighboring keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','frame','x','y','zoom','rotation'], additionalProperties: false } },
   { name: 'studio_batch_upsert_camera_keyframes', description: 'Create or replace up to 256 camera transform keyframes in one atomic revision. Existing frames are preserved unless replaceExisting=true; duplicate request frames are rejected.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, replaceExisting: { type: 'boolean' }, keyframes: { type: 'array', minItems: 1, maxItems: 256, items: { type: 'object', properties: { frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] } }, required: ['frame','x','y','zoom','rotation'], additionalProperties: false } } }, required: ['name','sceneId','expectedSha256','keyframes'], additionalProperties: false } },
@@ -690,8 +640,18 @@ async function callTool(client, userId, name, args) {
       const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');
       const character=current.project.characters.find(item=>item.id===args.characterId);if(!character)throw new Error('Character DNA not found');
       if(!character.skeleton)throw new Error('Character DNA has no skeleton rig');
-      const rig = buildCharacterRigReadback(character);
-      return { characterId: character.id, characterName: character.name, characterRevision: character.revision ?? 1, locked: character.locked, ...rig };
+      const hasScene=typeof args.sceneId==='string',hasInstance=typeof args.instanceId==='string';
+      if(hasScene!==hasInstance)throw new Error('sceneId and instanceId must be supplied together');
+      let instance=null,poseByBoneId=null,frame=args.frame??1;
+      if(hasScene){
+        const scene=current.project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
+        instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
+        if(instance.characterId!==character.id)throw new Error('Character instance does not reference the requested Character DNA');
+        if(!Number.isInteger(frame)||frame<1||frame>scene.durationFrames)throw new Error('Rig readback frame must be inside the scene duration');
+        poseByBoneId=evaluateCharacterPoseAtFrame(character,instance,frame,scene.durationFrames,current.project.settings.fps??24).poseByBoneId;
+      } else if(args.frame!==undefined) throw new Error('frame requires sceneId and instanceId');
+      const rig=buildCharacterRigReadback(character,{instance,poseByBoneId,frame,instanceFallback:{x:current.project.settings.width/2,y:current.project.settings.height/2,rotation:0,scaleX:1,scaleY:1}});
+      return { characterId:character.id,characterName:character.name,characterRevision:character.revision??1,locked:character.locked,projectSha256:current.revision.sha256,...rig };
     }
     case 'studio_read_character_timeline': {
       const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');
@@ -906,6 +866,14 @@ async function callTool(client, userId, name, args) {
         return { sceneId: result.sceneId, instanceId: result.instanceId, startFrame: result.startFrame, endFrame: result.endFrame, durationFrames: result.durationFrames, easing: result.easing, keyframes: result.keyframes, replacedKeyframes: result.replacedKeyframes };
       });
 
+    case 'studio_animate_path':
+      return await mutateProject(client, userId, args, project => {
+        const result = animatePathOnProject(project, args.sceneId, args.instanceId, args);
+        Object.assign(project, result.project);
+        return { sceneId: result.sceneId, instanceId: result.instanceId, startFrame: result.startFrame, endFrame: result.endFrame,
+          durationFrames: result.durationFrames, sampleCount: result.sampleCount, interpolation: result.interpolation,
+          autoOrient: result.autoOrient, keyframes: result.keyframes, replacedKeyframes: result.replacedKeyframes };
+      });
     case 'studio_upsert_character_transform_keyframe':
       return await mutateProject(client, userId, args, project => {
         const scene = project.scenes.find(item => item.id === args.sceneId);
@@ -1215,6 +1183,23 @@ async function callTool(client, userId, name, args) {
         scene.layers[scene.layers.findIndex(item => item.id === layer.id)] = next; projectSchema.parse(project);
         return { sceneId: scene.id, layer: next };
       });
+    case 'studio_camera_move':
+      return await mutateProject(client, userId, args, project => {
+        const result = cameraMoveOnProject(project, args.sceneId, args);
+        Object.assign(project, result.project);
+        return { sceneId: result.sceneId, moveType: result.moveType, amount: result.amount,
+          startFrame: result.startFrame, endFrame: result.endFrame, keyframes: result.keyframes,
+          from: result.from, to: result.to, replacedKeyframes: result.replacedKeyframes };
+      });
+    case 'studio_camera_shot':
+      return await mutateProject(client, userId, args, project => {
+        const result = cameraShotOnProject(project, args.sceneId, args);
+        Object.assign(project, result.project);
+        return { sceneId: result.sceneId, shotType: result.shotType, targetInstanceIds: result.targetInstanceIds,
+          startFrame: result.startFrame, endFrame: result.endFrame, keyframes: result.keyframes,
+          startFraming: result.startFraming, endFraming: result.endFraming, replacedKeyframes: result.replacedKeyframes };
+      });
+
     case 'studio_camera_follow':
       return await mutateProject(client, userId, args, project => {
         const result = cameraFollowOnProject(project, args.sceneId, args.instanceId, args);

@@ -43,7 +43,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Node.js headless PNG rendering, including procedural character rigs and weighted mesh deformation
 - Project-to-video pipeline: the trusted distributed worker validates an immutable cloud `.rimanim` snapshot, rasterizes frames with the shared Node.js renderer, encodes MP4/H.264 with FFmpeg, and publishes a private checksum-addressed artifact
 - Durable single-worker render jobs with on-disk manifests, restart reconciliation, retry, cancellation, quotas and retention
-- Full Node MCP server with 81 local tools, local stdio and stateless Streamable HTTP transports
+- Full Node MCP server with 83 local tools, local stdio and stateless Streamable HTTP transports
 - High-level `studio_animate_transform` blocks create bounded, revision-safe character motion from explicit start/end transforms and easing.
 - Remote Grok MCP video-export preflight (`studio_validate_video_export`) for render profile, visible content, Character DNA references and animation-track checks
 - MCP project read/write with the same full Zod schema as the editor, SHA-256 optimistic concurrency, per-project serialized mutations, immutable revisions and restore
@@ -55,7 +55,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Remote MCP protocol, tool domains, revision contract and deployment status: `docs/MCP.md`
 - Remote MCP trust boundaries, OAuth scopes, token lifecycle and validation requirements: `docs/MCP_SECURITY_MODEL.md`
 
-The MCP and render services are separately deployable. As of 2026-12-20, Supabase `studio-mcp` is **ACTIVE at version 44 with 92 remote tools**, and `studio-render` is **ACTIVE at version 6**. A deployed endpoint does not by itself prove that a real Grok account has completed OAuth or produced a signed-in user's MP4; those are separate end-to-end checks.
+The MCP and render services are separately deployable. As of 2026-12-20, Supabase `studio-mcp` is **ACTIVE at version 44 with 94 remote tools**, and `studio-render` is **ACTIVE at version 6**. A deployed endpoint does not by itself prove that a real Grok account has completed OAuth or produced a signed-in user's MP4; those are separate end-to-end checks.
 
 ## Development and verification
 
@@ -93,7 +93,7 @@ The production-quality and cloud/distributed-execution milestone is documented i
 
 ## Production deployment status (2026-12-20)
 
-- Supabase `studio-mcp`: ACTIVE at version 44 (2026-12-20), 92 remote tools, OAuth 2.1 / PKCE gateway and read/write/render scopes. Production `audioTools.mjs` and `oauth.mjs` were compared against `main` after deployment; both match. A real Grok OAuth session and a signed-in user's final render are still not verified. Authentication remains a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
+- Supabase `studio-mcp`: ACTIVE at version 44 (2026-12-20), 93 remote tools, OAuth 2.1 / PKCE gateway and read/write/render scopes. Production `audioTools.mjs` and `oauth.mjs` were compared against `main` after deployment; both match. A real Grok OAuth session and a signed-in user's final render are still not verified. Authentication remains a verified Supabase user JWT or a hashed personal `rim_mcp_` key.
 - Supabase `studio-render`: ACTIVE, version 6; gateway JWT verification enabled, user ownership checked inside the function.
 - Cloudflare OAuth gateway Worker `rim-studio-mcp-oauth`: version 9, 100% deployed; source matches `services/mcp-server/oauth-gateway-worker.mjs`, including upstream health probe and bounded route mapping.
 - Supabase production migration history: 12 migrations, including source-frame cleanup tracking, owner-scoped artifact deletion and a private render-bucket MIME allowlist (`image/png`, `video/mp4`).

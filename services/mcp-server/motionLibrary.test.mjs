@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, validateMotionClip, animateTransformOnProject, cameraFollowOnProject } from '../../src/animation/motionLibrary.mjs';
+import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, validateMotionClip, animateTransformOnProject, cameraFollowOnProject, cameraMoveOnProject } from '../../src/animation/motionLibrary.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
 
 const now = '2026-12-08T00:00:00.000Z';
@@ -173,4 +173,42 @@ test('cameraFollowOnProject samples character transform boundaries, preserves ou
   assert.equal(replaced.replacedKeyframes, 2);
   assert.deepEqual(replaced.project.scenes[0].camera.keyframes.map(key => key.frame), [4, 40]);
   assert.throws(() => cameraFollowOnProject(original, 'scene-1', 'instance-1', { startFrame: 40, endFrame: 49 }), /exceeds the target scene duration/);
+});
+
+
+test('cameraMoveOnProject authors pan, dolly and orbit moves with collision safety and immutable input', () => {
+  const original = fixture();
+  const pan = cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'pan', amount: 120 });
+  assert.equal(original.scenes[0].camera, undefined, 'input project remains immutable');
+  assert.equal(pan.from.x, 960);
+  assert.equal(pan.to.x, 1080);
+  assert.deepEqual(pan.keyframes.map(key => key.frame), [5, 17]);
+  assert.throws(() => cameraMoveOnProject(pan.project, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'pan', amount: 20 }), /already contains keyframes/);
+  const easedProject = fixture();
+  easedProject.scenes[0].camera = { x: 960, y: 540, zoom: 1, rotation: 0, keyframes: [
+    { id: 'camera-a', frame: 1, x: 0, y: 0, zoom: 1, rotation: 0, easing: 'ease-in' },
+    { id: 'camera-b', frame: 21, x: 100, y: 0, zoom: 1, rotation: 0 },
+  ] };
+  const easedMove = cameraMoveOnProject(easedProject, 'scene-1', { startFrame: 11, endFrame: 17, moveType: 'pan', amount: 10 });
+  assert.equal(easedMove.from.x, 25, 'camera move start state respects the preceding keyframe easing');
+  const bezierProject = fixture();
+  bezierProject.scenes[0].camera = { x: 960, y: 540, zoom: 1, rotation: 0, keyframes: [
+    { id: 'bezier-a', frame: 1, x: 0, y: 0, zoom: 1, rotation: 0, easing: 'cubic-bezier(0.42, 0, 1, 1)' },
+    { id: 'bezier-b', frame: 21, x: 100, y: 0, zoom: 1, rotation: 0 },
+  ] };
+  const bezierMove = cameraMoveOnProject(bezierProject, 'scene-1', { startFrame: 11, endFrame: 17, moveType: 'pan', amount: 10 });
+  assert.ok(bezierMove.from.x > 25 && bezierMove.from.x < 50, 'camera move start state evaluates cubic-bezier camera easing');
+  const dolly = cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'dolly', amount: 1.5 });
+  assert.equal(dolly.to.zoom, 1.5);
+  const orbit = cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'orbit', amount: 90, focusX: 0, focusY: 0 });
+  assert.ok(Math.abs(orbit.to.x + 540) < 1e-8);
+  assert.ok(Math.abs(orbit.to.y - 960) < 1e-8);
+  assert.equal(orbit.to.rotation, 90);
+  const replaced = cameraMoveOnProject(pan.project, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'tilt', amount: 45, replaceExisting: true });
+  assert.equal(replaced.replacedKeyframes, 2);
+  assert.deepEqual(replaced.project.scenes[0].camera.keyframes.map(key => key.frame), [5, 17]);
+  assert.throws(() => cameraMoveOnProject(original, 'scene-1', { startFrame: 40, endFrame: 49, moveType: 'pan', amount: 10 }), /exceeds the target scene duration/);
+  assert.throws(() => cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'dolly', amount: 0 }), /outside supported bounds/);
+  assert.throws(() => cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'orbit', amount: 270, focusX: 0, focusY: 0 }), /outside supported bounds/);
+  assert.throws(() => cameraMoveOnProject(original, 'scene-1', { startFrame: 5, endFrame: 17, moveType: 'orbit', amount: 30 }), /focusX/);
 });
