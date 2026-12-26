@@ -12,7 +12,6 @@ import { createInterface } from 'node:readline';
 import { renderSceneFramePng, evaluateCameraSettings } from './headlessRenderer.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
 import { evaluateRigConstraints, validateRigConstraints } from '../../src/animation/constraints.mjs';
-import { validateRigConstraints } from '../../src/animation/constraints.mjs';
 import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../src/core/rasterCel.mjs';
 import { saveMotionClip, applyMotionClipToProject, deleteMotionClip, animateTransformOnProject, animatePoseClipOnProject, animatePathOnProject, generateCharacterCycleOnProject, cameraShotOnProject, cameraMoveOnProject, cameraFollowOnProject } from '../../src/animation/motionLibrary.mjs';
 import { DurableTaskStore, TASK_STAGES } from './taskOrchestrator.mjs';
@@ -796,7 +795,7 @@ async function callToolUnlocked(name, args = {}) {
       const project=validateProject(JSON.parse(await readFile(path,'utf8'))),scene=project.scenes.find(item=>item.id===args.sceneId);
       if(!scene)throw new Error('Scene not found');const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
       const character=project.characters.find(item=>item.id===instance.characterId);if(!character)throw new Error('Character DNA referenced by the scene is missing');
-      return {sceneId:scene.id,sceneDurationFrames:scene.durationFrames,instanceId:instance.id,characterId:character.id,characterName:character.name,transformKeyframes:[...(instance.keyframes??[])].sort((a,b)=>a.frame-b.frame),poseKeyframes:[...(instance.poseKeyframes??[])].sort((a,b)=>a.frame-b.frame),animationLayers:instance.animationLayers??[],secondaryMotion:instance.secondaryMotion??[],constraints:instance.constraints??[],transformKeyCount:(instance.keyframes??[]).length,poseKeyCount:(instance.poseKeyframes??[]).length};
+      return {sceneId:scene.id,sceneDurationFrames:scene.durationFrames,instanceId:instance.id,characterId:character.id,characterName:character.name,transformKeyframes:[...(instance.keyframes??[])].sort((a,b)=>a.frame-b.frame),poseKeyframes:[...(instance.poseKeyframes??[])].sort((a,b)=>a.frame-b.frame),animationLayers:instance.animationLayers??[],secondaryMotion:instance.secondaryMotion??[],transformKeyCount:(instance.keyframes??[]).length,poseKeyCount:(instance.poseKeyframes??[]).length};
     }
     case 'studio_read_layer_timeline': {
       const path = safeProjectPath(args.name), info = await lstat(path);
