@@ -5,7 +5,6 @@ import { diffSceneFrames } from './_shared/src/animation/sceneDiff.mjs';
 import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from './_shared/src/core/assetPipeline.mjs';
 import { projectSchema } from './projectSchema.mjs';
 import { evaluateRigConstraints, validateRigConstraints } from './_shared/src/animation/constraints.mjs';
-import { validateRigConstraints } from './_shared/src/animation/constraints.mjs';
 import { createStarterCharacterProject } from './starterProject.mjs';
 import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from './_shared/src/core/rasterCel.mjs';
 import { renderSceneFramePng } from './_shared/services/mcp-server/headlessRenderer.mjs';
