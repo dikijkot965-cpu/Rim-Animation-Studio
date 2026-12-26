@@ -61,6 +61,7 @@ export function createVisemeKeyframes({ phonemeIds, phonemeIdMap, startSeconds =
     }
     previous = viseme;
     elapsedWeight += weights[index];
+    if (events.length >= 999) break;
   }
   const endFrame = startFrame + Math.max(0, Math.round((startSeconds + durationSeconds) * fps));
   const last = events.at(-1);
