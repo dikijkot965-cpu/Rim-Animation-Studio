@@ -34,6 +34,8 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 
 The analyzer reports technical proxies such as large frame-to-frame changes, exposure clipping, low visual variance and caller-supplied character signature/motion findings. It does not judge artistic quality, infer character identity, or guarantee detection of defects between sampled frames. Use `studio_quality_repair_plan` to turn a report into approval-only proposals; no automatic scene mutation occurs.
 
+The report also includes a static animation-graph summary: authored transform/pose/camera tracks, keyframe counts, linear-easing segments, long interpolation spans, active rig constraints and viseme-key counts. Pose values outside the Character DNA joint limits are reported as high-severity findings. Long spans and linear easing are review observations, not automatic defects. This pass does not claim to detect foot sliding, mesh intersections or out-of-frame conditions.
+
 ## Authorization scopes
 
 - `studio:read`: project, scene, rig, timeline, frame, asset, audio timeline and lip-sync read operations.
@@ -90,11 +92,3 @@ The latest observed worker run skipped checkout, FFmpeg installation and job pro
 - [Pixel-Diff](PIXEL-DIFF.md)
 - [Production deployment](SUPABASE_STUDIO_DEPLOYMENT_RU.md)
 
-
-## Scene quality review
-
-`studio_analyze_scene_quality` is a read-only tool exposed by both the local Node MCP server and the OAuth-scoped remote MCP. It renders 2–16 evenly spaced frames (8 by default) from an owned scene and returns a technical continuity report bound to the exact project SHA-256 revision.
-
-The review is intentionally bounded to 2,097,152 pixels per sampled frame and 128 MiB of aggregate decoded RGBA data. It reports sampled-frame metrics and explicitly states that short-lived defects between samples may be missed; it does not claim to measure artistic quality or replace a frame-by-frame review.
-
-`studio_quality_repair_plan` accepts only a SHA-256 revision and a report carrying the same `sceneRevision`. It returns approval-required proposals and never mutates the project. A report from an older project revision cannot be rebound to a newer revision.
