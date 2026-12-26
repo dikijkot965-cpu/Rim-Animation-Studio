@@ -12,6 +12,7 @@ type Props = {
   project: RimProject;
   scene: Scene;
   frame: number;
+  lipSyncTargetName?: string;
   onClose: () => void;
   onAddAudio: (blob: Blob, text: string, voiceId?: RussianVoiceId, visemes?: VisemeKeyframe[]) => Promise<void>;
   onRemoveAudio: (assetId: string) => void;
@@ -69,7 +70,7 @@ function waveformPeaks(asset: StudioAsset): number[] {
   }
 }
 
-export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onRemoveAudio, onUpdateAudioClip, onSplitAudioClip, onDuplicateAudioClip, onRemoveAudioClip, onAddAudioTrack, onUpdateAudioTrack, onRemoveAudioTrack }: Props) {
+export function VoiceoverPanel({ project, scene, frame, lipSyncTargetName, onClose, onAddAudio, onRemoveAudio, onUpdateAudioClip, onSplitAudioClip, onDuplicateAudioClip, onRemoveAudioClip, onAddAudioTrack, onUpdateAudioTrack, onRemoveAudioTrack }: Props) {
   const [text, setText] = useState("");
   const [lengthScale, setLengthScale] = useState(1);
   const [voiceId, setVoiceId] = useState<RussianVoiceId>("ru_RU-ruslan-medium");
@@ -153,7 +154,7 @@ export function VoiceoverPanel({ project, scene, frame, onClose, onAddAudio, onR
       setPreviewVisemes(result.visemeKeyframes);
       setPreviewAdded(false);
       setPreviewUrl(current => { if (current) URL.revokeObjectURL(current); return url; });
-      setStatus("Предпрослушивание готово: " + result.durationSeconds.toFixed(1) + " с · " + Math.round(result.wav.size / 1024) + " KiB · viseme-ключей: " + result.visemeKeyframes.length + " (оценка)");
+      setStatus("Предпрослушивание готово: " + result.durationSeconds.toFixed(1) + " с · " + Math.round(result.wav.size / 1024) + " KiB · viseme-ключей: " + result.visemeKeyframes.length + " (оценка) · персонаж: " + (lipSyncTargetName ?? "не выбран"));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
       setStatus("Озвучка не создана");
