@@ -48,7 +48,7 @@ test('all project-writing MCP tools use per-project optimistic-concurrency seria
     'studio_delete_motion_clip', 'studio_restore_project_revision',
     'studio_set_character_reference_asset', 'studio_batch_edit_character_timeline',
     'studio_batch_edit_layer_timeline', 'studio_set_character_pose_by_name', 'studio_manage_character_pose_library',
-    'studio_upsert_animation_layer', 'studio_set_secondary_motion',
+    'studio_upsert_animation_layer', 'studio_set_secondary_motion', 'studio_set_rig_constraints',
     'studio_set_bezier_curve', 'studio_solve_character_ik',
   ];
   for (const name of writes) assert.equal(isProjectMutationTool(name), true, name + ' must be serialized');
@@ -166,7 +166,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 88, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 89, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
@@ -266,6 +266,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_upsert_animation_layer'));
   assert.ok(names.includes('studio_set_bezier_curve'));
   assert.ok(names.includes('studio_set_secondary_motion'));
+  assert.ok(names.includes('studio_set_rig_constraints'));
   assert.ok(names.includes('studio_solve_character_ik'));
   assert.ok(names.includes('studio_solve_foot_plant'));
   assert.ok(names.includes('studio_upsert_animation_layer'));
