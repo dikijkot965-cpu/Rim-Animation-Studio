@@ -1,0 +1,358 @@
+import { buildAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from '../../src/core/assetPipeline.mjs';
+
+const SHA256 = /^[0-9a-f]{64}$/;
+const CLIP_PATCH_FIELDS = new Set(['startFrame','durationFrames','sourceStartFrame','trackId','gain','pan','muted','fadeInFrames','fadeOutFrames']);
+const TRACK_PATCH_FIELDS = new Set(['name','gain','pan','muted','solo','gainAutomation','panAutomation','effects']);
+
+const projectArgs = {
+  name: { type: 'string' },
+  sceneId: { type: 'string' },
+  expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+};
+const clipPatch = { type: 'object', additionalProperties: true };
+const tool = (name, description, properties, required) => ({
+  name, description,
+  inputSchema: { type: 'object', properties, required, additionalProperties: false },
+});
+
+export const AUDIO_MCP_TOOLS = [
+  tool('studio_audio_voiceover_status',
+    'Report the real voiceover runtime boundary: four Russian Piper profiles are synthesized locally in the browser; MCP can attach generated WAV and manage its complete timeline but cannot invoke browser inference.',
+    {}, []),
+  tool('studio_audio_read_lipsync',
+    'Read aligned viseme keyframes for one character instance. Each keyframe remains active until the next keyframe; the server renderer evaluates the track per frame.',
+    { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' } }, ['name','sceneId','instanceId']),
+  tool('studio_audio_set_lipsync',
+    'Write an aligned viseme track for one character instance. Supply frame-accurate viseme events derived from speech timing; each event remains active until the next. Empty visemes clears the track. Supports rest, closed, open, wide, round, teeth, fv and tongue mouth shapes.',
+    { ...projectArgs, instanceId: { type: 'string' }, visemes: { type: 'array', maxItems: 1000, items: { type: 'object', properties: { frame: { type: 'integer', minimum: 1, maximum: 10800 }, viseme: { type: 'string', enum: ['rest','closed','open','wide','round','teeth','fv','tongue'] } }, required: ['frame','viseme'], additionalProperties: false } } },
+    ['name','sceneId','expectedSha256','instanceId','visemes']),
+  tool('studio_audio_align_lipsync_from_transcript',
+    'Create an estimated transcript-guided viseme track from PCM16 WAV. Requires supplied Russian transcript. Uses audio activity detection to find speech regions and distributes grapheme-derived visemes over them. Not ASR and not phoneme-level forced alignment; inspect the result.',
+    { ...projectArgs, instanceId:{type:'string'}, transcript:{type:'string',minLength:1,maxLength:1200}, wavBase64:{type:'string',minLength:60,maxLength:2796204}, startFrame:{type:'integer',minimum:1,maximum:10800} },
+    ['name','sceneId','expectedSha256','instanceId','transcript','wavBase64','startFrame']),
+  tool('studio_audio_read_timeline',
+    'Read the complete scene audio timeline: WAV asset metadata, clip trims/fades/gain/pan, mixer routing, automation and per-track FX.',
+    { name: { type: 'string' }, sceneId: { type: 'string' } }, ['name','sceneId']),
+  tool('studio_audio_create_track',
+    'Create one of up to 16 scene mixer buses.',
+    { ...projectArgs, trackName: { type: 'string', minLength: 1, maxLength: 80 }, gain: { type: 'number', minimum: 0, maximum: 2 }, pan: { type: 'number', minimum: -1, maximum: 1 } },
+    ['name','sceneId','expectedSha256','trackName']),
+  tool('studio_audio_update_track',
+    'Update mixer bus gain, pan, mute/solo, automation or bounded FX. Handler allowlists patch fields and the project schema validates every value.',
+    { ...projectArgs, trackId: { type: 'string' }, patch: clipPatch },
+    ['name','sceneId','expectedSha256','trackId','patch']),
+  tool('studio_audio_delete_track',
+    'Delete a mixer bus and detach its clips to the master bus without deleting audio or clip timing.',
+    { ...projectArgs, trackId: { type: 'string' } },
+    ['name','sceneId','expectedSha256','trackId']),
+  tool('studio_audio_create_clip',
+    'Place an existing WAV asset on the scene timeline with source trim, gain, pan, fades and optional mixer routing.',
+    { ...projectArgs, assetId: { type: 'string' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, sourceStartFrame: { type: 'integer', minimum: 1, maximum: 10800 }, trackId: { type: 'string' }, gain: { type: 'number', minimum: 0, maximum: 2 }, pan: { type: 'number', minimum: -1, maximum: 1 }, muted: { type: 'boolean' }, fadeInFrames: { type: 'integer', minimum: 0, maximum: 10800 }, fadeOutFrames: { type: 'integer', minimum: 0, maximum: 10800 } },
+    ['name','sceneId','expectedSha256','assetId','startFrame','durationFrames']),
+  tool('studio_audio_update_clip',
+    'Move, trim, route or adjust one audio clip. Handler allowlists patch fields and the project schema validates bounds.',
+    { ...projectArgs, clipId: { type: 'string' }, patch: clipPatch },
+    ['name','sceneId','expectedSha256','clipId','patch']),
+  tool('studio_audio_delete_clip',
+    'Remove one audio timeline clip while preserving its reusable project WAV asset.',
+    { ...projectArgs, clipId: { type: 'string' } },
+    ['name','sceneId','expectedSha256','clipId']),
+  tool('studio_audio_batch_update_clips',
+    'Apply up to 128 clip patches atomically in one project revision; duplicate IDs are rejected.',
+    { ...projectArgs, updates: { type: 'array', minItems: 1, maxItems: 128, items: { type: 'object', properties: { clipId: { type: 'string' }, patch: clipPatch }, required: ['clipId','patch'], additionalProperties: false } } },
+    ['name','sceneId','expectedSha256','updates']),
+  tool('studio_audio_attach_voiceover',
+    'Atomically import an already-generated PCM16 WAV from Studio Piper or an external voice provider and place it on the timeline. MCP does not run browser TTS inference.',
+    { ...projectArgs, assetName: { type: 'string', minLength: 1, maxLength: 120 }, text: { type: 'string', minLength: 1, maxLength: 1200 }, voiceId: { type: 'string', enum: ['ru_RU-ruslan-medium','ru_RU-irina-medium','ru_RU-dmitri-medium','ru_RU-denis-medium'] }, wavBase64: { type: 'string', minLength: 60, maxLength: 2796204 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, trackId: { type: 'string' }, gain: { type: 'number', minimum: 0, maximum: 2 } },
+    ['name','sceneId','expectedSha256','assetName','text','wavBase64','startFrame']),
+];
+
+function wavDurationFrames(dataBase64, fps) {
+  let binary;
+  try { binary = atob(dataBase64); } catch { throw new Error('Voiceover payload must be canonical base64 WAV data'); }
+  if (binary.length < 44 || binary.length > 2 * 1024 * 1024) throw new Error('Voiceover WAV must be between 44 bytes and 2 MiB');
+  const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+  const view = new DataView(bytes.buffer);
+  if (view.getUint32(0, false) !== 0x52494646 || view.getUint32(8, false) !== 0x57415645) throw new Error('Voiceover must be a RIFF/WAVE file');
+  const riffEnd = view.getUint32(4, true) + 8;
+  if (riffEnd !== bytes.length) throw new Error('WAV RIFF length does not match the payload');
+  let format, channels, sampleRate, bits, blockAlign, dataBytes;
+  for (let offset = 12; offset + 8 <= riffEnd;) {
+    const id = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+    const size = view.getUint32(offset + 4, true), body = offset + 8;
+    if (body + size > riffEnd) throw new Error('WAV contains an invalid RIFF chunk length');
+    if (id === 'fmt ') {
+      if (size < 16) throw new Error('WAV format chunk is incomplete');
+      format = view.getUint16(body, true); channels = view.getUint16(body + 2, true);
+      sampleRate = view.getUint32(body + 4, true); blockAlign = view.getUint16(body + 12, true); bits = view.getUint16(body + 14, true);
+    } else if (id === 'data') dataBytes = size;
+    offset = body + size + (size % 2);
+  }
+  if (format !== 1 || ![1, 2].includes(channels) || sampleRate < 8000 || sampleRate > 96000 || bits !== 16 || blockAlign !== channels * 2 || !Number.isInteger(dataBytes) || dataBytes % blockAlign !== 0) {
+    throw new Error('Voiceover WAV must be PCM16 mono or stereo at 8–96 kHz');
+  }
+  return Math.max(1, Math.ceil(dataBytes / (sampleRate * blockAlign) * fps));
+}
+
+
+function decodeWavPcm16(b64){
+ let s;try{s=atob(b64)}catch{throw new Error('Invalid WAV base64')}
+ if(s.length<44||s.length>2097152)throw new Error('WAV must be 44 bytes–2 MiB');
+ const b=Uint8Array.from(s,c=>c.charCodeAt(0)),v=new DataView(b.buffer);
+ if(v.getUint32(0,false)!==0x52494646||v.getUint32(8,false)!==0x57415645||v.getUint32(4,true)+8!==b.length)throw new Error('Invalid RIFF/WAVE');
+ let fmt=0,ch=0,rate=0,bits=0,align=0,off=-1,size=0;
+ for(let p=12;p+8<=b.length;){const id=String.fromCharCode(...b.subarray(p,p+4)),n=v.getUint32(p+4,true),q=p+8;if(q+n>b.length)throw new Error('Invalid WAV chunk');if(id==='fmt '&&n>=16){fmt=v.getUint16(q,true);ch=v.getUint16(q+2,true);rate=v.getUint32(q+4,true);align=v.getUint16(q+12,true);bits=v.getUint16(q+14,true)}if(id==='data'){off=q;size=n}p=q+n+(n%2)}
+ if(fmt!==1||bits!==16||![1,2].includes(ch)||rate<8000||rate>96000||align!==ch*2||off<0||size%align)throw new Error('Expected PCM16 mono/stereo WAV, 8–96 kHz');
+ return {v,off,size,ch,rate,duration:size/(rate*align)};
+}
+function getSpeechRegions(w){
+ const win=Math.max(80,Math.floor(w.rate*.02)),count=Math.ceil(w.size/(w.ch*2*win)),vals=[];let peak=0;
+ for(let k=0;k<count;k++){let sum=0,n=0;for(let i=k*win;i<Math.min((k+1)*win,w.size/(w.ch*2));i++)for(let c=0;c<w.ch;c++){const x=w.v.getInt16(w.off+(i*w.ch+c)*2,true)/32768;sum+=x*x;n++}const rms=Math.sqrt(sum/Math.max(1,n));vals.push(rms);peak=Math.max(peak,rms)}
+ const th=Math.max(.008,peak*.16),regions=[];let st=-1;
+ for(let i=0;i<vals.length;i++){if(vals[i]>=th&&st<0)st=i;if((vals[i]<th||i===vals.length-1)&&st>=0){const en=i; if(en-st>=3){const a=st*win/w.rate,z=Math.min(w.duration,en*win/w.rate);const last=regions.at(-1);if(last&&a-last[1]<.12)last[1]=z;else regions.push([a,z])}st=-1}}
+ return {regions,peak};
+}
+function russianVisemes(transcript){
+ const words=transcript.toLocaleLowerCase('ru-RU').replace(/[^а-яё\s-]/g,' ').trim().split(/[\s-]+/).filter(Boolean);
+ if(!words.length)throw new Error('Transcript has no Russian words');
+ const map={а:'open',я:'open',о:'round',ё:'round',у:'round',ю:'round',э:'wide',е:'wide',ы:'wide',и:'wide',м:'closed',б:'closed',п:'closed',ф:'fv',в:'fv',т:'teeth',д:'teeth',с:'teeth',з:'teeth',ц:'teeth',ш:'round',щ:'round',ж:'round',ч:'round',н:'teeth',л:'wide',р:'open',к:'open',г:'open',х:'open',й:'wide'};
+ return words.map(word=>({word,weight:Math.max(1,[...word].length),v:[...word].map(c=>map[c]).filter(Boolean)}));
+}
+function estimateVisemes(words,regions,duration,fps,start){
+ const all=regions.length?regions:[[0,duration]],total=words.reduce((n,w)=>n+w.weight,0),events=[{frame:start,viseme:'rest'}];let wi=0;
+ for(const [a,z] of all){if(wi>=words.length)break;const remain=words.slice(wi),weight=remain.reduce((n,w)=>n+w.weight,0);let cursor=a;
+  for(let k=wi;k<words.length;k++){const w=words[k],wd=(z-a)*w.weight/weight,vs=w.v.length?w.v:['rest'],step=wd/vs.length;vs.forEach((v,j)=>events.push({frame:start+Math.round((cursor+j*step)*fps),viseme:v}));cursor+=wd;wi=k+1}
+ }
+ const out=[];for(const e of events.sort((a,b)=>a.frame-b.frame)){const p=out.at(-1);if(p&&p.frame===e.frame)out[out.length-1]=e;else if(!p||p.viseme!==e.viseme)out.push(e)}return out;
+}
+
+function requireScene(project, sceneId) {
+  const scene = project.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  return scene;
+}
+
+export async function dispatchAudioTool(client, userId, name, args, { currentProject, mutateProject }) {
+  if (name === 'studio_audio_voiceover_status') {
+    return {
+      synthesis: 'browser-local', engine: 'Piper VITS + ONNX Runtime Web',
+      voice: 'ru_RU-ruslan-medium', language: 'ru-RU',
+      voices: [{ id: 'ru_RU-ruslan-medium', label: 'Руслан' }, { id: 'ru_RU-irina-medium', label: 'Ирина' }, { id: 'ru_RU-dmitri-medium', label: 'Дмитрий' }, { id: 'ru_RU-denis-medium', label: 'Денис' }],
+      firstUseRequiresNetwork: true, cachedUseOffline: true,
+      maxTextCharacters: 1200, maxEmbeddedWavBytes: 2 * 1024 * 1024,
+      mcpCanSynthesize: false, mcpCanImportGeneratedWav: true, lipSyncAuthoring: true, lipSyncMode: 'transcript-guided-energy-assisted-estimate', automaticForcedAlignment: false, automaticPhonemeRecognition: false, transcriptGuidedAlignment: true,
+      serverMp4AudioMix: { available: true, inputMimeType: 'audio/wav', maxDurationSeconds: 300, controls: ['clip-gain','track-gain','pan','mute','solo','gain-automation','pan-automation','fade-in','fade-out'], advancedTrackEffects: 'browser-only' },
+      note: 'TTS inference remains local to the Studio browser; MCP can attach generated WAV, manage the audio mixer and author frame-aligned viseme tracks. Transcript-guided energy-assisted viseme estimation is available through studio_audio_align_lipsync_from_transcript; automatic speech recognition and phoneme-level forced alignment are not included.',
+    };
+  }
+  if (name === 'studio_audio_read_lipsync') {
+    const current = await currentProject(client, userId, args.name);
+    if (!current) throw new Error('Project not found');
+    const scene = requireScene(current.project, args.sceneId);
+    const instance = scene.characters.find(item => item.id === args.instanceId);
+    if (!instance) throw new Error('Character instance not found');
+    const keyframes = [...(instance.mouthKeyframes ?? [])].sort((a, b) => a.frame - b.frame);
+    return {
+      projectName: args.name, projectSha256: current.revision.sha256,
+      sceneId: scene.id, instanceId: instance.id, sceneDurationFrames: scene.durationFrames,
+      fps: current.project.settings.fps,
+      visemeKeyframes: keyframes, keyframeCount: keyframes.length,
+      semantics: 'Each viseme is active from its frame through the frame before the next keyframe.',
+      automaticAlignment: false,
+    };
+  }
+  if (name === 'studio_audio_set_lipsync') {
+    return await mutateProject(client, userId, args, project => {
+      const scene = requireScene(project, args.sceneId);
+      const instance = scene.characters.find(item => item.id === args.instanceId);
+      if (!instance) throw new Error('Character instance not found');
+      const character = project.characters.find(item => item.id === instance.characterId);
+      if (!character?.skeleton?.bones?.some(bone => bone.id === 'head')) throw new Error('Lip-sync requires a Character DNA skeleton with a head bone');
+      const frames = new Set();
+      for (const event of args.visemes) {
+        if (!Number.isInteger(event.frame) || event.frame < 1 || event.frame > scene.durationFrames) throw new Error('Lip-sync keyframe is outside the scene duration');
+        if (frames.has(event.frame)) throw new Error('Lip-sync keyframes must use unique frame positions');
+        frames.add(event.frame);
+      }
+      instance.mouthKeyframes = args.visemes
+        .map(event => ({ id: crypto.randomUUID(), frame: event.frame, viseme: event.viseme }))
+        .sort((a, b) => a.frame - b.frame);
+      return {
+        sceneId: scene.id, instanceId: instance.id,
+        visemeKeyframes: instance.mouthKeyframes,
+        keyframeCount: instance.mouthKeyframes.length,
+        cleared: instance.mouthKeyframes.length === 0,
+      };
+    });
+  }
+  if(name==='studio_audio_align_lipsync_from_transcript'){
+    const current=await currentProject(client,userId,args.name);if(!current)throw new Error('Project not found');
+    const scene=requireScene(current.project,args.sceneId),instance=scene.characters.find(x=>x.id===args.instanceId);
+    if(!instance)throw new Error('Character instance not found');
+    const character=current.project.characters.find(x=>x.id===instance.characterId);
+    if(!character?.skeleton?.bones?.some(x=>x.id==='head'))throw new Error('Lip-sync requires a Character DNA head bone');
+    const wav=decodeWavPcm16(args.wavBase64),fps=current.project.settings.fps,frames=Math.ceil(wav.duration*fps);
+    if(args.startFrame+frames-1>scene.durationFrames)throw new Error('Voiceover exceeds scene duration');
+    const words=russianVisemes(args.transcript),speech=getSpeechRegions(wav);
+    if(!speech.regions.length)throw new Error('No speech-like audio activity detected');
+    const events=estimateVisemes(words,speech.regions,wav.duration,fps,args.startFrame);
+    if(events.length>1000)throw new Error('Estimated lip-sync exceeds 1,000 keyframes');
+    return await mutateProject(client,userId,args,project=>{
+      const target=requireScene(project,args.sceneId).characters.find(x=>x.id===args.instanceId);if(!target)throw new Error('Character instance not found');
+      target.mouthKeyframes=events.map(e=>({id:crypto.randomUUID(),frame:e.frame,viseme:e.viseme}));
+      return {instanceId:target.id,visemeKeyframes:target.mouthKeyframes,keyframeCount:events.length,
+        alignment:{method:'transcript-guided-energy-assisted-estimate',estimated:true,phonemeRecognition:false,
+          transcriptWords:words.length,speechRegionsSeconds:speech.regions,peakRms:speech.peak,
+          confidence:'low-to-medium; manual frame-readback review required',audioDurationSeconds:wav.duration,fps}};
+    });
+  }
+  if (name === 'studio_audio_read_timeline') {
+    const current = await currentProject(client, userId, args.name);
+    if (!current) throw new Error('Project not found');
+    const scene = requireScene(current.project, args.sceneId);
+    const assets = new Map((current.project.assets ?? []).map(asset => [asset.id, asset]));
+    const clips = (scene.audioClips ?? []).map(clip => {
+      const asset = assets.get(clip.assetId);
+      return {
+        ...clip,
+        startSeconds: (clip.startFrame - 1) / current.project.settings.fps,
+        durationSeconds: clip.durationFrames / current.project.settings.fps,
+        asset: asset ? publicAssetMetadata(asset) : null,
+      };
+    }).sort((a, b) => a.startFrame - b.startFrame || a.id.localeCompare(b.id));
+    return {
+      projectName: args.name, projectSha256: current.revision.sha256,
+      sceneId: scene.id, sceneName: scene.name, fps: current.project.settings.fps,
+      durationFrames: scene.durationFrames, durationSeconds: scene.durationFrames / current.project.settings.fps,
+      tracks: scene.audioTracks ?? [], clips, clipCount: clips.length,
+      trackCount: (scene.audioTracks ?? []).length,
+      voiceoverRuntime: { engine: 'Piper VITS + ONNX Runtime Web', voice: 'ru_RU-ruslan-medium', inferenceLocation: 'browser-local', mcpSynthesisAvailable: false },
+    };
+  }
+  if (name === 'studio_audio_create_track') {
+    return await mutateProject(client, userId, args, project => {
+      const scene = requireScene(project, args.sceneId);
+      scene.audioTracks ??= [];
+      if (scene.audioTracks.length >= 16) throw new Error('Scene audio mixer is limited to 16 tracks');
+      const track = { id: crypto.randomUUID(), name: args.trackName, gain: args.gain ?? 1, pan: args.pan ?? 0, muted: false, solo: false };
+      scene.audioTracks.push(track);
+      return { sceneId: scene.id, track };
+    });
+  }
+  if (name === 'studio_audio_update_track') {
+    return await mutateProject(client, userId, args, project => {
+      const scene = requireScene(project, args.sceneId);
+      const track = (scene.audioTracks ?? []).find(item => item.id === args.trackId);
+      if (!track) throw new Error('Audio track not found');
+      if (!args.patch || !Object.keys(args.patch).length || Object.keys(args.patch).some(key => !TRACK_PATCH_FIELDS.has(key))) throw new Error('Audio track patch contains unsupported fields');
+      Object.assign(track, args.patch);
+      return { sceneId: scene.id, track };
+    });
+  }
+  if (name === 'studio_audio_delete_track') {
+    return await mutateProject(client, userId, args, project => {
+      const scene = requireScene(project, args.sceneId);
+      const track = (scene.audioTracks ?? []).find(item => item.id === args.trackId);
+      if (!track) throw new Error('Audio track not found');
+      const detachedClipIds = (scene.audioClips ?? []).filter(clip => clip.trackId === track.id).map(clip => clip.id);
+      scene.audioClips = (scene.audioClips ?? []).map(clip => clip.trackId === track.id ? (({ trackId, ...rest }) => rest)(clip) : clip);
+      scene.audioTracks = scene.audioTracks.filter(item => item.id !== track.id);
+      return { sceneId: scene.id, deletedTrackId: track.id, detachedClipIds };
+    });
+  }
+  if (name === 'studio_audio_create_clip') {
+    return await mutateProject(client, userId, args, project => {
+      const scene = requireScene(project, args.sceneId);
+      const asset = (project.assets ?? []).find(item => item.id === args.assetId);
+      if (!asset || asset.category !== 'audio' || asset.mimeType !== 'audio/wav') throw new Error('Audio clips require an existing audio/wav project asset');
+      if (args.trackId && !(scene.audioTracks ?? []).some(track => track.id === args.trackId)) throw new Error('Target audio track not found');
+      scene.assetIds ??= [];
+      if (!scene.assetIds.includes(asset.id)) {
+        if (scene.assetIds.length >= 100) throw new Error('Scene asset reference limit reached');
+        scene.assetIds.push(asset.id);
+      }
+      scene.audioClips ??= [];
+      if (scene.audioClips.length >= 128) throw new Error('Scene audio timeline is limited to 128 clips');
+      const clip = {
+        id: crypto.randomUUID(), assetId: asset.id, startFrame: args.startFrame,
+        durationFrames: args.durationFrames, gain: args.gain ?? 1,
+        ...(args.sourceStartFrame !== undefined ? { sourceStartFrame: args.sourceStartFrame } : {}),
+        ...(args.trackId ? { trackId: args.trackId } : {}),
+        ...(args.pan !== undefined ? { pan: args.pan } : {}),
+        ...(args.muted !== undefined ? { muted: args.muted } : {}),
+        ...(args.fadeInFrames !== undefined ? { fadeInFrames: args.fadeInFrames } : {}),
+        ...(args.fadeOutFrames !== undefined ? { fadeOutFrames: args.fadeOutFrames } : {}),
+      };
+      scene.audioClips.push(clip);
+      return { sceneId: scene.id, clip };
+    });
+  }
+  if (name === 'studio_audio_update_clip') {
+    return await mutateProject(client, userId, args, project => {
+      const scene = requireScene(project, args.sceneId);
+      const clip = (scene.audioClips ?? []).find(item => item.id === args.clipId);
+      if (!clip) throw new Error('Audio clip not found');
+      if (!args.patch || !Object.keys(args.patch).length || Object.keys(args.patch).some(key => !CLIP_PATCH_FIELDS.has(key))) throw new Error('Audio clip patch contains unsupported fields');
+      Object.assign(clip, args.patch);
+      return { sceneId: scene.id, clip };
+    });
+  }
+  if (name === 'studio_audio_delete_clip') {
+    return await mutateProject(client, userId, args, project => {
+      const scene = requireScene(project, args.sceneId);
+      if (!(scene.audioClips ?? []).some(item => item.id === args.clipId)) throw new Error('Audio clip not found');
+      scene.audioClips = scene.audioClips.filter(item => item.id !== args.clipId);
+      return { sceneId: scene.id, deletedClipId: args.clipId };
+    });
+  }
+  if (name === 'studio_audio_batch_update_clips') {
+    return await mutateProject(client, userId, args, project => {
+      const scene = requireScene(project, args.sceneId);
+      const ids = args.updates.map(item => item.clipId);
+      if (new Set(ids).size !== ids.length) throw new Error('Batch contains duplicate audio clip IDs');
+      const clips = new Map((scene.audioClips ?? []).map(clip => [clip.id, clip]));
+      for (const update of args.updates) {
+        const clip = clips.get(update.clipId);
+        if (!clip) throw new Error('Audio clip not found: ' + update.clipId);
+        if (!update.patch || !Object.keys(update.patch).length || Object.keys(update.patch).some(key => !CLIP_PATCH_FIELDS.has(key))) throw new Error('Audio clip batch patch contains unsupported fields');
+        Object.assign(clip, update.patch);
+      }
+      return { sceneId: scene.id, updatedClips: (scene.audioClips ?? []).filter(clip => ids.includes(clip.id)) };
+    });
+  }
+  if (name === 'studio_audio_attach_voiceover') {
+    return await mutateProject(client, userId, args, project => {
+      const scene = requireScene(project, args.sceneId);
+      const voiceId = args.voiceId ?? null;
+      const asset = buildAssetRecord({
+        name: args.assetName, category: 'audio', mimeType: 'audio/wav',
+        dataBase64: args.wavBase64,
+        description: (voiceId ?? 'external voice') + ': ' + args.text,
+        tags: ['voiceover', ...(voiceId ? ['piper','ru-RU',voiceId] : ['external'])],
+      }, crypto.randomUUID());
+      const durationFrames = args.durationFrames ?? wavDurationFrames(args.wavBase64, project.settings.fps);
+      const existing = (project.assets ?? []).find(item => item.sha256 === asset.sha256 && item.category === 'audio' && item.mimeType === 'audio/wav');
+      const selectedAsset = existing ?? asset;
+      if (!existing) {
+        if ((project.assets ?? []).length >= MAX_PROJECT_ASSETS) throw new Error('Project asset count exceeds the 100-asset limit');
+        project.assets ??= [];
+        project.assets.push(asset);
+      }
+      scene.assetIds ??= [];
+      if (!scene.assetIds.includes(selectedAsset.id)) {
+        if (scene.assetIds.length >= 100) throw new Error('Scene asset reference limit reached');
+        scene.assetIds.push(selectedAsset.id);
+      }
+      scene.audioClips ??= [];
+      if (scene.audioClips.length >= 128) throw new Error('Scene audio timeline is limited to 128 clips');
+      if (args.trackId && !(scene.audioTracks ?? []).some(track => track.id === args.trackId)) throw new Error('Target audio track not found');
+      const clip = {
+        id: crypto.randomUUID(), assetId: selectedAsset.id, startFrame: args.startFrame,
+        durationFrames, gain: args.gain ?? 1, ...(args.trackId ? { trackId: args.trackId } : {}),
+      };
+      scene.audioClips.push(clip);
+      return { sceneId: scene.id, asset: publicAssetMetadata(selectedAsset), clip, reusedExistingAsset: Boolean(existing), text: args.text, voiceId };
+    });
+  }
+  throw new Error('Unknown audio tool: ' + name);
+}
