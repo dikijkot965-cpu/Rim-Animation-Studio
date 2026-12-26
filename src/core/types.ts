@@ -57,8 +57,12 @@ export type Layer = { id: string; name: string; visible: boolean; locked: boolea
 export type Keyframe = { id: string; frame: number; x: number; y: number; rotation: number; scaleX: number; scaleY: number; easing?: KeyframeEasing };
 export type AnimationLayer = { id:string; name:string; mode:'override'|'additive'; weight:number; enabled:boolean; transformKeyframes:Keyframe[]; poseKeyframes:SkeletonPoseKeyframe[] };
 export type SecondaryMotionSetting = { type:'breathing'|'idle'|'overlap'; amplitude:number; frequency:number; phase?:number; boneIds?:string[] };
+export type RigConstraint =
+  | { id:string; type:'aim'|'look-at'; boneId:string; target:{x:number;y:number}; targetSpace?:'scene'|'character'; offsetDegrees?:number; weight?:number; enabled?:boolean; startFrame?:number; endFrame?:number }
+  | { id:string; type:'pin'; rootBoneId:string; childBoneId:string; target:{x:number;y:number}; targetSpace?:'scene'|'character'; bendDirection?:1|-1; weight?:number; enabled?:boolean; startFrame?:number; endFrame?:number }
+  | { id:string; type:'parent'; boneId:string; targetBoneId:string; offsetDegrees?:number; weight?:number; enabled?:boolean; startFrame?:number; endFrame?:number };
 export type MouthKeyframe = { id: string; frame: number; viseme: 'rest'|'closed'|'open'|'wide'|'round'|'teeth'|'fv'|'tongue' };
-export type SceneCharacter = { id: string; characterId: string; name: string; keyframes: Keyframe[]; poseKeyframes?: SkeletonPoseKeyframe[]; animationLayers?:AnimationLayer[]; secondaryMotion?:SecondaryMotionSetting[]; mouthKeyframes?:MouthKeyframe[]; /** Optional compositor depth; lower values render behind higher values. */ zIndex?: number };
+export type SceneCharacter = { id: string; characterId: string; name: string; keyframes: Keyframe[]; poseKeyframes?: SkeletonPoseKeyframe[]; animationLayers?:AnimationLayer[]; secondaryMotion?:SecondaryMotionSetting[]; constraints?:RigConstraint[]; mouthKeyframes?:MouthKeyframe[]; /** Optional compositor depth; lower values render behind higher values. */ zIndex?: number };
 export type CameraKeyframe = { id: string; frame: number; x: number; y: number; zoom: number; rotation: number; easing?: KeyframeEasing };
 export type CameraSettings = { x: number; y: number; zoom: number; rotation: number; keyframes?: CameraKeyframe[] };
 export type AudioAutomationPoint = { frame: number; value: number };

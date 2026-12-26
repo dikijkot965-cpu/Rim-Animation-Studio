@@ -12,6 +12,7 @@ try {
     join(root, 'src/animation/meshAuthoring.ts'), join(root, 'src/animation/timeline.ts'), join(root, 'src/animation/videoExport.ts'), join(root, 'src/animation/sceneEvaluator.ts'), join(root, 'src/animation/camera.ts'), join(root, 'src/core/history.ts'), join(root, 'src/core/projectMutations.ts'), '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck'], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   copyFileSync(join(root, 'src/core/projectSchema.mjs'), join(out, 'core/projectSchema.mjs'));
+  copyFileSync(join(root, 'src/animation/constraints.mjs'), join(out, 'animation/constraints.mjs'));
   const audioOut = join(out, 'audio');
   mkdirSync(audioOut, { recursive: true });
   for (const moduleName of ['audioAutomation.mjs', 'audioRouting.mjs', 'audioEffects.mjs']) {
@@ -33,6 +34,8 @@ try {
     assert.ok(rendered.png.length > 100, 'starter render must produce a PNG');
   }
 
+  copyFileSync(join(root, 'src/animation/constraints.mjs'), join(out, 'animation/constraints.mjs'));
+  assert.ok(readFileSync(join(out, 'animation/constraints.mjs'), 'utf8').includes('evaluateRigConstraints'), 'compiled core harness must stage the rig constraint module beside sceneEvaluator.js');
   const { sortCompositorItems, evaluateSceneFrame, isDrawingObjectVisibleAtFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { defaultCamera, resolveCamera, screenToWorldPoint, evaluateCamera } = await import(`file://${join(out, 'animation/camera.js')}`);
   const cameraDefault = defaultCamera(1920, 1080);

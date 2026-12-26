@@ -245,11 +245,24 @@ const mouthKeyframeSchema = z.object({
   frame: z.number().int().positive(),
   viseme: z.enum(['rest','closed','open','wide','round','teeth','fv','tongue']),
 }).strict();
+const rigConstraintSchema=z.object({
+  id:z.string().min(1).max(128),type:z.enum(['aim','look-at','pin','parent']),
+  boneId:z.string().min(1).max(128).optional(),rootBoneId:z.string().min(1).max(128).optional(),childBoneId:z.string().min(1).max(128).optional(),targetBoneId:z.string().min(1).max(128).optional(),
+  target:z.object({x:z.number().finite().min(-100000).max(100000),y:z.number().finite().min(-100000).max(100000)}).strict().optional(),
+  targetSpace:z.enum(['scene','character']).optional(),offsetDegrees:z.number().finite().min(-360).max(360).optional(),bendDirection:z.union([z.literal(-1),z.literal(1)]).optional(),
+  weight:z.number().finite().min(0).max(1).optional(),enabled:z.boolean().optional(),startFrame:z.number().int().min(1).max(10800).optional(),endFrame:z.number().int().min(1).max(10800).optional()
+}).strict().superRefine((c,ctx)=>{
+ if(c.startFrame!==undefined&&c.endFrame!==undefined&&c.startFrame>c.endFrame)ctx.addIssue({code:z.ZodIssueCode.custom,path:['endFrame'],message:'Constraint startFrame must not exceed endFrame'});
+ if(c.type==='pin'&&(!c.rootBoneId||!c.childBoneId||!c.target))ctx.addIssue({code:z.ZodIssueCode.custom,path:[],message:'Pin constraint requires rootBoneId, childBoneId and target'});
+ if((c.type==='aim'||c.type==='look-at')&&(!c.boneId||!c.target))ctx.addIssue({code:z.ZodIssueCode.custom,path:[],message:'Aim/look-at constraint requires boneId and target'});
+ if(c.type==='parent'&&(!c.boneId||!c.targetBoneId))ctx.addIssue({code:z.ZodIssueCode.custom,path:[],message:'Parent constraint requires boneId and targetBoneId'});
+});
 const sceneCharacterSchema=z.object({
   id:z.string().min(1), characterId:z.string().min(1), name:z.string(),
   keyframes:characterKeyframesSchema, poseKeyframes:poseKeyframesSchema.optional(),
   animationLayers:z.array(animationLayerSchema).max(32).optional(),
   secondaryMotion:z.array(secondaryMotionSchema).max(16).optional(),
+  constraints:z.array(rigConstraintSchema).max(128).optional(),
   mouthKeyframes:z.array(mouthKeyframeSchema).max(1000).optional(),
   zIndex:z.number().int().min(-100_000).max(100_000).optional()
 }).superRefine((instance,ctx)=>{
@@ -257,6 +270,11 @@ const sceneCharacterSchema=z.object({
   for(const [i,layer] of (instance.animationLayers??[]).entries()){
     if(ids.has(layer.id))ctx.addIssue({code:z.ZodIssueCode.custom,path:['animationLayers',i,'id'],message:'Animation layer IDs must be unique'});
     ids.add(layer.id);
+  }
+  const constraintIds=new Set();
+  for(const [i,constraint] of (instance.constraints??[]).entries()){
+    if(constraintIds.has(constraint.id))ctx.addIssue({code:z.ZodIssueCode.custom,path:['constraints',i,'id'],message:'Rig constraint IDs must be unique'});
+    constraintIds.add(constraint.id);
   }
   const mouthFrames=new Set(), mouthIds=new Set();
   for(const [i,key] of (instance.mouthKeyframes??[]).entries()){

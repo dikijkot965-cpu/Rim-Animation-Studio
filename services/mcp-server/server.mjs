@@ -11,6 +11,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createInterface } from 'node:readline';
 import { renderSceneFramePng, evaluateCameraSettings } from './headlessRenderer.mjs';
 import { projectSchema } from '../../src/core/projectSchema.mjs';
+import { evaluateRigConstraints, validateRigConstraints } from '../../src/animation/constraints.mjs';
 import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from '../../src/core/rasterCel.mjs';
 import { saveMotionClip, applyMotionClipToProject, deleteMotionClip, animateTransformOnProject, animatePoseClipOnProject, animatePathOnProject, generateCharacterCycleOnProject, cameraShotOnProject, cameraMoveOnProject, cameraFollowOnProject } from '../../src/animation/motionLibrary.mjs';
 import { DurableTaskStore, TASK_STAGES } from './taskOrchestrator.mjs';
@@ -22,6 +23,7 @@ import { getMcpRegistryVersion } from '../../src/core/mcpRegistryVersion.mjs';
 import { diffSceneFrames } from '../../src/animation/sceneDiff.mjs';
 import { buildRigReadback } from './rigReadback.mjs';
 import { manageCharacterPoseLibrary, readCharacterPoseLibrary } from '../../src/animation/poseLibrary.mjs';
+import { AUDIO_MCP_TOOLS, dispatchAudioTool } from './audioTools.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
 const SERVER_VERSION = '0.2.0';
@@ -144,6 +146,10 @@ function capabilityFlags(registry) {
     characterRigReadback: has('studio_read_character_rig'),
     characterPoseLibrary: has('studio_read_character_pose_library', 'studio_manage_character_pose_library'),
     namedBonePoseAuthoring: has('studio_set_character_pose_by_name'),
+    mouthKeyframeAuthoring: has('studio_set_character_mouth_keyframes'),
+    audioTimelineManagement: has('studio_audio_read_timeline','studio_audio_create_track','studio_audio_create_clip','studio_audio_batch_update_clips'),
+    lipSyncAuthoring: has('studio_audio_read_lipsync','studio_audio_set_lipsync'),
+    transcriptGuidedLipSync: has('studio_audio_align_lipsync_from_transcript'),
     characterTimelineReadback: has('studio_read_character_timeline'),
     layerTimelineReadback: has('studio_read_layer_timeline'),
     layerTimelineBatchEditing: has('studio_batch_edit_layer_timeline'),
@@ -162,6 +168,7 @@ function capabilityFlags(registry) {
     animationLayers: has('studio_upsert_animation_layer'),
     bezierCurves: has('studio_set_bezier_curve'),
     secondaryMotion: has('studio_set_secondary_motion'),
+    rigConstraints: has('studio_set_rig_constraints'),
     ikPoseAuthoring: has('studio_solve_character_ik'),
     footPlant: has('studio_solve_foot_plant'),
   };
@@ -215,7 +222,11 @@ function evaluateCharacterPoseAtFrame(character, instance, requestedFrame, durat
   for(const layer of instance.animationLayers??[]){if(!layer.enabled||layer.weight===0||!layer.poseKeyframes?.length)continue;const p=sample(layer.poseKeyframes,base),w=layer.weight;for(const id of new Set((layer.poseKeyframes??[]).flatMap(key=>Object.keys(key.pose??{})))){const v=p[id]??base[id]??byId.get(id)?.rotation??0;const current=pose[id]??base[id]??0,delta=((v-current+540)%360)-180;pose[id]=layer.mode==='additive'?current+v*w:current+delta*w;}}
   for(const setting of instance.secondaryMotion??[]){if(!Number.isFinite(setting.amplitude)||setting.amplitude<0||setting.amplitude>20||!Number.isFinite(setting.frequency)||setting.frequency<=0||setting.frequency>8)throw new Error('Invalid secondary motion setting');for(const id of setting.boneIds?.length?setting.boneIds:rig.bones.map(b=>b.id)){const bone=byId.get(id);if(!bone)throw new Error('Secondary motion references unknown bone: '+id);let depth=0,parent=bone;while(parent.parentId){parent=byId.get(parent.parentId);if(!parent)break;depth++;}const gain=setting.type==='breathing'?(id.includes('torso')||id.includes('chest')?1:id.includes('head')?.25:.12):setting.type==='idle'?.45:1/(1+depth*.35),lag=setting.type==='overlap'?depth*.22:0;pose[id]=(pose[id]??bone.rotation)+Math.sin(((requestedFrame-1)/fps)*Math.PI*2*setting.frequency+(setting.phase??0)-lag)*setting.amplitude*gain;}}
   for(const bone of rig.bones)pose[bone.id]=Math.max(bone.minRotation,Math.min(bone.maxRotation,pose[bone.id]??bone.rotation));
-  return {frame:requestedFrame,poseByBoneId:pose};
+  const orderedTransforms=[...(instance.keyframes??[])].sort((a,b)=>a.frame-b.frame),fallback={x:0,y:0,rotation:0,scaleX:1,scaleY:1};
+  let instanceTransform={...fallback};
+  if(orderedTransforms.length){const first=orderedTransforms[0],last=orderedTransforms.at(-1);if(requestedFrame<=first.frame)instanceTransform={...fallback,...first};else if(requestedFrame>=last.frame)instanceTransform={...fallback,...last};else{const rightIndex=orderedTransforms.findIndex(key=>key.frame>=requestedFrame),left=orderedTransforms[rightIndex-1],right=orderedTransforms[rightIndex],t=ease((requestedFrame-left.frame)/(right.frame-left.frame),left.easing);instanceTransform=Object.fromEntries(['x','y','rotation','scaleX','scaleY'].map(field=>{const a=left[field]??fallback[field],b=right[field]??fallback[field],delta=field==='rotation'?((b-a+540)%360)-180:b-a;return[field,a+delta*t];}));}}
+  pose=evaluateRigConstraints(rig,pose,instance.constraints??[],requestedFrame,instanceTransform);
+  return {frame:requestedFrame,poseByBoneId:pose,instanceTransform,constraints:instance.constraints??[]};
 }
 function evaluateDirectorObject(object, requestedFrame) {
   const keys = [...(object.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
@@ -491,6 +502,7 @@ const tools = [
   { name: 'studio_read_layer_timeline', description: 'Read all drawing-object transform keyframes and raster cel frame exposures for one scene layer in chronological order.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' } }, required: ['name','sceneId','layerId'], additionalProperties: false } },
   { name: 'studio_batch_edit_layer_timeline', description: 'Apply a bounded shift, time-scale, copy or delete operation to one drawing-object transform track. Frame ranges are inclusive; collisions require replaceExisting.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, operation: { type: 'string', enum: ['shift','scale','copy','delete'] }, fromFrame: { type: 'integer', minimum: 1, maximum: 10800 }, toFrame: { type: 'integer', minimum: 1, maximum: 10800 }, offsetFrames: { type: 'integer', minimum: -10800, maximum: 10800 }, scaleFactor: { type: 'number', minimum: 0.01, maximum: 100 }, targetFrame: { type: 'integer', minimum: 1, maximum: 10800 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','expectedSha256','operation','fromFrame','toFrame'], additionalProperties: false } },
   { name: 'studio_evaluate_character_pose', description: 'Evaluate the interpolated skeleton pose at an exact one-based frame, returning named and ID-keyed bone rotations.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, frame: { type: 'integer', minimum: 1, maximum: 10800 } }, required: ['name','sceneId','instanceId','frame'], additionalProperties: false } },
+  { name: 'studio_set_character_mouth_keyframes', description: 'Replace the estimated or manually authored viseme timeline for one character instance. Frames are one-based, unique and bounded by the scene duration.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, keyframes: { type: 'array', maxItems: 1000, items: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, viseme: { type: 'string', enum: ['rest','closed','open','wide','round','teeth','fv','tongue'] } }, required: ['id','frame','viseme'], additionalProperties: false } } }, required: ['name','sceneId','instanceId','expectedSha256','keyframes'], additionalProperties: false } },
   { name: 'studio_set_character_pose_by_name', description: 'Create or replace a skeleton pose keyframe using exact bone names. Ambiguous duplicate names are rejected; use the ID-based pose tool for those rigs.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, poseByBoneName: { type: 'object', maxProperties: 256, additionalProperties: { type: 'number' } }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','frame','poseByBoneName'], additionalProperties: false } },
   { name: 'studio_read_character_mesh', description: 'Read one character weighted mesh and compact skeleton bone catalog with revision, lock state and topology counts.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name','characterId'], additionalProperties: false } },
   { name: 'studio_create_character_dna', description: 'Create a new editable Character DNA record at revision 1. Requires the latest project SHA-256, a unique character ID and an initially unlocked record.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, character: { type: 'object' } }, required: ['name','expectedSha256','character'], additionalProperties: false } },
@@ -528,6 +540,7 @@ const tools = [
   { name: 'studio_batch_edit_character_timeline', description: 'Apply a bounded shift, time-scale, copy or delete operation to a character transform track, pose track or both. Frame ranges are inclusive; collisions require replaceExisting.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, track: { type: 'string', enum: ['transform','pose','both'] }, operation: { type: 'string', enum: ['shift','scale','copy','delete'] }, fromFrame: { type: 'integer', minimum: 1, maximum: 10800 }, toFrame: { type: 'integer', minimum: 1, maximum: 10800 }, offsetFrames: { type: 'integer', minimum: -10800, maximum: 10800 }, scaleFactor: { type: 'number', minimum: 0.01, maximum: 100 }, targetFrame: { type: 'integer', minimum: 1, maximum: 10800 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','track','operation','fromFrame','toFrame'], additionalProperties: false } },
   { name:'studio_upsert_animation_layer',description:'Create or replace an ordered Override/Additive animation layer with independent transform and pose tracks on a character instance.',inputSchema:{type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},instanceId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},layer:{type:'object',properties:{id:{type:'string',minLength:1,maxLength:128},name:{type:'string',minLength:1,maxLength:120},mode:{type:'string',enum:['override','additive']},weight:{type:'number',minimum:0,maximum:1},enabled:{type:'boolean'},transformKeyframes:{type:'array',maxItems:1000,items:{type:'object'}},poseKeyframes:{type:'array',maxItems:1000,items:{type:'object'}}},required:['id','name','mode','weight','enabled','transformKeyframes','poseKeyframes'],additionalProperties:false},replaceExisting:{type:'boolean'}},required:['name','sceneId','instanceId','expectedSha256','layer'],additionalProperties:false}},
   { name:'studio_set_secondary_motion',description:'Replace deterministic breathing, idle or overlap secondary-motion settings on a character instance.',inputSchema:{type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},instanceId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},settings:{type:'array',maxItems:16,items:{type:'object',properties:{type:{type:'string',enum:['breathing','idle','overlap']},amplitude:{type:'number',minimum:0,maximum:20},frequency:{type:'number',minimum:0.000001,maximum:8},phase:{type:'number'},boneIds:{type:'array',maxItems:256,items:{type:'string',minLength:1,maxLength:128}}},required:['type','amplitude','frequency'],additionalProperties:false}}},required:['name','sceneId','instanceId','expectedSha256','settings'],additionalProperties:false}},
+  { name:'studio_set_rig_constraints',description:'Replace up to 128 deterministic rig constraints for a character instance. Supports aim/look-at targets, two-bone world-space pins, and parent-bone orientation; constraints are evaluated in frame order after animation layers and secondary motion.',inputSchema:{type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},instanceId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},constraints:{type:'array',maxItems:128,items:{type:'object',properties:{id:{type:'string',minLength:1,maxLength:128},type:{type:'string',enum:['aim','look-at','pin','parent']},boneId:{type:'string'},rootBoneId:{type:'string'},childBoneId:{type:'string'},targetBoneId:{type:'string'},target:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false},targetSpace:{type:'string',enum:['scene','character']},offsetDegrees:{type:'number',minimum:-360,maximum:360},bendDirection:{type:'integer',enum:[-1,1]},weight:{type:'number',minimum:0,maximum:1},enabled:{type:'boolean'},startFrame:{type:'integer',minimum:1,maximum:10800},endFrame:{type:'integer',minimum:1,maximum:10800}},required:['id','type'],additionalProperties:false}}},required:['name','sceneId','instanceId','expectedSha256','constraints'],additionalProperties:false}},
   { name:'studio_set_bezier_curve',description:'Set cubic Bézier easing on a character base or animation-layer transform/pose keyframe.',inputSchema:{type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},instanceId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},track:{type:'string',enum:['transform','pose','layer-transform','layer-pose']},layerId:{type:'string'},keyframeId:{type:'string'},x1:{type:'number',minimum:0,maximum:1},y1:{type:'number',minimum:-10,maximum:10},x2:{type:'number',minimum:0,maximum:1},y2:{type:'number',minimum:-10,maximum:10}},required:['name','sceneId','instanceId','expectedSha256','track','keyframeId','x1','y1','x2','y2'],additionalProperties:false}},
   { name:'studio_solve_character_ik',description:'Solve a two-bone IK chain in character-local rig coordinates at an absolute scene frame and persist the constrained pose keyframe. Returns reachability and endpoint error.',inputSchema:{type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},instanceId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},frame:{type:'integer',minimum:1,maximum:10800},rootBoneId:{type:'string'},childBoneId:{type:'string'},rootPosition:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false},target:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false},bendDirection:{type:'integer',enum:[-1,1]},replaceExisting:{type:'boolean'}},required:['name','sceneId','instanceId','expectedSha256','frame','rootBoneId','childBoneId','rootPosition','target'],additionalProperties:false}},
   { name:'studio_solve_foot_plant',description:'Solve a two-bone leg IK chain in character-local rig coordinates and orient the foot bone horizontally at the supplied planted endpoint. Persists a pose keyframe and returns endpoint error.',inputSchema:{type:'object',properties:{name:{type:'string'},sceneId:{type:'string'},instanceId:{type:'string'},expectedSha256:{type:'string',pattern:'^[0-9a-f]{64}$'},frame:{type:'integer',minimum:1,maximum:10800},rootBoneId:{type:'string'},childBoneId:{type:'string'},footBoneId:{type:'string'},rootPosition:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false},target:{type:'object',properties:{x:{type:'number'},y:{type:'number'}},required:['x','y'],additionalProperties:false},bendDirection:{type:'integer',enum:[-1,1]},replaceExisting:{type:'boolean'}},required:['name','sceneId','instanceId','expectedSha256','frame','rootBoneId','childBoneId','footBoneId','rootPosition','target'],additionalProperties:false}},
@@ -586,6 +599,7 @@ const tools = [
   { name: 'distributed_render_status', description: 'Read the durable status, attempts, progress and result of a distributed render job.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'distributed_render_cancel', description: 'Cancel a queued or running distributed render; the worker lease is invalidated and the worker stops at its next cancellation check.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
 ];
+tools.push(...AUDIO_MCP_TOOLS);
 
 const READ_ONLY_TOOLS = new Set([
   'studio_capabilities',
@@ -600,6 +614,9 @@ const READ_ONLY_TOOLS = new Set([
   'studio_render_scene_svg',
   'studio_list_assets',
   'studio_read_asset',
+  'studio_audio_voiceover_status',
+  'studio_audio_read_lipsync',
+  'studio_audio_read_timeline',
   'studio_read_raster_cel',
   'studio_render_frame_readback',
   'studio_get_frame',
@@ -665,9 +682,25 @@ async function callToolUnlocked(name, args = {}) {
   const definition = tools.find(tool => tool.name === name);
   if (!definition) throw new Error('Unknown tool: ' + name);
   validateToolInput(args, definition.inputSchema);
+  if (name.startsWith('studio_audio_')) {
+    const currentProject = async (_client, _userId, projectName) => {
+      const path = safeProjectPath(projectName);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const bytes = await readFile(path);
+      return { project: validateProject(JSON.parse(bytes.toString('utf8'))), revision: { sha256: digest(bytes) } };
+    };
+    const mutateProject = async (_client, _userId, toolArgs, mutate) => {
+      const { path, bytes, project } = await readProjectForMutation(toolArgs.name, toolArgs.expectedSha256);
+      const result = await mutate(project);
+      const saved = await commitProjectMutation(toolArgs.name, bytes, path, validateProject(project));
+      return { ...saved, ...(result ?? {}) };
+    };
+    return dispatchAudioTool(null, null, name, args, { currentProject, mutateProject });
+  }
   switch (name) {
     case 'studio_capabilities':
-      return { server: 'RIM Studio Local MCP', transport: 'stdio-or-streamable-http', registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION), toolCount: tools.length, tools: tools.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(tools), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','distributed-rendering'] };
+      return { server: 'RIM Studio Local MCP', transport: 'stdio-or-streamable-http', registryVersion: getMcpRegistryVersion(tools, SERVER_VERSION), toolCount: tools.length, tools: tools.map(tool => ({ name: tool.name, description: tool.description })), featureFlags: capabilityFlags(tools), featureDomains: ['projects','assets','characters','character-rig','character-pose','timeline-readback','mesh-and-skinning','layers-and-drawing','frame-exposure','raster-cels','timeline-and-camera','rendering','visual-feedback','pixel-diff','ai-director','quality-control','motion-library','durable-tasks','distributed-rendering','audio-mixer','lip-sync'] };
     case 'studio_list_projects':
       return await projectFiles();
     case 'studio_list_assets': {
@@ -1204,6 +1237,16 @@ async function callToolUnlocked(name, args = {}) {
       const saved = await commitProjectMutation(args.name, bytes, path, validateProject(result.project));
       return { ...saved, ...result.result };
     }
+    case 'studio_set_character_mouth_keyframes': {
+      const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256),scene=project.scenes.find(item=>item.id===args.sceneId);
+      if(!scene)throw new Error('Scene not found');
+      const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Scene character instance not found');
+      if(!Array.isArray(args.keyframes)||args.keyframes.length>1000)throw new Error('Mouth keyframes must be an array of at most 1,000 entries');
+      if(args.keyframes.some(key=>!Number.isInteger(key.frame)||key.frame<1||key.frame>scene.durationFrames))throw new Error('Mouth keyframe frame must be inside the scene duration');
+      instance.mouthKeyframes=[...args.keyframes].sort((a,b)=>a.frame-b.frame);
+      const saved=await commitProjectMutation(args.name,bytes,path,validateProject(project));
+      return {...saved,sceneId:scene.id,instanceId:instance.id,mouthKeyframes:instance.mouthKeyframes,mouthKeyCount:instance.mouthKeyframes.length};
+    }
     case 'studio_set_character_pose_by_name': {
       const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256),scene=project.scenes.find(item=>item.id===args.sceneId);
       if(!scene)throw new Error('Scene not found');if(args.frame>scene.durationFrames)throw new Error('Pose keyframe frame exceeds the scene duration');
@@ -1236,6 +1279,7 @@ async function callToolUnlocked(name, args = {}) {
     }
     case 'studio_upsert_animation_layer':
     case 'studio_set_secondary_motion':
+    case 'studio_set_rig_constraints':
     case 'studio_set_bezier_curve':
     case 'studio_solve_character_ik':
     case 'studio_solve_foot_plant': {
@@ -1246,6 +1290,7 @@ async function callToolUnlocked(name, args = {}) {
       let result={};
       if(args.layer){const layers=instance.animationLayers??[],index=layers.findIndex(item=>item.id===args.layer.id);if(index>=0&&args.replaceExisting!==true)throw new Error('Animation layer already exists; set replaceExisting=true');if(index>=0)layers[index]=args.layer;else layers.push(args.layer);if(layers.length>32)throw new Error('Maximum 32 animation layers');instance.animationLayers=layers;result={layer:args.layer,layerCount:layers.length};}
       else if(args.settings){instance.secondaryMotion=args.settings;result={secondaryMotion:args.settings};}
+      else if(args.constraints){validateRigConstraints(character.skeleton,args.constraints);for(const constraint of args.constraints)if((constraint.startFrame??1)>scene.durationFrames||(constraint.endFrame??scene.durationFrames)>scene.durationFrames)throw new Error('Constraint range exceeds scene duration');instance.constraints=args.constraints;result={constraints:instance.constraints,constraintCount:instance.constraints.length};}
       else if(args.track){let keys;if(args.track==='transform')keys=instance.keyframes;else if(args.track==='pose')keys=instance.poseKeyframes??[];else{const layer=(instance.animationLayers??[]).find(item=>item.id===args.layerId);if(!layer)throw new Error('Animation layer not found');keys=args.track==='layer-transform'?layer.transformKeyframes:layer.poseKeyframes;}const key=keys.find(item=>item.id===args.keyframeId);if(!key)throw new Error('Keyframe not found in selected track');key.easing=`cubic-bezier(${args.x1},${args.y1},${args.x2},${args.y2})`;result={keyframe:key};}
       else {const rig=character.skeleton;if(!rig)throw new Error('Character DNA has no skeleton');const root=rig.bones.find(item=>item.id===args.rootBoneId),child=rig.bones.find(item=>item.id===args.childBoneId);if(!root||!child||child.parentId!==root.id||(child.attachment??1)!==1)throw new Error('IK requires a direct two-bone chain with endpoint attachment');const base=(instance.poseKeyframes??[]).filter(key=>key.frame<=args.frame).sort((a,b)=>a.frame-b.frame).at(-1)?.pose??{},transforms=new Map(),byId=new Map(rig.bones.map(bone=>[bone.id,bone]));const visit=bone=>{if(transforms.has(bone.id))return transforms.get(bone.id);const parent=bone.parentId?visit(byId.get(bone.parentId)):null,angle=(parent?.worldAngle??0)+bone.restAngle+(base[bone.id]??bone.rotation),start=parent?{x:parent.start.x+Math.cos(parent.worldAngle*Math.PI/180)*byId.get(bone.parentId).length*(bone.attachment??1),y:parent.start.y+Math.sin(parent.worldAngle*Math.PI/180)*byId.get(bone.parentId).length*(bone.attachment??1)}:args.rootPosition,end={x:start.x+Math.cos(angle*Math.PI/180)*bone.length,y:start.y+Math.sin(angle*Math.PI/180)*bone.length},item={start,end,worldAngle:angle};transforms.set(bone.id,item);return item;};for(const bone of rig.bones)visit(bone);const foot=args.footBoneId?rig.bones.find(item=>item.id===args.footBoneId):null;if(args.footBoneId&&(!foot||foot.parentId!==child.id||(foot.attachment??1)!==1))throw new Error('Foot bone must be a direct child of the IK lower bone');const target=args.footBoneId?{x:args.target.x-foot.length,y:args.target.y}:args.target,origin=transforms.get(root.id).start,L1=root.length,L2=child.length,dx=target.x-origin.x,dy=target.y-origin.y,d=Math.hypot(dx,dy),safe=Math.max(Math.abs(L1-L2)+1e-8,Math.min(L1+L2-1e-8,d)),angle=Math.atan2(dy,dx),offset=Math.acos(Math.max(-1,Math.min(1,(L1*L1+safe*safe-L2*L2)/(2*L1*safe)))),desired=angle-(args.bendDirection??1)*offset,elbow={x:origin.x+Math.cos(desired)*L1,y:origin.y+Math.sin(desired)*L1},childAngle=Math.atan2(target.y-elbow.y,target.x-elbow.x)*180/Math.PI,norm=v=>{let a=v%360;if(a>180)a-=360;if(a< -180)a+=360;return a;},parentAngle=root.parentId?transforms.get(root.parentId).worldAngle:0;const pose={...base,[root.id]:Math.max(root.minRotation,Math.min(root.maxRotation,norm(desired*180/Math.PI-parentAngle-root.restAngle))),[child.id]:Math.max(child.minRotation,Math.min(child.maxRotation,norm(childAngle-desired*180/Math.PI-child.restAngle)))},actualRoot=parentAngle+root.restAngle+pose[root.id],actualChild=actualRoot+child.restAngle+pose[child.id];if(foot){pose[foot.id]=Math.max(foot.minRotation,Math.min(foot.maxRotation,norm(-actualChild-foot.restAngle)));}const keys=instance.poseKeyframes??[],index=keys.findIndex(key=>key.frame===args.frame);if(index>=0&&args.replaceExisting!==true)throw new Error('Pose keyframe exists; set replaceExisting=true');const key={id:index>=0?keys[index].id:randomUUID(),frame:args.frame,pose};if(index>=0)keys[index]=key;else keys.push(key);instance.poseKeyframes=keys.sort((a,b)=>a.frame-b.frame);const finalRoot=parentAngle+root.restAngle+pose[root.id],finalChild=finalRoot+child.restAngle+pose[child.id],footAngle=foot?finalChild+foot.restAngle+pose[foot.id]:0,actualEnd={x:origin.x+Math.cos(finalRoot*Math.PI/180)*L1+Math.cos(finalChild*Math.PI/180)*L2+(foot?Math.cos(footAngle*Math.PI/180)*foot.length:0),y:origin.y+Math.sin(finalRoot*Math.PI/180)*L1+Math.sin(finalChild*Math.PI/180)*L2+(foot?Math.sin(footAngle*Math.PI/180)*foot.length:0)},error=Math.hypot(actualEnd.x-args.target.x,actualEnd.y-args.target.y);result={keyframe:key,requestedTarget:args.target,actualEnd,error,reachable:error<.01};}
       const saved=await commitProjectMutation(args.name,bytes,path,validateProject(project));return {...saved,sceneId:scene.id,instanceId:instance.id,...result};
@@ -1603,10 +1648,22 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_batch_edit_character_timeline',
   'studio_batch_edit_layer_timeline',
   'studio_set_character_pose_by_name',
+  'studio_set_character_mouth_keyframes',
+  'studio_audio_set_lipsync',
+  'studio_audio_align_lipsync_from_transcript',
+  'studio_audio_create_track',
+  'studio_audio_update_track',
+  'studio_audio_delete_track',
+  'studio_audio_create_clip',
+  'studio_audio_update_clip',
+  'studio_audio_delete_clip',
+  'studio_audio_batch_update_clips',
+  'studio_audio_attach_voiceover',
   'studio_manage_character_pose_library',
   'studio_update_character_mesh',
   'studio_upsert_animation_layer',
   'studio_set_secondary_motion',
+  'studio_set_rig_constraints',
   'studio_set_bezier_curve',
   'studio_solve_character_ik',
 ]);

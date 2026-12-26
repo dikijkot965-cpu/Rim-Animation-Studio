@@ -1,3 +1,5 @@
+import { createVisemeKeyframes } from "./visemeTimeline.mjs";
+
 type PiperTensor = { data: Float32Array };
 type PiperSession = {
   run(feeds: Record<string, unknown>): Promise<{ output: PiperTensor }>;
@@ -324,11 +326,11 @@ function encodeWav(samples: Float32Array, sampleRate: number): Blob {
   return new Blob([buffer], { type: "audio/wav" });
 }
 
-export type VoiceoverResult = { wav: Blob; durationSeconds: number; sampleRate: number; voiceId: RussianVoiceId };
+export type VoiceoverResult = { wav: Blob; durationSeconds: number; sampleRate: number; voiceId: RussianVoiceId; visemeKeyframes: { frame: number; viseme: "rest" | "closed" | "open" | "wide" | "round" | "teeth" | "fv" | "tongue" }[]; visemeAlignment: "estimated" };
 
 async function synthesizeRussianVoiceoverInternal(
   text: string,
-  options: { lengthScale?: number; voiceId?: RussianVoiceId; onProgress?: (message: string) => void } = {},
+  options: { lengthScale?: number; voiceId?: RussianVoiceId; fps?: number; onProgress?: (message: string) => void } = {},
 ): Promise<VoiceoverResult> {
   const normalized = text.trim();
   if (!normalized) throw new Error("Введите текст для озвучивания");
@@ -350,6 +352,8 @@ async function synthesizeRussianVoiceoverInternal(
     if (!Number.isFinite(requestedLengthScale)) throw new Error("Темп речи должен быть конечным числом");
     const lengthScale = Math.max(0.65, Math.min(1.5, requestedLengthScale));
     const chunks: Float32Array[] = [];
+    const visemeKeyframes: { frame: number; viseme: "rest" | "closed" | "open" | "wide" | "round" | "teeth" | "fv" | "tongue" }[] = [];
+    let elapsedSeconds = 0;
     let totalSamples = 0;
     const segments = splitSpeechText(normalized);
     progress?.("Синтез речи на устройстве…");
@@ -394,9 +398,18 @@ async function synthesizeRussianVoiceoverInternal(
       }
       chunks.push(audio);
       totalSamples += audio.length;
+      visemeKeyframes.push(...createVisemeKeyframes({
+        phonemeIds,
+        phonemeIdMap: config.phoneme_id_map,
+        startSeconds: elapsedSeconds,
+        durationSeconds: audio.length / sampleRate,
+        fps: options.fps ?? 24,
+      }));
+      elapsedSeconds += audio.length / sampleRate;
       if (pauseSamples > 0) {
         chunks.push(new Float32Array(pauseSamples));
         totalSamples += pauseSamples;
+        elapsedSeconds += pauseSamples / sampleRate;
       }
     }
     const total = totalSamples;
@@ -407,12 +420,13 @@ async function synthesizeRussianVoiceoverInternal(
     const wav = encodeWav(pcm, sampleRate);
     if (wav.size > MAX_VOICEOVER_BYTES) throw new Error("Реплика получилась больше лимита встроенного аудиоассета 2 MiB. Разделите текст на более короткие реплики.");
     progress?.("Озвучка готова");
-    return { wav, durationSeconds: pcm.length / sampleRate, sampleRate, voiceId };
+    const uniqueVisemes = [...new Map(visemeKeyframes.sort((a, b) => a.frame - b.frame).map(key => [key.frame, key])).values()];
+    return { wav, durationSeconds: pcm.length / sampleRate, sampleRate, voiceId, visemeKeyframes: uniqueVisemes, visemeAlignment: "estimated" };
 }
 
 export function synthesizeRussianVoiceover(
   text: string,
-  options: { lengthScale?: number; voiceId?: RussianVoiceId; onProgress?: (message: string) => void } = {},
+  options: { lengthScale?: number; voiceId?: RussianVoiceId; fps?: number; onProgress?: (message: string) => void } = {},
 ): Promise<VoiceoverResult> {
   // The phonemizer instance has mutable stdout state. Serialize all access to it.
   return enqueueRuntimeOperation(() => synthesizeRussianVoiceoverInternal(text, options));

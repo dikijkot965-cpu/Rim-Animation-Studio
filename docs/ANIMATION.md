@@ -169,3 +169,14 @@ Character DNA may store an optional `poseLibrary` (maximum 100 named poses). Leg
 ## Procedural walk, run and idle cycles
 
 `studio_generate_character_cycle` creates a deterministic, bounded transform track for a selected character instance and can also create a bone-pose track using explicit semantic bone-ID mappings (`leftHip`, `rightHip`, `leftKnee`, `rightKnee`, `leftShoulder`, `rightShoulder`). `speed` is cycles per second, `stride` is scene units per cycle, and body bob, arm swing and knee bend are independently parameterized. Sampling is frame-based and capped at 1,000 keys per track. Existing keys outside the requested range are preserved; collisions require explicit replacement. Bone rotations are clamped to each joint's limits.
+
+
+## Rig constraints
+
+Character instances may store up to 128 deterministic rig constraints. The evaluator applies them after base pose tracks, animation layers and secondary motion, in their stored order. Constraints support inclusive frame ranges, enable/disable, blending weight, and joint-limit clamping.
+
+- `aim` / `look-at`: orient one bone toward a target point. Targets default to scene coordinates and are transformed through the character instance transform; `targetSpace: "character"` accepts character-local coordinates.
+- `pin`: solve a direct two-bone chain to a target point using a selected bend direction. The child must attach at the parent endpoint. Unreachable targets produce the closest joint-limit-clamped pose rather than invalid values.
+- `parent`: parent-bone orientation constraint. The driven bone follows the target bone's world angle plus `offsetDegrees`; this first version does not transfer positional offsets or reparent the skeleton hierarchy.
+
+The MCP tool `studio_set_rig_constraints` replaces the constraint stack atomically using the current project SHA-256. Constraint IDs must be unique, targets finite, weights within [0,1], and all bone references must belong to the instance's Character DNA. The browser scene evaluator and MCP pose readback share the same constraint implementation.

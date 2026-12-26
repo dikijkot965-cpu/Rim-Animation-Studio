@@ -287,4 +287,12 @@ test("Piper voice runtime exposes four Russian profiles and bounds model downloa
   assert.ok(source.includes("32 * 1024"), "config download limit must cover voice JSON");
   assert.ok(source.includes("previous?.session.release()"), "switching profiles must release the previous ONNX session");
   assert.ok(source.includes(".json?download=true"), "each voice must load its matching JSON config");
+  assert.ok(source.includes("createVisemeKeyframes"), "Piper phonemes must produce estimated viseme keyframes");
+  assert.ok(source.includes('visemeAlignment: "estimated"'), "the UI must distinguish estimated timing from forced alignment");
+  const panel = await readFile(new URL("../src/editor/VoiceoverPanel.tsx", import.meta.url), "utf8");
+  const app = await readFile(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.ok(panel.includes("fps: project.settings.fps"), "viseme timing must use the active project frame rate");
+  assert.ok(panel.includes("previewVisemes"), "the voiceover preview must retain generated viseme events");
+  assert.ok(app.includes("lipSyncApplied") && app.includes("mouthKeyframes:"), "adding voiceover must attach viseme keys to the selected character");
+
 });
