@@ -6,6 +6,14 @@
 
 # Changelog
 
+## 2026-12-27 — Voiceover lip-sync collision safety
+
+- Fixed voiceover insertion deleting manually authored mouth keyframes inside the generated speech interval. Existing manual and other-clip keys now take precedence at frame collisions.
+- Added bounded, interval-preserving sampling when the 1,000-keyframe budget is nearly exhausted; the generated track retains its terminal rest key instead of truncating the speech tail.
+- Added regression coverage for manual-key preservation, linked-key collisions, key-budget exhaustion and source immutability.
+- Unified Piper synthesis with the shared NFC-aware paragraph splitter; phonemizer inputs are bounded to 220 Unicode code points and retain comma/clause pauses.
+
+
 ## 2026-12-27 — Headless rig constraint evaluation
 
 - Added `studio_camera_shake` to local and remote MCP: deterministic multi-frequency handheld motion, damped envelope, zero-offset range boundaries, explicit collision replacement and bounded sampled keyframes.

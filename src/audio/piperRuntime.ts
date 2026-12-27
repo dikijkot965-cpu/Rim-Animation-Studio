@@ -1,4 +1,5 @@
 import { createVisemeKeyframes } from "./visemeTimeline.mjs";
+import { splitSpeechText } from "./speechText.mjs";
 
 type PiperTensor = { data: Float32Array };
 type PiperSession = {
@@ -68,40 +69,6 @@ function enqueueRuntimeOperation<T>(operation: () => Promise<T>): Promise<T> {
 }
 const MAX_VOICEOVER_BYTES = 2 * 1024 * 1024;
 const MAX_VOICEOVER_SAMPLES = Math.floor((MAX_VOICEOVER_BYTES - 44) / 2);
-
-type SpeechSegment = { text: string; pauseMs: number };
-
-/** Split long narration at natural punctuation boundaries while keeping model inputs bounded. */
-function splitSpeechText(input: string, maxSegmentLength = 220): SpeechSegment[] {
-  const words = input.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
-  const segments: SpeechSegment[] = [];
-  let current = "";
-  const flush = (pauseMs: number) => {
-    if (!current) return;
-    segments.push({ text: current, pauseMs });
-    current = "";
-  };
-  for (const word of words) {
-    if (Array.from(word).length > maxSegmentLength) {
-      flush(120);
-      const characters = Array.from(word);
-      for (let offset = 0; offset < characters.length; offset += maxSegmentLength) {
-        const part = characters.slice(offset, offset + maxSegmentLength).join("");
-        if (offset + maxSegmentLength < characters.length) segments.push({ text: part, pauseMs: 120 });
-        else current = part;
-      }
-      continue;
-    }
-    if (current && current.length + word.length + 1 > maxSegmentLength) flush(120);
-    current = current ? current + " " + word : word;
-    if (/[.!?…][»"'’)]*$/.test(word)) flush(420);
-    else if (/[;:][»"'’)]*$/.test(word)) flush(240);
-    else if (/[,][»"'’)]*$/.test(word)) flush(150);
-  }
-  flush(0);
-  if (segments.length) segments[segments.length - 1].pauseMs = 0;
-  return segments;
-}
 
 function openCache(): Promise<IDBDatabase> {
   if (databasePromise) return databasePromise;
@@ -355,7 +322,7 @@ async function synthesizeRussianVoiceoverInternal(
     const visemeKeyframes: { frame: number; viseme: "rest" | "closed" | "open" | "wide" | "round" | "teeth" | "fv" | "tongue" }[] = [];
     let elapsedSeconds = 0;
     let totalSamples = 0;
-    const segments = splitSpeechText(normalized);
+    const segments = splitSpeechText(normalized, 220, true);
     progress?.("Синтез речи на устройстве…");
     for (let index = 0; index < segments.length; index += 1) {
       const segment = segments[index];
