@@ -53,7 +53,7 @@ Scene character instances may contain an optional `faceKeyframes` track (maximum
 
 The shared deterministic evaluator holds endpoint values outside the authored range and linearly interpolates controls between adjacent one-based frames. Invalid IDs, duplicate frames, non-finite values, and over-limit tracks are rejected. The evaluated state is consumed by the browser Canvas renderer and the offline Node rasterizer; the deployed Supabase shared renderer mirrors the same implementation. Jaw opening can drive a neutral mouth into an open pose, while explicit viseme keys retain precedence once jaw opening is below its activation threshold.
 
-Current scope is a procedural facial-control layer over the existing head attachment: eye blink/open amount, gaze offset, brow pose, jaw opening and smile. It is not a full anatomical facial rig, blendshape editor, or phoneme-level speech alignment system. Those require authored character-specific facial geometry and dedicated editing tools.
+The character inspector exposes the eight controls as a keyframe authoring panel; saving replaces the current-frame key without duplicating frames. Current scope is a procedural facial-control layer over the existing head attachment: eye blink/open amount, gaze offset, brow pose, jaw opening and smile. It is not a full anatomical facial rig, blendshape editor, or phoneme-level speech alignment system. Those require authored character-specific facial geometry and dedicated editing tools.
 
 ## MCP capability discovery
 
