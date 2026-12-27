@@ -112,7 +112,12 @@ test('remote AI Director, QC repair and Motion Library stay aligned with editor 
 test('remote Studio MCP schema stays byte-identical to the editor project schema', async () => {
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
-  assert.equal(edge, root);
+  const normalizeConstraintImport = source => source
+    .replace("import { validateRigConstraints } from '../animation/constraints.mjs';", "import { validateRigConstraints } from '<shared-rig-constraints>';")
+    .replace("import { validateRigConstraints } from './_shared/src/animation/constraints.mjs';", "import { validateRigConstraints } from '<shared-rig-constraints>';");
+  assert.match(root, /from '..\\/animation\\/constraints\\.mjs'/);
+  assert.match(edge, /from '.\\/_shared\\/src\\/animation\\/constraints\\.mjs'/);
+  assert.equal(normalizeConstraintImport(edge), normalizeConstraintImport(root));
   const rigReadbackTool = MCP_TOOLS.find(tool => tool.name === 'studio_read_character_rig');
   assert.ok(rigReadbackTool.inputSchema.properties.sceneId && rigReadbackTool.inputSchema.properties.instanceId && rigReadbackTool.inputSchema.properties.frame, 'rig readback must accept an optional scene instance and exact frame');
   const createCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_create_drawing_object');
