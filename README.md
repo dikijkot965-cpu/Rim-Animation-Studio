@@ -43,7 +43,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Node.js headless PNG rendering, including procedural character rigs and weighted mesh deformation
 - Project-to-video pipeline: the trusted distributed worker validates an immutable cloud `.rimanim` snapshot, rasterizes frames with the shared Node.js renderer, encodes MP4/H.264 with FFmpeg, and publishes a private checksum-addressed artifact
 - Durable single-worker render jobs with on-disk manifests, restart reconciliation, retry, cancellation, quotas and retention
-- Full Node MCP server with 109 local tools, local stdio and stateless Streamable HTTP transports
+- Full Node MCP server with 110 local tools, local stdio and stateless Streamable HTTP transports
 - High-level `studio_animate_transform` blocks create bounded, revision-safe character motion from explicit start/end transforms and easing.
 - Remote Grok MCP video-export preflight (`studio_validate_video_export`) for render profile, visible content, Character DNA references and animation-track checks
 - MCP project read/write with the same full Zod schema as the editor, SHA-256 optimistic concurrency, per-project serialized mutations, immutable revisions and restore
@@ -57,7 +57,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Remote MCP protocol, tool domains, revision contract and deployment status: `docs/MCP.md`
 - Remote MCP trust boundaries, OAuth scopes, token lifecycle and validation requirements: `docs/MCP_SECURITY_MODEL.md`
 
-The MCP and render services are separately deployable. As of 2026-12-20, Supabase `studio-mcp` was **ACTIVE at version 44 with 94 deployed remote tools**, and `studio-render` was **ACTIVE at version 6**. The current source branch adds three remote MCP contracts (106 source tools); these additions are not considered deployed until the production deployment workflow succeeds. A deployed endpoint does not by itself prove that a real Grok account has completed OAuth or produced a signed-in user's MP4; those are separate end-to-end checks.
+The MCP and render services are separately deployable. As of 2026-12-20, Supabase `studio-mcp` was **ACTIVE at version 44 with 94 deployed remote tools**, and `studio-render` was **ACTIVE at version 6**. The current source branch adds four remote MCP contracts (107 source tools); these additions are not considered deployed until the production deployment workflow succeeds. A deployed endpoint does not by itself prove that a real Grok account has completed OAuth or produced a signed-in user's MP4; those are separate end-to-end checks.
 
 ## Development and verification
 
