@@ -1066,6 +1066,20 @@ test('remote MCP authors transcript-guided visemes and server frame readback ren
     instanceId: created.instanceId, visemes: [],
   });
   assert.equal(cleared.cleared, true);
+  const neutralFaceFrame = await frameHash(24);
+  const faceAuthored = await call('studio_set_character_face_keyframes', {
+    name: 'lipsync.rimanim', sceneId: created.sceneId, expectedSha256: cleared.sha256,
+    instanceId: created.instanceId,
+    keyframes: [{ id: 'face-performance-24', frame: 24, eyeOpenLeft: 0.15, eyeOpenRight: 0.2, gazeX: 0.65, gazeY: -0.25, browLeft: 0.45, browRight: 0.3, jawOpen: 0.55, smile: 0.7 }],
+  });
+  assert.equal(faceAuthored.faceKeyCount, 1);
+  const faceTimeline = await call('studio_read_character_timeline', {
+    name: 'lipsync.rimanim', sceneId: created.sceneId, instanceId: created.instanceId,
+  });
+  assert.equal(faceTimeline.faceKeyCount, 1);
+  assert.equal(faceTimeline.faceKeyframes[0].smile, 0.7);
+  const expressiveFaceFrame = await frameHash(24);
+  assert.notEqual(expressiveFaceFrame, neutralFaceFrame, 'remote frame readback must visibly change when facial performance controls change');
 });
 
 
