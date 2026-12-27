@@ -52,6 +52,7 @@ test('rig readback reports effective bone lengths after character proportions', 
   scaled.proportions = { headScale: 2, torsoScale: 1.5, limbScale: 0.5 };
   scaled.skeleton.bones[0].id = 'torso';
   scaled.skeleton.bones[1].id = 'head';
+  scaled.skeleton.bones[1].parentId = 'torso';
   scaled.skeleton.rootBoneId = 'torso';
   const result = buildRigReadback(scaled);
   assert.equal(result.bones[0].length, 10, 'source DNA length remains available');
