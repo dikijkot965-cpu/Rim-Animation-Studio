@@ -62,6 +62,9 @@ test('camera shake protects existing keys, supports explicit replacement and val
     startFrame: 20, durationFrames: 48, frequency: 31,
   }), /frequency/);
   assert.throws(() => cameraShakeOnProject(project, scene.id, {
+    startFrame: 20, durationFrames: 48, frequency: 13,
+  }), /frequency/, '24 fps scenes must not author frequencies above the 12 Hz Nyquist limit');
+  assert.throws(() => cameraShakeOnProject(project, scene.id, {
     startFrame: scene.durationFrames - 20, durationFrames: 48,
   }), /exceeds/);
 });
