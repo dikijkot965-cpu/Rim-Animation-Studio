@@ -210,11 +210,13 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.equal(isReadOnlyTool('studio_register_asset'), false);
   assert.equal(isReadOnlyTool('studio_set_scene_asset'), false);
   assert.equal(isReadOnlyTool('studio_set_character_reference_asset'), false);
+  assert.ok(names.includes('studio_camera_shake'));
   assert.ok(names.includes('studio_capabilities'));
   assert.ok(isReadOnlyTool('studio_capabilities'));
   const capabilityCatalog = await callTool('studio_capabilities', {});
   assert.equal(capabilityCatalog.toolCount, mcpTools.length);
   assert.equal(capabilityCatalog.featureFlags.cameraMoves, true);
+  assert.equal(capabilityCatalog.featureFlags.cameraShake, true);
   assert.equal(capabilityCatalog.featureFlags.layerTimelineReadback, true);
   assert.equal(capabilityCatalog.featureFlags.layerTimelineBatchEditing, true);
   assert.equal(capabilityCatalog.registryVersion, getMcpRegistryVersion(mcpTools, '0.2.0'));
