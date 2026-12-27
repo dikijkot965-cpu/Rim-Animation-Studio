@@ -26,9 +26,10 @@ export function buildVoiceDuckingAutomation({
   releaseFrames = 10,
   replaceExisting = false,
 }) {
-  if (!scene || !Array.isArray(scene.audioTracks) || !Array.isArray(scene.audioClips)) {
-    throw new TypeError("Scene must contain audioTracks and audioClips arrays");
+  if (!scene || !Array.isArray(scene.audioTracks)) {
+    throw new TypeError("Scene must contain an audioTracks array");
   }
+  const audioClips = Array.isArray(audioClips) ? audioClips : [];
   if (typeof voiceTrackId !== "string" || !voiceTrackId || typeof targetTrackId !== "string" || !targetTrackId) {
     throw new TypeError("Voice and target track IDs are required");
   }
@@ -54,7 +55,7 @@ export function buildVoiceDuckingAutomation({
     throw new Error("Target track already has gain automation; set replaceExisting=true to replace the entire lane");
   }
 
-  const intervals = scene.audioClips
+  const intervals = audioClips
     .filter(clip => clip.trackId === voiceTrackId && !clip.muted)
     .map(clip => {
       if (!Number.isInteger(clip.startFrame) || !Number.isInteger(clip.durationFrames) ||
@@ -112,7 +113,7 @@ export function buildVoiceDuckingAutomation({
   return {
     points,
     intervals: merged,
-    voiceClipCount: scene.audioClips.filter(clip => clip.trackId === voiceTrackId && !clip.muted).length,
+    voiceClipCount: audioClips.filter(clip => clip.trackId === voiceTrackId && !clip.muted).length,
     mergedSpeechRegions: merged.length,
     skippedShortIntervals,
     baseGain,
