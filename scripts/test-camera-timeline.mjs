@@ -84,6 +84,21 @@ try {
   assert.equal(evaluateCamera(camera, width, height, 101).rotation, 10);
   assert.equal(evaluateCamera(camera, width, height, 1000).zoom, 3);
 
+  const cubicCamera = {
+    x: 960, y: 540, zoom: 1, rotation: 350,
+    keyframes: [
+      { id: 'cubic-start', frame: 1, x: 100, y: 120, zoom: 1, rotation: 350, easing: 'cubic-bezier(0.25,0.1,0.25,1)' },
+      { id: 'cubic-end', frame: 101, x: 300, y: 400, zoom: 2, rotation: 10 },
+    ],
+  };
+  const cubicBrowser = evaluateCamera(cubicCamera, width, height, 51);
+  const cubicHeadless = evaluateCameraSettings(cubicCamera, width, height, 51);
+  for (const field of ['x', 'y', 'zoom', 'rotation']) {
+    assert.ok(Math.abs(cubicBrowser[field] - cubicHeadless[field]) < 1e-8,
+      'browser and Node camera evaluators must agree on cubic-bezier easing for ' + field);
+  }
+  assert.notEqual(cubicBrowser.x, 200, 'cubic-bezier easing must not silently fall back to linear interpolation');
+
   const duplicateCamera = { x: 0, y: 0, zoom: 1, rotation: 0, keyframes: [
     { id: 'later', frame: 10, x: 100, y: 100, zoom: 2, rotation: 90 },
     { id: 'first', frame: 1, x: 0, y: 0, zoom: 1, rotation: 0 },
