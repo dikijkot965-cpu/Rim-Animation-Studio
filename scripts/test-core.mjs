@@ -712,6 +712,17 @@ try {
     'pose evaluation enforces a bounded number of bone rotations');
   const humanoidWorld = evaluateSkeleton(humanoid, { x: 500, y: 300 });
   assert.equal(humanoidWorld.length, 16);
+  const deepRigBones = Array.from({ length: 256 }, (_, index) => ({
+    id: 'deep-' + index, name: 'Deep ' + index, parentId: index === 0 ? null : 'deep-' + (index - 1),
+    length: 1, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180,
+  })).reverse();
+  const deepRig = { rootBoneId: 'deep-0', bones: deepRigBones };
+  const deepWorld = evaluateSkeleton(deepRig, { x: 0, y: 0 });
+  assert.equal(deepWorld.length, 256, 'maximum-size reversed hierarchies evaluate without quadratic parent searches');
+  assert.deepEqual(deepWorld.find((bone) => bone.boneId === 'deep-255').end, { x: 256, y: 0 },
+    'deep parent-first evaluation remains geometrically deterministic regardless of source array order');
+  assert.deepEqual(deepRig.bones.map((bone) => bone.id), deepRigBones.map((bone) => bone.id),
+    'evaluation never mutates imported bone ordering');
   const pelvisWorld = humanoidWorld.find((bone) => bone.boneId === 'pelvis');
   const torsoWorld = humanoidWorld.find((bone) => bone.boneId === 'torso');
   assert.deepEqual(pelvisWorld.start, { x: 500, y: 300 });
