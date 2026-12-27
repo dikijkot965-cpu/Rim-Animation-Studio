@@ -103,3 +103,34 @@ test("dialogue ducking rejects tracks excluded by mixer solo routing and handles
   const legacyScene = { durationFrames: 40, audioTracks: scene.audioTracks, audioClips: undefined };
   assert.throws(() => buildVoiceDuckingAutomation({ scene: legacyScene, voiceTrackId: "voice", targetTrackId: "music" }), /no audible clips/);
 });
+
+
+test("dialogue ducking includes speech on the final scene frame", () => {
+  const scene = {
+    durationFrames: 100,
+    audioTracks: [
+      { id: "voice", gain: 1, muted: false },
+      { id: "music", gain: 0.6, muted: false },
+    ],
+    audioClips: [{ id: "last-frame", trackId: "voice", startFrame: 100, durationFrames: 4 }],
+  };
+  assert.throws(
+    () => buildVoiceDuckingAutomation({ scene, voiceTrackId: "voice", targetTrackId: "music" }),
+    /too short/
+  );
+});
+
+test("dialogue ducking rejects unsafe integer clip ranges before frame arithmetic", () => {
+  const scene = {
+    durationFrames: 100,
+    audioTracks: [
+      { id: "voice", gain: 1, muted: false },
+      { id: "music", gain: 1, muted: false },
+    ],
+    audioClips: [{ id: "unsafe", trackId: "voice", startFrame: Number.MAX_SAFE_INTEGER, durationFrames: 2 }],
+  };
+  assert.throws(
+    () => buildVoiceDuckingAutomation({ scene, voiceTrackId: "voice", targetTrackId: "music" }),
+    /invalid or unsafe audio clip range/
+  );
+});
