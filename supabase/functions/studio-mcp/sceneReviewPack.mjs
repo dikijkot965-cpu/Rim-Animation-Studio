@@ -40,6 +40,24 @@ function addTrackCandidates(candidates, keys, trackName, priority, durationFrame
   }
 }
 
+function addPoseExtrema(candidates, keys, trackName, priority, durationFrames) {
+  const ordered = [...(Array.isArray(keys) ? keys : [])]
+    .filter(key => key && Number.isInteger(key.frame) && key.frame >= 1 && key.frame <= durationFrames)
+    .sort((a, b) => a.frame - b.frame);
+  for (let index = 1; index < ordered.length - 1; index += 1) {
+    const previous = ordered[index - 1], current = ordered[index], next = ordered[index + 1];
+    const boneIds = new Set([...Object.keys(previous.pose ?? {}), ...Object.keys(current.pose ?? {}), ...Object.keys(next.pose ?? {})]);
+    for (const boneId of boneIds) {
+      const from = previous.pose?.[boneId], middle = current.pose?.[boneId], to = next.pose?.[boneId];
+      if (![from, middle, to].every(Number.isFinite)) continue;
+      const before = angularDelta(from, middle), after = angularDelta(middle, to);
+      if (Math.abs(before) > 1e-6 && Math.abs(after) > 1e-6 && before * after < 0) {
+        addFrameCandidate(candidates, current.frame, trackName + '-extreme-' + boneId, priority + 20, durationFrames);
+      }
+    }
+  }
+}
+
 function sampleFrames(scene, sampleCount) {
   const durationFrames = scene.durationFrames;
   if (!Number.isInteger(durationFrames) || durationFrames < 2) throw new TypeError('Scene duration must be at least two frames');
@@ -61,10 +79,12 @@ function sampleFrames(scene, sampleCount) {
   for (const instance of scene.characters ?? []) {
     addTrackCandidates(candidates, instance.keyframes, 'character-transform', 70, durationFrames);
     addTrackCandidates(candidates, instance.poseKeyframes, 'character-pose', 80, durationFrames);
+    addPoseExtrema(candidates, instance.poseKeyframes, 'character-pose', 80, durationFrames);
     addTrackCandidates(candidates, instance.mouthKeyframes, 'viseme', 65, durationFrames);
     for (const layer of instance.animationLayers ?? []) {
       addTrackCandidates(candidates, layer.transformKeyframes, 'animation-layer-transform', 70, durationFrames);
       addTrackCandidates(candidates, layer.poseKeyframes, 'animation-layer-pose', 80, durationFrames);
+      addPoseExtrema(candidates, layer.poseKeyframes, 'animation-layer-pose', 80, durationFrames);
     }
     for (const constraint of instance.constraints ?? []) {
       if (constraint.enabled === false || (constraint.weight ?? 1) <= 0) continue;

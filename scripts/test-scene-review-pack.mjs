@@ -85,21 +85,26 @@ test('prioritizes pin-contact boundaries, authored pose keys and detected motion
         { id: 'move-b', frame: 30, x: 12, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
         { id: 'move-c', frame: 40, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
       ],
-      poseKeyframes: [{ id: 'pose-contact', frame: 50, pose: { arm: 10 } }],
+      poseKeyframes: [
+        { id: 'pose-a', frame: 45, pose: { arm: 0 } },
+        { id: 'pose-peak', frame: 55, pose: { arm: 40 } },
+        { id: 'pose-c', frame: 65, pose: { arm: 0 } },
+      ],
       constraints: [{ id: 'foot-pin', type: 'pin', rootBoneId: 'leg', childBoneId: 'foot', target: { x: 0, y: 0 }, startFrame: 60, endFrame: 70 }],
     }],
   };
   const report = buildSceneReviewPack({
     project: { settings: { fps: 24 }, characters: [] },
-    scene, sceneRevision: 'e'.repeat(64), sampleCount: 6,
+    scene, sceneRevision: 'e'.repeat(64), sampleCount: 7,
     renderFrame: () => ({ width: 8, height: 8, rgba: rgba(80) }),
   });
-  assert.equal(report.sampleFrames.length, 6);
+  assert.equal(report.sampleFrames.length, 7);
   assert.ok(report.sampleFrames.includes(1) && report.sampleFrames.includes(100));
   assert.ok(report.sampleFrames.includes(30), 'turnaround extremum must be selected');
-  assert.ok(report.sampleFrames.includes(50), 'authored pose key must be selected');
+  assert.ok(report.sampleFrames.includes(55), 'pose-angle extremum must be selected');
   assert.ok(report.sampleFrames.includes(60) && report.sampleFrames.includes(70), 'pin contact boundaries must be selected');
   assert.ok(report.sampleFrameReasons[30].includes('character-transform-extreme-x'));
+  assert.ok(report.sampleFrameReasons[55].includes('character-pose-extreme-arm'));
   assert.ok(report.sampleFrameReasons[60].includes('pin-contact-start'));
   assert.deepEqual(report.samples.map(sample => sample.reasons), report.sampleFrames.map(frame => report.sampleFrameReasons[frame]));
 });
