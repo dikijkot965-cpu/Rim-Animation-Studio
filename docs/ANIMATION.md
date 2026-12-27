@@ -193,3 +193,10 @@ The shared \`sceneComposition.mjs\` module supplies deterministic scene scaffold
 \`layoutSceneCharacters\` supports bottom alignment, center-Y alignment, even horizontal spacing, facing each other and a fixed distance for a two-character pair. It applies constant offsets to every transform key in each selected track, preserving frame positions, easing and relative motion. Operations clone the project before editing, reject unknown/duplicate instances and return before/after transforms. They are revision-bound write operations in local and remote MCP and require \`studio:write\`.
 
 The layout helper operates on character root transforms. It does not infer mesh bounds, foot contact or hand/prop attachment points; use camera framing and rendered-frame QC after layout.
+
+
+## Bone-aware prop interaction
+
+\`applyPropInteraction\` authors \`take\`, \`put\` and \`snap-hand\` operations against an evaluated hand-bone endpoint. The MCP adapters use the same frame pose evaluator and rig readback used by the animation system, then create bounded object transform keyframes. Take/put preserve the pre-existing object transform at the start/release endpoints; snap-hand creates one exact-frame contact key. Object keyframes outside the touched frames remain unchanged, and collisions require explicit \`replaceExisting=true\`.
+
+Contact offsets and rotation offsets are explicit inputs. The object is positioned by its visual center relative to the hand endpoint. This helper authors the interaction keys; it does not create a full continuous hand-object constraint or guarantee mesh-level collision-free contact. The layer must be unlocked and the selected Character DNA must contain the requested hand bone.
