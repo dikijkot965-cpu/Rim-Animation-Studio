@@ -1015,7 +1015,7 @@ async function callToolUnlocked(name, args = {}) {
       const result = applyPropInteraction(project, args, randomUUID, (character, instance, frame, handBoneId) => {
         const evaluated = evaluateCharacterPoseAtFrame(character, instance, frame, scene.durationFrames, project.settings.fps);
         const rig = buildCharacterRigReadback(character, {
-          poseByBoneId: evaluated.poseByBoneId, instance, frame
+          poseByBoneId: evaluated.poseByBoneId, instance, frame, instanceFallback: evaluated.instanceTransform
         });
         const bone = rig.worldSpace?.currentBones?.[handBoneId];
         if (!bone) throw new Error('Hand bone has no evaluated world-space endpoint at the requested frame');
