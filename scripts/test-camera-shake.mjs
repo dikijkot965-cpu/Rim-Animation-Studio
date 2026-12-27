@@ -6,7 +6,6 @@ import { evaluateCameraSettings } from '../services/mcp-server/headlessRenderer.
 
 const project = JSON.parse(await readFile(new URL('../fixtures/first-test-cartoon.rimanim', import.meta.url), 'utf8'));
 const scene = project.scenes[0];
-const original = structuredClone(project);
 scene.camera = {
   x: 100, y: 120, zoom: 1, rotation: 0,
   keyframes: [
@@ -14,6 +13,7 @@ scene.camera = {
     { id: 'camera-end', frame: scene.durationFrames, x: 220, y: 180, zoom: 1.2, rotation: 8 },
   ],
 };
+const beforeShake = structuredClone(project);
 
 test('camera shake samples a deterministic damped offset and returns to the base track at both boundaries', () => {
   const result = cameraShakeOnProject(project, scene.id, {
@@ -42,7 +42,7 @@ test('camera shake samples a deterministic damped offset and returns to the base
   }
   assert.ok(result.keyframes.slice(1, -1).some(key => Math.abs(key.x - baseAt(key.frame).x) > 0.1 ||
     Math.abs(key.y - baseAt(key.frame).y) > 0.1 || Math.abs(key.rotation) > 0.01));
-  assert.deepEqual(original.scenes[0].camera, undefined, 'the caller project is not mutated');
+  assert.deepEqual(project, beforeShake, 'the caller project is not mutated');
   assert.deepEqual(result.project.scenes[0].camera.keyframes.filter(key => key.frame < 20 || key.frame > 68)
     .map(key => key.id), ['camera-start', 'camera-end']);
 });
