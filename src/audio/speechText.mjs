@@ -23,14 +23,14 @@ export function splitSpeechText(input, maxSegmentLength = 220) {
       start = index;
       continue;
     }
-    if (".!?…".includes(text[index])) {
+    if (".!?…;:,".includes(text[index])) {
       let end = index + 1;
       while (end < text.length && closingQuotes.has(text[end])) end += 1;
       if (end === text.length || /\s/u.test(text[end])) {
         let next = end;
         while (next < text.length && /\s/u.test(text[next])) next += 1;
         const gap = text.slice(end, next);
-        const pauseMs = /\n\s*\n/u.test(gap) ? 420 : 260;
+        const pauseMs = /\n\s*\n/u.test(gap) ? 420 : (text[index] === ';' || text[index] === ':' ? 240 : text[index] === ',' ? 150 : 260);
         const phrase = text.slice(start, end).replace(/\s+/g, " ").trim();
         if (phrase) result.push({ text: phrase, pauseMs });
         index = next;
