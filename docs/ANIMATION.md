@@ -184,3 +184,12 @@ Character instances may store up to 128 deterministic rig constraints. The evalu
 - `parent`: parent-bone orientation constraint. The driven bone follows the target bone's world angle plus `offsetDegrees`; this first version does not transfer positional offsets or reparent the skeleton hierarchy.
 
 The MCP tool `studio_set_rig_constraints` replaces the constraint stack atomically using the current project SHA-256. Constraint IDs must be unique, targets finite, weights within [0,1], and all bone references must belong to the instance's Character DNA. Project import validates constraint type-specific arguments, bone references, pin-chain topology and frame ranges against the target scene before a project can be accepted. The browser scene evaluator, local Node headless renderer, Supabase remote MCP renderer and MCP pose readback use the same constraint evaluator. Headless rendering applies constraints after animation layers and secondary motion, using the evaluated instance transform for scene-space targets. Frame-range boundaries are inclusive; inactive constraints leave the rendered pose unchanged. Regression coverage compares actual headless PNG output with and without active constraints.
+
+
+## Scene composition templates and character layout
+
+The shared \`sceneComposition.mjs\` module supplies deterministic scene scaffolds for \`blank\`, \`dialog-two-shot\`, \`walk-through\` and \`room-preset\`. The dialog template requires exactly two existing Character DNA records; the walk-through template requires at least one and creates explicit start/end transform keys. The room preset creates editable wall, floor and window geometry on named layers. All templates use the existing \`.rimanim\` scene, layer, camera and object schemas; no parallel scene format is introduced.
+
+\`layoutSceneCharacters\` supports bottom alignment, center-Y alignment, even horizontal spacing, facing each other and a fixed distance for a two-character pair. It applies constant offsets to every transform key in each selected track, preserving frame positions, easing and relative motion. Operations clone the project before editing, reject unknown/duplicate instances and return before/after transforms. They are revision-bound write operations in local and remote MCP and require \`studio:write\`.
+
+The layout helper operates on character root transforms. It does not infer mesh bounds, foot contact or hand/prop attachment points; use camera framing and rendered-frame QC after layout.
