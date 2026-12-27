@@ -160,7 +160,7 @@ export function createSceneTemplate(project, args, createId) {
 }
 
 function initialTransform(instance, width, height) {
-  const key = instance.keyframes?.[0];
+  const key = [...(instance.keyframes ?? [])].sort((a, b) => a.frame - b.frame)[0];
   return {
     x: finite(key?.x ?? width / 2, 'Character x'),
     y: finite(key?.y ?? height / 2, 'Character y'),
@@ -168,11 +168,11 @@ function initialTransform(instance, width, height) {
   };
 }
 
-function shiftTrack(instance, deltaX, deltaY, rotationDelta, createId) {
+function shiftTrack(instance, deltaX, deltaY, rotationDelta, createId, initial) {
   let keys = Array.isArray(instance.keyframes) ? instance.keyframes : [];
   if (!keys.length) {
     keys = [{
-      id: createId(), frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1
+      id: createId(), frame: 1, x: initial.x, y: initial.y, rotation: initial.rotation, scaleX: 1, scaleY: 1
     }];
   }
   const updated = keys.map(key => {
@@ -254,7 +254,7 @@ export function layoutSceneCharacters(project, args, createId) {
     const deltaY = target.y - item.before.y;
     const rotationDelta = target.rotation - item.before.rotation;
     const instance = nextScene.characters.find(value => value.id === item.instance.id);
-    const keyframeCount = shiftTrack(instance, deltaX, deltaY, rotationDelta, createId);
+    const keyframeCount = shiftTrack(instance, deltaX, deltaY, rotationDelta, createId, item.before);
     changes.push({
       instanceId: instance.id, name: instance.name,
       before: item.before, after: target,
