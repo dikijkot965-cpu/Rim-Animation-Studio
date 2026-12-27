@@ -470,7 +470,20 @@ export function cameraShakeOnProject(project, sceneId, options) {
     const rightIndex = ordered.findIndex(key => key.frame >= frame);
     const left = ordered[rightIndex - 1], right = ordered[rightIndex];
     const raw = (frame - left.frame) / (right.frame - left.frame);
-    const t = easing(raw, left.easing ?? 'linear');
+    const mode = left.easing ?? 'linear';
+    let t = easing(raw, mode);
+    const bezier = /^cubic-bezier\\(\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*,\\s*(-?(?:\\d+\\.?\\d*|\\.\\d+))\\s*\\)$/.exec(mode);
+    if (bezier) {
+      const [x1, y1, x2, y2] = bezier.slice(1).map(Number);
+      const sample = (p1, p2, value) => 3 * (1 - value) ** 2 * value * p1 + 3 * (1 - value) * value ** 2 * p2 + value ** 3;
+      let low = 0, high = 1;
+      for (let iteration = 0; iteration < 24; iteration += 1) {
+        const middle = (low + high) / 2;
+        if (sample(x1, x2, middle) < raw) low = middle;
+        else high = middle;
+      }
+      t = sample(y1, y2, (low + high) / 2);
+    }
     const a = readKey(left), b = readKey(right);
     let delta = (b.rotation - a.rotation) % 360;
     if (delta > 180) delta -= 360;
@@ -506,7 +519,7 @@ export function cameraShakeOnProject(project, sceneId, options) {
       x: assertFinite(cameraAtFrame.x + amplitude * envelope * xNoise, 'Generated camera shake x', -100000, 100000),
       y: assertFinite(cameraAtFrame.y + amplitude * envelope * yNoise, 'Generated camera shake y', -100000, 100000),
       zoom: cameraAtFrame.zoom,
-      rotation: assertFinite(cameraAtFrame.rotation + rotationAmplitude * envelope * rotationNoise, 'Generated camera shake rotation', -360, 360),
+      rotation: assertFinite(((cameraAtFrame.rotation + rotationAmplitude * envelope * rotationNoise + 180) % 360 + 360) % 360 - 180, 'Generated camera shake rotation', -360, 360),
       ...(index < sampleCount ? { easing: 'linear' } : {}),
     });
   }
