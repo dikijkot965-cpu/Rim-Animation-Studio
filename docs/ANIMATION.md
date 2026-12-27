@@ -26,6 +26,12 @@ RIM Studio uses one-based integer scene frames. The editor and offline renderer 
 - Values before the first key and after the last key hold the endpoint value.
 - A non-finite requested frame is normalized to the first valid key by camera, object and character transform evaluators; scene evaluation rejects non-finite requested frames.
 
+## Skeleton evaluation complexity
+
+Rig validation and forward-kinematics evaluation are bounded by the 256-bone schema ceiling. Parent-first ordering uses an ID map and visited set; attachment lookup reuses the same ID map. The traversal is linear in bone count after validation, including rigs whose serialized bone array is reverse-topological. Evaluation preserves the original serialized output order and never mutates imported rig data.
+
+Regression coverage includes a maximum-size 256-bone reversed chain and verifies the final world endpoint, output cardinality and input immutability.
+
 ## Character IK coordinate conversion
 
 IK targets are supplied in world/canvas coordinates and converted through the inverse character transform before solving in rig-local space. The conversion preserves the sign of each scale axis, so mirrored characters and non-uniform scaling do not invert or collapse the target incorrectly. Singular or non-finite transforms fail closed. Foot Plant uses the same inverse transform for its world-horizontal foot direction.
