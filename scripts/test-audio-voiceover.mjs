@@ -358,3 +358,11 @@ test("speech segmentation safely chunks a single overlong word by Unicode code p
   assert.deepEqual(segments.map(segment => segment.text.length), [32, 32, 12]);
   assert.deepEqual(segments.map(segment => segment.pauseMs), [120, 120, 0]);
 });
+test("speech segmentation retains comma and clause pauses used by the local Piper runtime", () => {
+  assert.deepEqual(splitSpeechText("Да, конечно; но позже: сейчас занят."), [
+    { text: "Да,", pauseMs: 150 },
+    { text: "конечно;", pauseMs: 240 },
+    { text: "но позже:", pauseMs: 240 },
+    { text: "сейчас занят.", pauseMs: 0 },
+  ]);
+});
