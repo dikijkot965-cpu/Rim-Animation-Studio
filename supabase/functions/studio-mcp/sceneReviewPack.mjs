@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { analyzeFrameSequence } from './continuityAnalyzer.mjs';
 import { analyzeAnimationGraph } from './animationGraph.mjs';
-import { analyzeRigStability } from './_shared/src/quality/rigStability.mjs';
+import { analyzeRigStability } from './rigStability.mjs';
 
 const MAX_SAMPLES = 16;
 const MAX_PIXELS = 2_097_152;

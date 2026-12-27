@@ -89,7 +89,7 @@ function validProject() {
 }
 
 test('remote AI Director, QC repair and Motion Library stay aligned with editor implementations', async () => {
-  const [remoteDirector, localDirector, remoteRepair, localAnalyzer, remoteMotion, localMotion, remoteAnalyzer, remoteReviewPack, localReviewPack, remoteGraph, localGraph] = await Promise.all([
+  const [remoteDirector, localDirector, remoteRepair, localAnalyzer, remoteMotion, localMotion, remoteAnalyzer, remoteReviewPack, localReviewPack, remoteGraph, localGraph, remoteRigStability, localRigStability] = await Promise.all([
     readFile(new URL('../supabase/functions/studio-mcp/directorPlanner.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/production/directorPlanner.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../supabase/functions/studio-mcp/qualityRepair.mjs', import.meta.url), 'utf8'),
@@ -101,6 +101,8 @@ test('remote AI Director, QC repair and Motion Library stay aligned with editor 
     readFile(new URL('../src/quality/sceneReviewPack.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../supabase/functions/studio-mcp/animationGraph.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/quality/animationGraph.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../supabase/functions/studio-mcp/_shared/src/quality/rigStability.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/quality/rigStability.mjs', import.meta.url), 'utf8'),
   ]);
   assert.equal(remoteDirector, localDirector);
   assert.equal(remoteRepair.trim(), localAnalyzer.slice(localAnalyzer.indexOf('export function planMinimalRepairs')).trim());
@@ -1321,7 +1323,8 @@ test('remote MCP scene quality review renders bounded samples and binds report t
   assert.equal(report.sceneRevision, saved.sha256);
   assert.deepEqual(report.sampleFrames, [1, 24]);
   assert.equal(report.frameCount, 2);
-  assert.equal(report.analysis, 'sampled-rendered-frames-and-animation-graph');
+  assert.equal(report.analysis, 'sampled-rendered-frames-animation-graph-and-rig-stability');
+  assert.equal(report.rigStability.sampleFrames.length, 2);
   await fail('studio_analyze_scene_quality', { name: 'review-pack.rimanim', sceneId: 'scene-1', sampleCount: 17 }, /sampleCount/);
   await fail('studio_analyze_scene_quality', { name: 'review-pack.rimanim', sceneId: 'missing-scene' }, /Scene not found/);
 });
