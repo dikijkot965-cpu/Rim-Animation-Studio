@@ -6,8 +6,8 @@
  * @param {number} [maxSegmentLength=220]
  * @returns {{text:string,pauseMs:number}[]}
  */
-export function splitSpeechText(input, maxSegmentLength = 220) {
-  if (!Number.isInteger(maxSegmentLength) || maxSegmentLength < 16 || maxSegmentLength > 4096) {
+export function splitSpeechText(input, maxSegmentLength = 220, includeClausePauses = false) {
+  if (!Number.isInteger(maxSegmentLength) || maxSegmentLength < 16 || maxSegmentLength > 4096 || typeof includeClausePauses !== 'boolean') {
     throw new RangeError('Maximum speech segment length must be an integer from 16 to 4,096');
   }
   const text = String(input ?? "").normalize("NFC").replace(/\r\n?/g, "\n").trim();
@@ -25,7 +25,7 @@ export function splitSpeechText(input, maxSegmentLength = 220) {
       start = index;
       continue;
     }
-    if (".!?…;:,".includes(text[index])) {
+    if (".!?…".includes(text[index]) || (includeClausePauses && ";:,".includes(text[index]))) {
       let end = index + 1;
       while (end < text.length && closingQuotes.has(text[end])) end += 1;
       if (end === text.length || /\s/u.test(text[end])) {
