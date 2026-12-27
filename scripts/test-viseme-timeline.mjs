@@ -42,3 +42,14 @@ test("viseme generation remains inside the project 1,000-keyframe budget", () =>
   assert.ok(keys.length <= 1000);
   assert.equal(keys.at(-1).viseme, "rest");
 });
+
+test("keyframe budget samples the full phoneme interval instead of truncating late speech", () => {
+  const phonemeIds = Array.from({ length: 1400 }, (_, index) => index % 2 ? 2 : 1);
+  const keys = createVisemeKeyframes({
+    phonemeIds, phonemeIdMap: { p: [1], a: [2] }, durationSeconds: 100, fps: 24,
+  });
+  assert.equal(keys.length, 1000);
+  assert.equal(keys.at(-2).viseme, "open", "the final phoneme must survive budget reduction");
+  assert.equal(keys.at(-1).viseme, "rest");
+  assert.ok(keys.at(-2).frame < keys.at(-1).frame);
+});
