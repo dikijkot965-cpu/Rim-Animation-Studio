@@ -26,6 +26,7 @@ COPY --chown=node:node src/animation/sceneComposition.mjs ./src/animation/sceneC
 COPY --chown=node:node src/production/directorPlanner.mjs ./src/production/directorPlanner.mjs
 COPY --chown=node:node src/quality/continuityAnalyzer.mjs ./src/quality/continuityAnalyzer.mjs
 COPY --chown=node:node src/quality/sceneReviewPack.mjs ./src/quality/sceneReviewPack.mjs
+COPY --chown=node:node src/quality/rigStability.mjs ./src/quality/rigStability.mjs
 COPY --chown=node:node src/quality/animationGraph.mjs ./src/quality/animationGraph.mjs
 COPY --chown=node:node src/audio/audioDucking.mjs ./src/audio/audioDucking.mjs
 COPY --chown=node:node src/audio/audioEffects.mjs ./src/audio/audioEffects.mjs

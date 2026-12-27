@@ -23,7 +23,9 @@ test('builds a deterministic evenly spaced scene review with source revision and
   assert.equal(report.sceneRevision, 'a'.repeat(64));
   assert.equal(report.frameCount, 5);
   assert.equal(report.samples[0].objectCount, 3);
-  assert.equal(report.analysis, 'sampled-rendered-frames-and-animation-graph');
+  assert.equal(report.analysis, 'sampled-rendered-frames-animation-graph-and-rig-stability');
+  assert.deepEqual(report.rigStability.sampleFrames, seen);
+  assert.equal(report.rigStability.summary.riggedInstances, 0);
 });
 
 test('flags large temporal changes in sampled scene renders', () => {

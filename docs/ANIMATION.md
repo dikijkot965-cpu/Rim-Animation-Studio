@@ -200,3 +200,18 @@ The layout helper operates on character root transforms. It does not infer mesh 
 \`applyPropInteraction\` authors \`take\`, \`put\` and \`snap-hand\` operations against an evaluated hand-bone endpoint. The MCP adapters use the same frame pose evaluator and rig readback used by the animation system, then create bounded object transform keyframes. Take/put preserve the pre-existing object transform at the start/release endpoints; snap-hand creates one exact-frame contact key. Object keyframes outside the touched frames remain unchanged, and collisions require explicit \`replaceExisting=true\`.
 
 Contact offsets and rotation offsets are explicit inputs. The object is positioned by its visual center relative to the hand endpoint. This helper authors the interaction keys; it does not create a full continuous hand-object constraint or guarantee mesh-level collision-free contact. The layer must be unlocked and the selected Character DNA must contain the requested hand bone.
+
+
+## Sampled rig stability review
+
+The scene review pack now includes a deterministic rig-stability pass over the same 2–16 rendered sample frames. It evaluates the authored pose tracks, animation layers, secondary motion and rig constraints, then reports:
+- `foot_sliding`: residual error between an explicitly pinned foot/ankle/paw/toe endpoint and its world-space contact target;
+- `bone_intersection`: interior crossings between non-hierarchical 2D skeleton segments;
+- `out_of_frame`: skeleton endpoints outside the sampled camera frame after camera translation, zoom and rotation.
+
+These are technical diagnostics, not automatic artistic judgments. Foot-contact analysis requires an explicit `pin` constraint and a recognizable foot-bone ID/name. Segment checks do not replace skinned-mesh collision tests; out-of-frame checks do not include raster or mesh silhouettes. The review remains sample-based, so defects between sample frames can be missed.
+
+
+## Proportion-aware rig readback
+
+Rig readback preserves each authored bone `length` and adds `effectiveLength` after applying the character's head, torso and limb proportions. The reported rest/default/current world-space endpoints are calculated using effective lengths, then transformed by the instance scale and rotation when an instance/frame is requested. The same clamped proportion factors are used by the stability analyzer's constraint solver, preventing false foot-contact residuals when a character has non-default proportions. The source length remains available for editing and round-trip compatibility.

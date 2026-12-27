@@ -45,3 +45,21 @@ test('rig readback handles static DNA without inventing a scene instance', () =>
   assert.equal(result.bones[0].currentWorld, null);
   assert.equal(result.bones[0].restWorld.end.x, 10);
 });
+
+
+test('rig readback reports effective bone lengths after character proportions', () => {
+  const scaled = structuredClone(character);
+  scaled.proportions = { headScale: 2, torsoScale: 1.5, limbScale: 0.5 };
+  scaled.skeleton.bones[0].id = 'torso';
+  scaled.skeleton.bones[1].id = 'head';
+  scaled.skeleton.bones[1].parentId = 'torso';
+  scaled.skeleton.rootBoneId = 'torso';
+  const result = buildRigReadback(scaled);
+  assert.equal(result.bones[0].length, 10, 'source DNA length remains available');
+  assert.equal(result.bones[0].effectiveLength, 15);
+  assert.equal(result.bones[1].length, 5);
+  assert.equal(result.bones[1].effectiveLength, 10);
+  assert.equal(result.proportions.torsoScale, 1.5);
+  assert.equal(result.bones[1].restWorld.start.x, 15);
+  assert.equal(result.bones[1].restWorld.end.x, 15);
+});
