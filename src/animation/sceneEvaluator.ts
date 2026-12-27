@@ -3,6 +3,7 @@ import { interpolateKeyframes, interpolateObjectKeyframes, type Transform } from
 import { evaluatePoseKeyframes, evaluateSecondaryMotion, interpolateSkeletonPose } from './skeleton';
 import { evaluateRigConstraints } from './constraints.mjs';
 import { getProportionAdjustedRig } from './rigReadback.mjs';
+import { evaluateFaceKeyframes } from './faceAnimation.mjs';
 
 export type EvaluatedObject = { object: DrawingObject; transform: Transform };
 export type EvaluatedLayer = { kind: 'layer'; id: string; zIndex: number; sourceOrder: number; layer: Layer; objects: EvaluatedObject[] };
@@ -11,6 +12,7 @@ export type EvaluatedCharacter = {
   instance: SceneCharacter; character: CharacterDNA;
   transform: Omit<Keyframe, 'id' | 'frame'>;
   pose: SkeletonPose;
+  face: ReturnType<typeof evaluateFaceKeyframes>;
 };
 export type EvaluatedSceneItem = EvaluatedLayer | EvaluatedCharacter;
 export type EvaluatedSceneFrame = { frame: number; items: EvaluatedSceneItem[] };
@@ -63,7 +65,7 @@ export function evaluateSceneFrame(scene: Scene, characters: CharacterDNA[], req
     items.push({
       kind: 'character', id: instance.id, zIndex: instance.zIndex ?? scene.layers.length + index,
       sourceOrder: scene.layers.length + index, instance, character, transform:layered.transform,
-      pose,
+      pose, face:evaluateFaceKeyframes(instance.faceKeyframes??[],frame),
     });
   });
   return { frame, items: sortCompositorItems(items) };
