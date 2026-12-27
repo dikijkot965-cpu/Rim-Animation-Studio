@@ -2,6 +2,8 @@
 
 ## Audio regression suites
 
+Dialogue ducking tests cover overlap unioning, audible mute/solo routing, explicit replacement, final-frame clipping and rejection of unsafe frame arithmetic. The shared runtime in the remote Supabase MCP bundle must remain byte-identical to `src/audio/audioDucking.mjs`.
+
 - npm run test:audio-voiceover — speech text handling, WAV metadata and Russian Piper profile/cache contract.
 - npm run test:audio-import — imported WAV normalization and source bounds.
 - npm run test:audio-automation — frame-space automation interpolation and pan offsets.
