@@ -8,6 +8,7 @@ test('MCP production image includes the Node audio renderer and its runtime depe
   assert.match(dockerfile, /src\/audio\/audioEffects\.mjs/);
   assert.match(dockerfile, /src\/audio\/audioDspNode\.mjs/);
   assert.match(dockerfile, /src\/audio\/audioExportNode\.mjs/);
+  assert.match(dockerfile, /src\/animation\/constraints\.mjs/, 'headless renderer imports the shared rig constraint evaluator');
 });
 
 test('MCP Compose supports least-privilege credentials without requiring admin', async () => {
