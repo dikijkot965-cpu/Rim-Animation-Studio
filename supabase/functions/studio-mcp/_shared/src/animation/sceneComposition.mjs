@@ -15,8 +15,8 @@ function layer(id, name, zIndex, objects = []) {
 
 function rect(createId, name, x, y, width, height, fill, zIndex = 0) {
   return {
-    id: createId(), kind: 'rect', name, x, y, width, height,
-    stroke: 'none', fill, strokeWidth: 0, opacity: 1, zIndex
+    id: createId(), kind: 'rect', x, y, width, height,
+    stroke: 'none', fill, strokeWidth: 0, opacity: 1
   };
 }
 
