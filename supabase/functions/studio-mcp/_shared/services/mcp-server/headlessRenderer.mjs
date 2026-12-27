@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { deflateSync } from 'node:zlib';
 import { renderCharacterRaster, evaluateCharacterPose, evaluateSecondaryMotion } from './headlessCharacterRenderer.mjs';
+import { evaluateRigConstraints } from '../../src/animation/constraints.mjs';
 import { compositeRasterCel } from '../../src/core/rasterCel.mjs';
 import { decodePngRgba } from '../../src/core/pngDecoder.mjs';
 
@@ -426,10 +427,10 @@ export function evaluateCameraSettings(camera, width, height, frame = 1) {
   const left = keys[rightIndex - 1];
   const right = keys[rightIndex];
   const raw = (frame - left.frame) / (right.frame - left.frame);
-  const progress = left.easing === 'ease-in' ? raw * raw
+  const progress = cubicBezier(raw, left.easing ?? 'linear') ?? (left.easing === 'ease-in' ? raw * raw
     : left.easing === 'ease-out' ? 1 - (1 - raw) ** 2
       : left.easing === 'ease-in-out' ? raw < 0.5 ? 2 * raw * raw : 1 - ((-2 * raw + 2) ** 2) / 2
-        : raw;
+        : raw);
   const a = readKey(left);
   const b = readKey(right);
   let delta = (b.rotation - a.rotation) % 360;
@@ -600,7 +601,13 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
         }
       }
     }
-    items.push({ kind: 'character', instance, character, transform: layeredTransform, pose: evaluateSecondaryMotion(character.skeleton, layeredPose, frame, project.settings?.fps ?? 24, instance.secondaryMotion ?? []),
+    items.push({ kind: 'character', instance, character, transform: layeredTransform, pose: evaluateRigConstraints(
+        character.skeleton,
+        evaluateSecondaryMotion(character.skeleton, layeredPose, frame, project.settings?.fps ?? 24, instance.secondaryMotion ?? []),
+        instance.constraints ?? [],
+        frame,
+        layeredTransform,
+      ),
       z: instance.zIndex ?? (scene.layers?.length ?? 0) + index, order: (scene.layers?.length ?? 0) + index });
   });
   items.sort((a, b) => a.z - b.z || a.order - b.order);

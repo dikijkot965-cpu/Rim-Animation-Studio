@@ -7,7 +7,7 @@ ENV NODE_ENV=production \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /app/services/render-worker /app/services/mcp-server /app/src/core /app/src/audio /var/lib/rim-render/jobs \
+    && mkdir -p /app/services/render-worker /app/services/mcp-server /app/src/core /app/src/animation /app/src/audio /var/lib/rim-render/jobs \
     && chown -R node:node /app /var/lib/rim-render
 
 WORKDIR /app
@@ -18,6 +18,7 @@ COPY --chown=node:node services/render-worker/supabaseObjectStorage.mjs ./servic
 COPY --chown=node:node services/mcp-server/headlessRenderer.mjs ./services/mcp-server/headlessRenderer.mjs
 COPY --chown=node:node services/mcp-server/headlessCharacterRenderer.mjs ./services/mcp-server/headlessCharacterRenderer.mjs
 COPY --chown=node:node src/core/projectSchema.mjs ./src/core/projectSchema.mjs
+COPY --chown=node:node src/animation/constraints.mjs ./src/animation/constraints.mjs
 COPY --chown=node:node src/core/rasterCel.mjs ./src/core/rasterCel.mjs
 COPY --chown=node:node src/core/pngDecoder.mjs ./src/core/pngDecoder.mjs
 COPY --chown=node:node src/audio/audioExportNode.mjs ./src/audio/audioExportNode.mjs

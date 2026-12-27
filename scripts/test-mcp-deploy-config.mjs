@@ -1,13 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { dirname, resolve, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-test('MCP production image includes the Node audio renderer and its runtime dependencies', async () => {
-  const dockerfile = await readFile(new URL('../services/mcp-server/Dockerfile', import.meta.url), 'utf8');
-  assert.match(dockerfile, /\/app\/src\/audio/);
-  assert.match(dockerfile, /src\/audio\/audioEffects\.mjs/);
-  assert.match(dockerfile, /src\/audio\/audioDspNode\.mjs/);
-  assert.match(dockerfile, /src\/audio\/audioExportNode\.mjs/);
+test('MCP and Render Worker production images package every direct headless renderer dependency', async () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const rendererFiles = ['services/mcp-server/headlessRenderer.mjs', 'services/mcp-server/headlessCharacterRenderer.mjs'];
+  for (const dockerfilePath of ['services/mcp-server/Dockerfile', 'services/render-worker/Dockerfile', 'services/render-worker/Dockerfile.distributed']) {
+    const dockerfile = await readFile(new URL('../' + dockerfilePath, import.meta.url), 'utf8');
+    const copied = new Set([...dockerfile.matchAll(/^COPY --chown=node:node ([^ ]+) /gm)].map(match => match[1]));
+    for (const rendererPath of rendererFiles) {
+      assert.ok(copied.has(rendererPath), dockerfilePath + ' must package ' + rendererPath);
+      const source = await readFile(new URL('../' + rendererPath, import.meta.url), 'utf8');
+      for (const match of source.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
+        if (!match[1].startsWith('.')) continue;
+        const dependency = relative(root, resolve(dirname(resolve(root, rendererPath)), match[1])).replaceAll('\\\\', '/');
+        assert.ok(copied.has(dependency), dockerfilePath + ' omits headless renderer dependency ' + dependency);
+      }
+    }
+  }
+  const mcpDockerfile = await readFile(new URL('../services/mcp-server/Dockerfile', import.meta.url), 'utf8');
+  assert.match(mcpDockerfile, /src\/audio\/audioEffects\.mjs/);
+  assert.match(mcpDockerfile, /src\/audio\/audioDspNode\.mjs/);
+  assert.match(mcpDockerfile, /src\/audio\/audioExportNode\.mjs/);
+});
+
+test('Render Worker production image includes the headless renderer rig constraint dependency', async () => {
+  const dockerfile = await readFile(new URL('../services/render-worker/Dockerfile', import.meta.url), 'utf8');
+  assert.match(dockerfile, /\/app\/src\/animation/);
+  assert.match(dockerfile, /src\/animation\/constraints\.mjs/);
+  assert.match(dockerfile, /services\/mcp-server\/headlessRenderer\.mjs/);
 });
 
 test('MCP Compose supports least-privilege credentials without requiring admin', async () => {
@@ -35,4 +58,10 @@ test('MCP verification stays green when optional Supabase deployment credentials
   assert.match(workflow, /if: env\.SUPABASE_ACCESS_TOKEN != ''/);
   assert.match(workflow, /if: env\.SUPABASE_ACCESS_TOKEN == ''/);
   assert.match(workflow, /automatic deployment was \*\*skipped\*\*/i);
+});
+
+
+test('remote MCP deployment syncs the rig constraint module used by the headless renderer', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /cp src\/animation\/constraints\.mjs supabase\/functions\/studio-mcp\/_shared\/src\/animation\/constraints\.mjs/);
 });

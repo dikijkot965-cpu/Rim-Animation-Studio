@@ -109,17 +109,22 @@ test('remote AI Director, QC repair and Motion Library stay aligned with editor 
   assert.equal(remoteGraph, localGraph, 'remote animation graph analyzer must stay byte-identical to the local implementation');
 });
 
-test('remote Studio MCP schema stays byte-identical to the editor project schema', async () => {
+test('remote Studio MCP schema stays identical to the editor project schema apart from its constraint import', async () => {
   const root = await readFile(new URL('../src/core/projectSchema.mjs', import.meta.url), 'utf8');
   const edge = await readFile(new URL('../supabase/functions/studio-mcp/projectSchema.mjs', import.meta.url), 'utf8');
-  assert.equal(edge, root);
+  const normalizeConstraintImport = source => source
+    .replace("import { validateRigConstraints } from '../animation/constraints.mjs';", "import { validateRigConstraints } from '<shared-rig-constraints>';")
+    .replace("import { validateRigConstraints } from './_shared/src/animation/constraints.mjs';", "import { validateRigConstraints } from '<shared-rig-constraints>';");
+  assert.ok(root.includes("from '../animation/constraints.mjs'"));
+  assert.ok(edge.includes("from './_shared/src/animation/constraints.mjs'"));
+  assert.equal(normalizeConstraintImport(edge), normalizeConstraintImport(root));
   const rigReadbackTool = MCP_TOOLS.find(tool => tool.name === 'studio_read_character_rig');
   assert.ok(rigReadbackTool.inputSchema.properties.sceneId && rigReadbackTool.inputSchema.properties.instanceId && rigReadbackTool.inputSchema.properties.frame, 'rig readback must accept an optional scene instance and exact frame');
   const createCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_create_drawing_object');
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 102);
+  assert.equal(MCP_TOOLS.length, 103);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
@@ -174,6 +179,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.pathAnimation, true);
    assert.equal(catalog.featureFlags.cameraShots, true);
   assert.equal(catalog.featureFlags.cameraMoves, true);
+  assert.equal(catalog.featureFlags.cameraShake, true);
   assert.equal(catalog.featureFlags.rasterCelAuthoring, true);
   assert.equal(catalog.featureFlags.renderJobs, true);
   assert.equal(catalog.featureFlags.sceneDiff, true);
@@ -194,6 +200,12 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_follow'));
    assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_shot'));
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_move'));
+  assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_shake'));
+  const cameraShakeTool = MCP_TOOLS.find(tool => tool.name === 'studio_camera_shake');
+  assert.ok(cameraShakeTool.inputSchema.properties.durationFrames, 'camera shake must accept an explicit bounded duration');
+  assert.ok(cameraShakeTool.inputSchema.properties.frequency, 'camera shake must expose deterministic frequency control');
+  assert.ok(cameraShakeTool.inputSchema.properties.replaceExisting, 'camera shake must require explicit keyframe replacement permission');
+
   assert.ok(catalog.featureDomains.includes('motion-library'));
   assert.ok(catalog.featureDomains.includes('frame-exposure'));
   assert.ok(catalog.featureDomains.includes('character-rig'));
@@ -241,7 +253,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 102);
+  assert.equal(listed.result.tools.length, 103);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_analyze_scene_quality'));

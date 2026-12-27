@@ -20,7 +20,7 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 |---|---|
 | Projects and revisions | List/read/create/update projects, immutable revisions, SHA-256 optimistic concurrency and restore |
 | Character DNA and rig | Character/mesh/rig readback, bone hierarchy, rest pose, joint limits, pose evaluation and named-pose authoring |
-| Animation and camera | Full character/layer timelines, named-pose clip transitions, keyframes, batch range edits, procedural cycles, path animation, camera shots, camera moves and camera follow |
+| Animation and camera | Full character/layer timelines, named-pose clip transitions, keyframes, batch range edits, procedural cycles, path animation, camera shots, camera moves and camera follow, and deterministic handheld camera shake |
 | Rig constraints | Atomic aim/look-at, two-bone pin and parent-orientation constraint stacks with frame ranges, weights and joint-limit validation |
 | Frames and raster | Single/range PNG readback, RGBA raster cels, pixel editing, compositing and semantic frame diffs |
 | Quality review | Bounded sampled-frame continuity analysis, technical quality findings, revision-bound reports and approval-only repair proposals |
@@ -31,6 +31,8 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 ## Scene quality review
 
 `studio_analyze_scene_quality` is exposed by both the local Node MCP and the OAuth-scoped remote MCP. It renders 2–16 evenly spaced samples (8 by default) from a scene and runs the technical continuity analyzer. The report is bound to the exact project-file SHA-256 so a repair proposal can be associated with the reviewed revision. The operation is read-only. Each sample is limited to 2,097,152 pixels and the aggregate decoded RGBA budget is 128 MiB.
+
+Rig constraints are evaluated in actual local Node and remote MCP headless frame renders, not only in pose readback. The renderer applies aim/look-at, pin and parent constraints after animation layers and secondary motion. The same shared evaluator handles frame ranges, target-space conversion, blending weights and joint limits.
 
 The analyzer reports technical proxies such as large frame-to-frame changes, exposure clipping, low visual variance and caller-supplied character signature/motion findings. It does not judge artistic quality, infer character identity, or guarantee detection of defects between sampled frames. Use `studio_quality_repair_plan` to turn a report into approval-only proposals; no automatic scene mutation occurs.
 
@@ -64,7 +66,7 @@ Cloud MP4 audio mixdown includes clip/track gain, pan, mute/solo, automation and
 - `studio_audio_set_lipsync`: write or clear `rest`, `closed`, `open`, `wide`, `round`, `teeth`, `fv` and `tongue` keyframes.
 - `studio_audio_align_lipsync_from_transcript`: estimate visemes from Russian transcript timing and WAV speech-energy regions.
 
-Transcript-guided alignment is **not** ASR, phoneme recognition or forced alignment. It is an initial estimate and must be checked with `studio_get_frames`; correct it with `studio_audio_set_lipsync`. Server-side PNG readback and MP4 rendering draw the viseme keyframes. The browser Canvas preview is not yet wired to these keyframes.
+Transcript-guided alignment is **not** ASR, phoneme recognition or forced alignment. It is an initial estimate and must be checked with `studio_get_frames`; correct it with `studio_audio_set_lipsync`. Server-side PNG readback and MP4 rendering draw the viseme keyframes. The browser Canvas preview also evaluates the active viseme key at the current playhead and passes it into the character skinning renderer. The same compact viseme vocabulary is used in the editor and headless renderers.
 
 ## MP4 result contract
 

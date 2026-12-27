@@ -22,7 +22,7 @@
     "worker:distributed": "node services/render-worker/distributedRenderer.mjs",
     "test:mcp": "node --test services/mcp-server/server.test.mjs",
     "test:browser": "node scripts/test-browser-render-parity.mjs",
-    "test:camera": "node scripts/test-camera-timeline.mjs",
+    "test:camera": "node scripts/test-camera-timeline.mjs && node --test scripts/test-camera-shake.mjs",
     "test:motion": "node --test services/mcp-server/motionLibrary.test.mjs",
     "test:mesh-domain": "node scripts/test-mesh-domain-guards.mjs",
     "test:quality": "node --test scripts/test-quality-continuity.mjs scripts/test-animation-graph.mjs scripts/test-scene-review-pack.mjs",

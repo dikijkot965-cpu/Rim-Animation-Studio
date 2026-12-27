@@ -6,6 +6,21 @@
 
 # Changelog
 
+## 2026-12-27 — Headless rig constraint evaluation
+
+- Added `studio_camera_shake` to local and remote MCP: deterministic multi-frequency handheld motion, damped envelope, zero-offset range boundaries, explicit collision replacement and bounded sampled keyframes.
+- Added camera-shake unit tests and registry/feature-flag assertions; corrected MCP documentation to reflect that browser Canvas preview already renders the active viseme key.
+- Fixed a camera rendering parity defect: the Node headless renderer now applies cubic-Bézier easing to camera tracks instead of silently falling back to linear interpolation; local and remote renderers are synchronized and covered against the browser evaluator.
+
+- Project import now rejects malformed constraint arguments, unknown bone references, invalid pin topology and frame ranges beyond scene duration in both local and remote `.rimanim` schemas.
+- Deployment-contract tests verify that the remote MCP bundle receives the shared constraint evaluator and that the local production image includes the same runtime dependency.
+
+- Fixed a renderer parity defect: local Node and Supabase remote MCP headless frame rendering now evaluates each character instance's rig constraints after animation layers and secondary motion.
+- Scene-space aim/look-at/pin targets are converted using the evaluated instance transform through the shared constraint solver; active frame ranges and joint-limit clamping remain authoritative.
+- Added a regression test that compares actual rendered PNG bytes for active versus inactive look-at constraints, proving that the rendered frame changes only while the constraint is active.
+- Fixed the Render Worker and distributed Render Worker production images to package `src/animation/constraints.mjs`, which the shared headless renderer imports at runtime; added dependency-closure coverage for all three production images.
+
+
 ## 2026-12-25 — animation and image-render parity hardening
 
 - Enforced cubic Bézier control bounds at project import and in browser animation evaluation; synchronized the remote Studio MCP schema copy.
