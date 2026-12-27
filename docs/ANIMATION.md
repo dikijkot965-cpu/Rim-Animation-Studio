@@ -47,6 +47,14 @@ Compositor ordering is ascending z-index, then ascending source order. When z-in
 
 Character instances may contain one-based `mouthKeyframes` with `rest`, `closed`, `open`, `wide`, `round`, `teeth`, `fv` and `tongue` visemes. The active shape is the latest keyframe at or before the requested frame; before the first keyframe, the renderer uses `rest`. The browser Canvas preview and Node frame renderer apply the same active viseme after evaluating the character head transform. Mesh-backed and procedural characters share this local mouth-geometry contract.
 
+## Facial performance tracks
+
+Scene character instances may contain an optional `faceKeyframes` track (maximum 1,000 keys). Each key stores normalized controls for left/right eyelid openness (0–1), gaze X/Y (-1–1), left/right brow pose (-1–1), jaw opening (0–1), and smile (-1–1). Frames and IDs must be unique within the track. The track is optional, so legacy projects retain the original face rendering.
+
+The shared deterministic evaluator holds endpoint values outside the authored range and linearly interpolates controls between adjacent one-based frames. Invalid IDs, duplicate frames, non-finite values, and over-limit tracks are rejected. The evaluated state is consumed by the browser Canvas renderer and the offline Node rasterizer; the deployed Supabase shared renderer mirrors the same implementation. Jaw opening can drive a neutral mouth into an open pose, while explicit viseme keys retain precedence once jaw opening is below its activation threshold.
+
+Current scope is a procedural facial-control layer over the existing head attachment: eye blink/open amount, gaze offset, brow pose, jaw opening and smile. It is not a full anatomical facial rig, blendshape editor, or phoneme-level speech alignment system. Those require authored character-specific facial geometry and dedicated editing tools.
+
 ## MCP capability discovery
 
 Both local and remote MCP expose `studio_capabilities`. In addition to the live tool list and registry fingerprint, the response now contains a `featureFlags` map derived from the actual registered tool names. A false flag means the corresponding tool contract is not exposed by that endpoint; it must not be inferred from editor-only code or from a feature domain label. The current remote registry exposes animation-layer authoring (`studio_upsert_animation_layer`), Bézier easing (`studio_set_bezier_curve`), deterministic secondary motion (`studio_set_secondary_motion`), two-bone IK (`studio_solve_character_ik`) and foot planting (`studio_solve_foot_plant`). Semantic frame diff is available through `studio_diff_scene_frames`.
