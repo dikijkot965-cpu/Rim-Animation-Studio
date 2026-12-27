@@ -944,15 +944,15 @@ async function callToolUnlocked(name, args = {}) {
       if(!character)throw new Error('Character DNA not found');if(!character.skeleton)throw new Error('Character DNA has no skeleton rig');
       const hasScene=typeof args.sceneId==='string',hasInstance=typeof args.instanceId==='string';
       if(hasScene!==hasInstance)throw new Error('sceneId and instanceId must be supplied together');
-      let instance=null,poseByBoneId=null,frame=args.frame??1;
+      let instance=null,poseByBoneId=null,instanceTransform=null,frame=args.frame??1;
       if(hasScene){
         const scene=project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
         instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
         if(instance.characterId!==character.id)throw new Error('Character instance does not reference the requested Character DNA');
         if(!Number.isInteger(frame)||frame<1||frame>scene.durationFrames)throw new Error('Rig readback frame must be inside the scene duration');
-        poseByBoneId=evaluateCharacterPoseAtFrame(character,instance,frame,scene.durationFrames,project.settings.fps??24).poseByBoneId;
+        const evaluated=evaluateCharacterPoseAtFrame(character,instance,frame,scene.durationFrames,project.settings.fps??24);poseByBoneId=evaluated.poseByBoneId;instanceTransform=evaluated.instanceTransform;
       } else if(args.frame!==undefined) throw new Error('frame requires sceneId and instanceId');
-      const rig=buildCharacterRigReadback(character,{instance,poseByBoneId,frame,instanceFallback:{x:project.settings.width/2,y:project.settings.height/2,rotation:0,scaleX:1,scaleY:1}});
+      const rig=buildCharacterRigReadback(character,{instance,instanceTransform,poseByBoneId,frame,instanceFallback:{x:project.settings.width/2,y:project.settings.height/2,rotation:0,scaleX:1,scaleY:1}});
       return { characterId:character.id,characterName:character.name,characterRevision:character.revision??1,locked:character.locked,...rig };
     }
     case 'studio_read_character_timeline': {
