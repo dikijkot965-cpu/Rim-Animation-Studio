@@ -163,7 +163,7 @@ The MCP tool `studio_animate_path` generates a bounded character transform track
 
 ## Handheld camera shake
 
-`studio_camera_shake` writes a deterministic, sampled camera track over a bounded frame range. Amplitude is measured in scene units, frequency in cycles per second, rotation amplitude in degrees, and decay controls the exponential envelope. The shake is faded to zero at both range boundaries so it joins the underlying camera track without a positional or rotational pop. The base camera is evaluated at every sample before the shake offset is added. Existing keys outside the range are preserved; in-range collisions require `replaceExisting=true`. Sample count is bounded by the range length and the 1,000-key camera-track limit. Local and remote MCP use the same implementation.
+`studio_camera_shake` writes a deterministic, sampled camera track over a bounded frame range. Amplitude is measured in scene units, frequency in cycles per second, rotation amplitude in degrees, and decay controls the exponential envelope. Frequency is capped at half the scene FPS to avoid temporal aliasing. The shake is faded to zero at both range boundaries so it joins the underlying camera track without a positional or rotational pop. The base camera is evaluated at every sample before the shake offset is added. Existing keys outside the range are preserved; in-range collisions require `replaceExisting=true`. Sample count is bounded by the range length and the 1,000-key camera-track limit. Local and remote MCP use the same implementation.
 
 ## Character-specific named pose library
 
