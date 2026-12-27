@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateRigConstraints, validateRigConstraints } from '../src/animation/constraints.mjs';
 import { renderSceneFramePng } from '../services/mcp-server/headlessRenderer.mjs';
+import { projectSchema as localProjectSchema } from '../src/core/projectSchema.mjs';
+import { projectSchema as remoteProjectSchema } from '../supabase/functions/studio-mcp/projectSchema.mjs';
 const rig={rootBoneId:'root',bones:[
 {id:'root',name:'Root',parentId:null,length:10,restAngle:0,rotation:0,minRotation:-90,maxRotation:90},
 {id:'arm',name:'Arm',parentId:'root',length:8,restAngle:0,rotation:0,minRotation:-120,maxRotation:120},
@@ -65,4 +67,49 @@ test('headless scene rendering applies the same frame-scoped rig constraints as 
   ...constrainedScene.characters[0],constraints:[{...constrainedScene.characters[0].constraints[0],startFrame:2,endFrame:4}],
  }]},1);
  assert.deepEqual(inactive.png,plain.png,'constraints outside their frame range must not affect the rendered frame');
+});
+
+
+test('local and remote project schemas reject malformed rig constraints and out-of-scene ranges',()=>{
+ const timestamp='2026-12-27T00:00:00.000Z';
+ const project={
+  format:'rimanim',schemaVersion:1,id:'constraint-project',name:'Constraint validation',
+  createdAt:timestamp,updatedAt:timestamp,
+  settings:{width:64,height:64,fps:24},
+  characters:[{
+   id:'character',name:'Actor',description:'',palette:[],locked:false,referenceAssetIds:[],
+   proportions:{headScale:1,torsoScale:1,limbScale:1},
+   appearance:{hair:'',eyes:'',clothing:'',accessories:[]},
+   skeleton:rig,
+  }],
+  scenes:[{
+   id:'scene',name:'Scene',durationFrames:24,background:'#ffffff',layers:[],
+   characters:[{
+    id:'instance',characterId:'character',name:'Actor',
+    keyframes:[{id:'transform',frame:1,x:32,y:32,rotation:0,scaleX:1,scaleY:1}],
+   }],
+  }],
+ };
+ const validConstraint={id:'look',type:'look-at',boneId:'root',target:{x:0,y:20}};
+ for(const schema of [localProjectSchema,remoteProjectSchema]){
+  const valid=structuredClone(project);
+  valid.scenes[0].characters[0].constraints=[validConstraint];
+  assert.equal(schema.safeParse(valid).success,true,'valid rig constraints must remain importable');
+
+  const missingTarget=structuredClone(valid);
+  delete missingTarget.scenes[0].characters[0].constraints[0].target;
+  const missingResult=schema.safeParse(missingTarget);
+  assert.equal(missingResult.success,false,'aim/look-at constraints without a target must be rejected');
+  assert.ok(missingResult.error.issues.some(issue=>issue.path.includes('constraints')));
+
+  const unknownBone=structuredClone(valid);
+  unknownBone.scenes[0].characters[0].constraints[0].boneId='missing-bone';
+  assert.equal(schema.safeParse(unknownBone).success,false,'constraints cannot reference bones outside the selected Character DNA');
+
+  const outOfRange=structuredClone(valid);
+  outOfRange.scenes[0].characters[0].constraints[0].endFrame=25;
+  const rangeResult=schema.safeParse(outOfRange);
+  assert.equal(rangeResult.success,false,'constraint frame ranges must remain inside scene duration');
+  assert.ok(rangeResult.error.issues.some(issue=>issue.path.includes('endFrame')));
+ }
 });
