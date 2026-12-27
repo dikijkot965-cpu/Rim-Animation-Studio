@@ -179,6 +179,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.equal(catalog.featureFlags.pathAnimation, true);
    assert.equal(catalog.featureFlags.cameraShots, true);
   assert.equal(catalog.featureFlags.cameraMoves, true);
+  assert.equal(catalog.featureFlags.cameraShake, true);
   assert.equal(catalog.featureFlags.rasterCelAuthoring, true);
   assert.equal(catalog.featureFlags.renderJobs, true);
   assert.equal(catalog.featureFlags.sceneDiff, true);
@@ -199,6 +200,12 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_follow'));
    assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_shot'));
   assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_move'));
+  assert.ok(catalog.tools.some(tool => tool.name === 'studio_camera_shake'));
+  const cameraShakeTool = MCP_TOOLS.find(tool => tool.name === 'studio_camera_shake');
+  assert.ok(cameraShakeTool.inputSchema.properties.durationFrames, 'camera shake must accept an explicit bounded duration');
+  assert.ok(cameraShakeTool.inputSchema.properties.frequency, 'camera shake must expose deterministic frequency control');
+  assert.ok(cameraShakeTool.inputSchema.properties.replaceExisting, 'camera shake must require explicit keyframe replacement permission');
+
   assert.ok(catalog.featureDomains.includes('motion-library'));
   assert.ok(catalog.featureDomains.includes('frame-exposure'));
   assert.ok(catalog.featureDomains.includes('character-rig'));
