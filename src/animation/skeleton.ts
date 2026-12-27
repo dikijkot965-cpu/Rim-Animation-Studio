@@ -163,13 +163,15 @@ export function validateSkeleton(rig: SkeletonRig): string[] {
 
 function orderedBones(rig: SkeletonRig): SkeletonBone[] {
   const byId = new Map(rig.bones.map((bone) => [bone.id, bone]));
+  const visited = new Set<string>();
   const result: SkeletonBone[] = [];
   const visit = (bone: SkeletonBone): void => {
-    if (result.some((entry) => entry.id === bone.id)) return;
+    if (visited.has(bone.id)) return;
     if (bone.parentId) {
       const parent = byId.get(bone.parentId);
       if (parent) visit(parent);
     }
+    visited.add(bone.id);
     result.push(bone);
   };
   for (const bone of rig.bones) visit(bone);
@@ -210,6 +212,7 @@ export function evaluateSkeleton(
     if (!Number.isFinite(pose[boneId])) throw new TypeError(`Pose rotation for "${boneId}" must be finite`);
   }
 
+  const bonesById = new Map(rig.bones.map((bone) => [bone.id, bone]));
   const transforms = new Map<string, BoneWorldTransform>();
   for (const bone of orderedBones(rig)) {
     const requestedRotation = pose[bone.id] ?? bone.rotation;
@@ -219,7 +222,7 @@ export function evaluateSkeleton(
 
     // Child attachment is measured along the parent's segment, not from its endpoint.
     if (parent) {
-      const parentBone = rig.bones.find((candidate) => candidate.id === bone.parentId)!;
+      const parentBone = bonesById.get(parent.boneId)!;
       const attachment = bone.attachment ?? 1;
       const offset = vectorFromAngle(parent.worldAngle, parentBone.length * attachment);
       start.x = parent.start.x + offset.x;
