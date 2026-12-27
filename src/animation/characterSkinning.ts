@@ -1,30 +1,13 @@
-import type { CharacterDNA, MouthKeyframe, Point, SkeletonPose, SkeletonRig } from '../core/types';
+import type { CharacterDNA, MouthKeyframe, Point, SkeletonPose } from '../core/types';
 import { evaluateSkeleton, SkeletonValidationError } from './skeleton';
 import { deformCharacterMesh, SkinningError } from './meshDeformation';
+import { getProportionAdjustedRig } from './rigReadback.mjs';
 
 type BoneTransform = ReturnType<typeof evaluateSkeleton>[number];
 
 const clampScale = (value: number | undefined): number =>
   Number.isFinite(value) ? Math.max(0.25, Math.min(3, value as number)) : 1;
 
-function scaledRig(character: CharacterDNA): SkeletonRig {
-  const { headScale, torsoScale, limbScale } = character.proportions;
-  const head = clampScale(headScale);
-  const torso = clampScale(torsoScale);
-  const limb = clampScale(limbScale);
-  return {
-    ...character.skeleton!,
-    bones: character.skeleton!.bones.map((bone) => ({
-      ...bone,
-      length: bone.length * (
-        bone.id === 'head' ? head :
-        bone.id === 'torso' ? torso :
-        bone.id === 'pelvis' ? limb :
-        limb
-      ),
-    })),
-  };
-}
 
 function segment(
   ctx: CanvasRenderingContext2D,
@@ -71,7 +54,7 @@ export function evaluateCharacterSkeleton(
   pose: SkeletonPose = {},
 ): BoneTransform[] {
   if (!character.skeleton) return [];
-  return evaluateSkeleton(scaledRig(character), rootPosition, pose);
+  return evaluateSkeleton(getProportionAdjustedRig(character), rootPosition, pose);
 }
 
 /**
