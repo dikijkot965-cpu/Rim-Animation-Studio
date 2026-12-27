@@ -222,7 +222,7 @@ export function evaluateSkeleton(
 
     // Child attachment is measured along the parent's segment, not from its endpoint.
     if (parent) {
-      const parentBone = bonesById.get(bone.parentId)!;
+      const parentBone = bonesById.get(parent.boneId)!;
       const attachment = bone.attachment ?? 1;
       const offset = vectorFromAngle(parent.worldAngle, parentBone.length * attachment);
       start.x = parent.start.x + offset.x;
