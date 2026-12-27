@@ -1,3 +1,10 @@
+## Unreleased — dialogue production and mixer automation
+
+- Added deterministic dialogue-driven music ducking with overlap merging, bounded attack/release ramps, mute/solo routing validation, explicit automation replacement and matching Voiceover-panel controls.
+- Added atomic dialogue-block ingestion through local and remote MCP: PCM16 WAV asset, inferred timeline duration, audio clip and optional estimated clip-linked viseme keys in one revision-bound mutation.
+- Kept browser-local Piper inference and transcript-estimated visemes explicit; the dialogue-block MCP operation does not claim server-side TTS or phoneme-level forced alignment.
+- Added regression coverage for audio routing, automation replacement, WAV asset registration, duration inference, linked visemes and MCP write-scope enforcement.
+
 ## Unreleased — scene composition and prop interaction tools
 
 - Added schema-valid blank, dialog two-shot, walk-through and room scene templates using the existing `.rimanim` data model.
