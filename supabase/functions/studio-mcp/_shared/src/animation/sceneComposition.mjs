@@ -328,8 +328,8 @@ function handContactTransform(object, sampled, hand, offsetX, offsetY, rotationO
   }
   return {
     ...sampled,
-    x: hand.x + offsetX - Math.abs(object.width * sampled.scaleX) / 2,
-    y: hand.y + offsetY - Math.abs(object.height * sampled.scaleY) / 2,
+    x: hand.x + offsetX - object.width / 2,
+    y: hand.y + offsetY - object.height / 2,
     rotation: hand.rotation + rotationOffset
   };
 }
@@ -395,7 +395,7 @@ export function applyPropInteraction(project, args, createId, resolveHand) {
       frames = [args.startFrame, args.endFrame];
       transforms = [
         handContactTransform(object, start, hand, offsetX, offsetY, rotationOffset),
-        { ...end, x: targetX - Math.abs(object.width * end.scaleX) / 2, y: targetY - Math.abs(object.height * end.scaleY) / 2 }
+        { ...end, x: targetX - object.width / 2, y: targetY - object.height / 2 }
       ];
       contacts[args.startFrame] = { x: hand.x, y: hand.y, rotation: hand.rotation };
     }
