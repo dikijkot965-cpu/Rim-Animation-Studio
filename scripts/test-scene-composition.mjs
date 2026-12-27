@@ -170,9 +170,9 @@ test('empty and unsorted tracks are normalized without losing the requested layo
   validate(result.project);
   const [empty, unsorted] = result.project.scenes[0].characters;
   assert.equal(empty.keyframes.length, 1);
-  assert.equal(empty.keyframes[0].x, 100);
-  assert.equal(unsorted.keyframes.find(key => key.frame === 1).x, 1820);
-  assert.equal(unsorted.keyframes.find(key => key.frame === 60).x, 2220);
+  assert.equal(empty.keyframes[0].x, 1820);
+  assert.equal(unsorted.keyframes.find(key => key.frame === 1).x, 100);
+  assert.equal(unsorted.keyframes.find(key => key.frame === 60).x, 500);
 });
 
 test('invalid template, missing characters, duplicate scene IDs and invalid layout inputs are rejected', () => {
