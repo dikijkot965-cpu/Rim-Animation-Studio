@@ -145,6 +145,10 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_prop_interaction'));
   assert.equal(requiredScopeForTool('studio_prop_interaction'), 'studio:write');
   const mouthKeyframeTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_character_mouth_keyframes');
+  const faceKeyframeTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_character_face_keyframes');
+  assert.ok(faceKeyframeTool && faceKeyframeTool.inputSchema.properties.keyframes.maxItems===1000);
+  assert.deepEqual(faceKeyframeTool.inputSchema.properties.keyframes.items.required,['id','frame','eyeOpenLeft','eyeOpenRight','gazeX','gazeY','browLeft','browRight','jawOpen','smile']);
+  assert.equal(requiredScopeForTool('studio_set_character_face_keyframes'),'studio:write');
   assert.ok(mouthKeyframeTool && mouthKeyframeTool.inputSchema.properties.keyframes.maxItems===1000);
   const rigConstraintTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_rig_constraints');
   assert.ok(rigConstraintTool && rigConstraintTool.inputSchema.properties.constraints.maxItems===128);
@@ -179,6 +183,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.equal(catalog.featureFlags.frameRangeReadback, true);
   assert.equal(catalog.featureFlags.starterProjectBootstrap, true);
   assert.equal(catalog.featureFlags.characterRigReadback, true);
+  assert.equal(catalog.featureFlags.faceKeyframeAuthoring, true);
   assert.equal(catalog.featureFlags.sceneQualityReview, true);
   assert.equal(catalog.featureFlags.sceneTemplates, true);
   assert.equal(catalog.featureFlags.characterLayout, true);
