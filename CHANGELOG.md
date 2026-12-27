@@ -1,5 +1,7 @@
 ## Unreleased — dialogue production and mixer automation
 
+- Fixed dialogue ducking at the scene boundary: the final scene frame is now included using an exclusive end-frame cap, and unsafe integer clip ranges are rejected before arithmetic. Added edge-case regression tests and kept the remote MCP runtime byte-identical.
+
 - Added deterministic dialogue-driven music ducking with overlap merging, bounded attack/release ramps, mute/solo routing validation, explicit automation replacement and matching Voiceover-panel controls.
 - Added atomic dialogue-block ingestion through local and remote MCP: PCM16 WAV asset, inferred timeline duration, audio clip and optional estimated clip-linked viseme keys in one revision-bound mutation.
 - Kept browser-local Piper inference and transcript-estimated visemes explicit; the dialogue-block MCP operation does not claim server-side TTS or phoneme-level forced alignment.
