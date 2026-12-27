@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { MCP_TOOLS, handleMcpMessage, validateArgs } from '../supabase/functions/studio-mcp/core.mjs';
 import { getMcpRegistryVersion } from '../src/core/mcpRegistryVersion.mjs';
 import { requiredScopeForTool } from '../supabase/functions/studio-mcp/oauth.mjs';
@@ -124,7 +125,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 103);
+  assert.equal(MCP_TOOLS.length, 108);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
@@ -135,6 +136,12 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_rig'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_manage_character_pose_library'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_create_scene_template'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_layout_characters'));
+  assert.equal(requiredScopeForTool('studio_create_scene_template'), 'studio:write');
+  assert.equal(requiredScopeForTool('studio_layout_characters'), 'studio:write');
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_prop_interaction'));
+  assert.equal(requiredScopeForTool('studio_prop_interaction'), 'studio:write');
   const mouthKeyframeTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_character_mouth_keyframes');
   assert.ok(mouthKeyframeTool && mouthKeyframeTool.inputSchema.properties.keyframes.maxItems===1000);
   const rigConstraintTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_rig_constraints');
@@ -171,6 +178,9 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.equal(catalog.featureFlags.starterProjectBootstrap, true);
   assert.equal(catalog.featureFlags.characterRigReadback, true);
   assert.equal(catalog.featureFlags.sceneQualityReview, true);
+  assert.equal(catalog.featureFlags.sceneTemplates, true);
+  assert.equal(catalog.featureFlags.characterLayout, true);
+  assert.equal(catalog.featureFlags.propInteraction, true);
   assert.equal(catalog.featureFlags.namedBonePoseAuthoring, true);
   assert.equal(catalog.featureFlags.timelineBatchEditing, true);
   assert.equal(catalog.featureFlags.layerTimelineReadback, true);
@@ -253,11 +263,14 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 103);
+  assert.equal(listed.result.tools.length, 108);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_analyze_scene_quality'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_create_scene_template'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_layout_characters'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_prop_interaction'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_read_character_mesh'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_frame'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_frames'));
@@ -1144,6 +1157,113 @@ test('remote MCP voiceover and mixer tools complete an optimistic-concurrency au
   }
 });
 
+
+test('remote MCP creates a dialogue block with WAV, inferred duration and clip-linked visemes in one revision', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-58585858-5858-4858-8858-585858585858';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text ?? name + ' failed');
+    return JSON.parse(response.result.content[0].text);
+  };
+  const wav = Buffer.alloc(44 + 22050);
+  wav.write('RIFF', 0, 'ascii'); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVE', 8, 'ascii');
+  wav.write('fmt ', 12, 'ascii'); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22); wav.writeUInt32LE(22050, 24); wav.writeUInt32LE(44100, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36, 'ascii');
+  wav.writeUInt32LE(22050, 40);
+  for (let offset = 44; offset < wav.length; offset += 2) wav.writeInt16LE(9000, offset);
+  const project = validProject();
+  project.id = 'dialogue-block-project';
+  project.scenes[0].durationFrames = 48;
+  project.characters = [{
+    id: 'dialogue-dna', name: 'Speaker', description: '', palette: [], locked: false, referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: '', eyes: '', clothing: '', accessories: [] },
+    skeleton: { rootBoneId: 'head', bones: [{ id: 'head', name: 'Head', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -30, maxRotation: 30 }] },
+  }];
+  project.scenes[0].characters = [{ id: 'dialogue-instance', characterId: 'dialogue-dna', name: 'Speaker', keyframes: [] }];
+  project.scenes[0].audioTracks = [{ id: 'voice-bus', name: 'Dialogue', gain: 1, pan: 0, muted: false, solo: false }];
+  const created = await call('studio_write_project', { name: 'dialogue-block.rimanim', project });
+  const tool = MCP_TOOLS.find(item => item.name === 'studio_audio_create_dialogue_block');
+  assert.ok(tool);
+  assert.equal(requiredScopeForTool('studio_audio_create_dialogue_block'), 'studio:write');
+  const result = await call('studio_audio_create_dialogue_block', {
+    name: 'dialogue-block.rimanim', sceneId: 'scene-1', expectedSha256: created.sha256,
+    text: 'Привет, мир! Как дела?', voiceId: 'ru_RU-irina-medium', wavBase64: wav.toString('base64'),
+    startFrame: 5, trackId: 'voice-bus', instanceId: 'dialogue-instance', autoLipSync: true,
+  });
+  assert.equal(result.clip.startFrame, 5);
+  assert.equal(result.durationFrames, 12);
+  assert.equal(result.clip.durationFrames, 12);
+  assert.equal(result.voiceId, 'ru_RU-irina-medium');
+  assert.equal(result.asset.mimeType, 'audio/wav');
+  assert.ok(result.lipSync.keyframeCount > 0);
+  assert.ok(result.lipSync.visemeKeyframes.every(key => key.audioClipId === result.clip.id));
+  const projectRead = await call('studio_read_project', { name: 'dialogue-block.rimanim' });
+  assert.equal(projectRead.project.scenes[0].audioClips.length, 1);
+  assert.equal(projectRead.project.scenes[0].characters[0].mouthKeyframes.length, result.lipSync.keyframeCount);
+});
+
+test('remote MCP generates dialogue ducking automation with explicit replacement protection', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-56565656-5656-4656-8656-565656565656';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text ?? name + ' failed');
+    return JSON.parse(response.result.content[0].text);
+  };
+  const fail = async (name, args = {}, pattern) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, true);
+    if (pattern) assert.match(response.result.content[0].text, pattern);
+  };
+  const project = validProject();
+  project.id = 'dialogue-ducking-project';
+  project.scenes[0].durationFrames = 100;
+  const wav = Buffer.alloc(46);
+  wav.write('RIFF', 0, 'ascii'); wav.writeUInt32LE(38, 4); wav.write('WAVE', 8, 'ascii');
+  wav.write('fmt ', 12, 'ascii'); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22); wav.writeUInt32LE(22050, 24); wav.writeUInt32LE(44100, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36, 'ascii');
+  wav.writeUInt32LE(2, 40); wav.writeInt16LE(9000, 44);
+  const audioAsset = {
+    id: 'ducking-audio-asset', name: 'Dialogue and music', category: 'audio', mimeType: 'audio/wav', extension: 'wav',
+    bytes: wav.length, sha256: createHash('sha256').update(wav).digest('hex'),
+    dataBase64: wav.toString('base64'), description: '', tags: [], createdAt: new Date().toISOString(),
+  };
+  project.assets = [audioAsset];
+  project.scenes[0].assetIds = [audioAsset.id];
+  project.scenes[0].audioTracks = [
+    { id: 'voice-bus', name: 'Dialogue', gain: 1, pan: 0, muted: false, solo: false },
+    { id: 'music-bus', name: 'Music', gain: 0.8, pan: 0, muted: false, solo: false },
+  ];
+  project.scenes[0].audioClips = [
+    { id: 'dialogue-1', assetId: audioAsset.id, startFrame: 10, durationFrames: 20, gain: 1, trackId: 'voice-bus' },
+    { id: 'dialogue-2', assetId: audioAsset.id, startFrame: 25, durationFrames: 20, gain: 1, trackId: 'voice-bus' },
+    { id: 'music-bed', assetId: audioAsset.id, startFrame: 1, durationFrames: 100, gain: 1, trackId: 'music-bus' },
+  ];
+  const created = await call('studio_write_project', { name: 'dialogue-ducking.rimanim', project });
+  const tool = MCP_TOOLS.find(item => item.name === 'studio_audio_generate_ducking');
+  assert.ok(tool);
+  assert.equal(requiredScopeForTool('studio_audio_generate_ducking'), 'studio:write');
+  const args = { name: 'dialogue-ducking.rimanim', sceneId: 'scene-1', expectedSha256: created.sha256,
+    voiceTrackId: 'voice-bus', targetTrackId: 'music-bus', duckDb: -15, attackFrames: 3, releaseFrames: 6 };
+  const result = await call('studio_audio_generate_ducking', args);
+  assert.equal(result.mergedSpeechRegions, 1);
+  assert.equal(result.gainAutomation.length, 4);
+  assert.equal(result.gainAutomation[0].frame, 10);
+  assert.equal(result.gainAutomation.at(-1).frame, 45);
+  await fail('studio_audio_generate_ducking', { ...args, expectedSha256: result.sha256 }, /replaceExisting=true/);
+  const replaced = await call('studio_audio_generate_ducking', { ...args, expectedSha256: result.sha256, replaceExisting: true });
+  assert.equal(replaced.replacedExistingAutomation, true);
+  const status = await call('studio_audio_voiceover_status');
+  assert.equal(status.mcpCanGenerateDucking, true);
+});
 
 test('remote MCP authors bounded procedural character cycles with pose and transform tracks', async () => {
   const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };

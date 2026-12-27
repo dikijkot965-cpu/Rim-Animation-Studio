@@ -12,6 +12,7 @@ import { buildDirectorPlan } from './directorPlanner.mjs';
 import { planMinimalRepairs } from './qualityRepair.mjs';
 import { buildSceneReviewPack } from './sceneReviewPack.mjs';
 import { applyMotionClipToProject, deleteMotionClip, saveMotionClip, animateTransformOnProject, animatePoseClipOnProject, animatePathOnProject, generateCharacterCycleOnProject, cameraShotOnProject, cameraMoveOnProject, cameraShakeOnProject, cameraFollowOnProject } from './motionLibrary.mjs';
+import { createSceneTemplate, layoutSceneCharacters, applyPropInteraction } from './_shared/src/animation/sceneComposition.mjs';
 import { buildRigReadback } from './_shared/src/animation/rigReadback.mjs';
 import { manageCharacterPoseLibrary, readCharacterPoseLibrary } from './_shared/src/animation/poseLibrary.mjs';
 import { cancelRemoteTask, completeRemoteTaskStage, createRemoteTask, failRemoteTaskStage, getRemoteTask, startRemoteTaskStage, REMOTE_TASK_STAGES } from './taskStore.mjs';
@@ -87,6 +88,9 @@ function capabilityFlags(registry) {
     cameraMoves: has('studio_camera_move'),
     cameraShake: has('studio_camera_shake'),
     pathAnimation: has('studio_animate_path'),
+    sceneTemplates: has('studio_create_scene_template'),
+    characterLayout: has('studio_layout_characters'),
+    propInteraction: has('studio_prop_interaction'),
     proceduralCycles: has('studio_generate_character_cycle'),
     motionLibrary: has('studio_list_motion_clips', 'studio_save_motion_clip', 'studio_apply_motion_clip', 'studio_delete_motion_clip'),
     rasterCelAuthoring: has('studio_create_raster_cel', 'studio_read_raster_cel', 'studio_patch_raster_cel', 'studio_brush_raster_cel', 'studio_fill_raster_cel', 'studio_duplicate_raster_cel', 'studio_delete_raster_cel'),
@@ -104,6 +108,8 @@ function capabilityFlags(registry) {
     batchVectorUpdates: has('studio_batch_update_drawing_objects'),
     batchCameraTimeline: has('studio_batch_upsert_camera_keyframes'),
     audioTimelineManagement: has('studio_audio_read_timeline','studio_audio_create_track','studio_audio_create_clip','studio_audio_batch_update_clips'),
+    dialogueDucking: has('studio_audio_generate_ducking'),
+    dialogueBlocks: has('studio_audio_create_dialogue_block'),
     lipSyncAuthoring: has('studio_audio_read_lipsync','studio_audio_set_lipsync'),
     transcriptGuidedLipSync: has('studio_audio_align_lipsync_from_transcript'),
     automaticPhonemeRecognition: false,
@@ -144,6 +150,9 @@ export const MCP_TOOLS = [
   { name: 'studio_update_character_dna', description: 'Update one unlocked Character DNA record and increment its monotonic revision while preserving ID and lock state.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, character: { type: 'object' } }, required: ['name','characterId','expectedSha256','character'], additionalProperties: false } },
   { name: 'studio_update_character_mesh', description: 'Atomically replace only the weighted mesh of an unlocked Character DNA record. Requires current project SHA-256 and character revision; validates topology, weights, bone references and resource budgets.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, expectedCharacterRevision: { type: 'integer', minimum: 1, maximum: 1000000 }, mesh: { type: 'object', properties: { vertices: { type: 'array', maxItems: 20000, items: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 }, x: { type: 'number', minimum: -100000, maximum: 100000 }, y: { type: 'number', minimum: -100000, maximum: 100000 }, weights: { type: 'object' } }, required: ['id','x','y','weights'], additionalProperties: false } }, polygons: { type: 'array', maxItems: 10000, items: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 }, vertexIds: { type: 'array', minItems: 3, maxItems: 512, items: { type: 'string', minLength: 1, maxLength: 128 } }, fill: { type: 'string', maxLength: 80 }, stroke: { type: 'string', maxLength: 80 }, strokeWidth: { type: 'number', minimum: 0, maximum: 64 }, layer: { type: 'integer', minimum: 0 } }, required: ['id','vertexIds','fill','stroke','strokeWidth','layer'], additionalProperties: false } } }, required: ['vertices','polygons'], additionalProperties: false } }, required: ['name','characterId','expectedSha256','expectedCharacterRevision','mesh'], additionalProperties: false } },
   { name: 'studio_set_character_lock', description: 'Explicitly lock or unlock Character DNA with an expected previous lock state.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, expectedLocked: { type: 'boolean' }, locked: { type: 'boolean' } }, required: ['name','characterId','expectedSha256','expectedLocked','locked'], additionalProperties: false } },
+  { name: 'studio_create_scene_template', description: 'Append a validated blank, dialog two-shot, walk-through or room scene scaffold. Optional Character DNA IDs are instantiated with usable starting transforms and camera framing.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, sceneId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,80}$' }, template: { type: 'string', enum: ['blank','dialog-two-shot','walk-through','room-preset'] }, sceneName: { type: 'string', minLength: 1, maxLength: 120 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, characterIds: { type: 'array', maxItems: 8, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 128 } } }, required: ['name','expectedSha256','sceneId','template'], additionalProperties: false } },
+  { name: 'studio_layout_characters', description: 'Apply a non-destructive layout to 2–8 character instances while preserving all authored animation timing and easing. Supports bottom/center alignment, even horizontal spacing, facing each other and a fixed two-character distance.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, instanceIds: { type: 'array', minItems: 2, maxItems: 8, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 128 } }, operation: { type: 'string', enum: ['align-bottom','align-center-y','space-evenly-x','face-each-other','keep-distance'] }, margin: { type: 'number', minimum: 0, maximum: 100000 }, distance: { type: 'number', minimum: 1, maximum: 100000 }, y: { type: 'number', minimum: -100000, maximum: 100000 } }, required: ['name','sceneId','expectedSha256','instanceIds','operation'], additionalProperties: false } },
+  { name: 'studio_prop_interaction', description: 'Author a take, put or snap-hand prop interaction using the evaluated world-space endpoint of a selected character hand bone. Creates bounded object transform keys, preserves unrelated keys and requires explicit replacement for frame collisions.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, instanceId: { type: 'string' }, handBoneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, action: { type: 'string', enum: ['take','put','snap-hand'] }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, targetX: { type: 'number', minimum: -100000, maximum: 100000 }, targetY: { type: 'number', minimum: -100000, maximum: 100000 }, offsetX: { type: 'number', minimum: -10000, maximum: 10000 }, offsetY: { type: 'number', minimum: -10000, maximum: 10000 }, rotationOffset: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','instanceId','handBoneId','expectedSha256','action'], additionalProperties: false } },
   { name: 'studio_add_character_to_scene', description: 'Add an existing Character DNA record to a scene as an animatable instance.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, instanceName: { type: 'string', minLength: 1, maxLength: 120 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 } }, required: ['name','sceneId','characterId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_remove_character_instance', description: 'Remove a scene instance without deleting the Character DNA record.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','instanceId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_batch_edit_character_timeline', description: 'Apply a bounded shift, time-scale, copy or delete operation to a character transform track, pose track or both. Frame ranges are inclusive; collisions require replaceExisting.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, track: { type: 'string', enum: ['transform','pose','both'] }, operation: { type: 'string', enum: ['shift','scale','copy','delete'] }, fromFrame: { type: 'integer', minimum: 1, maximum: 10800 }, toFrame: { type: 'integer', minimum: 1, maximum: 10800 }, offsetFrames: { type: 'integer', minimum: -10800, maximum: 10800 }, scaleFactor: { type: 'number', minimum: 0.01, maximum: 100 }, targetFrame: { type: 'integer', minimum: 1, maximum: 10800 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','track','operation','fromFrame','toFrame'], additionalProperties: false } },
@@ -802,6 +811,37 @@ async function callTool(client, userId, name, args) {
         character.locked = args.locked;
         return { characterId: character.id, locked: character.locked };
       }, { allowUnlockCharacterId: args.locked === false ? args.characterId : null });
+    case 'studio_create_scene_template':
+      return await mutateProject(client, userId, args, project => {
+        const result = createSceneTemplate(project, args, () => crypto.randomUUID());
+        Object.assign(project, result.project);
+        return { scene: { id: result.scene.id, name: result.scene.name, durationFrames: result.scene.durationFrames,
+          template: result.template, layers: result.layerCount, objects: result.objectCount,
+          characterInstances: result.createdCharacterInstances } };
+      });
+    case 'studio_layout_characters':
+      return await mutateProject(client, userId, args, project => {
+        const result = layoutSceneCharacters(project, args, () => crypto.randomUUID());
+        Object.assign(project, result.project);
+        return { sceneId: result.sceneId, operation: result.operation,
+          changedInstances: result.changedInstances, changes: result.changes };
+      });
+    case 'studio_prop_interaction':
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        if (!scene) throw new Error('Scene not found');
+        const result = applyPropInteraction(project, args, () => crypto.randomUUID(), (character, instance, frame, handBoneId) => {
+          const evaluated = evaluateCharacterPoseAtFrame(character, instance, frame, scene.durationFrames, project.settings.fps);
+          const rig = buildRigReadback(character, { poseByBoneId: evaluated.poseByBoneId, instance, frame, instanceFallback: evaluated.instanceTransform });
+          const bone = rig.worldSpace?.currentBones?.[handBoneId];
+          if (!bone) throw new Error('Hand bone has no evaluated world-space endpoint at the requested frame');
+          return { x: bone.end.x, y: bone.end.y, rotation: bone.worldAngle };
+        });
+        Object.assign(project, result.project);
+        return { sceneId: result.sceneId, layerId: result.layerId, objectId: result.objectId,
+          instanceId: result.instanceId, handBoneId: result.handBoneId, action: result.action,
+          keyframes: result.keyframes, contactPoints: result.contactPoints, replacedKeyframes: result.replacedKeyframes };
+      });
     case 'studio_add_character_to_scene':
       return await mutateProject(client, userId, args, project => {
         const scene = project.scenes.find(item => item.id === args.sceneId);

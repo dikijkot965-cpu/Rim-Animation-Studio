@@ -65,3 +65,25 @@ test('remote MCP deployment syncs the rig constraint module used by the headless
   const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
   assert.match(workflow, /cp src\/animation\/constraints\.mjs supabase\/functions\/studio-mcp\/_shared\/src\/animation\/constraints\.mjs/);
 });
+
+test('MCP production image includes the newly imported scene-composition and audio-ducking modules', async () => {
+  const dockerfile = await readFile(new URL('../services/mcp-server/Dockerfile', import.meta.url), 'utf8');
+  assert.ok(dockerfile.includes('COPY --chown=node:node src/animation/sceneComposition.mjs ./src/animation/sceneComposition.mjs'));
+  assert.ok(dockerfile.includes('COPY --chown=node:node src/audio/audioDucking.mjs ./src/audio/audioDucking.mjs'));
+});
+
+test('remote deployment synchronizes byte-identical scene composition and audio ducking modules', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
+  assert.ok(workflow.includes('cp src/animation/sceneComposition.mjs supabase/functions/studio-mcp/_shared/src/animation/sceneComposition.mjs'));
+  assert.ok(workflow.includes('cp src/audio/audioDucking.mjs supabase/functions/studio-mcp/_shared/src/audio/audioDucking.mjs'));
+  for (const [source, shared] of [
+    ['src/animation/sceneComposition.mjs', 'supabase/functions/studio-mcp/_shared/src/animation/sceneComposition.mjs'],
+    ['src/audio/audioDucking.mjs', 'supabase/functions/studio-mcp/_shared/src/audio/audioDucking.mjs'],
+  ]) {
+    assert.equal(
+      await readFile(new URL('../' + source, import.meta.url), 'utf8'),
+      await readFile(new URL('../' + shared, import.meta.url), 'utf8'),
+      source + ' must match its remote shared bundle',
+    );
+  }
+});

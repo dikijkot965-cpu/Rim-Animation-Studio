@@ -7,6 +7,7 @@ import { RUSSIAN_VOICE_PROFILES, synthesizeRussianVoiceover, type RussianVoiceId
 import { exportSceneAudioWav } from "../audio/audioExport";
 import { pcmWavDurationFrames, pcmWavWaveformPeaks } from "../audio/wavMetadata.mjs";
 import { decodeAudioFileToWav } from "../audio/audioImport.mjs";
+import { buildVoiceDuckingAutomation } from "../audio/audioDucking.mjs";
 
 type Props = {
   project: RimProject;
@@ -89,6 +90,8 @@ export function VoiceoverPanel({ project, scene, frame, lipSyncTargetName, defau
   const [previewText, setPreviewText] = useState("");
   const [previewAdded, setPreviewAdded] = useState(false);
   const [previewVisemes, setPreviewVisemes] = useState<VisemeKeyframe[]>([]);
+  const [duckingSources, setDuckingSources] = useState<Record<string, string>>({});
+  const [duckDb, setDuckDb] = useState(-12);
   const [error, setError] = useState("");
   const sceneAssets = useMemo(() => {
     const ids = new Set(scene.assetIds ?? []);
@@ -123,6 +126,29 @@ export function VoiceoverPanel({ project, scene, frame, lipSyncTargetName, defau
       setError(cause instanceof Error ? cause.message : String(cause));
       setStatus("Stem не экспортирован");
     } finally { setExportBusy(false); }
+  };
+
+  const generateDucking = (targetTrack: AudioTrack, voiceTrackId: string) => {
+    if (!voiceTrackId) return;
+    const replaceExisting = Boolean(targetTrack.gainAutomation?.length);
+    if (replaceExisting && !window.confirm("На дорожке уже есть автоматизация громкости. Заменить всю кривую автоматически рассчитанными ключами ducking?")) return;
+    try {
+      const result = buildVoiceDuckingAutomation({
+        scene,
+        voiceTrackId,
+        targetTrackId: targetTrack.id,
+        duckDb,
+        attackFrames: 3,
+        releaseFrames: 10,
+        replaceExisting,
+      });
+      onUpdateAudioTrack(targetTrack.id, { gainAutomation: result.points });
+      setStatus("Ducking готов · " + result.mergedSpeechRegions + " речевых интервалов · " + duckDb + " dB · " + targetTrack.name);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      setStatus("Автоматизация ducking не создана");
+    }
   };
 
   const importAudio = async (file?: File) => {
@@ -210,7 +236,7 @@ export function VoiceoverPanel({ project, scene, frame, lipSyncTargetName, defau
       <button className="voiceover-generate" onClick={generate} disabled={busy || exportBusy || importBusy || !text.trim()}>
         {busy ? <><LoaderCircle size={16} className="voiceover-spinner"/> Генерация…</> : <><AudioLines size={16}/> Создать предпрослушивание</>}
       </button>
-      <div className="voiceover-mixer"><div className="voiceover-library-title">МИКШЕР ДОРОЖЕК <small>{(scene.audioTracks ?? []).length}/16</small><button onClick={onAddAudioTrack} disabled={(scene.audioTracks ?? []).length >= 16}>+ Дорожка</button></div>{(scene.audioTracks ?? []).map(track => <div className="voiceover-track" key={track.id}><label className="voiceover-track-name">Имя <input aria-label="Название аудиодорожки" value={track.name} maxLength={80} onChange={event => onUpdateAudioTrack(track.id, { name: event.target.value || "Дорожка" })}/></label><label>Шина · {Math.round(track.gain * 100)}% <input aria-label="Громкость аудиодорожки" type="range" min="0" max="2" step="0.05" value={track.gain} onChange={event => onUpdateAudioTrack(track.id, { gain: Number(event.target.value) })}/></label><label>Панорама · {Math.round(track.pan * 100)}% <input aria-label="Панорама аудиодорожки" type="range" min="-1" max="1" step="0.05" value={track.pan} onChange={event => onUpdateAudioTrack(track.id, { pan: Number(event.target.value) })}/></label><label className="voiceover-mute"><input type="checkbox" checked={track.muted} onChange={event => onUpdateAudioTrack(track.id, { muted: event.target.checked })}/> Mute</label><label className="voiceover-mute"><input type="checkbox" checked={track.solo} onChange={event => onUpdateAudioTrack(track.id, { solo: event.target.checked })}/> Solo</label><div className="voiceover-automation"><div className="voiceover-automation-head"><strong>АВТОМАТИЗАЦИЯ</strong><button onClick={() => exportStem(track)} disabled={exportBusy || busy}>Экспорт Stem WAV</button><button onClick={() => onRemoveAudioTrack(track.id)} title="Удалить дорожку; клипы останутся в проекте без маршрутизации">Удалить дорожку</button><button onClick={() => onUpdateAudioTrack(track.id, { gainAutomation: upsertAutomationPoint(track.gainAutomation, frame, track.gain) })}>+ Ключ громкости · кадр {frame}</button><button onClick={() => onUpdateAudioTrack(track.id, { panAutomation: upsertAutomationPoint(track.panAutomation, frame, track.pan) })}>+ Ключ панорамы · кадр {frame}</button></div><div className="voiceover-automation-lane"><span>ГРОМКОСТЬ</span><AutomationGraph points={track.gainAutomation} durationFrames={scene.durationFrames} minimum={0} maximum={2} label="Кривая автоматизации громкости"/></div><div className="voiceover-automation-lane"><span>ПАНОРАМА</span><AutomationGraph points={track.panAutomation} durationFrames={scene.durationFrames} minimum={-1} maximum={1} label="Кривая автоматизации панорамы"/></div><div className="voiceover-effects-rack"><strong>FX · ОБРАБОТКА ДОРОЖКИ</strong><div className="voiceover-effects-presets">{([["clean","Чистый"],["voice","Речь"],["radio","Радио"],["room","Комната"],["hall","Зал"]] as const).map(([key,label]) => <button type="button" key={key} onClick={() => onUpdateAudioTrack(track.id, { effects: { ...AUDIO_EFFECT_PRESETS[key] } })}>{label}</button>)}</div><div className="voiceover-effects-grid">
+      <div className="voiceover-mixer"><div className="voiceover-library-title">МИКШЕР ДОРОЖЕК <small>{(scene.audioTracks ?? []).length}/16</small><button onClick={onAddAudioTrack} disabled={(scene.audioTracks ?? []).length >= 16}>+ Дорожка</button></div>{(scene.audioTracks ?? []).map(track => <div className="voiceover-track" key={track.id}><label className="voiceover-track-name">Имя <input aria-label="Название аудиодорожки" value={track.name} maxLength={80} onChange={event => onUpdateAudioTrack(track.id, { name: event.target.value || "Дорожка" })}/></label><label>Шина · {Math.round(track.gain * 100)}% <input aria-label="Громкость аудиодорожки" type="range" min="0" max="2" step="0.05" value={track.gain} onChange={event => onUpdateAudioTrack(track.id, { gain: Number(event.target.value) })}/></label><label>Панорама · {Math.round(track.pan * 100)}% <input aria-label="Панорама аудиодорожки" type="range" min="-1" max="1" step="0.05" value={track.pan} onChange={event => onUpdateAudioTrack(track.id, { pan: Number(event.target.value) })}/></label><label className="voiceover-mute"><input type="checkbox" checked={track.muted} onChange={event => onUpdateAudioTrack(track.id, { muted: event.target.checked })}/> Mute</label><label className="voiceover-mute"><input type="checkbox" checked={track.solo} onChange={event => onUpdateAudioTrack(track.id, { solo: event.target.checked })}/> Solo</label><div className="voiceover-automation"><div className="voiceover-automation-head"><strong>АВТОМАТИЗАЦИЯ</strong><label className="voiceover-ducking-control">Ducking · {duckDb} dB <input aria-label={"Глубина ducking для " + track.name} type="range" min="-36" max="-3" step="1" value={duckDb} onChange={event => setDuckDb(Number(event.target.value))}/></label><label className="voiceover-ducking-control">Речь <select aria-label={"Речевая дорожка для " + track.name} value={duckingSources[track.id] ?? (scene.audioTracks ?? []).find(candidate => candidate.id !== track.id && !candidate.muted)?.id ?? ""} onChange={event => setDuckingSources(current => ({ ...current, [track.id]: event.target.value }))}><option value="">Не выбрана</option>{(scene.audioTracks ?? []).filter(candidate => candidate.id !== track.id).map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.name}</option>)}</select></label><button onClick={() => generateDucking(track, duckingSources[track.id] ?? (scene.audioTracks ?? []).find(candidate => candidate.id !== track.id && !candidate.muted)?.id ?? "")} disabled={busy || exportBusy || !(scene.audioClips ?? []).some(clip => clip.trackId === (duckingSources[track.id] ?? (scene.audioTracks ?? []).find(candidate => candidate.id !== track.id && !candidate.muted)?.id ?? "") && !clip.muted)}>Автоприглушение музыки</button><button onClick={() => exportStem(track)}  disabled={exportBusy || busy}>Экспорт Stem WAV</button><button onClick={() => onRemoveAudioTrack(track.id)} title="Удалить дорожку; клипы останутся в проекте без маршрутизации">Удалить дорожку</button><button onClick={() => onUpdateAudioTrack(track.id, { gainAutomation: upsertAutomationPoint(track.gainAutomation, frame, track.gain) })}>+ Ключ громкости · кадр {frame}</button><button onClick={() => onUpdateAudioTrack(track.id, { panAutomation: upsertAutomationPoint(track.panAutomation, frame, track.pan) })}>+ Ключ панорамы · кадр {frame}</button></div><div className="voiceover-automation-lane"><span>ГРОМКОСТЬ</span><AutomationGraph points={track.gainAutomation} durationFrames={scene.durationFrames} minimum={0} maximum={2} label="Кривая автоматизации громкости"/></div><div className="voiceover-automation-lane"><span>ПАНОРАМА</span><AutomationGraph points={track.panAutomation} durationFrames={scene.durationFrames} minimum={-1} maximum={1} label="Кривая автоматизации панорамы"/></div><div className="voiceover-effects-rack"><strong>FX · ОБРАБОТКА ДОРОЖКИ</strong><div className="voiceover-effects-presets">{([["clean","Чистый"],["voice","Речь"],["radio","Радио"],["room","Комната"],["hall","Зал"]] as const).map(([key,label]) => <button type="button" key={key} onClick={() => onUpdateAudioTrack(track.id, { effects: { ...AUDIO_EFFECT_PRESETS[key] } })}>{label}</button>)}</div><div className="voiceover-effects-grid">
 <label>Низ · {Number(track.effects?.lowDb ?? 0).toFixed(0)} dB<input aria-label="Эквалайзер низкие частоты" type="range" min="-18" max="18" step="1" value={track.effects?.lowDb ?? 0} onChange={event => onUpdateAudioTrack(track.id, { effects: { ...track.effects, lowDb: Number(event.target.value) } })}/></label>
 <label>Середина · {Number(track.effects?.midDb ?? 0).toFixed(0)} dB<input aria-label="Эквалайзер средние частоты" type="range" min="-18" max="18" step="1" value={track.effects?.midDb ?? 0} onChange={event => onUpdateAudioTrack(track.id, { effects: { ...track.effects, midDb: Number(event.target.value) } })}/></label>
 <label>Верх · {Number(track.effects?.highDb ?? 0).toFixed(0)} dB<input aria-label="Эквалайзер высокие частоты" type="range" min="-18" max="18" step="1" value={track.effects?.highDb ?? 0} onChange={event => onUpdateAudioTrack(track.id, { effects: { ...track.effects, highDb: Number(event.target.value) } })}/></label>

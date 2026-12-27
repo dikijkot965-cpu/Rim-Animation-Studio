@@ -80,6 +80,7 @@ jobs:
         run: |
           mkdir -p supabase/functions/studio-mcp/_shared/src/core
           mkdir -p supabase/functions/studio-mcp/_shared/src/animation
+          mkdir -p supabase/functions/studio-mcp/_shared/src/audio
           mkdir -p supabase/functions/studio-mcp/_shared/services/mcp-server
           cp src/core/mcpRegistryVersion.mjs supabase/functions/studio-mcp/_shared/src/core/mcpRegistryVersion.mjs
           cp src/core/assetPipeline.mjs supabase/functions/studio-mcp/_shared/src/core/assetPipeline.mjs
@@ -87,6 +88,8 @@ jobs:
           cp src/core/pngDecoder.mjs supabase/functions/studio-mcp/_shared/src/core/pngDecoder.mjs
           cp src/animation/sceneDiff.mjs supabase/functions/studio-mcp/_shared/src/animation/sceneDiff.mjs
           cp src/animation/constraints.mjs supabase/functions/studio-mcp/_shared/src/animation/constraints.mjs
+          cp src/animation/sceneComposition.mjs supabase/functions/studio-mcp/_shared/src/animation/sceneComposition.mjs
+          cp src/audio/audioDucking.mjs supabase/functions/studio-mcp/_shared/src/audio/audioDucking.mjs
           cp services/mcp-server/headlessRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessRenderer.mjs
           cp services/mcp-server/headlessCharacterRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessCharacterRenderer.mjs
       - name: Deploy updated remote Studio MCP registry

@@ -1,3 +1,19 @@
+## Unreleased — dialogue production and mixer automation
+
+- Fixed dialogue ducking at the scene boundary: the final scene frame is now included using an exclusive end-frame cap, and unsafe integer clip ranges are rejected before arithmetic. Added edge-case regression tests and kept the remote MCP runtime byte-identical.
+
+- Added deterministic dialogue-driven music ducking with overlap merging, bounded attack/release ramps, mute/solo routing validation, explicit automation replacement and matching Voiceover-panel controls.
+- Added atomic dialogue-block ingestion through local and remote MCP: PCM16 WAV asset, inferred timeline duration, audio clip and optional estimated clip-linked viseme keys in one revision-bound mutation.
+- Kept browser-local Piper inference and transcript-estimated visemes explicit; the dialogue-block MCP operation does not claim server-side TTS or phoneme-level forced alignment.
+- Added regression coverage for audio routing, automation replacement, WAV asset registration, duration inference, linked visemes and MCP write-scope enforcement.
+
+## Unreleased — scene composition and prop interaction tools
+
+- Added schema-valid blank, dialog two-shot, walk-through and room scene templates using the existing `.rimanim` data model.
+- Added non-destructive character layout operations for baseline/center alignment, even spacing, facing and pair distance; all transform keys retain their frame/easing data and relative motion.
+- Added bone-aware take, put and hand-snap prop helpers using the evaluated rig endpoint; frame collisions require explicit replacement and unrelated object keys are preserved.
+- Exposed the operations through local Node MCP and OAuth-scoped remote MCP with revision-bound writes, shared runtime parity and regression coverage.
+
 ## Unreleased — Character pose library
 
 - Added a character-specific named pose library with bounded save/list/delete, exact-frame apply and shortest-path blend through local and remote MCP.

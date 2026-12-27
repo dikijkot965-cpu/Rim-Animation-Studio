@@ -67,7 +67,7 @@ test('all project-writing MCP tools use per-project optimistic-concurrency seria
     'studio_batch_edit_layer_timeline', 'studio_set_character_pose_by_name', 'studio_manage_character_pose_library', 'studio_set_character_mouth_keyframes',
     'studio_upsert_animation_layer', 'studio_set_secondary_motion', 'studio_set_rig_constraints',
     'studio_set_bezier_curve', 'studio_solve_character_ik',
-    'studio_audio_set_lipsync', 'studio_audio_align_lipsync_from_transcript', 'studio_audio_create_track', 'studio_audio_update_track', 'studio_audio_delete_track', 'studio_audio_create_clip', 'studio_audio_update_clip', 'studio_audio_delete_clip', 'studio_audio_batch_update_clips', 'studio_audio_attach_voiceover',
+    'studio_audio_set_lipsync', 'studio_audio_align_lipsync_from_transcript', 'studio_audio_generate_ducking', 'studio_audio_create_dialogue_block', 'studio_audio_create_track', 'studio_audio_update_track', 'studio_audio_delete_track', 'studio_audio_create_clip', 'studio_audio_update_clip', 'studio_audio_delete_clip', 'studio_audio_batch_update_clips', 'studio_audio_attach_voiceover',
   ];
   for (const name of writes) assert.equal(isProjectMutationTool(name), true, name + ' must be serialized');
   for (const name of ['studio_read_project', 'studio_read_character_rig', 'studio_read_character_pose_library', 'studio_read_character_timeline', 'studio_get_frames', 'studio_list_assets', 'studio_read_asset']) {
@@ -184,7 +184,7 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 106, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 111, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));

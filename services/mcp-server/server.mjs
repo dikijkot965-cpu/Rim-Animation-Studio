@@ -23,6 +23,7 @@ import { renderSceneAudioWavNode, slicePcmWav } from '../../src/audio/audioExpor
 import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from '../../src/core/assetPipeline.mjs';
 import { getMcpRegistryVersion } from '../../src/core/mcpRegistryVersion.mjs';
 import { diffSceneFrames } from '../../src/animation/sceneDiff.mjs';
+import { createSceneTemplate, layoutSceneCharacters, applyPropInteraction } from '../../src/animation/sceneComposition.mjs';
 import { buildRigReadback } from './rigReadback.mjs';
 import { manageCharacterPoseLibrary, readCharacterPoseLibrary } from '../../src/animation/poseLibrary.mjs';
 import { AUDIO_MCP_TOOLS, dispatchAudioTool } from './audioTools.mjs';
@@ -150,6 +151,8 @@ function capabilityFlags(registry) {
     namedBonePoseAuthoring: has('studio_set_character_pose_by_name'),
     mouthKeyframeAuthoring: has('studio_set_character_mouth_keyframes'),
     audioTimelineManagement: has('studio_audio_read_timeline','studio_audio_create_track','studio_audio_create_clip','studio_audio_batch_update_clips'),
+    dialogueDucking: has('studio_audio_generate_ducking'),
+    dialogueBlocks: has('studio_audio_create_dialogue_block'),
     lipSyncAuthoring: has('studio_audio_read_lipsync','studio_audio_set_lipsync'),
     transcriptGuidedLipSync: has('studio_audio_align_lipsync_from_transcript'),
     characterTimelineReadback: has('studio_read_character_timeline'),
@@ -163,6 +166,9 @@ function capabilityFlags(registry) {
     cameraMoves: has('studio_camera_move'),
     cameraShake: has('studio_camera_shake'),
     pathAnimation: has('studio_animate_path'),
+    sceneTemplates: has('studio_create_scene_template'),
+    characterLayout: has('studio_layout_characters'),
+    propInteraction: has('studio_prop_interaction'),
     proceduralCycles: has('studio_generate_character_cycle'),
     motionLibrary: has('studio_list_motion_clips', 'studio_save_motion_clip', 'studio_apply_motion_clip', 'studio_delete_motion_clip'),
     rasterCelAuthoring: has('studio_create_raster_cel', 'studio_read_raster_cel', 'studio_patch_raster_cel', 'studio_brush_raster_cel', 'studio_fill_raster_cel', 'studio_duplicate_raster_cel', 'studio_delete_raster_cel'),
@@ -629,6 +635,8 @@ const tools = [
   { name: 'studio_set_character_pose_by_name', description: 'Create or replace a skeleton pose keyframe using exact bone names. Ambiguous duplicate names are rejected; use the ID-based pose tool for those rigs.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, poseByBoneName: { type: 'object', maxProperties: 256, additionalProperties: { type: 'number' } }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','frame','poseByBoneName'], additionalProperties: false } },
   { name: 'studio_read_character_mesh', description: 'Read one character weighted mesh and compact skeleton bone catalog with revision, lock state and topology counts.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' } }, required: ['name','characterId'], additionalProperties: false } },
   { name: 'studio_create_character_dna', description: 'Create a new editable Character DNA record at revision 1. Requires the latest project SHA-256, a unique character ID and an initially unlocked record.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, character: { type: 'object' } }, required: ['name','expectedSha256','character'], additionalProperties: false } },
+  { name: 'studio_layout_characters', description: 'Apply a non-destructive layout to 2–8 character instances while preserving all authored animation timing and easing. Supports bottom/center alignment, even horizontal spacing, facing each other and a fixed two-character distance.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, instanceIds: { type: 'array', minItems: 2, maxItems: 8, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 128 } }, operation: { type: 'string', enum: ['align-bottom','align-center-y','space-evenly-x','face-each-other','keep-distance'] }, margin: { type: 'number', minimum: 0, maximum: 100000 }, distance: { type: 'number', minimum: 1, maximum: 100000 }, y: { type: 'number', minimum: -100000, maximum: 100000 } }, required: ['name','sceneId','expectedSha256','instanceIds','operation'], additionalProperties: false } },
+  { name: 'studio_prop_interaction', description: 'Author a take, put or snap-hand prop interaction using the evaluated world-space endpoint of a selected character hand bone. Creates bounded object transform keys, preserves unrelated keys and requires explicit replacement for frame collisions.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, instanceId: { type: 'string' }, handBoneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, action: { type: 'string', enum: ['take','put','snap-hand'] }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, targetX: { type: 'number', minimum: -100000, maximum: 100000 }, targetY: { type: 'number', minimum: -100000, maximum: 100000 }, offsetX: { type: 'number', minimum: -10000, maximum: 10000 }, offsetY: { type: 'number', minimum: -10000, maximum: 10000 }, rotationOffset: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','instanceId','handBoneId','expectedSha256','action'], additionalProperties: false } },
   { name: 'studio_add_character_to_scene', description: 'Create a scene instance of an existing Character DNA record with an initial transform keyframe.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, instanceName: { type: 'string', minLength: 1, maxLength: 120 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 } }, required: ['name','sceneId','characterId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_remove_character_instance', description: 'Remove exactly one scene instance while preserving the reusable Character DNA record and other instances.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 } }, required: ['name','sceneId','instanceId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_update_character_dna', description: 'Update one unlocked Character DNA record. The server increments its monotonic revision, preserves ID/lock state, revalidates the project and snapshots the previous project revision.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, character: { type: 'object' } }, required: ['name','characterId','expectedSha256','character'], additionalProperties: false } },
@@ -674,6 +682,7 @@ const tools = [
   { name: 'studio_read_project', description: 'Read a project and return its content hash for safe optimistic-concurrency updates.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}\\.rimanim$' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_list_project_revisions', description: 'List immutable project snapshots created before previous writes and restores.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_restore_project_revision', description: 'Restore a prior project snapshot, requiring the current project SHA to prevent overwriting concurrent edits.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, revisionId: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'revisionId', 'expectedSha256'], additionalProperties: false } },
+  { name: 'studio_create_scene_template', description: 'Append a validated blank, dialog two-shot, walk-through or room scene scaffold. Optional Character DNA IDs are instantiated with usable starting transforms and camera framing.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, sceneId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,80}$' }, template: { type: 'string', enum: ['blank','dialog-two-shot','walk-through','room-preset'] }, sceneName: { type: 'string', minLength: 1, maxLength: 120 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, characterIds: { type: 'array', maxItems: 8, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 128 } } }, required: ['name','expectedSha256','sceneId','template'], additionalProperties: false } },
   { name: 'studio_create_scene_from_plan', description: 'AI Director: append a validated vector scene with transform keyframes. Requires the latest project SHA-256 and snapshots the project before writing.', inputSchema: { type: 'object', properties: {
     name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
     plan: { type: 'object', properties: {
@@ -993,6 +1002,33 @@ async function callToolUnlocked(name, args = {}) {
       project.characters.push(character);
       const validated = validateProject(project);
       return { ...(await commitProjectMutation(args.name, bytes, path, validated)), character };
+    }
+    case 'studio_layout_characters': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const result = layoutSceneCharacters(project, args, randomUUID);
+      const validated = validateProject(result.project);
+      const saved = await commitProjectMutation(args.name, bytes, path, validated);
+      return { ...saved, sceneId: result.sceneId, operation: result.operation,
+        changedInstances: result.changedInstances, changes: result.changes };
+    }
+    case 'studio_prop_interaction': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      const result = applyPropInteraction(project, args, randomUUID, (character, instance, frame, handBoneId) => {
+        const evaluated = evaluateCharacterPoseAtFrame(character, instance, frame, scene.durationFrames, project.settings.fps);
+        const rig = buildCharacterRigReadback(character, {
+          poseByBoneId: evaluated.poseByBoneId, instance, frame, instanceFallback: evaluated.instanceTransform
+        });
+        const bone = rig.worldSpace?.currentBones?.[handBoneId];
+        if (!bone) throw new Error('Hand bone has no evaluated world-space endpoint at the requested frame');
+        return { x: bone.end.x, y: bone.end.y, rotation: bone.worldAngle };
+      });
+      const validated = validateProject(result.project);
+      const saved = await commitProjectMutation(args.name, bytes, path, validated);
+      return { ...saved, sceneId: result.sceneId, layerId: result.layerId, objectId: result.objectId,
+        instanceId: result.instanceId, handBoneId: result.handBoneId, action: result.action,
+        keyframes: result.keyframes, contactPoints: result.contactPoints, replacedKeyframes: result.replacedKeyframes };
     }
     case 'studio_add_character_to_scene': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
@@ -1535,6 +1571,15 @@ async function callToolUnlocked(name, args = {}) {
       const project = validateProject(JSON.parse(file.toString('utf8')));
       return { name: args.name, project, sha256: digest(file) };
     }
+    case 'studio_create_scene_template': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const result = createSceneTemplate(project, args, randomUUID);
+      const validated = validateProject(result.project);
+      const saved = await commitProjectMutation(args.name, bytes, path, validated);
+      return { ...saved, scene: { id: result.scene.id, name: result.scene.name, durationFrames: result.scene.durationFrames,
+        template: result.template, layers: result.layerCount, objects: result.objectCount,
+        characterInstances: result.createdCharacterInstances } };
+    }
     case 'studio_create_scene_from_plan': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
       const scene = validateDirectorScenePlan(args.plan, project);
@@ -1830,6 +1875,8 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_set_character_mouth_keyframes',
   'studio_audio_set_lipsync',
   'studio_audio_align_lipsync_from_transcript',
+  'studio_audio_generate_ducking',
+  'studio_audio_create_dialogue_block',
   'studio_audio_create_track',
   'studio_audio_update_track',
   'studio_audio_delete_track',
