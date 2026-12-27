@@ -78,3 +78,59 @@ test('source trimming preserves manual keys when shifted generated keys collide'
   assert.equal(trimmed.find(key => key.id === 'manual-at-12').viseme, 'wide');
   assert.equal(new Set(trimmed.map(key => key.frame)).size, trimmed.length);
 });
+
+
+test('adding generated voiceover visemes preserves manual keys and gives them frame priority', async () => {
+  const { mergeGeneratedVisemes } = await import('../src/audio/linkedVisemes.mjs');
+  const existing = [
+    { id: 'manual-start', frame: 10, viseme: 'wide' },
+    { id: 'other-clip', frame: 14, viseme: 'open', audioClipId: 'clip-old' },
+    { id: 'manual-end', frame: 20, viseme: 'closed' },
+  ];
+  const generated = [
+    { id: 'new-10', frame: 10, viseme: 'round', audioClipId: 'clip-new' },
+    { id: 'new-12', frame: 12, viseme: 'open', audioClipId: 'clip-new' },
+    { id: 'new-14', frame: 14, viseme: 'teeth', audioClipId: 'clip-new' },
+    { id: 'new-16', frame: 16, viseme: 'fv', audioClipId: 'clip-new' },
+    { id: 'new-20', frame: 20, viseme: 'rest', audioClipId: 'clip-new' },
+  ];
+  const result = mergeGeneratedVisemes(existing, generated);
+  assert.deepEqual(result.added.map(key => key.frame), [12, 16]);
+  assert.equal(result.keys.find(key => key.id === 'manual-start').viseme, 'wide');
+  assert.equal(result.keys.find(key => key.id === 'other-clip').viseme, 'open');
+  assert.equal(result.keys.find(key => key.id === 'manual-end').viseme, 'closed');
+  assert.equal(new Set(result.keys.map(key => key.frame)).size, result.keys.length);
+  assert.equal(existing.length, 3, 'source keys remain immutable');
+});
+
+test('generated voiceover keys are sampled across the full interval when the key budget is tight', async () => {
+  const { mergeGeneratedVisemes } = await import('../src/audio/linkedVisemes.mjs');
+  const existing = Array.from({ length: 996 }, (_, index) => ({
+    id: 'existing-' + index, frame: index + 1, viseme: 'rest',
+  }));
+  const generated = Array.from({ length: 12 }, (_, index) => ({
+    id: 'generated-' + index, frame: 1000 + index * 3,
+    viseme: index === 11 ? 'rest' : (index % 2 ? 'wide' : 'open'),
+    audioClipId: 'new-clip',
+  }));
+  const result = mergeGeneratedVisemes(existing, generated);
+  assert.equal(result.added.length, 4);
+  assert.equal(result.keys.length, 1000);
+  assert.equal(result.added[0].frame, 1000);
+  assert.equal(result.added.at(-1).frame, 1033);
+  assert.equal(result.added.at(-1).viseme, 'rest');
+});
+
+test('generated voiceover keys are not added when fewer than two project slots remain', async () => {
+  const { mergeGeneratedVisemes } = await import('../src/audio/linkedVisemes.mjs');
+  const existing = Array.from({ length: 999 }, (_, index) => ({
+    id: 'existing-' + index, frame: index + 1, viseme: 'rest',
+  }));
+  const generated = [
+    { id: 'new-a', frame: 1001, viseme: 'open', audioClipId: 'new-clip' },
+    { id: 'new-b', frame: 1002, viseme: 'rest', audioClipId: 'new-clip' },
+  ];
+  const result = mergeGeneratedVisemes(existing, generated);
+  assert.equal(result.added.length, 0);
+  assert.equal(result.keys.length, 999);
+});
