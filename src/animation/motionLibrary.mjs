@@ -472,7 +472,7 @@ export function cameraShakeOnProject(project, sceneId, options) {
     const raw = (frame - left.frame) / (right.frame - left.frame);
     const mode = left.easing ?? 'linear';
     let t = easing(raw, mode);
-    const bezier = new RegExp('^cubic-bezier[(]([^,]+),([^,]+),([^,]+),([^)]+)[)]').exec(mode);
+    const bezier = new RegExp('^cubic-bezier[(] *([^,]+), *([^,]+), *([^,]+), *([^)]+)[)]').exec(mode);
     if (bezier) {
       const [x1, y1, x2, y2] = bezier.slice(1).map(Number);
       const sample = (p1, p2, value) => 3 * (1 - value) * (1 - value) * value * p1 + 3 * (1 - value) * value * value * p2 + value * value * value;
