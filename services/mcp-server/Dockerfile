@@ -22,6 +22,7 @@ COPY --chown=node:node src/animation/sceneDiff.mjs ./src/animation/sceneDiff.mjs
 COPY --chown=node:node src/animation/rigReadback.mjs ./src/animation/rigReadback.mjs
 COPY --chown=node:node src/animation/poseLibrary.mjs ./src/animation/poseLibrary.mjs
 COPY --chown=node:node src/animation/constraints.mjs ./src/animation/constraints.mjs
+COPY --chown=node:node src/animation/faceAnimation.mjs ./src/animation/faceAnimation.mjs
 COPY --chown=node:node src/animation/sceneComposition.mjs ./src/animation/sceneComposition.mjs
 COPY --chown=node:node src/production/directorPlanner.mjs ./src/production/directorPlanner.mjs
 COPY --chown=node:node src/quality/continuityAnalyzer.mjs ./src/quality/continuityAnalyzer.mjs
