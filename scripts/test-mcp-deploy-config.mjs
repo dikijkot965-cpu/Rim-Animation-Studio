@@ -36,3 +36,9 @@ test('MCP verification stays green when optional Supabase deployment credentials
   assert.match(workflow, /if: env\.SUPABASE_ACCESS_TOKEN == ''/);
   assert.match(workflow, /automatic deployment was \*\*skipped\*\*/i);
 });
+
+
+test('remote MCP deployment syncs the rig constraint module used by the headless renderer', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /cp src\/animation\/constraints\.mjs supabase\/functions\/studio-mcp\/_shared\/src\/animation\/constraints\.mjs/);
+});
