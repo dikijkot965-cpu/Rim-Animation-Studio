@@ -95,9 +95,6 @@ function sampleFrames(scene, sampleCount) {
     }
   }
   addTrackCandidates(candidates, scene.camera?.keyframes, 'camera', 75, durationFrames);
-  for (const marker of scene.markers ?? []) {
-    addFrameCandidate(candidates, marker.frame, 'shot-marker', 90, durationFrames);
-  }
 
   const selected = [...candidates.values()]
     .sort((a, b) => b.priority - a.priority || a.frame - b.frame)
