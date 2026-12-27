@@ -227,6 +227,33 @@ test('take, put and snap-hand author bone-aware prop keys and preserve unrelated
   assert.deepEqual([snapKey.x, snapKey.y, snapKey.rotation], [40, 95, 45]);
 });
 
+
+test('hand contact centers a non-uniformly scaled prop around the bone endpoint', () => {
+  const project = makeProject();
+  project.characters[0].skeleton = { bones: [{ id: 'hand' }] };
+  project.scenes[0].layers = [{
+    id: 'props', name: 'Props', visible: true, locked: false, opacity: 1,
+    objects: [{
+      id: 'scaled-cup', kind: 'rect', x: 0, y: 0, width: 20, height: 10,
+      stroke: '#000000', fill: '#ff0000', strokeWidth: 0, opacity: 1,
+      keyframes: [{ id: 'scale-key', frame: 1, x: 0, y: 0, rotation: 30, scaleX: 2, scaleY: 0.5, opacity: 1 }]
+    }]
+  }];
+  project.scenes[0].characters = [{
+    id: 'actor', characterId: 'char-a', name: 'Actor',
+    keyframes: [{ id: 'actor-key', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }]
+  }];
+  const result = applyPropInteraction(project, {
+    sceneId: 'base', layerId: 'props', objectId: 'scaled-cup', instanceId: 'actor', handBoneId: 'hand',
+    action: 'snap-hand', frame: 5
+  }, createId, () => ({ x: 50, y: 100, rotation: 90 }));
+  const key = result.project.scenes[0].layers[0].objects[0].keyframes.find(item => item.frame === 5);
+  assert.deepEqual([key.x, key.y], [40, 95]);
+  assert.equal(key.rotation, 90);
+  assert.equal(key.scaleX, 2);
+  assert.equal(key.scaleY, 0.5);
+});
+
 test('prop interactions reject locked layers, unknown bones and invalid frame ranges', () => {
   const project = makeProject();
   project.characters[0].skeleton = { bones: [{ id: 'hand' }] };
