@@ -86,6 +86,7 @@ jobs:
           cp src/core/rasterCel.mjs supabase/functions/studio-mcp/_shared/src/core/rasterCel.mjs
           cp src/core/pngDecoder.mjs supabase/functions/studio-mcp/_shared/src/core/pngDecoder.mjs
           cp src/animation/sceneDiff.mjs supabase/functions/studio-mcp/_shared/src/animation/sceneDiff.mjs
+          cp src/animation/constraints.mjs supabase/functions/studio-mcp/_shared/src/animation/constraints.mjs
           cp services/mcp-server/headlessRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessRenderer.mjs
           cp services/mcp-server/headlessCharacterRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessCharacterRenderer.mjs
       - name: Deploy updated remote Studio MCP registry
