@@ -21,6 +21,7 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 | Projects and revisions | List/read/create/update projects, immutable revisions, SHA-256 optimistic concurrency and restore |
 | Character DNA and rig | Character/mesh/rig readback, bone hierarchy, rest pose, joint limits, pose evaluation and named-pose authoring |
 | Animation and camera | Full character/layer timelines, named-pose clip transitions, keyframes, batch range edits, procedural cycles, path animation, camera shots, camera moves and camera follow, and deterministic handheld camera shake |
+| Scene composition | Blank/dialog/walk-through/room templates and non-destructive character alignment, spacing, facing and distance operations |
 | Rig constraints | Atomic aim/look-at, two-bone pin and parent-orientation constraint stacks with frame ranges, weights and joint-limit validation |
 | Frames and raster | Single/range PNG readback, RGBA raster cels, pixel editing, compositing and semantic frame diffs |
 | Quality review | Bounded sampled-frame continuity analysis, technical quality findings, revision-bound reports and approval-only repair proposals |
@@ -94,3 +95,12 @@ The latest observed worker run skipped checkout, FFmpeg installation and job pro
 - [Pixel-Diff](PIXEL-DIFF.md)
 - [Production deployment](SUPABASE_STUDIO_DEPLOYMENT_RU.md)
 
+
+
+## Scene composition tools
+
+\`studio_create_scene_template\` appends one schema-valid scene using \`blank\`, \`dialog-two-shot\`, \`walk-through\` or \`room-preset\`. The dialog template requires exactly two Character DNA IDs; walk-through requires at least one. Character instances receive initial transforms and camera framing. The room preset adds editable vector geometry for the walls, floor and window.
+
+\`studio_layout_characters\` applies \`align-bottom\`, \`align-center-y\`, \`space-evenly-x\`, \`face-each-other\` or \`keep-distance\` to 2–8 selected character instances. The helper applies the same transform offset to every authored keyframe, so timing and relative motion remain unchanged. \`keep-distance\` is limited to exactly two instances. Both tools are revision-bound writes and default to \`studio:write\`.
+
+These tools are present in the source registries on the feature branch. They are not represented as deployed to the production Supabase MCP endpoint until a separate deployment workflow succeeds.
