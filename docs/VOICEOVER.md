@@ -11,7 +11,7 @@ The first use requires a network connection to retrieve the model and runtime as
 1. Validate the script (1–1,200 characters).
 2. Load or initialize the cached Piper runtime.
 3. Load or download the Russian model and its matching JSON configuration.
-4. Normalize text to Unicode NFC and split it into sentence/paragraph segments capped at 220 characters per phonemizer input.
+4. Normalize text to Unicode NFC and split it into sentence/paragraph segments capped at 220 Unicode code points per phonemizer input.
 5. Phonemize and synthesize each segment on-device.
 6. Insert a 260 ms pause after sentence-ending punctuation and a 420 ms pause at paragraph boundaries. The final segment receives no trailing pause.
 7. Assemble mono PCM 16-bit WAV at the sample rate declared by the model.
