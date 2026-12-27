@@ -1328,3 +1328,10 @@ test('remote MCP scene quality review renders bounded samples and binds report t
   await fail('studio_analyze_scene_quality', { name: 'review-pack.rimanim', sceneId: 'scene-1', sampleCount: 17 }, /sampleCount/);
   await fail('studio_analyze_scene_quality', { name: 'review-pack.rimanim', sceneId: 'missing-scene' }, /Scene not found/);
 });
+
+
+test('local and remote rig readback evaluators stay byte-identical', async () => {
+  const local = await readFile(new URL('../src/animation/rigReadback.mjs', import.meta.url), 'utf8');
+  const remote = await readFile(new URL('../supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs', import.meta.url), 'utf8');
+  assert.equal(remote, local, 'remote rig readback must use the exact same transform/easing implementation as local MCP');
+});
