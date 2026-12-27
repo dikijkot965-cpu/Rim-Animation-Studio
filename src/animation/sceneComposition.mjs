@@ -13,7 +13,7 @@ function layer(id, name, zIndex, objects = []) {
   return { id, name, visible: true, locked: false, opacity: 1, zIndex, objects };
 }
 
-function rect(createId, name, x, y, width, height, fill, zIndex = 0) {
+function rect(createId, x, y, width, height, fill) {
   return {
     id: createId(), kind: 'rect', x, y, width, height,
     stroke: 'none', fill, strokeWidth: 0, opacity: 1
@@ -99,10 +99,10 @@ export function createSceneTemplate(project, args, createId) {
   }[args.template];
   const backgroundObjects = args.template === 'room-preset'
     ? [
-      rect(createId, 'Задняя стена', 0, 0, width, height * 0.72, '#e9e1d3'),
-      rect(createId, 'Пол', 0, height * 0.72, width, height * 0.28, '#9b8068'),
-      rect(createId, 'Оконная ниша', width * 0.68, height * 0.16, width * 0.19, height * 0.34, '#a9c8d8'),
-      rect(createId, 'Подоконник', width * 0.66, height * 0.49, width * 0.23, height * 0.025, '#795f4e')
+      rect(createId, 0, 0, width, height * 0.72, '#e9e1d3'),
+      rect(createId, 0, height * 0.72, width, height * 0.28, '#9b8068'),
+      rect(createId, width * 0.68, height * 0.16, width * 0.19, height * 0.34, '#a9c8d8'),
+      rect(createId, width * 0.66, height * 0.49, width * 0.23, height * 0.025, '#795f4e')
     ]
     : [];
   const layers = args.template === 'room-preset'
