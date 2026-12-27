@@ -34,7 +34,8 @@ function phonemeWeight(symbol, viseme) {
  */
 export function createVisemeKeyframes({ phonemeIds, phonemeIdMap, startSeconds = 0, durationSeconds, fps = 24, startFrame = 1 }) {
   if (!Array.isArray(phonemeIds) || !phonemeIds.length) return [];
-  if (!phonemeIdMap || typeof phonemeIdMap !== "object" || !Number.isFinite(startSeconds) || startSeconds < 0 ||
+  if (phonemeIds.length > 100000 || !phonemeIdMap || typeof phonemeIdMap !== "object" || Array.isArray(phonemeIdMap) ||
+      !Number.isFinite(startSeconds) || startSeconds < 0 ||
       !Number.isFinite(durationSeconds) || durationSeconds <= 0 || !Number.isInteger(fps) || fps < 1 || fps > 120 ||
       !Number.isInteger(startFrame) || startFrame < 1) throw new TypeError("Invalid viseme timeline input");
   const reverse = new Map();
@@ -61,10 +62,21 @@ export function createVisemeKeyframes({ phonemeIds, phonemeIdMap, startSeconds =
     }
     previous = viseme;
     elapsedWeight += weights[index];
-    if (events.length >= 999) break;
   }
+
   const endFrame = startFrame + Math.max(0, Math.round((startSeconds + durationSeconds) * fps));
   const last = events.at(-1);
   if (last && last.frame < endFrame) events.push({ frame: endFrame, viseme: "rest" });
-  return events;
+  if (events.length <= 1000) return events;
+
+  // Sample the complete speech interval, not its first 999 transitions. Keeping
+  // both ends guarantees late phonemes and the terminal rest survive the budget.
+  const terminalRest = events.at(-1)?.viseme === "rest" ? events.pop() : null;
+  const slots = terminalRest ? 999 : 1000;
+  const sampled = Array.from({ length: slots }, (_, index) => {
+    const sourceIndex = Math.round(index * (events.length - 1) / Math.max(1, slots - 1));
+    return events[sourceIndex];
+  });
+  if (terminalRest) sampled.push(terminalRest);
+  return sampled;
 }

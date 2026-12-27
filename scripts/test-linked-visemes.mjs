@@ -134,3 +134,16 @@ test('generated voiceover keys are not added when fewer than two project slots r
   assert.equal(result.added.length, 0);
   assert.equal(result.keys.length, 999);
 });
+
+test('generated voiceover merge rejects repeated IDs even when frames differ', async () => {
+  const { mergeGeneratedVisemes } = await import('../src/audio/linkedVisemes.mjs');
+  const generated = [
+    { id: 'duplicate-id', frame: 30, viseme: 'open', audioClipId: 'clip-new' },
+    { id: 'duplicate-id', frame: 31, viseme: 'wide', audioClipId: 'clip-new' },
+    { id: 'unique-id', frame: 32, viseme: 'rest', audioClipId: 'clip-new' },
+  ];
+  const result = mergeGeneratedVisemes([], generated);
+  assert.deepEqual(result.added.map(key => key.id), ['duplicate-id', 'unique-id']);
+  assert.equal(result.collisionCount, 1);
+  assert.equal(new Set(result.keys.map(key => key.id)).size, result.keys.length);
+});

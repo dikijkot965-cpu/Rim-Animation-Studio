@@ -80,13 +80,15 @@ export function mergeGeneratedVisemes(existingKeys, generatedKeys, limit = 1000)
   const occupiedFrames = new Set(existing.map(key => key.frame));
   const occupiedIds = new Set(existing.map(key => key.id));
   const seenFrames = new Set();
+  const seenIds = new Set(occupiedIds);
   const candidates = [];
 
   for (const key of generatedKeys) {
     if (!key || !Number.isInteger(key.frame) || key.frame < 1 ||
         typeof key.viseme !== 'string' || typeof key.id !== 'string') continue;
-    if (occupiedFrames.has(key.frame) || seenFrames.has(key.frame) || occupiedIds.has(key.id)) continue;
+    if (occupiedFrames.has(key.frame) || seenFrames.has(key.frame) || seenIds.has(key.id)) continue;
     seenFrames.add(key.frame);
+    seenIds.add(key.id);
     candidates.push(key);
   }
 
