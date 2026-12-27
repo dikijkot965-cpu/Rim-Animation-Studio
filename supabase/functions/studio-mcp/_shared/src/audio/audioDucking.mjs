@@ -46,7 +46,9 @@ export function buildVoiceDuckingAutomation({
   const voiceTrack = scene.audioTracks.find(track => track.id === voiceTrackId);
   const targetTrack = scene.audioTracks.find(track => track.id === targetTrackId);
   if (!voiceTrack || !targetTrack) throw new Error("Voice or target audio track does not exist");
-  if (targetTrack.muted) throw new Error("Cannot generate ducking for a muted target track");
+  const hasSoloTrack = scene.audioTracks.some(track => track.solo);
+  if (voiceTrack.muted || (hasSoloTrack && !voiceTrack.solo)) throw new Error("Voice track is not audible under the current mute/solo routing");
+  if (targetTrack.muted || (hasSoloTrack && !targetTrack.solo)) throw new Error("Target track is not audible under the current mute/solo routing");
   const existing = targetTrack.gainAutomation ?? [];
   if (existing.length && !replaceExisting) {
     throw new Error("Target track already has gain automation; set replaceExisting=true to replace the entire lane");
