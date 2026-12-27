@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createSceneTemplate, layoutSceneCharacters } from '../src/animation/sceneComposition.mjs';
+import { createSceneTemplate, layoutSceneCharacters, applyPropInteraction } from '../src/animation/sceneComposition.mjs';
 import { projectSchema } from '../src/core/projectSchema.mjs';
 
 const now = '2026-12-27T00:00:00.000Z';
@@ -173,6 +173,77 @@ test('empty and unsorted tracks are normalized without losing the requested layo
   assert.equal(empty.keyframes[0].x, 1820);
   assert.equal(unsorted.keyframes.find(key => key.frame === 1).x, 100);
   assert.equal(unsorted.keyframes.find(key => key.frame === 60).x, 500);
+});
+
+
+test('take, put and snap-hand author bone-aware prop keys and preserve unrelated frames', () => {
+  const project = makeProject();
+  project.characters[0].skeleton = { bones: [{ id: 'hand' }] };
+  const scene = project.scenes[0];
+  scene.layers = [{
+    id: 'props', name: 'Props', visible: true, locked: false, opacity: 1,
+    objects: [{
+      id: 'cup', kind: 'rect', x: 20, y: 30, width: 20, height: 10,
+      stroke: '#000000', fill: '#ff0000', strokeWidth: 1, opacity: 1, keyframes: []
+    }]
+  }];
+  scene.characters = [{
+    id: 'actor', characterId: 'char-a', name: 'Actor',
+    keyframes: [{ id: 'actor-k1', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }],
+    poseKeyframes: []
+  }];
+  const resolveHand = (_character, _instance, frame, boneId) => {
+    assert.equal(boneId, 'hand');
+    return { x: frame * 10, y: 100, rotation: 45 };
+  };
+  const take = applyPropInteraction(project, {
+    sceneId: 'base', layerId: 'props', objectId: 'cup', instanceId: 'actor', handBoneId: 'hand',
+    action: 'take', startFrame: 1, endFrame: 10
+  }, createId, resolveHand);
+  const taken = take.project.scenes[0].layers[0].objects[0].keyframes;
+  assert.equal(taken.length, 2);
+  assert.deepEqual(taken.map(key => key.frame), [1, 10]);
+  assert.deepEqual([taken[0].x, taken[0].y], [20, 30]);
+  assert.deepEqual([taken[1].x, taken[1].y, taken[1].rotation], [90, 95, 45]);
+  assert.equal(project.scenes[0].layers[0].objects[0].keyframes.length, 0);
+
+  assert.throws(() => applyPropInteraction(take.project, {
+    sceneId: 'base', layerId: 'props', objectId: 'cup', instanceId: 'actor', handBoneId: 'hand',
+    action: 'put', startFrame: 10, endFrame: 20, targetX: 200, targetY: 300
+  }, createId, resolveHand), /collides/);
+  const put = applyPropInteraction(take.project, {
+    sceneId: 'base', layerId: 'props', objectId: 'cup', instanceId: 'actor', handBoneId: 'hand',
+    action: 'put', startFrame: 10, endFrame: 20, targetX: 200, targetY: 300, replaceExisting: true
+  }, createId, resolveHand);
+  const putKeys = put.project.scenes[0].layers[0].objects[0].keyframes;
+  assert.deepEqual(putKeys.map(key => key.frame), [1, 10, 20]);
+  assert.deepEqual([putKeys.at(-1).x, putKeys.at(-1).y], [190, 295]);
+
+  const snap = applyPropInteraction(project, {
+    sceneId: 'base', layerId: 'props', objectId: 'cup', instanceId: 'actor', handBoneId: 'hand',
+    action: 'snap-hand', frame: 5
+  }, createId, resolveHand);
+  const snapKey = snap.project.scenes[0].layers[0].objects[0].keyframes[0];
+  assert.deepEqual([snapKey.x, snapKey.y, snapKey.rotation], [40, 95, 45]);
+});
+
+test('prop interactions reject locked layers, unknown bones and invalid frame ranges', () => {
+  const project = makeProject();
+  project.characters[0].skeleton = { bones: [{ id: 'hand' }] };
+  project.scenes[0].layers = [{
+    id: 'props', name: 'Props', visible: true, locked: true, opacity: 1,
+    objects: [{ id: 'cup', kind: 'rect', x: 0, y: 0, width: 20, height: 20, stroke: '#000', fill: '#f00', strokeWidth: 0, opacity: 1 }]
+  }];
+  project.scenes[0].characters = [{
+    id: 'actor', characterId: 'char-a', name: 'Actor',
+    keyframes: [{ id: 'actor-key', frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }]
+  }];
+  const resolver = () => ({ x: 10, y: 10, rotation: 0 });
+  const args = { sceneId: 'base', layerId: 'props', objectId: 'cup', instanceId: 'actor', handBoneId: 'hand', action: 'snap-hand', frame: 1 };
+  assert.throws(() => applyPropInteraction(project, args, createId, resolver), /locked layer/);
+  project.scenes[0].layers[0].locked = false;
+  assert.throws(() => applyPropInteraction(project, { ...args, handBoneId: 'missing' }, createId, resolver), /handBoneId/);
+  assert.throws(() => applyPropInteraction(project, { ...args, frame: 241 }, createId, resolver), /inside the scene duration/);
 });
 
 test('invalid template, missing characters, duplicate scene IDs and invalid layout inputs are rejected', () => {
