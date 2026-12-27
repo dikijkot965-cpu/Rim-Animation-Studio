@@ -1306,6 +1306,16 @@ async function callToolUnlocked(name, args = {}) {
         from: result.from, to: result.to, replacedKeyframes: result.replacedKeyframes };
     }
 
+    case 'studio_camera_shake': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const result = cameraShakeOnProject(project, args.sceneId, args);
+      const saved = await commitProjectMutation(args.name, bytes, path, result.project);
+      return { ...saved, sceneId: result.sceneId, startFrame: result.startFrame, endFrame: result.endFrame,
+        durationFrames: result.durationFrames, amplitude: result.amplitude, rotationAmplitude: result.rotationAmplitude,
+        frequency: result.frequency, decay: result.decay, sampleCount: result.sampleCount,
+        keyframes: result.keyframes, replacedKeyframes: result.replacedKeyframes };
+    }
+
     case 'studio_camera_shot': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
       const result = cameraShotOnProject(project, args.sceneId, args);
