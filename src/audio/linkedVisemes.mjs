@@ -60,3 +60,59 @@ export function trimLinkedVisemes(keys, clipId, startFrame, endFrame, createId) 
   }
   return kept.sort((a, b) => a.frame - b.frame);
 }
+
+
+/**
+ * Merge newly generated voiceover mouth keys without destroying authored or
+ * previously generated keys. Existing frame positions always win.
+ *
+ * When the 1,000-key project budget is nearly exhausted, generated events are
+ * sampled across their full interval (including the terminal rest) rather than
+ * truncating the tail of the speech.
+ */
+export function mergeGeneratedVisemes(existingKeys, generatedKeys, limit = 1000) {
+  if (!Array.isArray(existingKeys) || !Array.isArray(generatedKeys) ||
+      !Number.isInteger(limit) || limit < 1 || limit > 1000) {
+    throw new TypeError('Invalid generated viseme merge input');
+  }
+
+  const existing = [...existingKeys].sort((a, b) => a.frame - b.frame);
+  const occupiedFrames = new Set(existing.map(key => key.frame));
+  const occupiedIds = new Set(existing.map(key => key.id));
+  const seenFrames = new Set();
+  const candidates = [];
+
+  for (const key of generatedKeys) {
+    if (!key || !Number.isInteger(key.frame) || key.frame < 1 ||
+        typeof key.viseme !== 'string' || typeof key.id !== 'string') continue;
+    if (occupiedFrames.has(key.frame) || seenFrames.has(key.frame) || occupiedIds.has(key.id)) continue;
+    seenFrames.add(key.frame);
+    candidates.push(key);
+  }
+
+  const available = Math.max(0, limit - existing.length);
+  // A single isolated generated key cannot represent a useful mouth track.
+  if (available < 2 || candidates.length < 2) {
+    return {
+      keys: existing,
+      added: [],
+      collisionCount: generatedKeys.length - candidates.length,
+      droppedForLimit: candidates.length,
+    };
+  }
+
+  let added = candidates;
+  if (candidates.length > available) {
+    added = Array.from({ length: available }, (_, index) => {
+      const sourceIndex = Math.round(index * (candidates.length - 1) / (available - 1));
+      return candidates[sourceIndex];
+    });
+  }
+
+  return {
+    keys: [...existing, ...added].sort((a, b) => a.frame - b.frame),
+    added,
+    collisionCount: generatedKeys.length - candidates.length,
+    droppedForLimit: candidates.length - added.length,
+  };
+}
