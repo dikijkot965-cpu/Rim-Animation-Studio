@@ -24,6 +24,12 @@ test('camera shake samples a deterministic damped offset and returns to the base
   assert.equal(result.keyframes[0].frame, 20);
   assert.equal(result.keyframes.at(-1).frame, 68);
   assert.equal(result.sampleCount, 24);
+  const repeated = cameraShakeOnProject(project, scene.id, {
+    startFrame: 20, durationFrames: 48, amplitude: 12, rotationAmplitude: 1.5,
+    frequency: 5, decay: 1.2, sampleCount: 24,
+  });
+  const withoutIds = keys => keys.map(({ id, ...key }) => key);
+  assert.deepEqual(withoutIds(result.keyframes), withoutIds(repeated.keyframes), 'same scene and parameters must produce identical camera motion');
   const baseAt = frame => {
     const t = (frame - 1) / (scene.durationFrames - 1);
     return { x: 100 + (220 - 100) * t, y: 120 + (180 - 120) * t };
