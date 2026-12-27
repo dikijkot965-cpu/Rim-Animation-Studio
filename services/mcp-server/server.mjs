@@ -1449,6 +1449,16 @@ async function callToolUnlocked(name, args = {}) {
       const saved=await commitProjectMutation(args.name,bytes,path,validateProject(project));
       return {...saved,sceneId:scene.id,instanceId:instance.id,mouthKeyframes:instance.mouthKeyframes,mouthKeyCount:instance.mouthKeyframes.length};
     }
+    case 'studio_set_character_face_keyframes': {
+      const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256),scene=project.scenes.find(item=>item.id===args.sceneId);
+      if(!scene)throw new Error('Scene not found');
+      const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Scene character instance not found');
+      if(!Array.isArray(args.keyframes)||args.keyframes.length>1000)throw new Error('Face keyframes must be an array of at most 1,000 entries');
+      if(args.keyframes.some(key=>!Number.isInteger(key.frame)||key.frame<1||key.frame>scene.durationFrames))throw new Error('Face keyframe frame must be inside the scene duration');
+      instance.faceKeyframes=[...args.keyframes].sort((a,b)=>a.frame-b.frame);
+      const saved=await commitProjectMutation(args.name,bytes,path,validateProject(project));
+      return {...saved,sceneId:scene.id,instanceId:instance.id,faceKeyframes:instance.faceKeyframes,faceKeyCount:instance.faceKeyframes.length};
+    }
     case 'studio_set_character_pose_by_name': {
       const {path,bytes,project}=await readProjectForMutation(args.name,args.expectedSha256),scene=project.scenes.find(item=>item.id===args.sceneId);
       if(!scene)throw new Error('Scene not found');if(args.frame>scene.durationFrames)throw new Error('Pose keyframe frame exceeds the scene duration');
