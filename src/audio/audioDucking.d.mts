@@ -1,7 +1,7 @@
-import type { AudioAutomationPoint, AudioClip, AudioTrack } from "../core/types";
+import type { AudioAutomationPoint, AudioClip, Scene } from "../core/types";
 
 export function buildVoiceDuckingAutomation(input: {
-  scene: { durationFrames: number; audioTracks: AudioTrack[]; audioClips?: AudioClip[] };
+  scene: Scene;
   voiceTrackId: string;
   targetTrackId: string;
   duckDb?: number;
