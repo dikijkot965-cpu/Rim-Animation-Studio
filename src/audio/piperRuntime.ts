@@ -1,5 +1,75 @@
 import { createVisemeKeyframes } from "./visemeTimeline.mjs";
 import { splitSpeechText } from "./speechText.mjs";
+
+type PiperTensor = { data: Float32Array };
+type PiperSession = {
+  run(feeds: Record<string, unknown>): Promise<{ output: PiperTensor }>;
+  release(): void;
+};
+type PiperOrt = {
+  env: { wasm: { wasmPaths: Record<string, string>; numThreads: number } };
+  InferenceSession: { create(model: ArrayBuffer, options: { executionProviders: string[] }): Promise<PiperSession> };
+  Tensor: new (type: string, data: BigInt64Array | Float32Array, dims: number[]) => unknown;
+};
+type PiperPhonemizer = {
+  callMain(args: string[]): number;
+};
+type PiperFactory = (options: Record<string, unknown>) => Promise<PiperPhonemizer>;
+type PiperConfig = {
+  audio?: { sample_rate?: number };
+  espeak?: { voice?: string };
+  inference?: { noise_scale?: number; length_scale?: number; noise_w?: number };
+  phoneme_id_map: Record<string, number[]>;
+};
+declare global {
+  interface Window {
+    ort?: PiperOrt;
+    createPiperPhonemize?: PiperFactory;
+  }
+}
+
+const CACHE_DB = "rim-studio-offline-tts";
+const CACHE_STORE = "runtime-assets";
+const MAX_RUNTIME_ASSET_BYTES = 128 * 1024 * 1024;
+
+function formatBytes(bytes: number): string {
+  return bytes >= 1024 * 1024
+    ? (bytes / (1024 * 1024)).toFixed(1) + " MiB"
+    : (bytes / 1024).toFixed(0) + " KiB";
+}
+export const RUSSIAN_VOICE_PROFILES = [
+  { id: "ru_RU-ruslan-medium", label: "Руслан", modelPath: "ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx" },
+  { id: "ru_RU-irina-medium", label: "Ирина", modelPath: "ru/ru_RU/irina/medium/ru_RU-irina-medium.onnx" },
+  { id: "ru_RU-dmitri-medium", label: "Дмитрий", modelPath: "ru/ru_RU/dmitri/medium/ru_RU-dmitri-medium.onnx" },
+  { id: "ru_RU-denis-medium", label: "Денис", modelPath: "ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx" },
+] as const;
+export type RussianVoiceId = typeof RUSSIAN_VOICE_PROFILES[number]["id"];
+const VOICE_BASE_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/main/";
+const ASSETS = {
+  ortScript: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.min.js",
+  ortWasm: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort-wasm.wasm",
+  ortWasmSimd: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort-wasm-simd.wasm",
+  phonemizerScript: "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.js",
+  phonemizerWasm: "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.wasm",
+  phonemizerData: "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.data",
+} as const;
+
+let databasePromise: Promise<IDBDatabase> | undefined;
+type PiperRuntime = { ort: PiperOrt; phonemizer: PiperPhonemizer; urls: Record<string, string>; getOutput: () => Array<Record<string, unknown>>; resetOutput: () => void };
+let runtimePromise: Promise<PiperRuntime> | undefined;
+type CachedVoiceSession = { session: PiperSession; config: PiperConfig };
+let voiceSessionPromise: Promise<CachedVoiceSession> | undefined;
+let activeVoiceId: RussianVoiceId | undefined;
+let synthesisQueue: Promise<void> = Promise.resolve();
+
+function enqueueRuntimeOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const task = synthesisQueue.then(operation);
+  synthesisQueue = task.then(() => undefined, () => undefined);
+  return task;
+}
+const MAX_VOICEOVER_BYTES = 2 * 1024 * 1024;
+const MAX_VOICEOVER_SAMPLES = Math.floor((MAX_VOICEOVER_BYTES - 44) / 2);
+
 function openCache(): Promise<IDBDatabase> {
   if (databasePromise) return databasePromise;
   const pending = new Promise<IDBDatabase>((resolve, reject) => {
