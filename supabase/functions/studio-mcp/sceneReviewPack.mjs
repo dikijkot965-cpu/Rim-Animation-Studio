@@ -61,7 +61,7 @@ export function buildSceneReviewPack({ project, scene, sceneId = scene?.id, scen
 
   if (!project || !Array.isArray(project.characters)) throw new TypeError('project is required for animation graph analysis');
   const animationGraph = analyzeAnimationGraph(project, scene);
-  const rigStability = analyzeRigStability(project, scene, framesToRender);
+  const rigStability = analyzeRigStability(project, scene, framesToRender, dimensions);
   const report = analyzeFrameSequence(frames, {
     maxFrames: MAX_SAMPLES,
     maxPixels: MAX_PIXELS,

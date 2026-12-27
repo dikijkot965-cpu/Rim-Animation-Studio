@@ -142,14 +142,14 @@ function properSegmentIntersection(a, b) {
  * explicit foot pin residuals, interior skeleton-segment crossings and camera-space
  * skeleton endpoints outside the frame.
  */
-export function analyzeRigStability(project, scene, frames) {
-  if (!project?.settings || !Array.isArray(project.characters) || !scene || !Array.isArray(scene.characters)) {
+export function analyzeRigStability(project, scene, frames, renderDimensions = {}) {
+  if (!project || !Array.isArray(project.characters) || !scene || !Array.isArray(scene.characters)) {
     throw new TypeError('A validated project and scene are required for rig stability analysis');
   }
   if (!Array.isArray(frames) || frames.length > 16 || frames.some(frame => !Number.isInteger(frame) || frame < 1 || frame > scene.durationFrames)) {
     throw new TypeError('Rig stability frames must be bounded one-based scene frames');
   }
-  const width = project.settings.width, height = project.settings.height, fps = project.settings.fps ?? 24;
+  const width = project.settings?.width ?? renderDimensions.width, height = project.settings?.height ?? renderDimensions.height, fps = project.settings?.fps ?? 24;
   if (![width, height, fps].every(Number.isFinite) || width < 1 || height < 1 || fps <= 0 || fps > 120) {
     throw new RangeError('Rig stability requires valid project dimensions and FPS');
   }
