@@ -1259,6 +1259,15 @@ async function callTool(client, userId, name, args) {
           startFrame: result.startFrame, endFrame: result.endFrame, keyframes: result.keyframes,
           from: result.from, to: result.to, replacedKeyframes: result.replacedKeyframes };
       });
+    case 'studio_camera_shake':
+      return await mutateProject(client, userId, args, project => {
+        const result = cameraShakeOnProject(project, args.sceneId, args);
+        Object.assign(project, result.project);
+        return { sceneId: result.sceneId, startFrame: result.startFrame, endFrame: result.endFrame,
+          durationFrames: result.durationFrames, amplitude: result.amplitude, rotationAmplitude: result.rotationAmplitude,
+          frequency: result.frequency, decay: result.decay, sampleCount: result.sampleCount,
+          keyframes: result.keyframes, replacedKeyframes: result.replacedKeyframes };
+      });
     case 'studio_camera_shot':
       return await mutateProject(client, userId, args, project => {
         const result = cameraShotOnProject(project, args.sceneId, args);
