@@ -1,8 +1,9 @@
-## Unreleased — scene composition tools
+## Unreleased — scene composition and prop interaction tools
 
 - Added schema-valid blank, dialog two-shot, walk-through and room scene templates using the existing `.rimanim` data model.
 - Added non-destructive character layout operations for baseline/center alignment, even spacing, facing and pair distance; all transform keys retain their frame/easing data and relative motion.
-- Exposed both operations through local Node MCP and OAuth-scoped remote MCP with revision-bound writes, shared runtime parity and regression coverage.
+- Added bone-aware take, put and hand-snap prop helpers using the evaluated rig endpoint; frame collisions require explicit replacement and unrelated object keys are preserved.
+- Exposed the operations through local Node MCP and OAuth-scoped remote MCP with revision-bound writes, shared runtime parity and regression coverage.
 
 ## Unreleased — Character pose library
 
