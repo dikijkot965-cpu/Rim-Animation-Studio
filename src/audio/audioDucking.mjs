@@ -63,8 +63,9 @@ export function buildVoiceDuckingAutomation({
           !Number.isSafeInteger(clip.startFrame + clip.durationFrames)) {
         throw new Error("Voice track contains an invalid or unsafe audio clip range");
       }
-      const start = Math.min(scene.durationFrames, clip.startFrame);
-      const end = Math.min(scene.durationFrames, clip.startFrame + clip.durationFrames);
+      const sceneEndExclusive = scene.durationFrames + 1;
+      const start = Math.min(sceneEndExclusive, clip.startFrame);
+      const end = Math.min(sceneEndExclusive, clip.startFrame + clip.durationFrames);
       return { start, end };
     })
     .filter(interval => interval.end > interval.start)
@@ -114,14 +115,7 @@ export function buildVoiceDuckingAutomation({
   return {
     points,
     intervals: merged,
-    voiceClipCount: intervals.length ? audioClips.filter(clip =>
-      clip.trackId === voiceTrackId && !clip.muted &&
-      Number.isSafeInteger(clip.startFrame) && Number.isSafeInteger(clip.durationFrames) &&
-      clip.startFrame >= 1 && clip.durationFrames >= 1 &&
-      Number.isSafeInteger(clip.startFrame + clip.durationFrames) &&
-      clip.startFrame < scene.durationFrames &&
-      clip.startFrame + clip.durationFrames > 1
-    ).length : 0,
+    voiceClipCount: intervals.length,
     mergedSpeechRegions: merged.length,
     skippedShortIntervals,
     baseGain,
