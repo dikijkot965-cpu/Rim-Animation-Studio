@@ -18,7 +18,7 @@
 - Fixed a renderer parity defect: local Node and Supabase remote MCP headless frame rendering now evaluates each character instance's rig constraints after animation layers and secondary motion.
 - Scene-space aim/look-at/pin targets are converted using the evaluated instance transform through the shared constraint solver; active frame ranges and joint-limit clamping remain authoritative.
 - Added a regression test that compares actual rendered PNG bytes for active versus inactive look-at constraints, proving that the rendered frame changes only while the constraint is active.
-- Fixed the Render Worker production image to package `src/animation/constraints.mjs`, which the shared headless renderer imports at runtime; added Dockerfile contract coverage for both production images.
+- Fixed the Render Worker and distributed Render Worker production images to package `src/animation/constraints.mjs`, which the shared headless renderer imports at runtime; added dependency-closure coverage for all three production images.
 
 
 ## 2026-12-25 — animation and image-render parity hardening
