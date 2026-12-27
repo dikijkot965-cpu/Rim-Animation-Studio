@@ -35,7 +35,7 @@ GitHub Pages deployment is controlled by the repository's `RIM_PAGES_ENABLED` va
 - Native full-frame RGBA8 raster cels with transparency, per-frame exposure, onion-skin display, pixel-region patching, brush/erase/flood-fill MCP tools, and visual frame readback
 - Versioned `.rimanim` JSON projects, Zod validation, IndexedDB persistence, import/export and PNG frame export
 - Browser WebM export (subject to browser/device limits)
-- Integrated Audio Studio: offline Russian Piper voiceover, audio import, non-destructive timeline clips, up to 16 mixer buses, gain/pan automation, track EQ/compressor/delay/reverb, isolated stem export, stereo WAV mixdown and audio-enabled WebM/MP4 export (see `docs/AUDIO_STUDIO.md` and `docs/OFFLINE_VOICEOVER_RU.md`); MCP viseme lip-sync authoring and transcript-guided energy-assisted estimates are available, while phoneme-level recognition and forced alignment remain follow-up work
+- Integrated Audio Studio: offline Russian Piper voiceover, audio import, non-destructive timeline clips, up to 16 mixer buses, gain/pan automation, dialogue-driven music ducking, track EQ/compressor/delay/reverb, isolated stem export, stereo WAV mixdown and audio-enabled WebM/MP4 export (see `docs/AUDIO_STUDIO.md` and `docs/OFFLINE_VOICEOVER_RU.md`); MCP viseme lip-sync authoring and transcript-guided energy-assisted estimates are available, while phoneme-level recognition and forced alignment remain follow-up work
 
 ## Implemented production services
 
