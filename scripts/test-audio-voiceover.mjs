@@ -367,7 +367,7 @@ test("speech segmentation retains comma and clause pauses used by the local Pipe
   ]);
 });
 test("speech segmentation recognizes blank lines containing indentation without punctuation", () => {
-  assert.deepEqual(splitSpeechText("Первая мысль\\n \\t\\nВторая мысль"), [
+  assert.deepEqual(splitSpeechText("Первая мысль\n \t\nВторая мысль"), [
     { text: "Первая мысль", pauseMs: 420 },
     { text: "Вторая мысль", pauseMs: 0 },
   ]);
