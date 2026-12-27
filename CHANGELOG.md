@@ -6,6 +6,13 @@
 
 # Changelog
 
+## 2026-12-27 — Headless rig constraint evaluation
+
+- Fixed a renderer parity defect: local Node and Supabase remote MCP headless frame rendering now evaluates each character instance's rig constraints after animation layers and secondary motion.
+- Scene-space aim/look-at/pin targets are converted using the evaluated instance transform through the shared constraint solver; active frame ranges and joint-limit clamping remain authoritative.
+- Added a regression test that compares actual rendered PNG bytes for active versus inactive look-at constraints, proving that the rendered frame changes only while the constraint is active.
+
+
 ## 2026-12-25 — animation and image-render parity hardening
 
 - Enforced cubic Bézier control bounds at project import and in browser animation evaluation; synchronized the remote Studio MCP schema copy.
