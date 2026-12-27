@@ -29,7 +29,7 @@ export function buildVoiceDuckingAutomation({
   if (!scene || !Array.isArray(scene.audioTracks)) {
     throw new TypeError("Scene must contain an audioTracks array");
   }
-  const audioClips = Array.isArray(audioClips) ? audioClips : [];
+  const audioClips = Array.isArray(scene.audioClips) ? scene.audioClips : [];
   if (typeof voiceTrackId !== "string" || !voiceTrackId || typeof targetTrackId !== "string" || !targetTrackId) {
     throw new TypeError("Voice and target track IDs are required");
   }
