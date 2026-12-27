@@ -521,7 +521,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     expectedSha256: added.sha256, frame: 12, pose: { root: 45 },
   });
   assert.equal(saved.keyframe.pose.root, 45);
-  saved = await call('studio_upsert_animation_layer', {name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,layer:{id:'layer-1',name:'Pose polish',mode:'additive',weight:.5,enabled:true,transformKeyframes:[{id:'layer-transform-1',frame:12,x:0,y:0,rotation:0,scaleX:1,scaleY:1}],poseKeyframes:[{id:'layer-pose-1',frame:12,pose:{root:5}}]}});
+  saved = await call('studio_upsert_animation_layer', {name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,layer:{id:'layer-1',name:'Pose polish',mode:'additive',weight:.5,enabled:true,transformKeyframes:[{id:'layer-transform-1',frame:12,x:0,y:0,rotation:0,scaleX:1,scaleY:1},{id:'layer-transform-2',frame:24,x:40,y:20,rotation:30,scaleX:1.2,scaleY:1.1}],poseKeyframes:[{id:'layer-pose-1',frame:12,pose:{root:5}}]}});
   assert.equal(saved.layerCount,1);
   saved = await call('studio_set_bezier_curve', {name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,track:'layer-transform',layerId:'layer-1',keyframeId:'layer-transform-1',x1:.25,y1:.1,x2:.25,y2:1});
   assert.equal(saved.keyframe.easing,'cubic-bezier(0.25,0.1,0.25,1)');
@@ -557,6 +557,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(saved.keyframe.pose.root, 20);
   const between = await call('studio_evaluate_character_pose', { name: 'episode.rimanim', sceneId: 'scene-1', instanceId: added.instance.id, frame: 15 });
   assert.ok(between.poseByBoneName.Root>35.1&&between.poseByBoneName.Root<40,'evaluated pose includes base interpolation, additive layer and secondary motion');
+  assert.ok(between.instanceTransform.x>300,'pose readback includes the weighted transform layer using its cubic Bézier easing');
   const ikResult = await call('studio_solve_character_ik', {name:'episode.rimanim',sceneId:'scene-1',instanceId:added.instance.id,expectedSha256:saved.sha256,frame:13,rootBoneId:'root',childBoneId:'lower',rootPosition:{x:0,y:0},target:{x:40,y:40},bendDirection:1});
   assert.equal(ikResult.reachable,true);
   assert.ok(ikResult.error<.01);
