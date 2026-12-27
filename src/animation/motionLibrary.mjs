@@ -419,6 +419,107 @@ export function cameraMoveOnProject(project, sceneId, options) {
 }
 
 
+
+/**
+ * Generate deterministic, damped handheld camera shake on a bounded frame range.
+ * The authored keys are additive to the pre-existing camera track and return to
+ * the unshaken camera solution at both boundaries.
+ */
+export function cameraShakeOnProject(project, sceneId, options) {
+  const current = validateProject(project);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Camera shake options must be an object');
+  const { startFrame, durationFrames } = options;
+  if (!Number.isInteger(startFrame) || startFrame < 1 || startFrame > 10800) throw new Error('Camera shake startFrame must be an integer from 1 to 10,800');
+  if (!Number.isInteger(durationFrames) || durationFrames < 2 || durationFrames > 10800) throw new Error('Camera shake durationFrames must be an integer from 2 to 10,800');
+  const endFrame = startFrame + durationFrames;
+  const scene = current.scenes.find(item => item.id === sceneId);
+  if (!scene) throw new Error('Scene not found');
+  if (endFrame > scene.durationFrames) throw new Error('Camera shake end frame exceeds the target scene duration');
+
+  const amplitude = assertFinite(options.amplitude ?? 8, 'Camera shake amplitude', 0, 1000);
+  const rotationAmplitude = assertFinite(options.rotationAmplitude ?? 0.8, 'Camera shake rotationAmplitude', 0, 30);
+  const frequency = assertFinite(options.frequency ?? 4.5, 'Camera shake frequency', 0.1, 30);
+  const decay = assertFinite(options.decay ?? 1.5, 'Camera shake decay', 0, 8);
+  const sampleCount = options.sampleCount ?? Math.min(48, durationFrames);
+  if (!Number.isInteger(sampleCount) || sampleCount < 2 || sampleCount > 999 || sampleCount > durationFrames) {
+    throw new Error('Camera shake sampleCount must be an integer from 2 to min(999, durationFrames)');
+  }
+
+  const camera = scene.camera ?? { x: current.settings.width / 2, y: current.settings.height / 2, zoom: 1, rotation: 0 };
+  const existing = camera.keyframes ?? [];
+  if (!Array.isArray(existing) || existing.length > 1000 || new Set(existing.map(key => key.frame)).size !== existing.length) {
+    throw new Error('Existing camera keyframes must be unique and bounded');
+  }
+  const ordered = [...existing].sort((a, b) => a.frame - b.frame);
+  const readKey = key => ({
+    x: assertFinite(key.x, 'Camera x', -100000, 100000),
+    y: assertFinite(key.y, 'Camera y', -100000, 100000),
+    zoom: assertFinite(key.zoom, 'Camera zoom', 0.1, 8),
+    rotation: assertFinite(key.rotation, 'Camera rotation', -360, 360),
+  });
+  const base = {
+    x: assertFinite(camera.x ?? current.settings.width / 2, 'Camera x', -100000, 100000),
+    y: assertFinite(camera.y ?? current.settings.height / 2, 'Camera y', -100000, 100000),
+    zoom: assertFinite(camera.zoom ?? 1, 'Camera zoom', 0.1, 8),
+    rotation: assertFinite(camera.rotation ?? 0, 'Camera rotation', -360, 360),
+  };
+  const evaluateBase = frame => {
+    if (!ordered.length) return { ...base };
+    if (frame <= ordered[0].frame) return readKey(ordered[0]);
+    if (frame >= ordered.at(-1).frame) return readKey(ordered.at(-1));
+    const rightIndex = ordered.findIndex(key => key.frame >= frame);
+    const left = ordered[rightIndex - 1], right = ordered[rightIndex];
+    const raw = (frame - left.frame) / (right.frame - left.frame);
+    const t = easing(raw, left.easing ?? 'linear');
+    const a = readKey(left), b = readKey(right);
+    let delta = (b.rotation - a.rotation) % 360;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    return {
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      zoom: a.zoom + (b.zoom - a.zoom) * t,
+      rotation: a.rotation + delta * t,
+    };
+  };
+
+  const collisions = existing.filter(key => key.frame >= startFrame && key.frame <= endFrame);
+  if (collisions.length && options.replaceExisting !== true) {
+    throw new Error('Camera track already contains keyframes in the requested shake range; set replaceExisting=true to replace them');
+  }
+  const retained = existing.filter(key => key.frame < startFrame || key.frame > endFrame);
+  if (retained.length + sampleCount + 1 > 1000) throw new Error('Camera shake would exceed the 1,000-keyframe limit');
+  const fps = current.settings.fps;
+  const keyframes = [];
+  for (let index = 0; index <= sampleCount; index += 1) {
+    const progress = index / sampleCount;
+    const frame = startFrame + Math.round(progress * durationFrames);
+    const elapsedSeconds = (frame - startFrame) / fps;
+    const phase = Math.PI * 2 * frequency * elapsedSeconds;
+    const envelope = Math.sin(Math.PI * progress) * Math.exp(-decay * progress);
+    const xNoise = (Math.sin(phase) + 0.3 * Math.sin(phase * 1.73 + 1.1)) / 1.3;
+    const yNoise = (Math.cos(phase * 0.91 + 0.7) + 0.25 * Math.cos(phase * 2.13)) / 1.25;
+    const rotationNoise = Math.sin(phase * 0.73 + 0.4);
+    const cameraAtFrame = evaluateBase(frame);
+    keyframes.push({
+      id: createId(), frame,
+      x: assertFinite(cameraAtFrame.x + amplitude * envelope * xNoise, 'Generated camera shake x', -100000, 100000),
+      y: assertFinite(cameraAtFrame.y + amplitude * envelope * yNoise, 'Generated camera shake y', -100000, 100000),
+      zoom: cameraAtFrame.zoom,
+      rotation: assertFinite(cameraAtFrame.rotation + rotationAmplitude * envelope * rotationNoise, 'Generated camera shake rotation', -360, 360),
+      ...(index < sampleCount ? { easing: 'linear' } : {}),
+    });
+  }
+  if (new Set(keyframes.map(key => key.frame)).size !== keyframes.length) throw new Error('Camera shake sampling produced duplicate frame positions');
+  scene.camera = { ...camera, keyframes: [...retained, ...keyframes].sort((a, b) => a.frame - b.frame) };
+  const updated = validateProject({ ...current, updatedAt: new Date().toISOString() });
+  return {
+    project: updated, sceneId, startFrame, endFrame, durationFrames,
+    amplitude, rotationAmplitude, frequency, decay, sampleCount,
+    keyframes, replacedKeyframes: collisions.length,
+  };
+}
+
 /** Frame one or more characters with a deterministic cinematic shot preset. */
 export function cameraShotOnProject(project, sceneId, options) {
   const current = validateProject(project);
