@@ -23,6 +23,7 @@ try {
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   copyFileSync(join(root, 'src/animation/constraints.mjs'), join(out, 'animation/constraints.mjs'));
   copyFileSync(join(root, 'src/animation/rigReadback.mjs'), join(out, 'animation/rigReadback.mjs'));
+  copyFileSync(join(root, 'src/animation/faceAnimation.mjs'), join(out, 'animation/faceAnimation.mjs'));
 
   const { defaultCamera, resolveCamera, evaluateCamera, screenToWorldPoint, applyCameraTransform } =
     await import(`file://${join(out, 'animation/camera.js')}`);
