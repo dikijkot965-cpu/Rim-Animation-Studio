@@ -10,7 +10,7 @@ function rgba(value, width = 8, height = 8) {
   return data.toString('base64');
 }
 
-test('builds a deterministic evenly spaced scene review with source revision and sample metadata', () => {
+test('builds a deterministic evenly spaced fallback review with source revision and sample metadata', () => {
   const seen = [];
   const scene = { id: 'scene-a', durationFrames: 100, layers: [], characters: [] };
   const report = buildSceneReviewPack({ project: { settings: { fps: 24 }, characters: [] },
@@ -72,4 +72,56 @@ test('rejects invalid sample counts, oversized frames and malformed renderer out
   assert.throws(() => buildSceneReviewPack({ ...base, sceneRevision: 'not-a-hash' }), /SHA-256/);
   assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => ({ width: -8, height: -8, rgba: rgba(0) }) }), /positive/);
   assert.throws(() => buildSceneReviewPack({ ...base, renderFrame: () => ({ width: 8, height: 8, rgba: '!!!!' }) }), /canonical base64/);
+});
+
+
+test('prioritizes pin-contact boundaries, authored pose keys and detected motion extrema within the sample budget', () => {
+  const scene = {
+    id: 'semantic-shot', durationFrames: 100, layers: [],
+    characters: [{
+      id: 'hero-instance', characterId: 'hero',
+      keyframes: [
+        { id: 'move-a', frame: 20, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+        { id: 'move-b', frame: 30, x: 12, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+        { id: 'move-c', frame: 40, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 },
+      ],
+      poseKeyframes: [
+        { id: 'pose-a', frame: 45, pose: { arm: 0 } },
+        { id: 'pose-peak', frame: 55, pose: { arm: 40 } },
+        { id: 'pose-c', frame: 65, pose: { arm: 0 } },
+      ],
+      constraints: [{ id: 'foot-pin', type: 'pin', rootBoneId: 'leg', childBoneId: 'foot', target: { x: 0, y: 0 }, startFrame: 60, endFrame: 70 }],
+    }],
+  };
+  const report = buildSceneReviewPack({
+    project: { settings: { fps: 24 }, characters: [] },
+    scene, sceneRevision: 'e'.repeat(64), sampleCount: 7,
+    renderFrame: () => ({ width: 8, height: 8, rgba: rgba(80) }),
+  });
+  assert.equal(report.sampleFrames.length, 7);
+  assert.ok(report.sampleFrames.includes(1) && report.sampleFrames.includes(100));
+  assert.ok(report.sampleFrames.includes(30), 'turnaround extremum must be selected');
+  assert.ok(report.sampleFrames.includes(55), 'pose-angle extremum must be selected');
+  assert.ok(report.sampleFrames.includes(60) && report.sampleFrames.includes(70), 'pin contact boundaries must be selected');
+  assert.ok(report.sampleFrameReasons[30].includes('character-transform-extreme-x'));
+  assert.ok(report.sampleFrameReasons[55].includes('character-pose-extreme-arm'));
+  assert.ok(report.sampleFrameReasons[60].includes('pin-contact-start'));
+  assert.deepEqual(report.samples.map(sample => sample.reasons), report.sampleFrames.map(frame => report.sampleFrameReasons[frame]));
+});
+
+test('semantic review sampling is deterministic and never exceeds sixteen rendered frames', () => {
+  const keys = Array.from({ length: 60 }, (_, index) => ({
+    id: 'key-' + index, frame: index + 1, x: Math.sin(index) * 10, y: index,
+    rotation: index * 6, scaleX: 1, scaleY: 1,
+  }));
+  const scene = {
+    id: 'dense-shot', durationFrames: 120, layers: [],
+    characters: [{ id: 'hero-instance', characterId: 'hero', keyframes: keys, poseKeyframes: [], constraints: [] }],
+  };
+  const render = () => ({ width: 8, height: 8, rgba: rgba(40) });
+  const first = buildSceneReviewPack({ project: { settings: { fps: 24 }, characters: [] }, scene, sceneRevision: 'f'.repeat(64), sampleCount: 16, renderFrame: render });
+  const second = buildSceneReviewPack({ project: { settings: { fps: 24 }, characters: [] }, scene, sceneRevision: 'f'.repeat(64), sampleCount: 16, renderFrame: render });
+  assert.deepEqual(first.sampleFrames, second.sampleFrames);
+  assert.equal(first.sampleFrames.length, 16);
+  assert.ok(first.sampleFrames.includes(1) && first.sampleFrames.includes(120));
 });

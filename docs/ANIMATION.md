@@ -215,3 +215,8 @@ These are technical diagnostics, not automatic artistic judgments. Foot-contact 
 ## Proportion-aware rig readback
 
 Rig readback preserves each authored bone `length` and adds `effectiveLength` after applying the character's head, torso and limb proportions. The reported rest/default/current world-space endpoints are calculated using effective lengths, then transformed by the instance scale and rotation when an instance/frame is requested. The same clamped proportion factors are used by the stability analyzer's constraint solver, preventing false foot-contact residuals when a character has non-default proportions. The source length remains available for editing and round-trip compatibility.
+
+
+## Semantic shot review sampling
+
+The MCP shot review pack prioritizes the scene start/end, authored object/character transform keys, character pose keys, viseme keys, animation-layer keys, camera keys, active pin-constraint contact boundaries and numeric motion extrema detected from adjacent keyframe slopes. Remaining slots are filled with evenly spaced samples. Selection is deterministic, chronological in the returned report and bounded to the requested 2–16 frames. Each rendered sample includes a `reasons` list, and the report exposes `sampleFrameReasons` plus `sampleStrategy`, so a reviewer can see why a frame was included. This is a key-event review strategy, not exhaustive per-frame verification.
