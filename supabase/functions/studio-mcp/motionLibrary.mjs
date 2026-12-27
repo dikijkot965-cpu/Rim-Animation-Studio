@@ -438,7 +438,7 @@ export function cameraShakeOnProject(project, sceneId, options) {
 
   const amplitude = assertFinite(options.amplitude ?? 8, 'Camera shake amplitude', 0, 1000);
   const rotationAmplitude = assertFinite(options.rotationAmplitude ?? 0.8, 'Camera shake rotationAmplitude', 0, 30);
-  const frequency = assertFinite(options.frequency ?? 4.5, 'Camera shake frequency', 0.1, 30);
+  const frequency = assertFinite(options.frequency ?? 4.5, 'Camera shake frequency', 0.1, Math.min(30, current.settings.fps / 2));
   const decay = assertFinite(options.decay ?? 1.5, 'Camera shake decay', 0, 8);
   const sampleCount = options.sampleCount ?? Math.min(48, durationFrames);
   if (!Number.isInteger(sampleCount) || sampleCount < 2 || sampleCount > 999 || sampleCount > durationFrames) {
