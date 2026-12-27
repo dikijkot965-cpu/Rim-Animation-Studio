@@ -1,4 +1,4 @@
-import { buildRigReadback } from '../animation/rigReadback.mjs';
+import { buildRigReadback, getProportionAdjustedRig } from '../animation/rigReadback.mjs';
 import { evaluateRigConstraints } from '../animation/constraints.mjs';
 
 const DEG = Math.PI / 180;
@@ -94,7 +94,7 @@ function evaluatePose(character, instance, frame, fps, transform) {
     }
   }
   for (const bone of bones) pose[bone.id] = Math.max(bone.minRotation, Math.min(bone.maxRotation, pose[bone.id] ?? bone.rotation));
-  return evaluateRigConstraints(character.skeleton, pose, instance.constraints ?? [], frame, transform);
+  return evaluateRigConstraints(getProportionAdjustedRig(character), pose, instance.constraints ?? [], frame, transform);
 }
 
 function transformPoint(point, transform) {

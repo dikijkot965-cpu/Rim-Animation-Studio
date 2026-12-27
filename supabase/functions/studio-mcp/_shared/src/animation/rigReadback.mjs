@@ -32,10 +32,28 @@ function transformPoint(point, transform) {
   };
 }
 
-export function buildRigReadback(character, options = {}) {
+export function getProportionAdjustedRig(character) {
   const rig = character?.skeleton;
   if (!rig?.bones?.length) throw new Error('Character DNA has no skeleton rig');
+  const scale = value => Number.isFinite(value) ? Math.max(0.25, Math.min(3, value)) : 1;
+  const headScale = scale(character.proportions?.headScale);
+  const torsoScale = scale(character.proportions?.torsoScale);
+  const limbScale = scale(character.proportions?.limbScale);
+  return {
+    ...rig,
+    bones: rig.bones.map(bone => ({
+      ...bone,
+      length: bone.length * (bone.id === 'head' ? headScale : bone.id === 'torso' ? torsoScale : limbScale),
+    })),
+  };
+}
+
+export function buildRigReadback(character, options = {}) {
+  const sourceRig = character?.skeleton;
+  if (!sourceRig?.bones?.length) throw new Error('Character DNA has no skeleton rig');
+  const rig = getProportionAdjustedRig(character);
   const bones = rig.bones;
+  const sourceById = new Map(sourceRig.bones.map(bone => [bone.id, bone]));
   const byId = new Map(bones.map(bone => [bone.id, bone]));
   if (byId.size !== bones.length) throw new Error('Rig contains duplicate bone IDs');
   const childrenById = new Map(bones.map(bone => [bone.id, []]));
@@ -100,7 +118,7 @@ export function buildRigReadback(character, options = {}) {
   const describe = (bone, depth, ancestors) => {
     const childIds = childrenById.get(bone.id) ?? [];
     const path = [...ancestors, bone.name];
-    return { ...bone, parentName: bone.parentId ? byId.get(bone.parentId).name : null,
+    return { ...sourceById.get(bone.id), effectiveLength: bone.length, parentName: bone.parentId ? byId.get(bone.parentId).name : null,
       children: childIds.map(id => byId.get(id).name), childIds, depth, chainPath: path,
       restWorld: restWorld.get(bone.id), defaultWorld: defaultWorld.get(bone.id),
       hierarchy: childIds.map(id => describe(byId.get(id), depth + 1, path)) };
@@ -108,11 +126,16 @@ export function buildRigReadback(character, options = {}) {
   const roots = bones.filter(bone => !bone.parentId);
   return {
     rootBoneId: rig.rootBoneId,
+    proportions: {
+      headScale: Number.isFinite(character.proportions?.headScale) ? Math.max(0.25, Math.min(3, character.proportions.headScale)) : 1,
+      torsoScale: Number.isFinite(character.proportions?.torsoScale) ? Math.max(0.25, Math.min(3, character.proportions.torsoScale)) : 1,
+      limbScale: Number.isFinite(character.proportions?.limbScale) ? Math.max(0.25, Math.min(3, character.proportions.limbScale)) : 1,
+    },
     coordinateSystem: { xAxis: 'right', yAxis: 'down', positiveRotation: 'clockwise', angleUnit: 'degrees', worldOrigin: 'character-root' },
     restPose: Object.fromEntries(bones.map(bone => [bone.id, bone.restAngle])),
     defaultPose,
     bones: bones.map(bone => ({
-      ...bone, parentName: bone.parentId ? byId.get(bone.parentId).name : null,
+      ...sourceById.get(bone.id), effectiveLength: bone.length, parentName: bone.parentId ? byId.get(bone.parentId).name : null,
       children: (childrenById.get(bone.id) ?? []).map(id => byId.get(id).name),
       childIds: childrenById.get(bone.id) ?? [], depth: depthOf(bone),
       chainPath: (() => { const path = []; let current = bone; while (current) { path.unshift(current.name); current = current.parentId ? byId.get(current.parentId) : null; } return path; })(),

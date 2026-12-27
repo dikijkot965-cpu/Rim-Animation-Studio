@@ -87,3 +87,11 @@ test('remote deployment synchronizes byte-identical scene composition and audio 
     );
   }
 });
+
+
+test('MCP production image packages the rig stability dependency imported by scene review', async () => {
+  const dockerfile = await readFile(new URL('../services/mcp-server/Dockerfile', import.meta.url), 'utf8');
+  assert.ok(dockerfile.includes('COPY --chown=node:node src/quality/rigStability.mjs ./src/quality/rigStability.mjs'));
+  const review = await readFile(new URL('../src/quality/sceneReviewPack.mjs', import.meta.url), 'utf8');
+  assert.match(review, /from '\.\/rigStability\.mjs'/);
+});
