@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { cameraShakeOnProject } from '../src/animation/motionLibrary.mjs';
+import { evaluateCameraSettings } from '../services/mcp-server/headlessRenderer.mjs';
 
 const project = JSON.parse(await readFile(new URL('../fixtures/first-test-cartoon.rimanim', import.meta.url), 'utf8'));
 const scene = project.scenes[0];
@@ -63,4 +64,27 @@ test('camera shake protects existing keys, supports explicit replacement and val
   assert.throws(() => cameraShakeOnProject(project, scene.id, {
     startFrame: scene.durationFrames - 20, durationFrames: 48,
   }), /exceeds/);
+});
+
+test('camera shake samples the original cubic-bezier camera track without flattening its easing', () => {
+  const withBezier = structuredClone(project);
+  const scene = withBezier.scenes[0];
+  scene.camera = {
+    x: 100, y: 120, zoom: 1, rotation: 350,
+    keyframes: [
+      { id: 'bezier-start', frame: 1, x: 100, y: 120, zoom: 1, rotation: 350, easing: 'cubic-bezier(0.25,0.1,0.25,1)' },
+      { id: 'bezier-end', frame: scene.durationFrames, x: 260, y: 210, zoom: 2, rotation: 10 },
+    ],
+  };
+  const result = cameraShakeOnProject(withBezier, scene.id, {
+    startFrame: 20, durationFrames: 48, amplitude: 0, rotationAmplitude: 0, sampleCount: 24,
+  });
+  const angularDifference = (a, b) => ((a - b + 540) % 360) - 180;
+  for (const key of result.keyframes) {
+    const expected = evaluateCameraSettings(scene.camera, withBezier.settings.width, withBezier.settings.height, key.frame);
+    assert.ok(Math.abs(key.x - expected.x) < 1e-8);
+    assert.ok(Math.abs(key.y - expected.y) < 1e-8);
+    assert.ok(Math.abs(key.zoom - expected.zoom) < 1e-8);
+    assert.ok(Math.abs(angularDifference(key.rotation, expected.rotation)) < 1e-8);
+  }
 });
