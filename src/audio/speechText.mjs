@@ -3,6 +3,7 @@
  * preserve deliberate pauses instead of inserting the same gap everywhere.
  * Punctuation stays in the text sent to the phonemizer.
  * @param {string} input
+ * @param {number} [maxSegmentLength=220]
  * @returns {{text:string,pauseMs:number}[]}
  */
 export function splitSpeechText(input, maxSegmentLength = 220) {
@@ -16,10 +17,11 @@ export function splitSpeechText(input, maxSegmentLength = 220) {
   let index = 0;
   const closingQuotes = new Set(['"', "'", "»", "”", "’", ")"]);
   while (index < text.length) {
-    if (text[index] === "\n" && text[index + 1] === "\n") {
-      const phrase = text.slice(start, index).replace(/\s+/g, " ").trim();
+    const blankLine = text.slice(index).match(/^\\n[ \\t]*\\n[ \\t]*/u);
+    if (blankLine) {
+      const phrase = text.slice(start, index).replace(/\\s+/g, " ").trim();
       if (phrase) result.push({ text: phrase, pauseMs: 420 });
-      while (index < text.length && /[\n \t]/u.test(text[index])) index += 1;
+      index += blankLine[0].length;
       start = index;
       continue;
     }
