@@ -210,3 +210,8 @@ The scene review pack now includes a deterministic rig-stability pass over the s
 - `out_of_frame`: skeleton endpoints outside the sampled camera frame after camera translation, zoom and rotation.
 
 These are technical diagnostics, not automatic artistic judgments. Foot-contact analysis requires an explicit `pin` constraint and a recognizable foot-bone ID/name. Segment checks do not replace skinned-mesh collision tests; out-of-frame checks do not include raster or mesh silhouettes. The review remains sample-based, so defects between sample frames can be missed.
+
+
+## Proportion-aware rig readback
+
+Rig readback preserves each authored bone `length` and adds `effectiveLength` after applying the character's head, torso and limb proportions. The reported rest/default/current world-space endpoints are calculated using effective lengths, then transformed by the instance scale and rotation when an instance/frame is requested. The same clamped proportion factors are used by the stability analyzer's constraint solver, preventing false foot-contact residuals when a character has non-default proportions. The source length remains available for editing and round-trip compatibility.
