@@ -1,5 +1,6 @@
 // Shared runtime schema for the editor and MCP server.
 import { z } from 'zod';
+import { validateRigConstraints } from './_shared/src/animation/constraints.mjs';
 
 const pointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
 const cubicBezierPattern = /^cubic-bezier\(\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\)$/;
@@ -430,6 +431,25 @@ export const projectSchema = z.object({
         if(character.skeleton){const boneIds=new Set(character.skeleton.bones.map(bone=>bone.id));animationLayer.poseKeyframes.forEach((keyframe,keyIndex)=>{for(const boneId of Object.keys(keyframe.pose)){if(!boneIds.has(boneId))context.addIssue({code:z.ZodIssueCode.custom,path:['scenes',sceneIndex,'characters',instanceIndex,'animationLayers',layerIndex,'poseKeyframes',keyIndex,'pose',boneId],message:'Unknown bone id in animation layer pose: '+boneId});}});}
       });
       (instance.secondaryMotion??[]).forEach((setting,settingIndex)=>{if(character.skeleton){const boneIds=new Set(character.skeleton.bones.map(bone=>bone.id));setting.boneIds?.forEach((boneId,boneIndex)=>{if(!boneIds.has(boneId))context.addIssue({code:z.ZodIssueCode.custom,path:['scenes',sceneIndex,'characters',instanceIndex,'secondaryMotion',settingIndex,'boneIds',boneIndex],message:'Unknown bone id in secondary motion: '+boneId});});}});
+      if ((instance.constraints ?? []).length) {
+        if (!character.skeleton) {
+          context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'constraints'], message: 'Rig constraints require a Character DNA skeleton' });
+        } else {
+          try {
+            validateRigConstraints(character.skeleton, instance.constraints ?? []);
+          } catch (error) {
+            context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'constraints'], message: error instanceof Error ? error.message : 'Invalid rig constraints' });
+          }
+        }
+        (instance.constraints ?? []).forEach((constraint, constraintIndex) => {
+          if (constraint.startFrame !== undefined && constraint.startFrame > scene.durationFrames) {
+            context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'constraints', constraintIndex, 'startFrame'], message: 'Rig constraint startFrame exceeds scene duration' });
+          }
+          if (constraint.endFrame !== undefined && constraint.endFrame > scene.durationFrames) {
+            context.addIssue({ code: z.ZodIssueCode.custom, path: ['scenes', sceneIndex, 'characters', instanceIndex, 'constraints', constraintIndex, 'endFrame'], message: 'Rig constraint endFrame exceeds scene duration' });
+          }
+        });
+      }
 
     });
   const assets = new Map();
