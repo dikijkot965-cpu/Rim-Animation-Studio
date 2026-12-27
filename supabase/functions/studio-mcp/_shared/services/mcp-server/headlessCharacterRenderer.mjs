@@ -287,7 +287,7 @@ function drawMouthViseme(data, width, height, center, headAngle, radius, root, o
   return { operations, primitives };
 }
 
-function drawFaceControls(data,width,height,center,headAngle,radius,root,outer,opacity,budget,face){
+function drawFaceControls(data,width,height,center,headAngle,radius,root,outer,opacity,budget,face,skin){
  if(!face||budget<=0)return{operations:0,primitives:0};let operations=0,primitives=0;
  const map=p=>transformPoint(p,root,outer);
  const addEllipse=(point,rx,ry,fill)=>{operations+=rasterPolygon(data,width,height,ellipsePoints(point,Math.max(.1,rx),Math.max(.1,ry),headAngle).map(map),fill,null,0,opacity,Math.max(0,budget-operations));primitives++;};
@@ -295,7 +295,7 @@ function drawFaceControls(data,width,height,center,headAngle,radius,root,outer,o
  for(const eye of [{x:-radius*.28,open:face.eyeOpenLeft},{x:radius*.28,open:face.eyeOpenRight}]){
   const open=clamp(Number(eye.open)||0,0,1),point=rotateLocal(center,{x:eye.x,y:-radius*.02},headAngle);addEllipse(point,radius*.105,radius*.105*open,'#fffaf2');
   const pupil=rotateLocal(center,{x:eye.x+clamp(face.gazeX,-1,1)*radius*.045,y:-radius*.02+clamp(face.gazeY,-1,1)*radius*.035},headAngle);addEllipse(pupil,radius*.047,radius*.065*open,'#252525');
-  if(open<.98)addLine([rotateLocal(center,{x:eye.x-radius*.11,y:-radius*.02},headAngle),rotateLocal(center,{x:eye.x,y:-radius*.02+radius*.12*(1-open)},headAngle),rotateLocal(center,{x:eye.x+radius*.11,y:-radius*.02},headAngle)],'#d9b99a',Math.max(1,radius*.07));
+  if(open<.98)addLine([rotateLocal(center,{x:eye.x-radius*.11,y:-radius*.02},headAngle),rotateLocal(center,{x:eye.x,y:-radius*.02+radius*.12*(1-open)},headAngle),rotateLocal(center,{x:eye.x+radius*.11,y:-radius*.02},headAngle)],skin,Math.max(1,radius*.07));
  }
  for(const [x,value] of [[-radius*.28,face.browLeft],[radius*.28,face.browRight]]){const lift=clamp(value,-1,1)*radius*.10;addLine([rotateLocal(center,{x:x-radius*.13,y:-radius*.20-lift},headAngle),rotateLocal(center,{x,y:-radius*.25-lift},headAngle),rotateLocal(center,{x:x+radius*.13,y:-radius*.20-lift},headAngle)],'#352a25',Math.max(1.2,radius*.075));}
  if(Math.abs(face.smile)>.02){const curve=clamp(face.smile,-1,1)*radius*.10;addLine([rotateLocal(center,{x:-radius*.17,y:radius*.52},headAngle),rotateLocal(center,{x:0,y:radius*.52+curve},headAngle),rotateLocal(center,{x:radius*.17,y:radius*.52},headAngle)],'#704b40',Math.max(1,radius*.07));}
@@ -317,7 +317,7 @@ export function renderCharacterRaster(data,width,height,character,rootPosition,p
       const mouthRadius=22*safeScale(character.proportions?.headScale);
       // Mesh rigs anchor the head bone above the mouth; offset the mouth slightly below the face centre.
       const mouth=drawMouthViseme(data,width,height,headBone.end,headBone.worldAngle+90,mouthRadius,root,outer,opacity,Math.max(0,operationBudget-rendered.operations),faceState?.jawOpen>.15&&mouthViseme==='rest'?'open':mouthViseme,mouthRadius*-0.1);
-      const face=drawFaceControls(data,width,height,headBone.end,headBone.worldAngle+90,mouthRadius,root,outer,opacity,Math.max(0,operationBudget-rendered.operations-mouth.operations),faceState);
+      const face=drawFaceControls(data,width,height,headBone.end,headBone.worldAngle+90,mouthRadius,root,outer,opacity,Math.max(0,operationBudget-rendered.operations-mouth.operations),faceState,character.palette?.[1]??'#d9b99a');
       return {operations:rendered.operations+mouth.operations+face.operations,primitives:rendered.primitives+mouth.primitives+face.primitives};
     }
     return rendered;
@@ -410,7 +410,7 @@ export function renderCharacterRaster(data,width,height,character,rootPosition,p
     }
     const mouth = drawMouthViseme(data,width,height,center,headAngle,radius,root,outer,opacity,Math.max(0,operationBudget-operations),faceState?.jawOpen>.15&&mouthViseme==='rest'?'open':mouthViseme);
     operations += mouth.operations; primitives += mouth.primitives;
-    const face=drawFaceControls(data,width,height,center,headAngle,radius,root,outer,opacity,Math.max(0,operationBudget-operations),faceState);operations+=face.operations;primitives+=face.primitives;
+    const face=drawFaceControls(data,width,height,center,headAngle,radius,root,outer,opacity,Math.max(0,operationBudget-operations),faceState,skin);operations+=face.operations;primitives+=face.primitives;
   }
   return { operations, primitives };
 }
