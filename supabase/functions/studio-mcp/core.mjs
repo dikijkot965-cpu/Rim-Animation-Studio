@@ -829,7 +829,7 @@ async function callTool(client, userId, name, args) {
         if (!scene) throw new Error('Scene not found');
         const result = applyPropInteraction(project, args, () => crypto.randomUUID(), (character, instance, frame, handBoneId) => {
           const evaluated = evaluateCharacterPoseAtFrame(character, instance, frame, scene.durationFrames, project.settings.fps);
-          const rig = buildRigReadback(character, { poseByBoneId: evaluated.poseByBoneId, instance, frame });
+          const rig = buildRigReadback(character, { poseByBoneId: evaluated.poseByBoneId, instance, frame, instanceFallback: evaluated.instanceTransform });
           const bone = rig.worldSpace?.currentBones?.[handBoneId];
           if (!bone) throw new Error('Hand bone has no evaluated world-space endpoint at the requested frame');
           return { x: bone.end.x, y: bone.end.y, rotation: bone.worldAngle };
