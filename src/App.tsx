@@ -174,7 +174,6 @@ export default function App(){
   const sha256=Array.from(new Uint8Array(digest)).map(value=>value.toString(16).padStart(2,'0')).join(''),id=uid(),clipId=uid();
   const asset={id,name:'voiceover-'+new Date().toISOString().replace(/[:.]/g,'-')+'.wav',category:'audio' as const,mimeType:'audio/wav' as const,extension:'wav' as const,bytes:bytes.length,sha256,dataBase64:btoa(binary),description:(voiceId?voiceId+': ':'')+text.slice(0,1900),tags:['voiceover',...(voiceId?['piper','ru',voiceId]:['imported'])],createdAt:new Date().toISOString()};
   const absoluteVisemes=visemeKeyframes.map(key=>({id:uid(),frame:startFrame+key.frame-1,viseme:key.viseme,audioClipId:clipId})).filter(key=>key.frame<=10800);
-  const rawMouthEndFrame=absoluteVisemes.length?Math.max(...absoluteVisemes.map(key=>key.frame)):startFrame+durationFrames-1;
   const lipSyncTarget=selectedCharacter?.skeleton?target.characters.find(character=>character.id===selectedSceneCharacter?.id)??null:null;
   const existingMouthKeys=lipSyncTarget?.mouthKeyframes??[];
   const visemeMerge=mergeGeneratedVisemes(existingMouthKeys,absoluteVisemes,1000);
