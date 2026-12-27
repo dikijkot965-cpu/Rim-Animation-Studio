@@ -108,6 +108,7 @@ function capabilityFlags(registry) {
     batchVectorUpdates: has('studio_batch_update_drawing_objects'),
     batchCameraTimeline: has('studio_batch_upsert_camera_keyframes'),
     audioTimelineManagement: has('studio_audio_read_timeline','studio_audio_create_track','studio_audio_create_clip','studio_audio_batch_update_clips'),
+    dialogueDucking: has('studio_audio_generate_ducking'),
     lipSyncAuthoring: has('studio_audio_read_lipsync','studio_audio_set_lipsync'),
     transcriptGuidedLipSync: has('studio_audio_align_lipsync_from_transcript'),
     automaticPhonemeRecognition: false,
