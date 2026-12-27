@@ -66,7 +66,7 @@ Cloud MP4 audio mixdown includes clip/track gain, pan, mute/solo, automation and
 - `studio_audio_set_lipsync`: write or clear `rest`, `closed`, `open`, `wide`, `round`, `teeth`, `fv` and `tongue` keyframes.
 - `studio_audio_align_lipsync_from_transcript`: estimate visemes from Russian transcript timing and WAV speech-energy regions.
 
-Transcript-guided alignment is **not** ASR, phoneme recognition or forced alignment. It is an initial estimate and must be checked with `studio_get_frames`; correct it with `studio_audio_set_lipsync`. Server-side PNG readback and MP4 rendering draw the viseme keyframes. The browser Canvas preview is not yet wired to these keyframes.
+Transcript-guided alignment is **not** ASR, phoneme recognition or forced alignment. It is an initial estimate and must be checked with `studio_get_frames`; correct it with `studio_audio_set_lipsync`. Server-side PNG readback and MP4 rendering draw the viseme keyframes. The browser Canvas preview also evaluates the active viseme key at the current playhead and passes it into the character skinning renderer. The same compact viseme vocabulary is used in the editor and headless renderers.
 
 ## MP4 result contract
 
