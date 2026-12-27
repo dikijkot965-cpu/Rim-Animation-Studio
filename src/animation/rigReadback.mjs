@@ -1,5 +1,28 @@
 const DEG = Math.PI / 180;
 
+function easeProgress(value, mode = 'linear') {
+  if (mode === undefined || mode === 'linear') return value;
+  if (mode === 'ease-in') return value * value;
+  if (mode === 'ease-out') return 1 - (1 - value) ** 2;
+  if (mode === 'ease-in-out') return value < 0.5
+    ? 2 * value * value
+    : 1 - ((-2 * value + 2) ** 2) / 2;
+  const match = typeof mode === 'string' && /^cubic-bezier\(\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\)$/.exec(mode);
+  if (!match) throw new Error('Unsupported rig readback easing: ' + mode);
+  const [x1, y1, x2, y2] = match.slice(1).map(Number);
+  if (x1 < 0 || x1 > 1 || x2 < 0 || x2 > 1 || ![y1, y2].every(Number.isFinite)) {
+    throw new Error('Invalid cubic Bézier controls in rig readback');
+  }
+  const sample = (a, b, t) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
+  let low = 0, high = 1;
+  for (let iteration = 0; iteration < 24; iteration += 1) {
+    const middle = (low + high) / 2;
+    if (sample(x1, x2, middle) < value) low = middle;
+    else high = middle;
+  }
+  return sample(y1, y2, (low + high) / 2);
+}
+
 function sampleTransform(keys, frame, fallback = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }) {
   const ordered = [...(keys ?? [])].sort((a, b) => a.frame - b.frame);
   if (!ordered.length) return { ...fallback };
@@ -10,10 +33,7 @@ function sampleTransform(keys, frame, fallback = { x: 0, y: 0, rotation: 0, scal
   const index = ordered.findIndex(key => key.frame >= frame);
   const left = ordered[index - 1], right = ordered[index];
   const raw = (frame - left.frame) / (right.frame - left.frame);
-  const t = left.easing === 'ease-in' ? raw * raw
-    : left.easing === 'ease-out' ? 1 - (1 - raw) ** 2
-    : left.easing === 'ease-in-out' ? (raw < .5 ? 2 * raw * raw : 1 - ((-2 * raw + 2) ** 2) / 2)
-    : raw;
+  const t = easeProgress(raw, left.easing);
   return Object.fromEntries(fields.map(key => {
     const a = left[key] ?? (key.startsWith('scale') ? 1 : 0);
     const b = right[key] ?? (key.startsWith('scale') ? 1 : 0);
@@ -92,7 +112,9 @@ export function buildRigReadback(character, options = {}) {
   const defaultPose = Object.fromEntries(bones.map(bone => [bone.id, bone.rotation]));
   const defaultWorld = evaluate(defaultPose);
   const currentPose = options.poseByBoneId ? evaluate(options.poseByBoneId) : null;
-  const instanceTransform = options.instance ? sampleTransform(options.instance.keyframes, options.frame ?? 1, options.instanceFallback) : null;
+  const instanceTransform = options.instance
+    ? (options.instanceTransform ?? sampleTransform(options.instance.keyframes, options.frame ?? 1, options.instanceFallback))
+    : null;
   const toWorld = poseMap => poseMap && Object.fromEntries([...poseMap].map(([id, value]) => {
     const bone = byId.get(id), angle = value.worldAngle * DEG;
     const dx = Math.cos(angle) * bone.length * (instanceTransform?.scaleX ?? 1);

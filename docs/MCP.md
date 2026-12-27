@@ -1,16 +1,17 @@
 # RIM Studio MCP
 
-## Production snapshot
+## Source registry and deployment verification
 
-As of 2026-12-20:
+Source snapshot: 2026-12-27.
 
-- Supabase Edge Function `studio-mcp`: **ACTIVE, version 44**.
-- Remote MCP registry: **92 tools**.
-- Supabase Edge Function `studio-render`: **ACTIVE, version 6**.
-- Cloudflare OAuth gateway Worker `rim-studio-mcp-oauth`: **version 9, 100% deployed**, source synchronized with `services/mcp-server/oauth-gateway-worker.mjs`.
+- Local Node MCP registry: **111 tools** (96 core tools plus 15 audio tools).
+- Remote Supabase Edge MCP registry: **108 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
+- The local and remote registries intentionally have separate tool inventories; do not assume their counts or feature flags are interchangeable.
+- Both expose the animation, rig, camera, scene composition, semantic review, audio and render contracts listed below.
 - Transport: stateless Streamable HTTP / JSON-RPC.
 - Authorization: OAuth 2.1 with PKCE S256 and per-token scopes.
-- The deployed `audioTools.mjs` and `oauth.mjs` were compared against `main` after deployment and match.
+
+Last recorded production deployment snapshot (2026-12-20): Supabase `studio-mcp` ACTIVE version 44 with 92 remote tools; Supabase `studio-render` ACTIVE version 6; Cloudflare OAuth gateway Worker `rim-studio-mcp-oauth` version 9. These are historical deployment facts, not a claim that the current 2026-12-27 source has been deployed. Check the latest deployment workflow and live endpoint before asserting production parity.
 
 A deployed MCP endpoint is not proof that a real Grok OAuth session has completed. A signed-in user's final MP4 also requires a working distributed render worker.
 

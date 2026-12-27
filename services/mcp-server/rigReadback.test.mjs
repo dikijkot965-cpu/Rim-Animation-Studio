@@ -89,3 +89,18 @@ test('IK constraint solving uses the same proportion-adjusted lengths as visible
   const end = result.worldSpace.currentBones.foot.end;
   assert.ok(Math.hypot(end.x - 30, end.y) < 0.02);
 });
+
+test('rig readback uses the evaluated instance transform and supports cubic-bezier fallback sampling', () => {
+  const instance = { id: 'bezier-instance', keyframes: [
+    { frame: 1, x: 100, y: 50, rotation: 0, scaleX: 1, scaleY: 1, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' },
+    { frame: 11, x: 200, y: 70, rotation: 90, scaleX: 2, scaleY: 1 },
+  ] };
+  const sampled = buildRigReadback(character, { instance, frame: 6 });
+  assert.ok(sampled.instance.transform.x > 175, 'cubic-bezier easing must be evaluated rather than silently treated as linear');
+  assert.ok(sampled.instance.transform.y > 65);
+  const evaluatedTransform = { x: 177, y: 63, rotation: 37, scaleX: 1.5, scaleY: 0.75 };
+  const evaluated = buildRigReadback(character, { instance, frame: 6, instanceTransform: evaluatedTransform });
+  assert.deepEqual(evaluated.instance.transform, evaluatedTransform);
+  assert.equal(evaluated.worldSpace.origin.x, 177);
+  assert.equal(evaluated.worldSpace.origin.y, 63);
+});
