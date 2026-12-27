@@ -7,16 +7,87 @@ const MAX_SAMPLES = 16;
 const MAX_PIXELS = 2_097_152;
 const MAX_TOTAL_RGBA_BYTES = 128 * 1024 * 1024;
 
-function sampleFrames(durationFrames, sampleCount) {
+const MOTION_FIELDS = ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'zoom'];
+
+function angularDelta(from, to) {
+  return ((to - from + 540) % 360) - 180;
+}
+
+function addFrameCandidate(candidates, frame, reason, priority, durationFrames) {
+  if (!Number.isInteger(frame) || frame < 1 || frame > durationFrames) return;
+  const candidate = candidates.get(frame) ?? { frame, priority: 0, reasons: new Set() };
+  candidate.priority = Math.max(candidate.priority, priority);
+  candidate.reasons.add(reason);
+  candidates.set(frame, candidate);
+}
+
+function addTrackCandidates(candidates, keys, trackName, priority, durationFrames) {
+  const ordered = [...(Array.isArray(keys) ? keys : [])]
+    .filter(key => key && Number.isInteger(key.frame) && key.frame >= 1 && key.frame <= durationFrames)
+    .sort((a, b) => a.frame - b.frame);
+  for (const key of ordered) addFrameCandidate(candidates, key.frame, trackName + '-keyframe', priority, durationFrames);
+  for (let index = 1; index < ordered.length - 1; index += 1) {
+    const previous = ordered[index - 1], current = ordered[index], next = ordered[index + 1];
+    for (const field of MOTION_FIELDS) {
+      const from = previous[field], middle = current[field], to = next[field];
+      if (![from, middle, to].every(Number.isFinite)) continue;
+      const before = field === 'rotation' ? angularDelta(from, middle) : middle - from;
+      const after = field === 'rotation' ? angularDelta(middle, to) : to - middle;
+      if (Math.abs(before) > 1e-6 && Math.abs(after) > 1e-6 && before * after < 0) {
+        addFrameCandidate(candidates, current.frame, trackName + '-extreme-' + field, priority + 20, durationFrames);
+      }
+    }
+  }
+}
+
+function sampleFrames(scene, sampleCount) {
+  const durationFrames = scene.durationFrames;
   if (!Number.isInteger(durationFrames) || durationFrames < 2) throw new TypeError('Scene duration must be at least two frames');
   if (!Number.isInteger(sampleCount) || sampleCount < 2 || sampleCount > MAX_SAMPLES) throw new TypeError('sampleCount must be an integer from 2 to 16');
-  const frames = [];
+  const candidates = new Map();
+  addFrameCandidate(candidates, 1, 'scene-start', 1000, durationFrames);
+  addFrameCandidate(candidates, durationFrames, 'scene-end', 1000, durationFrames);
+
   for (let index = 0; index < sampleCount; index += 1) {
     const frame = 1 + Math.round(index * (durationFrames - 1) / (sampleCount - 1));
-    if (frames.at(-1) !== frame) frames.push(frame);
+    addFrameCandidate(candidates, frame, 'evenly-spaced', 10, durationFrames);
   }
-  if (frames.length < 2) throw new TypeError('Scene does not contain enough distinct sample frames');
-  return frames;
+
+  for (const layer of scene.layers ?? []) {
+    for (const object of layer.objects ?? []) {
+      addTrackCandidates(candidates, object.keyframes, 'object-transform', 65, durationFrames);
+    }
+  }
+  for (const instance of scene.characters ?? []) {
+    addTrackCandidates(candidates, instance.keyframes, 'character-transform', 70, durationFrames);
+    addTrackCandidates(candidates, instance.poseKeyframes, 'character-pose', 80, durationFrames);
+    addTrackCandidates(candidates, instance.mouthKeyframes, 'viseme', 65, durationFrames);
+    for (const layer of instance.animationLayers ?? []) {
+      addTrackCandidates(candidates, layer.transformKeyframes, 'animation-layer-transform', 70, durationFrames);
+      addTrackCandidates(candidates, layer.poseKeyframes, 'animation-layer-pose', 80, durationFrames);
+    }
+    for (const constraint of instance.constraints ?? []) {
+      if (constraint.enabled === false || (constraint.weight ?? 1) <= 0) continue;
+      const isContact = constraint.type === 'pin';
+      const priority = isContact ? 120 : 60;
+      addFrameCandidate(candidates, constraint.startFrame ?? 1, isContact ? 'pin-contact-start' : 'constraint-start', priority, durationFrames);
+      addFrameCandidate(candidates, constraint.endFrame ?? durationFrames, isContact ? 'pin-contact-end' : 'constraint-end', priority, durationFrames);
+    }
+  }
+  addTrackCandidates(candidates, scene.camera?.keyframes, 'camera', 75, durationFrames);
+  for (const marker of scene.markers ?? []) {
+    addFrameCandidate(candidates, marker.frame, 'shot-marker', 90, durationFrames);
+  }
+
+  const selected = [...candidates.values()]
+    .sort((a, b) => b.priority - a.priority || a.frame - b.frame)
+    .slice(0, sampleCount)
+    .sort((a, b) => a.frame - b.frame);
+  if (selected.length < 2) throw new TypeError('Scene does not contain enough distinct sample frames');
+  return {
+    frames: selected.map(item => item.frame),
+    reasons: Object.fromEntries(selected.map(item => [item.frame, [...item.reasons].sort()])),
+  };
 }
 
 /**
@@ -28,7 +99,8 @@ export function buildSceneReviewPack({ project, scene, sceneId = scene?.id, scen
   if (typeof sceneRevision !== 'string' || !/^[a-f0-9]{64}$/.test(sceneRevision)) throw new TypeError('sceneRevision must be a SHA-256 hex digest');
   if (typeof sceneId !== 'string' || !sceneId.trim()) throw new TypeError('sceneId must be a non-empty string');
   if (typeof renderFrame !== 'function') throw new TypeError('renderFrame must be a function');
-  const framesToRender = sampleFrames(scene.durationFrames, sampleCount);
+  const frameSelection = sampleFrames(scene, sampleCount);
+  const framesToRender = frameSelection.frames;
   const frames = [];
   const samples = [];
   let totalBytes = 0;
@@ -56,7 +128,7 @@ export function buildSceneReviewPack({ project, scene, sceneId = scene?.id, scen
     totalBytes += data.length;
     if (totalBytes > MAX_TOTAL_RGBA_BYTES) throw new RangeError('Scene review exceeds the 128 MiB aggregate pixel budget');
     frames.push({ width: rendered.width, height: rendered.height, data });
-    samples.push({ frame: frameNumber, objectCount: rendered.objectCount ?? null, rasterOperations: rendered.rasterOperations ?? null });
+    samples.push({ frame: frameNumber, reasons: frameSelection.reasons[frameNumber] ?? [], objectCount: rendered.objectCount ?? null, rasterOperations: rendered.rasterOperations ?? null });
   }
 
   if (!project || !Array.isArray(project.characters)) throw new TypeError('project is required for animation graph analysis');
@@ -78,13 +150,15 @@ export function buildSceneReviewPack({ project, scene, sceneId = scene?.id, scen
     sceneId,
     sceneRevision,
     sampleFrames: framesToRender,
+    sampleFrameReasons: frameSelection.reasons,
+    sampleStrategy: 'keyframes-contact-boundaries-motion-extrema-plus-even-spacing',
     samples,
     animationGraph,
     rigStability,
     analysis: 'sampled-rendered-frames-animation-graph-and-rig-stability',
     limitations: [
       ...report.limitations,
-      'The review analyzes evenly spaced samples, not every frame; short-lived defects between samples may be missed.',
+      'The review prioritizes scene boundaries, authored transform/pose/viseme/camera keys, active pin-contact boundaries, shot markers and numeric motion extrema, then fills remaining slots evenly. It still samples at most 16 frames, so short-lived defects between samples may be missed.',
       'This MCP review is limited to 16 samples and 2,097,152 pixels per sample to bound CPU and memory use.',
       ...animationGraph.limitations,
       ...rigStability.limitations,
