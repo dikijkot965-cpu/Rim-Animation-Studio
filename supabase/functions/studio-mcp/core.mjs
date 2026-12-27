@@ -49,7 +49,7 @@ function applyTimelineRangeEdit(keys,args,durationFrames,createId) {
 }
 function buildCharacterRigReadback(character, options = {}) { return buildRigReadback(character, options); }
 
-function evaluateCharacterPoseAtFrame(character, instance, requestedFrame, durationFrames, fps = 24) {
+function evaluateCharacterPoseAtFrame(character, instance, requestedFrame, durationFrames, fps = 24, instanceFallback = { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }) {
   const rig=character?.skeleton;if(!rig?.bones?.length)throw new Error('Character DNA has no skeleton rig');
   const constraintRig=getProportionAdjustedRig(character);
   if(!Number.isInteger(requestedFrame)||requestedFrame<1||requestedFrame>durationFrames)throw new Error('Pose evaluation frame must be inside the scene duration');
@@ -60,9 +60,26 @@ function evaluateCharacterPoseAtFrame(character, instance, requestedFrame, durat
   for(const layer of instance.animationLayers??[]){if(!layer.enabled||layer.weight===0||!layer.poseKeyframes?.length)continue;const p=sample(layer.poseKeyframes,base),w=layer.weight;for(const id of new Set((layer.poseKeyframes??[]).flatMap(key=>Object.keys(key.pose??{})))){const v=p[id]??base[id]??byId.get(id)?.rotation??0;const current=pose[id]??base[id]??0,delta=((v-current+540)%360)-180;pose[id]=layer.mode==='additive'?current+v*w:current+delta*w;}}
   for(const setting of instance.secondaryMotion??[]){if(!Number.isFinite(setting.amplitude)||setting.amplitude<0||setting.amplitude>20||!Number.isFinite(setting.frequency)||setting.frequency<=0||setting.frequency>8)throw new Error('Invalid secondary motion setting');for(const id of setting.boneIds?.length?setting.boneIds:rig.bones.map(b=>b.id)){const bone=byId.get(id);if(!bone)throw new Error('Secondary motion references unknown bone: '+id);let depth=0,parent=bone;while(parent.parentId){parent=byId.get(parent.parentId);if(!parent)break;depth++;}const gain=setting.type==='breathing'?(id.includes('torso')||id.includes('chest')?1:id.includes('head')?.25:.12):setting.type==='idle'?.45:1/(1+depth*.35),lag=setting.type==='overlap'?depth*.22:0;pose[id]=(pose[id]??bone.rotation)+Math.sin(((requestedFrame-1)/fps)*Math.PI*2*setting.frequency+(setting.phase??0)-lag)*setting.amplitude*gain;}}
   for(const bone of rig.bones)pose[bone.id]=Math.max(bone.minRotation,Math.min(bone.maxRotation,pose[bone.id]??bone.rotation));
-  const orderedTransforms=[...(instance.keyframes??[])].sort((a,b)=>a.frame-b.frame),fallback={x:0,y:0,rotation:0,scaleX:1,scaleY:1};
-  let instanceTransform={...fallback};
-  if(orderedTransforms.length){const first=orderedTransforms[0],last=orderedTransforms.at(-1);if(requestedFrame<=first.frame)instanceTransform={...fallback,...first};else if(requestedFrame>=last.frame)instanceTransform={...fallback,...last};else{const rightIndex=orderedTransforms.findIndex(key=>key.frame>=requestedFrame),left=orderedTransforms[rightIndex-1],right=orderedTransforms[rightIndex],t=ease((requestedFrame-left.frame)/(right.frame-left.frame),left.easing);instanceTransform=Object.fromEntries(['x','y','rotation','scaleX','scaleY'].map(field=>{const a=left[field]??fallback[field],b=right[field]??fallback[field],delta=field==='rotation'?((b-a+540)%360)-180:b-a;return[field,a+delta*t];}));}}
+  const fallback={...instanceFallback};
+  const sampleTransform=(keys,base)=>{
+    const ordered=[...(keys??[])].sort((a,b)=>a.frame-b.frame);
+    if(!ordered.length)return null;
+    const first=ordered[0],last=ordered.at(-1);
+    if(requestedFrame<=first.frame)return{...base,...first};
+    if(requestedFrame>=last.frame)return{...base,...last};
+    const rightIndex=ordered.findIndex(key=>key.frame>=requestedFrame),left=ordered[rightIndex-1],right=ordered[rightIndex],t=ease((requestedFrame-left.frame)/(right.frame-left.frame),left.easing);
+    return Object.fromEntries(['x','y','rotation','scaleX','scaleY'].map(field=>{const a=left[field]??base[field],b=right[field]??base[field],delta=field==='rotation'?((b-a+540)%360)-180:b-a;return[field,a+delta*t];}));
+  };
+  let instanceTransform=sampleTransform(instance.keyframes,fallback)??fallback;
+  for(const layer of instance.animationLayers??[]){
+    if(!layer.enabled||layer.weight===0||!layer.transformKeyframes?.length)continue;
+    if(!Number.isFinite(layer.weight)||layer.weight<0||layer.weight>1)throw new Error('Animation layer weight must be between 0 and 1');
+    const sampled=sampleTransform(layer.transformKeyframes,{x:0,y:0,rotation:0,scaleX:1,scaleY:1});
+    if(!sampled)continue;
+    const weight=layer.weight;
+    if(layer.mode==='additive')instanceTransform={x:instanceTransform.x+sampled.x*weight,y:instanceTransform.y+sampled.y*weight,rotation:instanceTransform.rotation+sampled.rotation*weight,scaleX:instanceTransform.scaleX*Math.pow(Math.max(.01,Math.abs(sampled.scaleX)),weight),scaleY:instanceTransform.scaleY*Math.pow(Math.max(.01,Math.abs(sampled.scaleY)),weight)};
+    else{const mix=(a,b)=>a+(b-a)*weight;instanceTransform={x:mix(instanceTransform.x,sampled.x),y:mix(instanceTransform.y,sampled.y),rotation:mix(instanceTransform.rotation,sampled.rotation),scaleX:mix(instanceTransform.scaleX,sampled.scaleX),scaleY:mix(instanceTransform.scaleY,sampled.scaleY)};}
+  }
   pose=evaluateRigConstraints(constraintRig,pose,instance.constraints??[],requestedFrame,instanceTransform);
   return {frame:requestedFrame,poseByBoneId:pose,instanceTransform,constraints:instance.constraints??[]};
 }
@@ -694,15 +711,16 @@ async function callTool(client, userId, name, args) {
       if(!character.skeleton)throw new Error('Character DNA has no skeleton rig');
       const hasScene=typeof args.sceneId==='string',hasInstance=typeof args.instanceId==='string';
       if(hasScene!==hasInstance)throw new Error('sceneId and instanceId must be supplied together');
-      let instance=null,poseByBoneId=null,instanceTransform=null,frame=args.frame??1;
+      let instance=null,poseByBoneId=null,instanceTransform=null,instanceFallback=null,frame=args.frame??1;
       if(hasScene){
         const scene=current.project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
         instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
         if(instance.characterId!==character.id)throw new Error('Character instance does not reference the requested Character DNA');
         if(!Number.isInteger(frame)||frame<1||frame>scene.durationFrames)throw new Error('Rig readback frame must be inside the scene duration');
-        const evaluated=evaluateCharacterPoseAtFrame(character,instance,frame,scene.durationFrames,current.project.settings.fps??24);poseByBoneId=evaluated.poseByBoneId;instanceTransform=evaluated.instanceTransform;
+        instanceFallback={x:current.project.settings.width*(0.32+scene.characters.indexOf(instance)*0.24),y:current.project.settings.height*0.72,rotation:0,scaleX:1,scaleY:1};
+        const evaluated=evaluateCharacterPoseAtFrame(character,instance,frame,scene.durationFrames,current.project.settings.fps??24,instanceFallback);poseByBoneId=evaluated.poseByBoneId;instanceTransform=evaluated.instanceTransform;
       } else if(args.frame!==undefined) throw new Error('frame requires sceneId and instanceId');
-      const rig=buildCharacterRigReadback(character,{instance,instanceTransform,poseByBoneId,frame,instanceFallback:{x:current.project.settings.width/2,y:current.project.settings.height/2,rotation:0,scaleX:1,scaleY:1}});
+      const rig=buildCharacterRigReadback(character,{instance,instanceTransform,poseByBoneId,frame,instanceFallback:instanceFallback??{x:current.project.settings.width/2,y:current.project.settings.height/2,rotation:0,scaleX:1,scaleY:1}});
       return { characterId:character.id,characterName:character.name,characterRevision:character.revision??1,locked:character.locked,projectSha256:current.revision.sha256,...rig };
     }
     case 'studio_read_character_timeline': {
@@ -728,7 +746,7 @@ async function callTool(client, userId, name, args) {
       const scene=current.project.scenes.find(item=>item.id===args.sceneId);if(!scene)throw new Error('Scene not found');
       const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
       const character=current.project.characters.find(item=>item.id===instance.characterId);if(!character)throw new Error('Character DNA referenced by the scene is missing');
-      const evaluated=evaluateCharacterPoseAtFrame(character,instance,args.frame,scene.durationFrames,current.project.settings.fps??24);
+      const evaluated=evaluateCharacterPoseAtFrame(character,instance,args.frame,scene.durationFrames,current.project.settings.fps??24,{x:current.project.settings.width*(0.32+scene.characters.indexOf(instance)*0.24),y:current.project.settings.height*0.72,rotation:0,scaleX:1,scaleY:1});
       const transformKeys=[...(instance.keyframes??[])].sort((a,b)=>a.frame-b.frame);
       const fallback={x:current.project.settings.width/2,y:current.project.settings.height/2,rotation:0,scaleX:1,scaleY:1};
       const lerp=(a,b,t)=>a+(b-a)*t;
@@ -832,7 +850,8 @@ async function callTool(client, userId, name, args) {
         const scene = project.scenes.find(item => item.id === args.sceneId);
         if (!scene) throw new Error('Scene not found');
         const result = applyPropInteraction(project, args, () => crypto.randomUUID(), (character, instance, frame, handBoneId) => {
-          const evaluated = evaluateCharacterPoseAtFrame(character, instance, frame, scene.durationFrames, project.settings.fps);
+          const instanceIndex=scene.characters.indexOf(instance),instanceFallback={x:project.settings.width*(0.32+instanceIndex*0.24),y:project.settings.height*0.72,rotation:0,scaleX:1,scaleY:1};
+        const evaluated = evaluateCharacterPoseAtFrame(character, instance, frame, scene.durationFrames, project.settings.fps, instanceFallback);
           const rig = buildRigReadback(character, { poseByBoneId: evaluated.poseByBoneId, instance, frame, instanceFallback: evaluated.instanceTransform });
           const bone = rig.worldSpace?.currentBones?.[handBoneId];
           if (!bone) throw new Error('Hand bone has no evaluated world-space endpoint at the requested frame');
