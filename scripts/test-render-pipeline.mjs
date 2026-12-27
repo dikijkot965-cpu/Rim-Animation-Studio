@@ -36,6 +36,7 @@ try {
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   await copyFile(join(root, 'src/animation/constraints.mjs'), join(out, 'animation/constraints.mjs'));
   await copyFile(join(root, 'src/animation/rigReadback.mjs'), join(out, 'animation/rigReadback.mjs'));
+  await copyFile(join(root, 'src/animation/faceAnimation.mjs'), join(out, 'animation/faceAnimation.mjs'));
   // The CommonJS test build still loads the app's native ESM audio helpers.
   // Mirror the production module layout so videoExport can resolve its audio dependencies.
   await mkdir(join(out, 'audio'), { recursive: true });
