@@ -89,9 +89,25 @@ test('remote deployment synchronizes byte-identical scene composition and audio 
 });
 
 
-test('MCP production image packages the rig stability dependency imported by scene review', async () => {
+test('MCP production image packages the complete transitive scene-review dependency graph', async () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
   const dockerfile = await readFile(new URL('../services/mcp-server/Dockerfile', import.meta.url), 'utf8');
-  assert.ok(dockerfile.includes('COPY --chown=node:node src/quality/rigStability.mjs ./src/quality/rigStability.mjs'));
-  const review = await readFile(new URL('../src/quality/sceneReviewPack.mjs', import.meta.url), 'utf8');
-  assert.match(review, /from '\.\/rigStability\.mjs'/);
+  const copied = new Set([...dockerfile.matchAll(/^COPY --chown=node:node ([^ ]+) /gm)].map(match => match[1]));
+  const pending = ['src/quality/sceneReviewPack.mjs'];
+  const visited = new Set();
+  while (pending.length) {
+    const sourcePath = pending.pop();
+    if (visited.has(sourcePath)) continue;
+    visited.add(sourcePath);
+    assert.ok(copied.has(sourcePath), 'MCP Docker image omits scene-review module ' + sourcePath);
+    const source = await readFile(new URL('../' + sourcePath, import.meta.url), 'utf8');
+    for (const match of source.matchAll(/from\\s+['"]([^'"]+)['"]/g)) {
+      if (!match[1].startsWith('.')) continue;
+      const dependency = relative(root, resolve(dirname(resolve(root, sourcePath)), match[1])).replaceAll('\\\\', '/');
+      pending.push(dependency);
+    }
+  }
+  assert.ok(visited.has('src/quality/rigStability.mjs'));
+  assert.ok(visited.has('src/animation/rigReadback.mjs'));
+  assert.ok(visited.has('src/animation/constraints.mjs'));
 });
