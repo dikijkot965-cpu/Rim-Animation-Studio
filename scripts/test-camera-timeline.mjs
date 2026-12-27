@@ -87,7 +87,7 @@ try {
   const cubicCamera = {
     x: 960, y: 540, zoom: 1, rotation: 350,
     keyframes: [
-      { id: 'cubic-start', frame: 1, x: 100, y: 120, zoom: 1, rotation: 350, easing: 'cubic-bezier(0.25,0.1,0.25,1)' },
+      { id: 'cubic-start', frame: 1, x: 100, y: 120, zoom: 1, rotation: 350, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' },
       { id: 'cubic-end', frame: 101, x: 300, y: 400, zoom: 2, rotation: 10 },
     ],
   };
