@@ -10,6 +10,7 @@
 
 - Added `studio_camera_shake` to local and remote MCP: deterministic multi-frequency handheld motion, damped envelope, zero-offset range boundaries, explicit collision replacement and bounded sampled keyframes.
 - Added camera-shake unit tests and registry/feature-flag assertions; corrected MCP documentation to reflect that browser Canvas preview already renders the active viseme key.
+- Fixed a camera rendering parity defect: the Node headless renderer now applies cubic-Bézier easing to camera tracks instead of silently falling back to linear interpolation; local and remote renderers are synchronized and covered against the browser evaluator.
 
 - Project import now rejects malformed constraint arguments, unknown bone references, invalid pin topology and frame ranges beyond scene duration in both local and remote `.rimanim` schemas.
 - Deployment-contract tests verify that the remote MCP bundle receives the shared constraint evaluator and that the local production image includes the same runtime dependency.
