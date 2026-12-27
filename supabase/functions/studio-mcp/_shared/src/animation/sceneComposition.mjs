@@ -73,8 +73,8 @@ export function createSceneTemplate(project, args, createId) {
     throw new TypeError('sceneId must contain 1–80 letters, numbers, underscores or hyphens');
   }
   if (project.scenes.some(scene => scene.id === args.sceneId)) throw new Error('Scene ID already exists');
-  const width = finite(project.settings?.width, 'Project width', 16, 3840);
-  const height = finite(project.settings?.height, 'Project height', 16, 2160);
+  const width = finite(project.settings?.width, 'Project width', 16, 7680);
+  const height = finite(project.settings?.height, 'Project height', 16, 4320);
   const durationFrames = args.durationFrames ?? DEFAULT_DURATION;
   if (!Number.isInteger(durationFrames) || durationFrames < 1 || durationFrames > 10800) {
     throw new RangeError('durationFrames must be an integer from 1 to 10,800');
