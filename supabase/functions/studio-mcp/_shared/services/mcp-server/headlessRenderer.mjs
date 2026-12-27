@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { deflateSync } from 'node:zlib';
 import { renderCharacterRaster, evaluateCharacterPose, evaluateSecondaryMotion } from './headlessCharacterRenderer.mjs';
+import { evaluateRigConstraints } from '../../src/animation/constraints.mjs';
 import { compositeRasterCel } from '../../src/core/rasterCel.mjs';
 import { decodePngRgba } from '../../src/core/pngDecoder.mjs';
 
@@ -600,7 +601,13 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
         }
       }
     }
-    items.push({ kind: 'character', instance, character, transform: layeredTransform, pose: evaluateSecondaryMotion(character.skeleton, layeredPose, frame, project.settings?.fps ?? 24, instance.secondaryMotion ?? []),
+    items.push({ kind: 'character', instance, character, transform: layeredTransform, pose: evaluateRigConstraints(
+        character.skeleton,
+        evaluateSecondaryMotion(character.skeleton, layeredPose, frame, project.settings?.fps ?? 24, instance.secondaryMotion ?? []),
+        instance.constraints ?? [],
+        frame,
+        layeredTransform,
+      ),
       z: instance.zIndex ?? (scene.layers?.length ?? 0) + index, order: (scene.layers?.length ?? 0) + index });
   });
   items.sort((a, b) => a.z - b.z || a.order - b.order);
