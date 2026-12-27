@@ -94,7 +94,7 @@ test('MCP writes bounded facial performance tracks with optimistic concurrency a
     id: 'scene-face', name: 'Face Track', durationFrames: 24, background: '#ffffff',
     layers: [], characters: [{ id: 'face-instance', characterId: 'face-dna', name: 'Face', keyframes: [] }],
   };
-  await writeFile(path, JSON.stringify(validProject({ id: 'face-project', scenes: [scene] })));
+  await writeFile(path, JSON.stringify(validProject({ id: 'face-project', characters: [{ id: 'face-dna', name: 'Face DNA', description: '', palette: [], locked: false, referenceAssetIds: [], proportions: { headScale: 1, torsoScale: 1, limbScale: 1 }, appearance: { hair: '', eyes: '', clothing: '', accessories: [] } }], scenes: [scene] })));
   t.after(async () => { await rm(path, { force: true }); });
   const initialSha = createHash('sha256').update(await readFile(path)).digest('hex');
   const keyframes = [
@@ -108,6 +108,10 @@ test('MCP writes bounded facial performance tracks with optimistic concurrency a
   assert.deepEqual(saved.faceKeyframes, keyframes);
   const persisted = JSON.parse(await readFile(path, 'utf8'));
   assert.deepEqual(persisted.scenes[0].characters[0].faceKeyframes, keyframes);
+  const timeline = await callTool('studio_read_character_timeline', { name, sceneId: scene.id, instanceId: 'face-instance' });
+  assert.deepEqual(timeline.faceKeyframes, keyframes);
+  assert.equal(timeline.faceKeyCount, 2);
+  assert.equal(timeline.mouthKeyCount, 0);
   const currentSha = createHash('sha256').update(await readFile(path)).digest('hex');
   await assert.rejects(callTool('studio_set_character_face_keyframes', {
     name, sceneId: scene.id, instanceId: 'face-instance', expectedSha256: currentSha,
