@@ -124,7 +124,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 105);
+  assert.equal(MCP_TOOLS.length, 106);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
@@ -139,6 +139,8 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_layout_characters'));
   assert.equal(requiredScopeForTool('studio_create_scene_template'), 'studio:write');
   assert.equal(requiredScopeForTool('studio_layout_characters'), 'studio:write');
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_prop_interaction'));
+  assert.equal(requiredScopeForTool('studio_prop_interaction'), 'studio:write');
   const mouthKeyframeTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_character_mouth_keyframes');
   assert.ok(mouthKeyframeTool && mouthKeyframeTool.inputSchema.properties.keyframes.maxItems===1000);
   const rigConstraintTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_rig_constraints');
@@ -177,6 +179,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.equal(catalog.featureFlags.sceneQualityReview, true);
   assert.equal(catalog.featureFlags.sceneTemplates, true);
   assert.equal(catalog.featureFlags.characterLayout, true);
+  assert.equal(catalog.featureFlags.propInteraction, true);
   assert.equal(catalog.featureFlags.namedBonePoseAuthoring, true);
   assert.equal(catalog.featureFlags.timelineBatchEditing, true);
   assert.equal(catalog.featureFlags.layerTimelineReadback, true);
@@ -259,13 +262,14 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 105);
+  assert.equal(listed.result.tools.length, 106);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_analyze_scene_quality'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_create_scene_template'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_layout_characters'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_prop_interaction'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_read_character_mesh'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_frame'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_frames'));
