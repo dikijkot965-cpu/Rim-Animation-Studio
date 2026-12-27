@@ -995,10 +995,15 @@ async function callToolUnlocked(name, args = {}) {
     case 'studio_evaluate_character_pose': {
       const path=safeProjectPath(args.name),info=await lstat(path);if(!info.isFile()||info.isSymbolicLink()||info.size>MAX_PROJECT_BYTES)throw new Error('Project file is not a permitted regular file');
       const project=validateProject(JSON.parse(await readFile(path,'utf8'))),scene=project.scenes.find(item=>item.id===args.sceneId);
-      if(!scene)throw new Error('Scene not found');const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
+      if(!scene)throw new Error('Scene not found');
+      const instance=scene.characters.find(item=>item.id===args.instanceId);if(!instance)throw new Error('Character instance not found');
       const character=project.characters.find(item=>item.id===instance.characterId);if(!character)throw new Error('Character DNA referenced by the scene is missing');
-      const evaluated=evaluateCharacterPoseAtFrame(character,instance,args.frame,scene.durationFrames,project.settings.fps??24,{x:project.settings.width*(0.32+scene.characters.indexOf(instance)*0.24),y:project.settings.height*0.72,rotation:0,scaleX:1,scaleY:1}),bones=character.skeleton.bones.map(bone=>({id:bone.id,name:bone.name,rotation:evaluated.poseByBoneId[bone.id],minRotation:bone.minRotation,maxRotation:bone.maxRotation}));
-      return {...evaluated,bones,poseByBoneName:Object.fromEntries(bones.map(bone=>[bone.name,bone.rotation]))};
+      const instanceFallback={x:project.settings.width*(0.32+scene.characters.indexOf(instance)*0.24),y:project.settings.height*0.72,rotation:0,scaleX:1,scaleY:1};
+      const evaluated=evaluateCharacterPoseAtFrame(character,instance,args.frame,scene.durationFrames,project.settings.fps??24,instanceFallback);
+      const rig=buildCharacterRigReadback(character,{instance,instanceTransform:evaluated.instanceTransform,poseByBoneId:evaluated.poseByBoneId,frame:args.frame,instanceFallback});
+      const worldPoseByBoneId=Object.fromEntries(rig.bones.map(bone=>{const world=rig.worldSpace?.currentBones?.[bone.id];return[bone.id,world?{...world,length:bone.effectiveLength}:null];}));
+      const bones=rig.bones.map(bone=>({id:bone.id,name:bone.name,rotation:evaluated.poseByBoneId[bone.id],minRotation:bone.minRotation,maxRotation:bone.maxRotation,world:worldPoseByBoneId[bone.id]}));
+      return {...evaluated,instanceTransform:evaluated.instanceTransform,worldPoseByBoneId,bones,poseByBoneName:Object.fromEntries(bones.map(bone=>[bone.name,bone.rotation]))};
     }
     case 'studio_read_character_mesh': {
       const path = safeProjectPath(args.name);
