@@ -5,7 +5,10 @@
  * @param {string} input
  * @returns {{text:string,pauseMs:number}[]}
  */
-export function splitSpeechText(input) {
+export function splitSpeechText(input, maxSegmentLength = 220) {
+  if (!Number.isInteger(maxSegmentLength) || maxSegmentLength < 16 || maxSegmentLength > 4096) {
+    throw new RangeError('Maximum speech segment length must be an integer from 16 to 4,096');
+  }
   const text = String(input ?? "").normalize("NFC").replace(/\r\n?/g, "\n").trim();
   if (!text) return [];
   const result = [];
@@ -40,5 +43,28 @@ export function splitSpeechText(input) {
   const remainder = text.slice(start).replace(/\s+/g, " ").trim();
   if (remainder) result.push({ text: remainder, pauseMs: 0 });
   if (result.length) result[result.length - 1].pauseMs = 0;
-  return result;
+
+  // Keep phonemizer input bounded without losing the original phrase's pause.
+  const bounded = [];
+  for (const segment of result) {
+    const words = segment.text.split(/\s+/u).filter(Boolean);
+    const chunks = [];
+    let current = '';
+    const flush = () => { if (current) chunks.push(current); current = ''; };
+    for (const word of words) {
+      const characters = Array.from(word);
+      if (characters.length > maxSegmentLength) {
+        flush();
+        while (characters.length > maxSegmentLength) chunks.push(characters.splice(0, maxSegmentLength).join(''));
+        current = characters.join('');
+        continue;
+      }
+      if (current && Array.from(current).length + 1 + characters.length > maxSegmentLength) flush();
+      current = current ? current + ' ' + word : word;
+    }
+    flush();
+    chunks.forEach((text, index) => bounded.push({ text, pauseMs: index === chunks.length - 1 ? segment.pauseMs : 120 }));
+  }
+  if (bounded.length) bounded[bounded.length - 1].pauseMs = 0;
+  return bounded;
 }
