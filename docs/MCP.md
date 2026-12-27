@@ -25,7 +25,7 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 | Rig constraints | Atomic aim/look-at, two-bone pin and parent-orientation constraint stacks with frame ranges, weights and joint-limit validation |
 | Frames and raster | Single/range PNG readback, RGBA raster cels, pixel editing, compositing and semantic frame diffs |
 | Quality review | Bounded sampled-frame continuity analysis, technical quality findings, revision-bound reports and approval-only repair proposals |
-| Audio and mixer | Voiceover status, WAV attachment, timeline readback, mixer-track/clip CRUD, batch clip edits, gain/pan automation and fades |
+| Audio and mixer | Voiceover status, WAV attachment, timeline readback, mixer-track/clip CRUD, batch clip edits, gain/pan automation, dialogue-driven music ducking and fades |
 | Lip-sync | Read/set viseme keyframes and transcript-guided energy-assisted estimation |
 | Rendering | Export preflight, idempotent enqueue, status polling, cancellation and account-scoped MP4 download |
 
