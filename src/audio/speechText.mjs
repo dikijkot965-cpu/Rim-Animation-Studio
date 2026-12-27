@@ -17,9 +17,9 @@ export function splitSpeechText(input, maxSegmentLength = 220) {
   let index = 0;
   const closingQuotes = new Set(['"', "'", "»", "”", "’", ")"]);
   while (index < text.length) {
-    const blankLine = text.slice(index).match(/^\\n[ \\t]*\\n[ \\t]*/u);
+    const blankLine = text.slice(index).match(/^\n[ \t]*\n[ \t]*/u);
     if (blankLine) {
-      const phrase = text.slice(start, index).replace(/\\s+/g, " ").trim();
+      const phrase = text.slice(start, index).replace(/\s+/g, " ").trim();
       if (phrase) result.push({ text: phrase, pauseMs: 420 });
       index += blankLine[0].length;
       start = index;
