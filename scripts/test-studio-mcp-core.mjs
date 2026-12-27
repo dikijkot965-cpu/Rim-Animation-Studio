@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { MCP_TOOLS, handleMcpMessage, validateArgs } from '../supabase/functions/studio-mcp/core.mjs';
 import { getMcpRegistryVersion } from '../src/core/mcpRegistryVersion.mjs';
 import { requiredScopeForTool } from '../supabase/functions/studio-mcp/oauth.mjs';
@@ -1175,18 +1176,32 @@ test('remote MCP generates dialogue ducking automation with explicit replacement
   const project = validProject();
   project.id = 'dialogue-ducking-project';
   project.scenes[0].durationFrames = 100;
+  const wav = Buffer.alloc(46);
+  wav.write('RIFF', 0, 'ascii'); wav.writeUInt32LE(38, 4); wav.write('WAVE', 8, 'ascii');
+  wav.write('fmt ', 12, 'ascii'); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22); wav.writeUInt32LE(22050, 24); wav.writeUInt32LE(44100, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36, 'ascii');
+  wav.writeUInt32LE(2, 40); wav.writeInt16LE(9000, 44);
+  const audioAsset = {
+    id: 'ducking-audio-asset', name: 'Dialogue and music', category: 'audio', mimeType: 'audio/wav', extension: 'wav',
+    bytes: wav.length, sha256: createHash('sha256').update(wav).digest('hex'),
+    dataBase64: wav.toString('base64'), description: '', tags: [], createdAt: new Date().toISOString(),
+  };
+  project.assets = [audioAsset];
+  project.scenes[0].assetIds = [audioAsset.id];
   project.scenes[0].audioTracks = [
     { id: 'voice-bus', name: 'Dialogue', gain: 1, pan: 0, muted: false, solo: false },
     { id: 'music-bus', name: 'Music', gain: 0.8, pan: 0, muted: false, solo: false },
   ];
   project.scenes[0].audioClips = [
-    { id: 'dialogue-1', assetId: 'voice-asset-1', startFrame: 10, durationFrames: 20, gain: 1, trackId: 'voice-bus' },
-    { id: 'dialogue-2', assetId: 'voice-asset-2', startFrame: 25, durationFrames: 20, gain: 1, trackId: 'voice-bus' },
-    { id: 'music-bed', assetId: 'music-asset', startFrame: 1, durationFrames: 100, gain: 1, trackId: 'music-bus' },
+    { id: 'dialogue-1', assetId: audioAsset.id, startFrame: 10, durationFrames: 20, gain: 1, trackId: 'voice-bus' },
+    { id: 'dialogue-2', assetId: audioAsset.id, startFrame: 25, durationFrames: 20, gain: 1, trackId: 'voice-bus' },
+    { id: 'music-bed', assetId: audioAsset.id, startFrame: 1, durationFrames: 100, gain: 1, trackId: 'music-bus' },
   ];
   const created = await call('studio_write_project', { name: 'dialogue-ducking.rimanim', project });
   const tool = MCP_TOOLS.find(item => item.name === 'studio_audio_generate_ducking');
   assert.ok(tool);
+  assert.equal(requiredScopeForTool('studio_audio_generate_ducking'), 'studio:write');
   const args = { name: 'dialogue-ducking.rimanim', sceneId: 'scene-1', expectedSha256: created.sha256,
     voiceTrackId: 'voice-bus', targetTrackId: 'music-bus', duckDb: -15, attackFrames: 3, releaseFrames: 6 };
   const result = await call('studio_audio_generate_ducking', args);
