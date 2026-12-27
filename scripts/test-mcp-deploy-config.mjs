@@ -11,6 +11,13 @@ test('MCP production image includes the Node audio renderer and its runtime depe
   assert.match(dockerfile, /src\/animation\/constraints\.mjs/, 'headless renderer imports the shared rig constraint evaluator');
 });
 
+test('Render Worker production image includes the headless renderer rig constraint dependency', async () => {
+  const dockerfile = await readFile(new URL('../services/render-worker/Dockerfile', import.meta.url), 'utf8');
+  assert.match(dockerfile, /\/app\/src\/animation/);
+  assert.match(dockerfile, /src\/animation\/constraints\.mjs/);
+  assert.match(dockerfile, /services\/mcp-server\/headlessRenderer\.mjs/);
+});
+
 test('MCP Compose supports least-privilege credentials without requiring admin', async () => {
   const compose = await readFile(new URL('../compose.mcp.yml', import.meta.url), 'utf8');
   assert.match(compose, /RIM_MCP_TOKEN:\s*\$\{RIM_MCP_TOKEN:-\}/);
