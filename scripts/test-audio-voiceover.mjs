@@ -331,3 +331,30 @@ test("Piper voice runtime exposes four Russian profiles and bounds model downloa
   assert.ok(panel.includes("defaultVoiceId"), "voiceover generation must default to the selected character voice");
 
 });
+
+test("speech segmentation bounds phonemizer input while preserving terminal punctuation pauses", () => {
+  const longSentence = "слово ".repeat(55).trim() + ".";
+  const segments = splitSpeechText(longSentence, 64);
+  assert.ok(segments.length > 1);
+  assert.ok(segments.every(segment => segment.text.length <= 64));
+  assert.equal(segments.at(-1).text.endsWith("."), true);
+  assert.equal(segments.at(-1).pauseMs, 0);
+  assert.ok(segments.slice(0, -1).every(segment => segment.pauseMs === 120));
+});
+
+test("speech segmentation preserves paragraph pause after splitting a long paragraph", () => {
+  const input = "слово ".repeat(30).trim() + "\n\n" + "второе ".repeat(30).trim();
+  const segments = splitSpeechText(input, 48);
+  const paragraphBoundary = segments.findIndex(segment => segment.pauseMs === 420);
+  assert.ok(paragraphBoundary >= 0);
+  assert.ok(segments.slice(0, paragraphBoundary + 1).every(segment => segment.text.length <= 48));
+  assert.ok(segments.slice(paragraphBoundary + 1).every(segment => segment.text.length <= 48));
+  assert.equal(segments.at(-1).pauseMs, 0);
+});
+
+test("speech segmentation safely chunks a single overlong word by Unicode code point", () => {
+  const input = "я".repeat(75) + "!";
+  const segments = splitSpeechText(input, 32);
+  assert.deepEqual(segments.map(segment => segment.text.length), [32, 32, 12]);
+  assert.deepEqual(segments.map(segment => segment.pauseMs), [120, 120, 0]);
+});
