@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -16,6 +16,7 @@ try {
     '--target', 'ES2022', '--module', 'commonjs', '--outDir', out, '--strict', '--skipLibCheck',
   ], { stdio: 'inherit' });
   if (compile.status !== 0) process.exit(compile.status ?? 1);
+  copyFileSync(join(root, 'src/animation/rigReadback.mjs'), join(out, 'animation/rigReadback.mjs'));
   const { createHumanoidSkeleton } = await import(`file://${join(out, 'animation/skeleton.js')}`);
   const { deformCharacterMesh, SkinningError } = await import(`file://${join(out, 'animation/meshDeformation.js')}`);
   const { drawCharacter } = await import(`file://${join(out, 'animation/characterSkinning.js')}`);
