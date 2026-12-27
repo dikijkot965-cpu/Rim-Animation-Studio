@@ -475,14 +475,26 @@ export function cameraShakeOnProject(project, sceneId, options) {
     const bezier = new RegExp('^cubic-bezier[(]([^,]+),([^,]+),([^,]+),([^)]+)[)]').exec(mode);
     if (bezier) {
       const [x1, y1, x2, y2] = bezier.slice(1).map(Number);
-      const sample = (p1, p2, value) => 3 * (1 - value) ** 2 * value * p1 + 3 * (1 - value) * value ** 2 * p2 + value ** 3;
-      let low = 0, high = 1;
-      for (let iteration = 0; iteration < 24; iteration += 1) {
-        const middle = (low + high) / 2;
-        if (sample(x1, x2, middle) < raw) low = middle;
-        else high = middle;
+      const sample = (p1, p2, value) => 3 * (1 - value) * (1 - value) * value * p1 + 3 * (1 - value) * value * value * p2 + value * value * value;
+      const slope = (value, p1, p2) => 3 * (1 - value) * (1 - value) * p1 + 6 * (1 - value) * value * (p2 - p1) + 3 * value * value * (1 - p2);
+      let value = Math.max(0, Math.min(1, raw));
+      for (let iteration = 0; iteration < 8; iteration += 1) {
+        const error = sample(x1, x2, value) - raw;
+        const derivative = slope(value, x1, x2);
+        if (Math.abs(error) < 1e-7 || Math.abs(derivative) < 1e-7) break;
+        const candidate = value - error / derivative;
+        if (candidate < 0 || candidate > 1) break;
+        value = candidate;
       }
-      t = sample(y1, y2, (low + high) / 2);
+      let low = 0, high = 1;
+      for (let iteration = 0; iteration < 18; iteration += 1) {
+        const x = sample(x1, x2, value);
+        if (Math.abs(x - raw) < 1e-7) break;
+        if (x < raw) low = value;
+        else high = value;
+        value = (low + high) / 2;
+      }
+      t = sample(y1, y2, value);
     }
     const a = readKey(left), b = readKey(right);
     let delta = (b.rotation - a.rotation) % 360;
