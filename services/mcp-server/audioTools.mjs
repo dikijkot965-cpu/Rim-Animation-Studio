@@ -225,6 +225,12 @@ export async function dispatchAudioTool(client, userId, name, args, { currentPro
         if (!speech.regions.length) throw new Error('No speech-like audio activity detected');
         generatedVisemes = estimateVisemes(words, speech.regions, wav.duration, project.settings.fps, args.startFrame)
           .filter(event => event.frame <= scene.durationFrames);
+        const dialogueEndFrame = Math.min(scene.durationFrames, args.startFrame + durationFrames - 1);
+        const finalViseme = generatedVisemes.at(-1);
+        if (!finalViseme || finalViseme.viseme !== 'rest') {
+          if (finalViseme?.frame === dialogueEndFrame) finalViseme.viseme = 'rest';
+          else generatedVisemes.push({ frame: dialogueEndFrame, viseme: 'rest' });
+        }
         alignment = {
           method: 'transcript-guided-energy-assisted-estimate', estimated: true, phonemeRecognition: false,
           transcriptWords: words.length, speechRegionsSeconds: speech.regions, peakRms: speech.peak,
