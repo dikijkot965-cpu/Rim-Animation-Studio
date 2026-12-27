@@ -124,7 +124,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 106);
+  assert.equal(MCP_TOOLS.length, 107);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
@@ -262,7 +262,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 106);
+  assert.equal(listed.result.tools.length, 107);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_analyze_scene_quality'));
@@ -1156,6 +1156,50 @@ test('remote MCP voiceover and mixer tools complete an optimistic-concurrency au
   }
 });
 
+
+test('remote MCP generates dialogue ducking automation with explicit replacement protection', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-56565656-5656-4656-8656-565656565656';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text ?? name + ' failed');
+    return JSON.parse(response.result.content[0].text);
+  };
+  const fail = async (name, args = {}, pattern) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, true);
+    if (pattern) assert.match(response.result.content[0].text, pattern);
+  };
+  const project = validProject();
+  project.id = 'dialogue-ducking-project';
+  project.scenes[0].durationFrames = 100;
+  project.scenes[0].audioTracks = [
+    { id: 'voice-bus', name: 'Dialogue', gain: 1, pan: 0, muted: false, solo: false },
+    { id: 'music-bus', name: 'Music', gain: 0.8, pan: 0, muted: false, solo: false },
+  ];
+  project.scenes[0].audioClips = [
+    { id: 'dialogue-1', assetId: 'voice-asset-1', startFrame: 10, durationFrames: 20, gain: 1, trackId: 'voice-bus' },
+    { id: 'dialogue-2', assetId: 'voice-asset-2', startFrame: 25, durationFrames: 20, gain: 1, trackId: 'voice-bus' },
+    { id: 'music-bed', assetId: 'music-asset', startFrame: 1, durationFrames: 100, gain: 1, trackId: 'music-bus' },
+  ];
+  const created = await call('studio_write_project', { name: 'dialogue-ducking.rimanim', project });
+  const tool = MCP_TOOLS.find(item => item.name === 'studio_audio_generate_ducking');
+  assert.ok(tool);
+  const args = { name: 'dialogue-ducking.rimanim', sceneId: 'scene-1', expectedSha256: created.sha256,
+    voiceTrackId: 'voice-bus', targetTrackId: 'music-bus', duckDb: -15, attackFrames: 3, releaseFrames: 6 };
+  const result = await call('studio_audio_generate_ducking', args);
+  assert.equal(result.mergedSpeechRegions, 1);
+  assert.equal(result.gainAutomation.length, 4);
+  assert.equal(result.gainAutomation[0].frame, 10);
+  assert.equal(result.gainAutomation.at(-1).frame, 45);
+  await fail('studio_audio_generate_ducking', { ...args, expectedSha256: result.sha256 }, /replaceExisting=true/);
+  const replaced = await call('studio_audio_generate_ducking', { ...args, expectedSha256: result.sha256, replaceExisting: true });
+  assert.equal(replaced.replacedExistingAutomation, true);
+  const status = await call('studio_audio_voiceover_status');
+  assert.equal(status.mcpCanGenerateDucking, true);
+});
 
 test('remote MCP authors bounded procedural character cycles with pose and transform tracks', async () => {
   const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
