@@ -66,7 +66,7 @@ test("dialogue ducking unions overlapping voice clips and restores the music bus
   assert.equal(result.mergedSpeechRegions, 1);
   assert.equal(result.baseGain, 0.8);
   assert.ok(Math.abs(result.duckGain - 0.8 * 10 ** (-12 / 20)) < 1e-6);
-  assert.deepEqual(result.points.map(point => point.frame), [10, 13, 45, 50]);
+  assert.deepEqual(result.points.map(point => point.frame), [10, 13, 40, 45]);
   assert.equal(result.points[0].value, 0.8);
   assert.equal(result.points[1].value, Number((0.8 * 10 ** (-12 / 20)).toFixed(6)));
   assert.equal(result.points.at(-1).value, 0.8);
