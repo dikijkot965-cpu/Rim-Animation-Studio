@@ -155,6 +155,26 @@ test('align-bottom moves roots to a common baseline while preserving vertical of
   assert.deepEqual(ys, [[400, 450], [400, 450]]);
 });
 
+test('empty and unsorted tracks are normalized without losing the requested layout position', () => {
+  const project = makeProject();
+  project.scenes[0].characters = [
+    { id: 'empty', characterId: 'char-a', name: 'Empty', keyframes: [], poseKeyframes: [] },
+    { id: 'unsorted', characterId: 'char-b', name: 'Unsorted', keyframes: [
+      { id: 'late', frame: 60, x: 700, y: 400, rotation: 0, scaleX: 1, scaleY: 1 },
+      { id: 'early', frame: 1, x: 300, y: 400, rotation: 0, scaleX: 1, scaleY: 1 }
+    ], poseKeyframes: [] }
+  ];
+  const result = layoutSceneCharacters(project, {
+    sceneId: 'base', instanceIds: ['empty', 'unsorted'], operation: 'space-evenly-x', margin: 100
+  }, createId);
+  validate(result.project);
+  const [empty, unsorted] = result.project.scenes[0].characters;
+  assert.equal(empty.keyframes.length, 1);
+  assert.equal(empty.keyframes[0].x, 100);
+  assert.equal(unsorted.keyframes.find(key => key.frame === 1).x, 1820);
+  assert.equal(unsorted.keyframes.find(key => key.frame === 60).x, 2220);
+});
+
 test('invalid template, missing characters, duplicate scene IDs and invalid layout inputs are rejected', () => {
   const project = makeProject();
   assert.throws(() => createSceneTemplate(project, { sceneId: 'x', template: 'unknown' }, createId), /Unsupported scene template/);
