@@ -81,7 +81,7 @@ test('camera shake samples the original cubic-bezier camera track without flatte
   scene.camera = {
     x: 100, y: 120, zoom: 1, rotation: 350,
     keyframes: [
-      { id: 'bezier-start', frame: 1, x: 100, y: 120, zoom: 1, rotation: 350, easing: 'cubic-bezier(0.25,0.1,0.25,1)' },
+      { id: 'bezier-start', frame: 1, x: 100, y: 120, zoom: 1, rotation: 350, easing: 'cubic-bezier(0.25, 0.1, 0.25, 1)' },
       { id: 'bezier-end', frame: scene.durationFrames, x: 260, y: 210, zoom: 2, rotation: 10 },
     ],
   };
