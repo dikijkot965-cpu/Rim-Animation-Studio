@@ -21,6 +21,7 @@ import { VoiceoverPanel } from './editor/VoiceoverPanel';
 import { RUSSIAN_VOICE_PROFILES, type RussianVoiceId } from './audio/piperRuntime';
 import type { VisemeKeyframe } from './audio/visemeTimeline.mjs';
 import { shiftLinkedVisemes, cloneLinkedVisemes, splitLinkedVisemes, removeLinkedVisemes, trimLinkedVisemes } from './audio/linkedVisemes.mjs';
+import { mergeGeneratedVisemes } from './audio/linkedVisemes.mjs';
 import { scheduleAudioAutomation } from './audio/audioAutomation.mjs';
 import { parsePcm16WavBytes } from './audio/pcmWav.mjs';
 import { AudioLines } from 'lucide-react';
@@ -175,9 +176,9 @@ export default function App(){
   const absoluteVisemes=visemeKeyframes.map(key=>({id:uid(),frame:startFrame+key.frame-1,viseme:key.viseme,audioClipId:clipId})).filter(key=>key.frame<=10800);
   const rawMouthEndFrame=absoluteVisemes.length?Math.max(...absoluteVisemes.map(key=>key.frame)):startFrame+durationFrames-1;
   const lipSyncTarget=selectedCharacter?.skeleton?target.characters.find(character=>character.id===selectedSceneCharacter?.id)??null:null;
-  const existingMouthKeys=(lipSyncTarget?.mouthKeyframes??[]).filter(key=>key.frame<startFrame||key.frame>rawMouthEndFrame);
-  const availableVisemeSlots=Math.max(0,1000-existingMouthKeys.length);
-  const boundedVisemes=availableVisemeSlots<2?[]:absoluteVisemes.length>availableVisemeSlots?[...absoluteVisemes.slice(0,availableVisemeSlots-1),absoluteVisemes[absoluteVisemes.length-1]]:absoluteVisemes;
+  const existingMouthKeys=lipSyncTarget?.mouthKeyframes??[];
+  const visemeMerge=mergeGeneratedVisemes(existingMouthKeys,absoluteVisemes,1000);
+  const boundedVisemes=visemeMerge.added;
   const mouthEndFrame=boundedVisemes.length?Math.max(...boundedVisemes.map(key=>key.frame)):startFrame+durationFrames-1;
   const lipSyncApplied=Boolean(lipSyncTarget&&boundedVisemes.length>=2);
   const next={...current,assets:[...existing,asset],scenes:current.scenes.map(item=>item.id===sceneId?{
@@ -188,7 +189,7 @@ export default function App(){
     audioClips:[...(item.audioClips??[]),{id:clipId,assetId:id,trackId:dialogueTrack.id,startFrame,durationFrames,gain:1,muted:false,sourceStartFrame:1,pan:0}],
     characters:lipSyncApplied?item.characters.map(character=>character.id===lipSyncTarget!.id?{
       ...character,
-      mouthKeyframes:[...existingMouthKeys,...boundedVisemes].sort((a,b)=>a.frame-b.frame),
+      mouthKeyframes:visemeMerge.keys,
     }:character):item.characters,
   }:item)};
   applyProject(next);setNotice(`Озвучка размещена · кадр ${startFrame} · ${durationFrames} кадров${lipSyncApplied?' · липсинк: '+boundedVisemes.length+' ключей на выбранном персонаже':''}`);
