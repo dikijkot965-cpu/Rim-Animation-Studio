@@ -322,7 +322,7 @@ async function synthesizeRussianVoiceoverInternal(
     const visemeKeyframes: { frame: number; viseme: "rest" | "closed" | "open" | "wide" | "round" | "teeth" | "fv" | "tongue" }[] = [];
     let elapsedSeconds = 0;
     let totalSamples = 0;
-    const segments = splitSpeechText(normalized);
+    const segments = splitSpeechText(normalized, 220, true);
     progress?.("Синтез речи на устройстве…");
     for (let index = 0; index < segments.length; index += 1) {
       const segment = segments[index];
