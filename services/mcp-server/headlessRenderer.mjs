@@ -427,10 +427,10 @@ export function evaluateCameraSettings(camera, width, height, frame = 1) {
   const left = keys[rightIndex - 1];
   const right = keys[rightIndex];
   const raw = (frame - left.frame) / (right.frame - left.frame);
-  const progress = left.easing === 'ease-in' ? raw * raw
+  const progress = cubicBezier(raw, left.easing ?? 'linear') ?? (left.easing === 'ease-in' ? raw * raw
     : left.easing === 'ease-out' ? 1 - (1 - raw) ** 2
       : left.easing === 'ease-in-out' ? raw < 0.5 ? 2 * raw * raw : 1 - ((-2 * raw + 2) ** 2) / 2
-        : raw;
+        : raw);
   const a = readKey(left);
   const b = readKey(right);
   let delta = (b.rotation - a.rotation) % 360;
