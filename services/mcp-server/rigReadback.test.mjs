@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRigReadback } from '../../src/animation/rigReadback.mjs';
+import { buildRigReadback, getProportionAdjustedRig } from '../../src/animation/rigReadback.mjs';
+import { evaluateRigConstraints } from '../../src/animation/constraints.mjs';
 
 const character = {
   id: 'hero', name: 'Hero',
@@ -62,4 +63,29 @@ test('rig readback reports effective bone lengths after character proportions', 
   assert.equal(result.proportions.torsoScale, 1.5);
   assert.equal(result.bones[1].restWorld.start.x, 15);
   assert.equal(result.bones[1].restWorld.end.x, 15);
+});
+
+
+test('IK constraint solving uses the same proportion-adjusted lengths as visible character rendering', () => {
+  const scaled = {
+    ...structuredClone(character),
+    proportions: { headScale: 2, torsoScale: 1.5, limbScale: 2 },
+    skeleton: { rootBoneId: 'root', bones: [
+      { id: 'root', name: 'Root', parentId: null, length: 10, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180 },
+      { id: 'foot', name: 'Foot', parentId: 'root', length: 5, restAngle: 0, rotation: 0, minRotation: -180, maxRotation: 180 },
+    ] },
+  };
+  const effectiveRig = getProportionAdjustedRig(scaled);
+  assert.deepEqual(effectiveRig.bones.map(bone => bone.length), [20, 10]);
+  assert.deepEqual(scaled.skeleton.bones.map(bone => bone.length), [10, 5], 'source DNA must remain unchanged');
+  const pose = evaluateRigConstraints(effectiveRig, { root: 0, foot: 0 }, [{
+    id: 'foot-pin', type: 'pin', rootBoneId: 'root', childBoneId: 'foot',
+    target: { x: 30, y: 0 }, targetSpace: 'character',
+  }], 1, { x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 });
+  const result = buildRigReadback(scaled, {
+    instance: { id: 'scaled-instance', keyframes: [{ frame: 1, x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1 }] },
+    frame: 1, poseByBoneId: pose,
+  });
+  const end = result.worldSpace.currentBones.foot.end;
+  assert.ok(Math.hypot(end.x - 30, end.y) < 0.02);
 });
