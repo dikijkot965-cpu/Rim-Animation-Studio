@@ -52,7 +52,7 @@ The local helper tests are part of the repository's `test:audio-voiceover` and `
 
 ## External audio import
 
-MCP also exposes `studio_audio_generate_ducking`: it unions audible dialogue-clip intervals and writes attack/release gain keys to a selected music bus. Ducking is deterministic and timeline-driven (it does not run an audio side-chain detector); existing gain automation is never overwritten unless `replaceExisting=true` is explicitly supplied. The generated lane uses absolute linear gains, preserving the target track's static gain outside dialogue.
+The Voiceover panel and MCP both expose dialogue-driven ducking. The panel selects the dialogue bus and duck depth, then generates a mixer gain curve without modifying audio clips. MCP also exposes `studio_audio_generate_ducking`: it unions audible dialogue-clip intervals and writes attack/release gain keys to a selected music bus. Ducking is deterministic and timeline-driven (it does not run an audio side-chain detector); existing gain automation is never overwritten unless `replaceExisting=true` is explicitly supplied. The generated lane uses absolute linear gains, preserving the target track's static gain outside dialogue.
 
 The scene voiceover panel can import browser-decodable WAV, MP3, OGG and WebM audio. The import path validates the source size (32 MiB maximum), decodes it with the browser Web Audio codec stack, then normalizes it to stereo PCM16 WAV at the decoded sample rate. Mono sources are duplicated to both output channels. This keeps the project timeline/export path on one predictable PCM format and avoids shipping codec-specific decode logic in the renderer.
 
