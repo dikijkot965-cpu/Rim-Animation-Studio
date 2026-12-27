@@ -21,6 +21,10 @@ export const AUDIO_MCP_TOOLS = [
   tool('studio_audio_voiceover_status',
     'Report the real voiceover runtime boundary: four Russian Piper profiles are synthesized locally in the browser; MCP can attach generated WAV and manage its complete timeline but cannot invoke browser inference.',
     {}, []),
+  tool('studio_audio_create_dialogue_block',
+    'Atomically attach a PCM16 WAV dialogue asset and timeline clip, optionally authoring estimated transcript-guided viseme keys linked to that clip. WAV duration is inferred when durationFrames is omitted; this tool does not synthesize speech.',
+    { ...projectArgs, assetName: { type: 'string', minLength: 1, maxLength: 120 }, text: { type: 'string', minLength: 1, maxLength: 1200 }, voiceId: { type: 'string', enum: ['ru_RU-ruslan-medium','ru_RU-irina-medium','ru_RU-dmitri-medium','ru_RU-denis-medium'] }, wavBase64: { type: 'string', minLength: 60, maxLength: 2796204 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, trackId: { type: 'string' }, gain: { type: 'number', minimum: 0, maximum: 2 }, instanceId: { type: 'string' }, autoLipSync: { type: 'boolean' } },
+    ['name','sceneId','expectedSha256','text','wavBase64','startFrame']),
   tool('studio_audio_generate_ducking',
     'Generate deterministic dialogue-driven gain automation for a music bus. Speech clips are unioned and bounded attack/release ramps are written as absolute linear gain keys. Existing automation is preserved unless replacement is explicitly confirmed.',
     { ...projectArgs, voiceTrackId: { type: 'string' }, targetTrackId: { type: 'string' }, duckDb: { type: 'number', minimum: -36, maximum: -3 }, attackFrames: { type: 'integer', minimum: 1, maximum: 120 }, releaseFrames: { type: 'integer', minimum: 1, maximum: 240 }, replaceExisting: { type: 'boolean' } },
@@ -198,6 +202,78 @@ export async function dispatchAudioTool(client, userId, name, args, { currentPro
       serverMp4AudioMix: { available: true, inputMimeType: 'audio/wav', maxDurationSeconds: 300, controls: ['clip-gain','track-gain','pan','mute','solo','gain-automation','pan-automation','fade-in','fade-out'], advancedTrackEffects: 'browser-only' },
       note: 'TTS inference remains local to the Studio browser; MCP can attach generated WAV, generate dialogue-driven music ducking, manage the audio mixer and author frame-aligned viseme tracks. Transcript-guided energy-assisted viseme estimation is available through studio_audio_align_lipsync_from_transcript; automatic speech recognition and phoneme-level forced alignment are not included.',
     };
+  }
+  if (name === 'studio_audio_create_dialogue_block') {
+    return await mutateProject(client, userId, args, project => {
+      const scene = requireScene(project, args.sceneId);
+      const voiceId = args.voiceId ?? null;
+      const wav = decodeWavPcm16(args.wavBase64);
+      const durationFrames = args.durationFrames ?? wavDurationFrames(args.wavBase64, project.settings.fps);
+      if (args.startFrame + durationFrames - 1 > scene.durationFrames) throw new Error('Dialogue block exceeds scene duration');
+      if (args.trackId && !(scene.audioTracks ?? []).some(track => track.id === args.trackId)) throw new Error('Target audio track not found');
+      let targetInstance = null;
+      let generatedVisemes = [];
+      let alignment = null;
+      if (args.autoLipSync) {
+        if (!args.instanceId) throw new Error('autoLipSync requires an instanceId');
+        targetInstance = scene.characters.find(item => item.id === args.instanceId);
+        if (!targetInstance) throw new Error('Character instance not found');
+        const character = project.characters.find(item => item.id === targetInstance.characterId);
+        if (!character?.skeleton?.bones?.some(bone => bone.id === 'head')) throw new Error('Lip-sync requires a Character DNA skeleton with a head bone');
+        const words = russianVisemes(args.text);
+        const speech = getSpeechRegions(wav);
+        if (!speech.regions.length) throw new Error('No speech-like audio activity detected');
+        generatedVisemes = estimateVisemes(words, speech.regions, wav.duration, project.settings.fps, args.startFrame)
+          .filter(event => event.frame <= scene.durationFrames);
+        alignment = {
+          method: 'transcript-guided-energy-assisted-estimate', estimated: true, phonemeRecognition: false,
+          transcriptWords: words.length, speechRegionsSeconds: speech.regions, peakRms: speech.peak,
+          confidence: 'low-to-medium; manual frame-readback review required', audioDurationSeconds: wav.duration,
+          fps: project.settings.fps,
+        };
+      }
+      const asset = buildAssetRecord({
+        name: args.assetName ?? ('Dialogue - ' + args.text.slice(0, 64)),
+        category: 'audio', mimeType: 'audio/wav', dataBase64: args.wavBase64,
+        description: (voiceId ?? 'external voice') + ': ' + args.text,
+        tags: ['voiceover','dialogue', ...(voiceId ? ['piper','ru-RU',voiceId] : ['external'])],
+      }, crypto.randomUUID());
+      const existing = (project.assets ?? []).find(item => item.sha256 === asset.sha256 && item.category === 'audio' && item.mimeType === 'audio/wav');
+      const selectedAsset = existing ?? asset;
+      if (!existing) {
+        if ((project.assets ?? []).length >= MAX_PROJECT_ASSETS) throw new Error('Project asset count exceeds the 100-asset limit');
+        project.assets ??= [];
+        project.assets.push(asset);
+      }
+      scene.assetIds ??= [];
+      if (!scene.assetIds.includes(selectedAsset.id)) {
+        if (scene.assetIds.length >= 100) throw new Error('Scene asset reference limit reached');
+        scene.assetIds.push(selectedAsset.id);
+      }
+      scene.audioClips ??= [];
+      if (scene.audioClips.length >= 128) throw new Error('Scene audio timeline is limited to 128 clips');
+      const clip = {
+        id: crypto.randomUUID(), assetId: selectedAsset.id, startFrame: args.startFrame,
+        durationFrames, gain: args.gain ?? 1, ...(args.trackId ? { trackId: args.trackId } : {}),
+      };
+      scene.audioClips.push(clip);
+      let visemeKeyframes = [];
+      if (targetInstance && generatedVisemes.length) {
+        const existingKeys = targetInstance.mouthKeyframes ?? [];
+        const occupiedFrames = new Set(existingKeys.map(key => key.frame));
+        const linked = generatedVisemes
+          .filter(event => !occupiedFrames.has(event.frame))
+          .map(event => ({ id: crypto.randomUUID(), frame: event.frame, viseme: event.viseme, audioClipId: clip.id }));
+        if (existingKeys.length + linked.length > 1000) throw new Error('Dialogue lip-sync exceeds the 1,000-key project limit');
+        targetInstance.mouthKeyframes = [...existingKeys, ...linked].sort((a, b) => a.frame - b.frame);
+        visemeKeyframes = linked;
+      }
+      return {
+        sceneId: scene.id, asset: publicAssetMetadata(selectedAsset), clip, text: args.text, voiceId,
+        reusedExistingAsset: Boolean(existing), durationFrames,
+        lipSync: targetInstance ? { instanceId: targetInstance.id, visemeKeyframes, keyframeCount: visemeKeyframes.length, alignment } : null,
+      };
+    });
   }
   if (name === 'studio_audio_generate_ducking') {
     return await mutateProject(client, userId, args, project => {
