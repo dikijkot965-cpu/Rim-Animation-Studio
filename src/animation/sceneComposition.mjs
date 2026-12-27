@@ -267,3 +267,173 @@ export function layoutSceneCharacters(project, args, createId) {
     changedInstances: changes.length, changes
   };
 }
+
+
+function easeValue(progress, mode = 'linear') {
+  const value = Math.max(0, Math.min(1, progress));
+  const match = typeof mode === 'string' && /^cubic-bezier\(\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\)$/.exec(mode);
+  if (match) {
+    const [x1, y1, x2, y2] = match.slice(1).map(Number);
+    if (x1 < 0 || x1 > 1 || x2 < 0 || x2 > 1 || Math.abs(y1) > 10 || Math.abs(y2) > 10) {
+      throw new RangeError('Object keyframe easing has invalid cubic-bezier control points');
+    }
+    const cubic = (t, a, b) => 3 * (1 - t) ** 2 * t * a + 3 * (1 - t) * t ** 2 * b + t ** 3;
+    let t = value, low = 0, high = 1;
+    for (let index = 0; index < 24; index += 1) {
+      const x = cubic(t, x1, x2);
+      if (Math.abs(x - value) < 1e-7) break;
+      if (x < value) low = t; else high = t;
+      t = (low + high) / 2;
+    }
+    return cubic(t, y1, y2);
+  }
+  if (mode === 'linear' || mode === undefined) return value;
+  if (mode === 'ease-in') return value * value;
+  if (mode === 'ease-out') return 1 - (1 - value) ** 2;
+  if (mode === 'ease-in-out') return value < 0.5 ? 2 * value * value : 1 - ((-2 * value + 2) ** 2) / 2;
+  throw new Error('Unsupported object keyframe easing: ' + mode);
+}
+
+function angleDelta(from, to) {
+  const delta = ((to - from + 540) % 360) - 180;
+  return delta === -180 ? 180 : delta;
+}
+
+function sampleObjectTransform(object, frame) {
+  const base = {
+    x: object.x, y: object.y, rotation: 0,
+    scaleX: 1, scaleY: 1, opacity: object.opacity ?? 1
+  };
+  const keys = [...(object.keyframes ?? [])].sort((a, b) => a.frame - b.frame);
+  const fields = ['x', 'y', 'rotation', 'scaleX', 'scaleY', 'opacity'];
+  const read = key => Object.fromEntries(fields.map(field => [field, key[field] ?? base[field]]));
+  if (!keys.length) return base;
+  if (frame <= keys[0].frame) return { ...base, ...read(keys[0]) };
+  if (frame >= keys.at(-1).frame) return { ...base, ...read(keys.at(-1)) };
+  const index = keys.findIndex(key => key.frame >= frame);
+  const left = keys[index - 1], right = keys[index];
+  const t = easeValue((frame - left.frame) / (right.frame - left.frame), left.easing);
+  const a = read(left), b = read(right), result = {};
+  for (const field of fields) {
+    result[field] = field === 'rotation'
+      ? a[field] + angleDelta(a[field], b[field]) * t
+      : a[field] + (b[field] - a[field]) * t;
+  }
+  return result;
+}
+
+function handContactTransform(object, sampled, hand, offsetX, offsetY, rotationOffset) {
+  if (!hand || !Number.isFinite(hand.x) || !Number.isFinite(hand.y) || !Number.isFinite(hand.rotation)) {
+    throw new TypeError('Hand resolver must return finite scene-space x/y/rotation values');
+  }
+  return {
+    ...sampled,
+    x: hand.x + offsetX - Math.abs(object.width * sampled.scaleX) / 2,
+    y: hand.y + offsetY - Math.abs(object.height * sampled.scaleY) / 2,
+    rotation: hand.rotation + rotationOffset
+  };
+}
+
+/**
+ * Author a take/put/snap prop interaction against an evaluated hand-bone endpoint.
+ * The MCP adapter injects the same frame evaluator used by rig readback/rendering.
+ */
+export function applyPropInteraction(project, args, createId, resolveHand) {
+  if (!project || typeof project !== 'object' || !Array.isArray(project.scenes)) {
+    throw new TypeError('A validated RIM project is required');
+  }
+  if (typeof createId !== 'function' || typeof resolveHand !== 'function') {
+    throw new TypeError('Prop interaction requires ID and hand-pose resolvers');
+  }
+  const scene = project.scenes.find(item => item.id === args.sceneId);
+  if (!scene) throw new Error('Scene not found');
+  const layer = scene.layers.find(item => item.id === args.layerId);
+  if (!layer) throw new Error('Layer not found');
+  if (layer.locked) throw new Error('Cannot interact with a prop on a locked layer');
+  const object = layer.objects.find(item => item.id === args.objectId);
+  if (!object) throw new Error('Prop object not found in the selected layer');
+  const instance = scene.characters.find(item => item.id === args.instanceId);
+  if (!instance) throw new Error('Character instance not found');
+  const character = project.characters.find(item => item.id === instance.characterId);
+  if (!character?.skeleton?.bones?.length) throw new Error('Prop interaction requires a character with a skeleton rig');
+  if (typeof args.handBoneId !== 'string' || !character.skeleton.bones.some(bone => bone.id === args.handBoneId)) {
+    throw new Error('handBoneId must reference a bone in the selected Character DNA');
+  }
+  const frameInScene = frame => {
+    if (!Number.isInteger(frame) || frame < 1 || frame > scene.durationFrames) {
+      throw new RangeError('Prop interaction frame must be inside the scene duration');
+    }
+  };
+  const offsetX = finite(args.offsetX ?? 0, 'Hand contact offsetX', -10000, 10000);
+  const offsetY = finite(args.offsetY ?? 0, 'Hand contact offsetY', -10000, 10000);
+  const rotationOffset = finite(args.rotationOffset ?? 0, 'Hand contact rotationOffset', -360, 360);
+  const action = args.action;
+  let frames, transforms, contacts = {};
+  if (action === 'snap-hand') {
+    frameInScene(args.frame);
+    const sampled = sampleObjectTransform(object, args.frame);
+    const hand = resolveHand(character, instance, args.frame, args.handBoneId, project, scene);
+    const target = handContactTransform(object, sampled, hand, offsetX, offsetY, rotationOffset);
+    frames = [args.frame];
+    transforms = [target];
+    contacts[args.frame] = { x: hand.x, y: hand.y, rotation: hand.rotation };
+  } else if (action === 'take' || action === 'put') {
+    frameInScene(args.startFrame);
+    frameInScene(args.endFrame);
+    if (args.startFrame >= args.endFrame) throw new RangeError('Prop interaction startFrame must be before endFrame');
+    const start = sampleObjectTransform(object, args.startFrame);
+    const end = sampleObjectTransform(object, args.endFrame);
+    if (action === 'take') {
+      const hand = resolveHand(character, instance, args.endFrame, args.handBoneId, project, scene);
+      frames = [args.startFrame, args.endFrame];
+      transforms = [start, handContactTransform(object, end, hand, offsetX, offsetY, rotationOffset)];
+      contacts[args.endFrame] = { x: hand.x, y: hand.y, rotation: hand.rotation };
+    } else {
+      const hand = resolveHand(character, instance, args.startFrame, args.handBoneId, project, scene);
+      const targetX = finite(args.targetX, 'Put targetX');
+      const targetY = finite(args.targetY, 'Put targetY');
+      frames = [args.startFrame, args.endFrame];
+      transforms = [
+        handContactTransform(object, start, hand, offsetX, offsetY, rotationOffset),
+        { ...end, x: targetX - Math.abs(object.width * end.scaleX) / 2, y: targetY - Math.abs(object.height * end.scaleY) / 2 }
+      ];
+      contacts[args.startFrame] = { x: hand.x, y: hand.y, rotation: hand.rotation };
+    }
+  } else {
+    throw new Error('Unsupported prop interaction action');
+  }
+  const existing = object.keyframes ?? [];
+  const targetFrames = new Set(frames);
+  const collisions = existing.filter(key => targetFrames.has(key.frame));
+  if (collisions.length && args.replaceExisting !== true) {
+    throw new Error('Prop interaction collides with existing object keyframes; set replaceExisting=true to replace them');
+  }
+  const byFrame = new Map(collisions.map(key => [key.frame, key.id]));
+  const inserted = frames.map((frame, index) => {
+    const transform = transforms[index];
+    const key = {
+      id: byFrame.get(frame) ?? createId(), frame,
+      x: finite(transform.x, 'Prop interaction x'),
+      y: finite(transform.y, 'Prop interaction y'),
+      rotation: finite(transform.rotation, 'Prop interaction rotation', -100000, 100000),
+      scaleX: finite(transform.scaleX, 'Prop interaction scaleX', -100, 100),
+      scaleY: finite(transform.scaleY, 'Prop interaction scaleY', -100, 100),
+      opacity: finite(transform.opacity, 'Prop interaction opacity', 0, 1),
+      ...(index === 0 && frames.length > 1 ? { easing: args.easing ?? 'ease-in-out' } : {})
+    };
+    easeValue(0.5, key.easing);
+    return key;
+  });
+  const next = structuredClone(project);
+  const nextObject = next.scenes.find(item => item.id === args.sceneId).layers
+    .find(item => item.id === args.layerId).objects.find(item => item.id === args.objectId);
+  const merged = [...existing.filter(key => !targetFrames.has(key.frame)), ...inserted].sort((a, b) => a.frame - b.frame);
+  if (merged.length > 1000) throw new RangeError('Prop interaction would exceed the 1,000-keyframe object track limit');
+  nextObject.keyframes = merged;
+  return {
+    project: next, sceneId: scene.id, layerId: layer.id, objectId: object.id,
+    instanceId: instance.id, handBoneId: args.handBoneId, action,
+    keyframes: inserted, contactPoints: contacts,
+    replacedKeyframes: collisions.length
+  };
+}
