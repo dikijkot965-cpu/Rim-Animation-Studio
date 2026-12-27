@@ -21,7 +21,7 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 | Projects and revisions | List/read/create/update projects, immutable revisions, SHA-256 optimistic concurrency and restore |
 | Character DNA and rig | Character/mesh/rig readback, bone hierarchy, rest pose, joint limits, pose evaluation and named-pose authoring |
 | Animation and camera | Full character/layer timelines, named-pose clip transitions, keyframes, batch range edits, procedural cycles, path animation, camera shots, camera moves and camera follow, and deterministic handheld camera shake |
-| Scene composition | Blank/dialog/walk-through/room templates and non-destructive character alignment, spacing, facing and distance operations |
+| Scene composition and prop interaction | Blank/dialog/walk-through/room templates, non-destructive character layout, and rig-evaluated take/put/hand-snap object keyframes |
 | Rig constraints | Atomic aim/look-at, two-bone pin and parent-orientation constraint stacks with frame ranges, weights and joint-limit validation |
 | Frames and raster | Single/range PNG readback, RGBA raster cels, pixel editing, compositing and semantic frame diffs |
 | Quality review | Bounded sampled-frame continuity analysis, technical quality findings, revision-bound reports and approval-only repair proposals |
@@ -104,3 +104,8 @@ The latest observed worker run skipped checkout, FFmpeg installation and job pro
 \`studio_layout_characters\` applies \`align-bottom\`, \`align-center-y\`, \`space-evenly-x\`, \`face-each-other\` or \`keep-distance\` to 2–8 selected character instances. The helper applies the same transform offset to every authored keyframe, so timing and relative motion remain unchanged. \`keep-distance\` is limited to exactly two instances. Both tools are revision-bound writes and default to \`studio:write\`.
 
 These tools are present in the source registries on the feature branch. They are not represented as deployed to the production Supabase MCP endpoint until a separate deployment workflow succeeds.
+
+
+\`studio_prop_interaction\` authors a prop take, put or exact-frame hand snap using the selected character's evaluated hand-bone world endpoint. It reads the active Character DNA rig and current pose, then writes object transform keys. The tool preserves unrelated object keys, refuses locked layers and requires explicit \`replaceExisting=true\` when a target frame already exists. Put requires a release target in scene coordinates; optional offsets control hand contact alignment.
+
+The interaction helper creates keyframes rather than a persistent parent/hand constraint. It does not claim continuous rigid attachment between samples or perform mesh collision detection.
