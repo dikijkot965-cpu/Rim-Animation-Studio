@@ -88,3 +88,18 @@ test("dialogue ducking rejects accidental automation replacement and invalid tra
   assert.throws(() => buildVoiceDuckingAutomation({ scene, voiceTrackId: "missing", targetTrackId: "music" }), /does not exist/);
   assert.throws(() => buildVoiceDuckingAutomation({ scene, voiceTrackId: "voice", targetTrackId: "music", duckDb: -60, replaceExisting: true }), /between -36 and -3/);
 });
+
+test("dialogue ducking rejects tracks excluded by mixer solo routing and handles empty legacy timelines", () => {
+  const scene = {
+    durationFrames: 40,
+    audioTracks: [
+      { id: "voice", gain: 1, muted: false, solo: true },
+      { id: "music", gain: 1, muted: false, solo: false },
+    ],
+    audioClips: [{ id: "voice-1", trackId: "voice", startFrame: 5, durationFrames: 20 }],
+  };
+  assert.throws(() => buildVoiceDuckingAutomation({ scene, voiceTrackId: "voice", targetTrackId: "music" }), /not audible/);
+  scene.audioTracks[1].solo = true;
+  const legacyScene = { durationFrames: 40, audioTracks: scene.audioTracks, audioClips: undefined };
+  assert.throws(() => buildVoiceDuckingAutomation({ scene: legacyScene, voiceTrackId: "voice", targetTrackId: "music" }), /no audible clips/);
+});
