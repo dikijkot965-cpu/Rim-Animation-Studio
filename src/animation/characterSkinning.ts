@@ -148,7 +148,7 @@ export function drawCharacter(
         ctx.rotate((head.worldAngle + 90) * Math.PI / 180);
         const mouthRadius = 22 * clampScale(character.proportions.headScale);
         // Mesh rigs place the head-bone endpoint above the mouth; offset the mouth slightly below the face centre.
-        drawMouthViseme(ctx, mouthRadius, face?.jawOpen > .15 && mouthViseme === 'rest' ? 'open' : mouthViseme, mouthRadius * -0.1);
+        drawMouthViseme(ctx, mouthRadius, (face?.jawOpen ?? 0) > .15 && mouthViseme === 'rest' ? 'open' : mouthViseme, mouthRadius * -0.1);
         if(face) drawFaceControls(ctx,mouthRadius,face,character.palette?.[1]??'#d9b99a');
         ctx.restore();
       }
@@ -252,7 +252,7 @@ export function drawCharacter(
     ctx.fillStyle = '#252525';
     ellipse(ctx, -radius * 0.28, -radius * 0.02, 2.2 * headScale, 2.8 * headScale, '#252525');
     ellipse(ctx, radius * 0.28, -radius * 0.02, 2.2 * headScale, 2.8 * headScale, '#252525');
-    drawMouthViseme(ctx, radius, face?.jawOpen > .15 && mouthViseme === 'rest' ? 'open' : mouthViseme);
+    drawMouthViseme(ctx, radius, (face?.jawOpen ?? 0) > .15 && mouthViseme === 'rest' ? 'open' : mouthViseme);
     if(face) drawFaceControls(ctx,radius,face,skin);
     ctx.restore();
   }
