@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { analyzeFrameSequence } from './continuityAnalyzer.mjs';
 import { analyzeAnimationGraph } from './animationGraph.mjs';
+import { analyzeRigStability } from './_shared/src/quality/rigStability.mjs';
 
 const MAX_SAMPLES = 16;
 const MAX_PIXELS = 2_097_152;
@@ -60,30 +61,33 @@ export function buildSceneReviewPack({ project, scene, sceneId = scene?.id, scen
 
   if (!project || !Array.isArray(project.characters)) throw new TypeError('project is required for animation graph analysis');
   const animationGraph = analyzeAnimationGraph(project, scene);
+  const rigStability = analyzeRigStability(project, scene, framesToRender);
   const report = analyzeFrameSequence(frames, {
     maxFrames: MAX_SAMPLES,
     maxPixels: MAX_PIXELS,
     sampleStride: 4,
   });
-  const findings = [...report.findings, ...animationGraph.findings];
+  const findings = [...report.findings, ...animationGraph.findings, ...rigStability.findings];
   const score = Math.max(0, Math.min(100, 100 - findings.reduce((sum, finding) => sum + ({ high: 18, medium: 9, low: 3, info: 0 }[finding.severity] ?? 0), 0)));
   const grade = score >= 90 ? 'excellent' : score >= 75 ? 'review' : score >= 55 ? 'poor' : 'critical';
   return {
     ...report,
     score, grade,
-    summary: { ...report.summary, findings: findings.length, high: findings.filter(item => item.severity === 'high').length, medium: findings.filter(item => item.severity === 'medium').length },
+    summary: { ...report.summary, findings: findings.length, high: findings.filter(item => item.severity === 'high').length, medium: findings.filter(item => item.severity === 'medium').length, rigStability: rigStability.summary },
     findings,
     sceneId,
     sceneRevision,
     sampleFrames: framesToRender,
     samples,
     animationGraph,
-    analysis: 'sampled-rendered-frames-and-animation-graph',
+    rigStability,
+    analysis: 'sampled-rendered-frames-animation-graph-and-rig-stability',
     limitations: [
       ...report.limitations,
       'The review analyzes evenly spaced samples, not every frame; short-lived defects between samples may be missed.',
       'This MCP review is limited to 16 samples and 2,097,152 pixels per sample to bound CPU and memory use.',
       ...animationGraph.limitations,
+      ...rigStability.limitations,
     ],
   };
 }
