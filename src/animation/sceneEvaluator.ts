@@ -2,6 +2,7 @@ import type { CharacterDNA, DrawingObject, Keyframe, Layer, Scene, SceneCharacte
 import { interpolateKeyframes, interpolateObjectKeyframes, type Transform } from './interpolate';
 import { evaluatePoseKeyframes, evaluateSecondaryMotion, interpolateSkeletonPose } from './skeleton';
 import { evaluateRigConstraints } from './constraints.mjs';
+import { getProportionAdjustedRig } from './rigReadback.mjs';
 
 export type EvaluatedObject = { object: DrawingObject; transform: Transform };
 export type EvaluatedLayer = { kind: 'layer'; id: string; zIndex: number; sourceOrder: number; layer: Layer; objects: EvaluatedObject[] };
@@ -58,7 +59,7 @@ export function evaluateSceneFrame(scene: Scene, characters: CharacterDNA[], req
     };
     const layered=evaluateCharacterAnimationLayers(instance,frame,transform,evaluatePoseKeyframes(instance.poseKeyframes,frame));
     const secondary=evaluateSecondaryMotion(character.skeleton,layered.pose,frame,fps,instance.secondaryMotion??[]);
-    const pose=evaluateRigConstraints(character.skeleton,secondary,instance.constraints??[],frame,layered.transform);
+    const pose=evaluateRigConstraints(getProportionAdjustedRig(character),secondary,instance.constraints??[],frame,layered.transform);
     items.push({
       kind: 'character', id: instance.id, zIndex: instance.zIndex ?? scene.layers.length + index,
       sourceOrder: scene.layers.length + index, instance, character, transform:layered.transform,

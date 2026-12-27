@@ -19,6 +19,7 @@ COPY --chown=node:node services/mcp-server/headlessRenderer.mjs ./services/mcp-s
 COPY --chown=node:node services/mcp-server/headlessCharacterRenderer.mjs ./services/mcp-server/headlessCharacterRenderer.mjs
 COPY --chown=node:node src/core/projectSchema.mjs ./src/core/projectSchema.mjs
 COPY --chown=node:node src/animation/constraints.mjs ./src/animation/constraints.mjs
+COPY --chown=node:node src/animation/rigReadback.mjs ./src/animation/rigReadback.mjs
 COPY --chown=node:node src/core/rasterCel.mjs ./src/core/rasterCel.mjs
 COPY --chown=node:node src/core/pngDecoder.mjs ./src/core/pngDecoder.mjs
 COPY --chown=node:node src/audio/audioExportNode.mjs ./src/audio/audioExportNode.mjs

@@ -1,3 +1,4 @@
+import { getProportionAdjustedRig } from '../../src/animation/rigReadback.mjs';
 import { Buffer } from 'node:buffer';
 import { deflateSync } from 'node:zlib';
 import { renderCharacterRaster, evaluateCharacterPose, evaluateSecondaryMotion } from './headlessCharacterRenderer.mjs';
@@ -602,7 +603,7 @@ export function renderSceneFramePng(project, scene, requestedFrame) {
       }
     }
     items.push({ kind: 'character', instance, character, transform: layeredTransform, pose: evaluateRigConstraints(
-        character.skeleton,
+        getProportionAdjustedRig(character),
         evaluateSecondaryMotion(character.skeleton, layeredPose, frame, project.settings?.fps ?? 24, instance.secondaryMotion ?? []),
         instance.constraints ?? [],
         frame,

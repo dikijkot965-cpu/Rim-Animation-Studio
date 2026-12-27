@@ -88,6 +88,7 @@ jobs:
           cp src/core/pngDecoder.mjs supabase/functions/studio-mcp/_shared/src/core/pngDecoder.mjs
           cp src/animation/sceneDiff.mjs supabase/functions/studio-mcp/_shared/src/animation/sceneDiff.mjs
           cp src/animation/constraints.mjs supabase/functions/studio-mcp/_shared/src/animation/constraints.mjs
+          cp src/animation/rigReadback.mjs supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs
           cp src/animation/sceneComposition.mjs supabase/functions/studio-mcp/_shared/src/animation/sceneComposition.mjs
           cp src/audio/audioDucking.mjs supabase/functions/studio-mcp/_shared/src/audio/audioDucking.mjs
           cp services/mcp-server/headlessRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessRenderer.mjs

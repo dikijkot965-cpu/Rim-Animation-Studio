@@ -111,3 +111,11 @@ test('MCP production image packages the complete transitive scene-review depende
   assert.ok(visited.has('src/animation/rigReadback.mjs'));
   assert.ok(visited.has('src/animation/constraints.mjs'));
 });
+
+
+test('render worker images include the shared rig readback imported by proportion-aware renderers', async () => {
+  for (const dockerfilePath of ['services/mcp-server/Dockerfile', 'services/render-worker/Dockerfile', 'services/render-worker/Dockerfile.distributed']) {
+    const dockerfile = await readFile(new URL('../' + dockerfilePath, import.meta.url), 'utf8');
+    assert.ok(dockerfile.includes('src/animation/rigReadback.mjs'), dockerfilePath + ' must package proportion-aware rig readback');
+  }
+});

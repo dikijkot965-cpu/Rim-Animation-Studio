@@ -1,3 +1,4 @@
+import { getProportionAdjustedRig } from '../../src/animation/rigReadback.mjs';
 import { rasterLine, rasterPolygon } from './headlessRenderer.mjs';
 
 function cubicBezier(value,mode){const m=typeof mode==='string'&&/^cubic-bezier\(\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*,\s*(-?(?:\d+\.?\d*|\.\d+))\s*\)$/.exec(mode);if(!m)return null;const [x1,y1,x2,y2]=m.slice(1).map(Number);if(![x1,y1,x2,y2].every(Number.isFinite)||x1<0||x1>1||x2<0||x2>1||Math.abs(y1)>10||Math.abs(y2)>10)throw new Error('Invalid cubic Bézier controls');const c=(t,a,b)=>3*(1-t)*(1-t)*t*a+3*(1-t)*t*t*b+t*t*t,s=(t,a,b)=>3*(1-t)*(1-t)*a+6*(1-t)*t*(b-a)+3*t*t*(1-b);let t=Math.max(0,Math.min(1,value));for(let i=0;i<8;i++){const e=c(t,x1,x2)-value,d=s(t,x1,x2);if(Math.abs(e)<1e-7||Math.abs(d)<1e-7)break;const n=t-e/d;if(n<0||n>1)break;t=n;}let lo=0,hi=1;for(let i=0;i<18;i++){const x=c(t,x1,x2);if(Math.abs(x-value)<1e-7)break;if(x<value)lo=t;else hi=t;t=(lo+hi)/2;}return c(t,y1,y2);}
@@ -47,18 +48,6 @@ function validateRig(rig) {
     if (bone.attachment !== undefined && (!Number.isFinite(bone.attachment) || bone.attachment < 0 || bone.attachment > 1)) throw new Error('Character bone attachment must be between zero and one');
   }
   return orderedBones(rig);
-}
-function scaledRig(character) {
-  const head = safeScale(character.proportions?.headScale);
-  const torso = safeScale(character.proportions?.torsoScale);
-  const limb = safeScale(character.proportions?.limbScale);
-  return {
-    ...character.skeleton,
-    bones: character.skeleton.bones.map(bone => ({
-      ...bone,
-      length: bone.length * (bone.id === 'head' ? head : bone.id === 'torso' ? torso : limb),
-    })),
-  };
 }
 function evaluateSkeleton(rig, rootPosition, pose = {}) {
   if (!Number.isFinite(rootPosition.x) || !Number.isFinite(rootPosition.y)) throw new Error('Character root position must be finite');
@@ -135,7 +124,7 @@ function deformMesh(character, rootPosition, pose) {
   if (!character.skeleton) throw new Error('Weighted character mesh requires a skeleton');
   if (!Array.isArray(mesh.vertices) || mesh.vertices.length > 50000 || !Array.isArray(mesh.polygons) || mesh.polygons.length > 5000) throw new Error('Character mesh exceeds the headless geometry limits');
   const bind = evaluateSkeleton(character.skeleton, { x: 0, y: 0 }, {});
-  const currentRig = scaledRig(character);
+  const currentRig = getProportionAdjustedRig(character);
   const current = evaluateSkeleton(currentRig, rootPosition, pose);
   const bindById = new Map(bind.map(bone => [bone.boneId, bone]));
   const currentById = new Map(current.map(bone => [bone.boneId, bone]));
@@ -309,7 +298,7 @@ export function renderCharacterRaster(data, width, height, character, rootPositi
   if (Math.abs(outer.scaleX) > 100 || Math.abs(outer.scaleY) > 100) throw new Error('Character instance scale exceeds the headless renderer limit');
   if (character.mesh) {
     const rendered=drawCharacterMesh(data,width,height,character,root,pose,outer,opacity,operationBudget);
-    const headBone=evaluateSkeleton(scaledRig(character),root,pose).find(item=>item.boneId==='head');
+    const headBone=evaluateSkeleton(getProportionAdjustedRig(character),root,pose).find(item=>item.boneId==='head');
     if(headBone) {
       const mouthRadius=22*safeScale(character.proportions?.headScale);
       // Mesh rigs anchor the head bone above the mouth; offset the mouth slightly below the face centre.
@@ -319,7 +308,7 @@ export function renderCharacterRaster(data, width, height, character, rootPositi
     return rendered;
   }
 
-  const transforms = evaluateSkeleton(scaledRig(character), root, pose);
+  const transforms = evaluateSkeleton(getProportionAdjustedRig(character), root, pose);
   const byId = new Map(transforms.map(bone => [bone.boneId, bone]));
   const bone = id => byId.get(id);
   const palette = character.palette ?? [];

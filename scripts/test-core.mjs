@@ -13,6 +13,7 @@ try {
   if (compile.status !== 0) process.exit(compile.status ?? 1);
   copyFileSync(join(root, 'src/core/projectSchema.mjs'), join(out, 'core/projectSchema.mjs'));
   copyFileSync(join(root, 'src/animation/constraints.mjs'), join(out, 'animation/constraints.mjs'));
+  copyFileSync(join(root, 'src/animation/rigReadback.mjs'), join(out, 'animation/rigReadback.mjs'));
   const audioOut = join(out, 'audio');
   mkdirSync(audioOut, { recursive: true });
   for (const moduleName of ['audioAutomation.mjs', 'audioRouting.mjs', 'audioEffects.mjs']) {
@@ -35,6 +36,7 @@ try {
   }
 
   copyFileSync(join(root, 'src/animation/constraints.mjs'), join(out, 'animation/constraints.mjs'));
+  copyFileSync(join(root, 'src/animation/rigReadback.mjs'), join(out, 'animation/rigReadback.mjs'));
   assert.ok(readFileSync(join(out, 'animation/constraints.mjs'), 'utf8').includes('evaluateRigConstraints'), 'compiled core harness must stage the rig constraint module beside sceneEvaluator.js');
   const { sortCompositorItems, evaluateSceneFrame, isDrawingObjectVisibleAtFrame } = await import(`file://${join(out, 'animation/sceneEvaluator.js')}`);
   const { defaultCamera, resolveCamera, screenToWorldPoint, evaluateCamera } = await import(`file://${join(out, 'animation/camera.js')}`);
