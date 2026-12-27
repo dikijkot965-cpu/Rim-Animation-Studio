@@ -88,6 +88,8 @@ function capabilityFlags(registry) {
     cameraMoves: has('studio_camera_move'),
     cameraShake: has('studio_camera_shake'),
     pathAnimation: has('studio_animate_path'),
+    sceneTemplates: has('studio_create_scene_template'),
+    characterLayout: has('studio_layout_characters'),
     proceduralCycles: has('studio_generate_character_cycle'),
     motionLibrary: has('studio_list_motion_clips', 'studio_save_motion_clip', 'studio_apply_motion_clip', 'studio_delete_motion_clip'),
     rasterCelAuthoring: has('studio_create_raster_cel', 'studio_read_raster_cel', 'studio_patch_raster_cel', 'studio_brush_raster_cel', 'studio_fill_raster_cel', 'studio_duplicate_raster_cel', 'studio_delete_raster_cel'),
