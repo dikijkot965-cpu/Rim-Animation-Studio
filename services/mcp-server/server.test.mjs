@@ -64,7 +64,7 @@ test('all project-writing MCP tools use per-project optimistic-concurrency seria
     'studio_save_motion_clip', 'studio_apply_motion_clip',
     'studio_delete_motion_clip', 'studio_restore_project_revision',
     'studio_set_character_reference_asset', 'studio_batch_edit_character_timeline',
-    'studio_batch_edit_layer_timeline', 'studio_set_character_pose_by_name', 'studio_manage_character_pose_library', 'studio_set_character_mouth_keyframes',
+    'studio_batch_edit_layer_timeline', 'studio_set_character_pose_by_name', 'studio_manage_character_pose_library', 'studio_set_character_mouth_keyframes', 'studio_set_character_face_keyframes',
     'studio_upsert_animation_layer', 'studio_set_secondary_motion', 'studio_set_rig_constraints',
     'studio_set_bezier_curve', 'studio_solve_character_ik',
     'studio_audio_set_lipsync', 'studio_audio_align_lipsync_from_transcript', 'studio_audio_generate_ducking', 'studio_audio_create_dialogue_block', 'studio_audio_create_track', 'studio_audio_update_track', 'studio_audio_delete_track', 'studio_audio_create_clip', 'studio_audio_update_clip', 'studio_audio_delete_clip', 'studio_audio_batch_update_clips', 'studio_audio_attach_voiceover',
@@ -86,6 +86,42 @@ function validProject(overrides = {}) {
     ...overrides,
   };
 }
+test('MCP writes bounded facial performance tracks with optimistic concurrency and schema-level uniqueness', async t => {
+  const name = 'face-track-mcp-' + process.pid + '.rimanim';
+  const path = safeProjectPath(name);
+  await mkdir(dirname(path), { recursive: true });
+  const scene = {
+    id: 'scene-face', name: 'Face Track', durationFrames: 24, background: '#ffffff',
+    layers: [], characters: [{ id: 'face-instance', characterId: 'face-dna', name: 'Face', keyframes: [] }],
+  };
+  await writeFile(path, JSON.stringify(validProject({ id: 'face-project', scenes: [scene] })));
+  t.after(async () => { await rm(path, { force: true }); });
+  const initialSha = createHash('sha256').update(await readFile(path)).digest('hex');
+  const keyframes = [
+    { id: 'face-a', frame: 1, eyeOpenLeft: 1, eyeOpenRight: 1, gazeX: 0, gazeY: 0, browLeft: 0, browRight: 0, jawOpen: 0, smile: 0 },
+    { id: 'face-b', frame: 12, eyeOpenLeft: 0.7, eyeOpenRight: 0.8, gazeX: 0.4, gazeY: -0.2, browLeft: 0.3, browRight: 0.2, jawOpen: 0.6, smile: 0.5 },
+  ];
+  const saved = await callTool('studio_set_character_face_keyframes', {
+    name, sceneId: scene.id, instanceId: 'face-instance', expectedSha256: initialSha, keyframes,
+  });
+  assert.equal(saved.faceKeyCount, 2);
+  assert.deepEqual(saved.faceKeyframes, keyframes);
+  const persisted = JSON.parse(await readFile(path, 'utf8'));
+  assert.deepEqual(persisted.scenes[0].characters[0].faceKeyframes, keyframes);
+  const currentSha = createHash('sha256').update(await readFile(path)).digest('hex');
+  await assert.rejects(callTool('studio_set_character_face_keyframes', {
+    name, sceneId: scene.id, instanceId: 'face-instance', expectedSha256: currentSha,
+    keyframes: [keyframes[0], { ...keyframes[1], id: 'face-c', frame: 1 }],
+  }), /Face keyframe frames must be unique/);
+  await assert.rejects(callTool('studio_set_character_face_keyframes', {
+    name, sceneId: scene.id, instanceId: 'face-instance', expectedSha256: currentSha,
+    keyframes: [{ ...keyframes[0], frame: 25 }],
+  }), /inside the scene duration/);
+  await assert.rejects(callTool('studio_set_character_face_keyframes', {
+    name, sceneId: scene.id, instanceId: 'face-instance', expectedSha256: '0'.repeat(64), keyframes,
+  }), /changed since it was read/);
+});
+
 async function unusedPort() {
   const server = createNetServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -234,6 +270,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.equal(capabilityCatalog.featureFlags.ikPoseAuthoring, true);
   assert.equal(capabilityCatalog.featureFlags.footPlant, true);
   assert.equal(capabilityCatalog.featureFlags.mouthKeyframeAuthoring, true);
+  assert.equal(capabilityCatalog.featureFlags.faceKeyframeAuthoring, true);
   assert.equal(capabilityCatalog.featureFlags.audioTimelineManagement, true);
   assert.equal(capabilityCatalog.featureFlags.lipSyncAuthoring, true);
   assert.equal(capabilityCatalog.featureFlags.transcriptGuidedLipSync, true);
@@ -297,6 +334,7 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_set_secondary_motion'));
   assert.ok(names.includes('studio_set_rig_constraints'));
   assert.ok(names.includes('studio_set_character_mouth_keyframes'));
+  assert.ok(names.includes('studio_set_character_face_keyframes'));
   assert.ok(names.includes('studio_audio_attach_voiceover'));
   assert.ok(names.includes('studio_audio_align_lipsync_from_transcript'));
   assert.equal(isReadOnlyTool('studio_audio_read_lipsync'), true);
