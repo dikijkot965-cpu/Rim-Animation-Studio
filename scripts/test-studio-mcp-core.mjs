@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { MCP_TOOLS, handleMcpMessage, validateArgs } from '../supabase/functions/studio-mcp/core.mjs';
 import { getMcpRegistryVersion } from '../src/core/mcpRegistryVersion.mjs';
+import { requiredScopeForTool } from '../supabase/functions/studio-mcp/oauth.mjs';
 
 class Query {
   constructor(client, table) { this.client = client; this.table = table; this.filters = []; this.sort = null; this.max = null; this.insertValue = null; }
@@ -87,17 +88,25 @@ function validProject() {
 }
 
 test('remote AI Director, QC repair and Motion Library stay aligned with editor implementations', async () => {
-  const [remoteDirector, localDirector, remoteRepair, localAnalyzer, remoteMotion, localMotion] = await Promise.all([
+  const [remoteDirector, localDirector, remoteRepair, localAnalyzer, remoteMotion, localMotion, remoteAnalyzer, remoteReviewPack, localReviewPack, remoteGraph, localGraph] = await Promise.all([
     readFile(new URL('../supabase/functions/studio-mcp/directorPlanner.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/production/directorPlanner.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../supabase/functions/studio-mcp/qualityRepair.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/quality/continuityAnalyzer.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../supabase/functions/studio-mcp/motionLibrary.mjs', import.meta.url), 'utf8'),
     readFile(new URL('../src/animation/motionLibrary.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../supabase/functions/studio-mcp/continuityAnalyzer.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../supabase/functions/studio-mcp/sceneReviewPack.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/quality/sceneReviewPack.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../supabase/functions/studio-mcp/animationGraph.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../src/quality/animationGraph.mjs', import.meta.url), 'utf8'),
   ]);
   assert.equal(remoteDirector, localDirector);
   assert.equal(remoteRepair.trim(), localAnalyzer.slice(localAnalyzer.indexOf('export function planMinimalRepairs')).trim());
   assert.equal(remoteMotion, localMotion.replace("from '../core/projectSchema.mjs'", "from './projectSchema.mjs'"));
+  assert.equal(remoteAnalyzer, localAnalyzer, 'remote continuity analyzer must stay byte-identical to the editor implementation');
+  assert.equal(remoteReviewPack, localReviewPack, 'remote scene review pack must stay byte-identical to the local implementation');
+  assert.equal(remoteGraph, localGraph, 'remote animation graph analyzer must stay byte-identical to the local implementation');
 });
 
 test('remote Studio MCP schema stays byte-identical to the editor project schema', async () => {
@@ -110,9 +119,13 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 101);
+  assert.equal(MCP_TOOLS.length, 102);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
+  const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
+  assert.ok(sceneReviewTool, 'remote MCP must expose bounded scene quality review');
+  assert.equal(sceneReviewTool.inputSchema.properties.sampleCount.maximum, 16);
+  assert.equal(requiredScopeForTool('studio_analyze_scene_quality'), 'studio:read', 'scene quality review must not require write permission');
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_mesh'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_rig'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_pose_library'));
@@ -152,6 +165,7 @@ test('remote Studio MCP schema stays byte-identical to the editor project schema
   assert.equal(catalog.featureFlags.frameRangeReadback, true);
   assert.equal(catalog.featureFlags.starterProjectBootstrap, true);
   assert.equal(catalog.featureFlags.characterRigReadback, true);
+  assert.equal(catalog.featureFlags.sceneQualityReview, true);
   assert.equal(catalog.featureFlags.namedBonePoseAuthoring, true);
   assert.equal(catalog.featureFlags.timelineBatchEditing, true);
   assert.equal(catalog.featureFlags.layerTimelineReadback, true);
@@ -227,9 +241,10 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 101);
+  assert.equal(listed.result.tools.length, 102);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
+  assert.ok(listed.result.tools.some(tool => tool.name === 'studio_analyze_scene_quality'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_validate_video_export'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_read_character_mesh'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_get_frame'));
@@ -298,7 +313,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(director.plan.automaticMutation, false);
   assert.equal(director.plan.readiness.ready, false);
   const repair = await call('studio_quality_repair_plan', {
-    reportJson: JSON.stringify({ schemaVersion: 1, findings: [{ type: 'motion_jump', frame: 12, severity: 'medium' }] }),
+    reportJson: JSON.stringify({ schemaVersion: 1, sceneRevision: read.sha256, findings: [{ type: 'motion_jump', frame: 12, severity: 'medium' }] }),
     sceneRevision: read.sha256,
   });
   assert.equal(repair.sceneRevision, read.sha256);
@@ -1144,4 +1159,37 @@ test('remote MCP authors bounded procedural character cycles with pose and trans
   assert.equal(result.keyframes.length, 13); assert.equal(result.poseKeyframes.length, 13);
   assert.equal(result.keyframes[0].frame, 5); assert.equal(result.keyframes.at(-1).frame, 29);
   await fail('studio_generate_character_cycle', { ...args, expectedSha256: result.sha256 }, /already contains/);
+});
+
+
+test('remote MCP scene quality review renders bounded samples and binds report to the owned project revision', async () => {
+  const state = { heads: new Map(), revisions: new Map(), objects: new Map(), renderJobs: [], sequence: 0 };
+  const userId = 'user-44444444-4444-4444-8444-444444444444';
+  const client = new MemorySupabase(state, userId);
+  const request = (name, args = {}) => ({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+  const call = async (name, args = {}) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, false, response.result?.content?.[0]?.text);
+    return JSON.parse(response.result.content[0].text);
+  };
+  const fail = async (name, args = {}, pattern) => {
+    const response = await handleMcpMessage(client, userId, request(name, args));
+    assert.equal(response.result?.isError, true);
+    if (pattern) assert.match(response.result.content[0].text, pattern);
+  };
+  const project = validProject();
+  project.id = 'scene-review-project';
+  project.settings = { width: 64, height: 64, fps: 24 };
+  const saved = await call('studio_write_project', { name: 'review-pack.rimanim', project });
+  const report = await call('studio_analyze_scene_quality', { name: 'review-pack.rimanim', sceneId: 'scene-1', sampleCount: 2 });
+  const repair = await call('studio_quality_repair_plan', { reportJson: JSON.stringify(report), sceneRevision: saved.sha256 });
+  assert.equal(repair.sceneRevision, saved.sha256);
+  await fail('studio_quality_repair_plan', { reportJson: JSON.stringify(report), sceneRevision: 'f'.repeat(64) }, /revision does not match/);
+  assert.equal(report.sceneId, 'scene-1');
+  assert.equal(report.sceneRevision, saved.sha256);
+  assert.deepEqual(report.sampleFrames, [1, 24]);
+  assert.equal(report.frameCount, 2);
+  assert.equal(report.analysis, 'sampled-rendered-frames-and-animation-graph');
+  await fail('studio_analyze_scene_quality', { name: 'review-pack.rimanim', sceneId: 'scene-1', sampleCount: 17 }, /sampleCount/);
+  await fail('studio_analyze_scene_quality', { name: 'review-pack.rimanim', sceneId: 'missing-scene' }, /Scene not found/);
 });

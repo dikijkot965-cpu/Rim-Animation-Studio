@@ -1,4 +1,5 @@
 import { buildAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from './_shared/src/core/assetPipeline.mjs';
+import { parsePcm16WavBase64 } from './_shared/src/audio/pcmWav.mjs';
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const CLIP_PATCH_FIELDS = new Set(['startFrame','durationFrames','sourceStartFrame','trackId','gain','pan','muted','fadeInFrames','fadeOutFrames']);
@@ -68,42 +69,14 @@ export const AUDIO_MCP_TOOLS = [
 ];
 
 function wavDurationFrames(dataBase64, fps) {
-  let binary;
-  try { binary = atob(dataBase64); } catch { throw new Error('Voiceover payload must be canonical base64 WAV data'); }
-  if (binary.length < 44 || binary.length > 2 * 1024 * 1024) throw new Error('Voiceover WAV must be between 44 bytes and 2 MiB');
-  const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
-  const view = new DataView(bytes.buffer);
-  if (view.getUint32(0, false) !== 0x52494646 || view.getUint32(8, false) !== 0x57415645) throw new Error('Voiceover must be a RIFF/WAVE file');
-  const riffEnd = view.getUint32(4, true) + 8;
-  if (riffEnd !== bytes.length) throw new Error('WAV RIFF length does not match the payload');
-  let format, channels, sampleRate, bits, blockAlign, dataBytes;
-  for (let offset = 12; offset + 8 <= riffEnd;) {
-    const id = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
-    const size = view.getUint32(offset + 4, true), body = offset + 8;
-    if (body + size > riffEnd) throw new Error('WAV contains an invalid RIFF chunk length');
-    if (id === 'fmt ') {
-      if (size < 16) throw new Error('WAV format chunk is incomplete');
-      format = view.getUint16(body, true); channels = view.getUint16(body + 2, true);
-      sampleRate = view.getUint32(body + 4, true); blockAlign = view.getUint16(body + 12, true); bits = view.getUint16(body + 14, true);
-    } else if (id === 'data') dataBytes = size;
-    offset = body + size + (size % 2);
-  }
-  if (format !== 1 || ![1, 2].includes(channels) || sampleRate < 8000 || sampleRate > 96000 || bits !== 16 || blockAlign !== channels * 2 || !Number.isInteger(dataBytes) || dataBytes % blockAlign !== 0) {
-    throw new Error('Voiceover WAV must be PCM16 mono or stereo at 8–96 kHz');
-  }
-  return Math.max(1, Math.ceil(dataBytes / (sampleRate * blockAlign) * fps));
+  const wav = parsePcm16WavBase64(dataBase64);
+  return Math.max(1, Math.ceil(wav.durationSeconds * fps));
 }
 
 
-function decodeWavPcm16(b64){
- let s;try{s=atob(b64)}catch{throw new Error('Invalid WAV base64')}
- if(s.length<44||s.length>2097152)throw new Error('WAV must be 44 bytes–2 MiB');
- const b=Uint8Array.from(s,c=>c.charCodeAt(0)),v=new DataView(b.buffer);
- if(v.getUint32(0,false)!==0x52494646||v.getUint32(8,false)!==0x57415645||v.getUint32(4,true)+8!==b.length)throw new Error('Invalid RIFF/WAVE');
- let fmt=0,ch=0,rate=0,bits=0,align=0,off=-1,size=0;
- for(let p=12;p+8<=b.length;){const id=String.fromCharCode(...b.subarray(p,p+4)),n=v.getUint32(p+4,true),q=p+8;if(q+n>b.length)throw new Error('Invalid WAV chunk');if(id==='fmt '&&n>=16){fmt=v.getUint16(q,true);ch=v.getUint16(q+2,true);rate=v.getUint32(q+4,true);align=v.getUint16(q+12,true);bits=v.getUint16(q+14,true)}if(id==='data'){off=q;size=n}p=q+n+(n%2)}
- if(fmt!==1||bits!==16||![1,2].includes(ch)||rate<8000||rate>96000||align!==ch*2||off<0||size%align)throw new Error('Expected PCM16 mono/stereo WAV, 8–96 kHz');
- return {v,off,size,ch,rate,duration:size/(rate*align)};
+function decodeWavPcm16(base64) {
+ const wav = parsePcm16WavBase64(base64);
+ return { v:wav.view, off:wav.dataOffset, size:wav.dataBytes, ch:wav.channels, rate:wav.sampleRate, duration:wav.durationSeconds };
 }
 function getSpeechRegions(w){
  const win=Math.max(80,Math.floor(w.rate*.02)),count=Math.ceil(w.size/(w.ch*2*win)),vals=[];let peak=0;
@@ -118,13 +91,89 @@ function russianVisemes(transcript){
  const map={а:'open',я:'open',о:'round',ё:'round',у:'round',ю:'round',э:'wide',е:'wide',ы:'wide',и:'wide',м:'closed',б:'closed',п:'closed',ф:'fv',в:'fv',т:'teeth',д:'teeth',с:'teeth',з:'teeth',ц:'teeth',ш:'round',щ:'round',ж:'round',ч:'round',н:'teeth',л:'wide',р:'open',к:'open',г:'open',х:'open',й:'wide'};
  return words.map(word=>({word,weight:Math.max(1,[...word].length),v:[...word].map(c=>map[c]).filter(Boolean)}));
 }
-function estimateVisemes(words,regions,duration,fps,start){
- const all=regions.length?regions:[[0,duration]],total=words.reduce((n,w)=>n+w.weight,0),events=[{frame:start,viseme:'rest'}];let wi=0;
- for(const [a,z] of all){if(wi>=words.length)break;const remain=words.slice(wi),weight=remain.reduce((n,w)=>n+w.weight,0);let cursor=a;
-  for(let k=wi;k<words.length;k++){const w=words[k],wd=(z-a)*w.weight/weight,vs=w.v.length?w.v:['rest'],step=wd/vs.length;vs.forEach((v,j)=>events.push({frame:start+Math.round((cursor+j*step)*fps),viseme:v}));cursor+=wd;wi=k+1}
- }
- const out=[];for(const e of events.sort((a,b)=>a.frame-b.frame)){const p=out.at(-1);if(p&&p.frame===e.frame)out[out.length-1]=e;else if(!p||p.viseme!==e.viseme)out.push(e)}return out;
+export function estimateVisemes(words, regions, duration, fps, start) {
+  if (!Array.isArray(words) || !words.length || !Number.isFinite(duration) || duration <= 0 ||
+      !Number.isInteger(fps) || fps < 1 || fps > 120 || !Number.isInteger(start) || start < 1) {
+    throw new TypeError('Invalid transcript viseme estimation input');
+  }
+  const normalizedRegions = (Array.isArray(regions) ? regions : [])
+    .filter(region => Array.isArray(region) && Number.isFinite(region[0]) && Number.isFinite(region[1]) &&
+      region[0] >= 0 && region[1] > region[0] && region[0] < duration)
+    .map(([a, z]) => [Math.max(0, a), Math.min(duration, z)])
+    .filter(([a, z]) => z > a)
+    .sort((a, b) => a[0] - b[0]);
+  const active = normalizedRegions.length ? normalizedRegions : [[0, duration]];
+  const activeDuration = active.reduce((sum, [a, z]) => sum + z - a, 0);
+  const totalWeight = words.reduce((sum, word) => sum + Math.max(1, Number(word?.weight) || 1), 0);
+  const events = [{ frame: start, viseme: 'rest' }];
+  const activeTimeToSeconds = offset => {
+    let remaining = Math.max(0, Math.min(activeDuration, offset));
+    for (const [a, z] of active) {
+      const span = z - a;
+      if (remaining <= span) return a + remaining;
+      remaining -= span;
+    }
+    return active.at(-1)[1];
+  };
+  let consumedWeight = 0;
+  for (const word of words) {
+    const weight = Math.max(1, Number(word?.weight) || 1);
+    const wordStart = activeDuration * consumedWeight / totalWeight;
+    const wordEnd = activeDuration * (consumedWeight + weight) / totalWeight;
+    const visemes = Array.isArray(word?.v) ? word.v.filter(value =>
+      ['rest','closed','open','wide','round','teeth','fv','tongue'].includes(value)) : [];
+    const shapes = visemes.length ? visemes : ['rest'];
+    for (let index = 0; index < shapes.length; index += 1) {
+      const fraction = index / shapes.length;
+      const seconds = activeTimeToSeconds(wordStart + (wordEnd - wordStart) * fraction);
+      events.push({ frame: start + Math.round(seconds * fps), viseme: shapes[index] });
+    }
+    consumedWeight += weight;
+  }
+  for (const [, end] of active) {
+    events.push({ frame: start + Math.round(end * fps), viseme: 'rest' });
+  }
+  const out = [];
+  for (const event of events.sort((a, b) => a.frame - b.frame)) {
+    const previous = out.at(-1);
+    if (previous && previous.frame === event.frame) out[out.length - 1] = event;
+    else if (!previous || previous.viseme !== event.viseme) out.push(event);
+  }
+  return limitVisemeEvents(out, 1000);
 }
+
+/**
+ * Keep the entire speech interval represented when the project keyframe budget
+ * is reached. Silence boundaries are structural; preserve them before sampling
+ * interior mouth-shape changes, and always retain the terminal rest key.
+ */
+function limitVisemeEvents(events, limit) {
+  if (events.length <= limit) return events;
+  const mandatory = new Set([0, events.length - 1]);
+  for (let index = 0; index < events.length; index += 1) {
+    if (events[index].viseme === 'rest') mandatory.add(index);
+  }
+  const required = [...mandatory].sort((a, b) => a - b);
+  if (required.length >= limit) {
+    const selected = new Set([required[0], required[required.length - 1]]);
+    const slots = limit - selected.size;
+    for (let index = 1; index <= slots; index += 1) {
+      selected.add(required[Math.round(index * (required.length - 1) / (slots + 1))]);
+    }
+    return [...selected].sort((a, b) => a - b).map(index => events[index]);
+  }
+  const selected = new Set(required);
+  const candidates = [];
+  for (let index = 0; index < events.length; index += 1) {
+    if (!mandatory.has(index)) candidates.push(index);
+  }
+  const slots = Math.min(limit - selected.size, candidates.length);
+  for (let index = 0; index < slots; index += 1) {
+    selected.add(candidates[Math.round(index * (candidates.length - 1) / Math.max(1, slots - 1))]);
+  }
+  return [...selected].sort((a, b) => a - b).map(index => events[index]);
+}
+
 
 function requireScene(project, sceneId) {
   const scene = project.scenes.find(item => item.id === sceneId);

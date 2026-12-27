@@ -18,6 +18,7 @@ import { DurableTaskStore, TASK_STAGES } from './taskOrchestrator.mjs';
 import { SupabaseRenderQueue } from '../render-worker/distributedQueue.mjs';
 import { buildDirectorPlan } from '../../src/production/directorPlanner.mjs';
 import { planMinimalRepairs } from '../../src/quality/continuityAnalyzer.mjs';
+import { buildSceneReviewPack } from '../../src/quality/sceneReviewPack.mjs';
 import { renderSceneAudioWavNode, slicePcmWav } from '../../src/audio/audioExportNode.mjs';
 import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_ASSETS } from '../../src/core/assetPipeline.mjs';
 import { getMcpRegistryVersion } from '../../src/core/mcpRegistryVersion.mjs';
@@ -173,6 +174,7 @@ function capabilityFlags(registry) {
     rigConstraints: has('studio_set_rig_constraints'),
     ikPoseAuthoring: has('studio_solve_character_ik'),
     footPlant: has('studio_solve_foot_plant'),
+    sceneQualityReview: has('studio_analyze_scene_quality'),
   };
 }
 
@@ -705,7 +707,8 @@ const tools = [
   { name: 'render_job_cancel', description: 'Cancel and remove a render job. Completed jobs should be downloaded before cancellation.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'render_worker_health', description: 'Check connectivity and health of the configured FFmpeg render worker.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'studio_ai_director_plan', description: 'AI Director: inspect a project scene and create an ordered production plan connected to Character Studio, Scene Studio, Animation, Quality Control and Render. Read-only; never mutates the project.', inputSchema: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 124 }, sceneId: { type: 'string', minLength: 1, maxLength: 120 } }, required: ['name','sceneId'], additionalProperties: false } },
-  { name: 'studio_quality_repair_plan', description: 'Convert a validated QC report into minimal, revision-bound repair proposals. Proposal-only; does not mutate the scene.', inputSchema: { type: 'object', properties: { reportJson: { type: 'string', minLength: 2, maxLength: 262144 }, sceneRevision: { type: 'string', minLength: 1, maxLength: 256 } }, required: ['reportJson','sceneRevision'], additionalProperties: false } },
+  { name: 'studio_quality_repair_plan', description: 'Convert a validated QC report into minimal, revision-bound repair proposals. Proposal-only; does not mutate the scene.', inputSchema: { type: 'object', properties: { reportJson: { type: 'string', minLength: 2, maxLength: 262144 }, sceneRevision: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['reportJson','sceneRevision'], additionalProperties: false } },
+  { name: 'studio_analyze_scene_quality', description: 'Render up to 16 evenly spaced frames and produce a revision-bound technical QC report plus authored animation-graph summary, including joint-limit violations. Read-only; bounded to 2,097,152 pixels per sample.', inputSchema: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 124 }, sceneId: { type: 'string', minLength: 1, maxLength: 120 }, sampleCount: { type: 'integer', minimum: 2, maximum: 16 } }, required: ['name','sceneId'], additionalProperties: false } }, 
   { name: 'studio_list_motion_clips', description: 'List reusable motion clips with frame duration, loopability and track counts without returning every keyframe.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_save_motion_clip', description: 'Validate and save a reusable transform/pose motion clip in the project motion library. Clip tracks are frame-bounded and reusable across compatible character rigs.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, clip: { type: 'object' } }, required: ['name','expectedSha256','clip'], additionalProperties: false } },
   { name: 'studio_apply_motion_clip', description: 'Apply a saved motion clip to one scene character instance. Supports repeated loopable clips, relative root transforms, bone-pose tracks, conflict detection and explicit range replacement.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, clipId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, loopCount: { type: 'integer', minimum: 1, maximum: 100 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','clipId','expectedSha256','startFrame'], additionalProperties: false } },
@@ -751,6 +754,7 @@ const READ_ONLY_TOOLS = new Set([
   'studio_task_status',
   'studio_ai_director_plan',
   'studio_quality_repair_plan',
+  'studio_analyze_scene_quality',
   'distributed_render_status',
   'studio_read_character_rig',
   'studio_read_character_pose_library',
@@ -1665,11 +1669,26 @@ async function callToolUnlocked(name, args = {}) {
       const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
       return buildDirectorPlan(project, args.sceneId);
     }
+    case 'studio_analyze_scene_quality': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const bytes = await readFile(path);
+      const project = validateProject(JSON.parse(bytes.toString('utf8')));
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return buildSceneReviewPack({
+        project, scene, sceneId: scene.id, sceneRevision: digest(bytes), sampleCount: args.sampleCount ?? 8,
+        renderFrame: frame => renderSceneFramePng(project, scene, frame),
+      });
+    }
     case 'studio_quality_repair_plan': {
       if (Buffer.byteLength(args.reportJson, 'utf8') > 256 * 1024) throw new Error('QC report exceeds the 256 KiB limit');
       let report;
       try { report = JSON.parse(args.reportJson); } catch { throw new Error('reportJson must contain valid JSON'); }
       if (!report || report.schemaVersion !== 1 || !Array.isArray(report.findings) || report.findings.length > 1000) throw new Error('QC report schemaVersion/findings are invalid');
+      if (!/^[0-9a-f]{64}$/.test(args.sceneRevision)) throw new Error('sceneRevision must be a SHA-256 hex digest');
+      if (report.sceneRevision !== args.sceneRevision) throw new Error('QC report revision does not match sceneRevision');
       return planMinimalRepairs(report, args.sceneRevision);
     }
     case 'studio_list_motion_clips': {

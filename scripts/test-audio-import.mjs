@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { encodeAudioBufferToWav } from "../src/audio/audioImport.mjs";
+import { parsePcm16WavBytes } from "../src/audio/pcmWav.mjs";
 
 function fakeBuffer(channels = [[-1, 0, 1], [1, 0, -1]], sampleRate = 22050) {
   return { numberOfChannels: channels.length, length: channels[0].length, sampleRate, getChannelData: index => Float32Array.from(channels[index]) };
@@ -28,4 +29,13 @@ test("audio import rejects unsupported buffer metadata and over-limit durations"
   assert.throws(() => encodeAudioBufferToWav(fakeBuffer(), 48), /слишком длинный/);
   assert.throws(() => encodeAudioBufferToWav({}), /некорректный аудиобуфер/);
   assert.throws(() => encodeAudioBufferToWav(fakeBuffer([[0]], 4000)), /некорректный аудиобуфер/);
+});
+
+test("normalized stereo import passes the voiceover timeline WAV validator", async () => {
+  const blob = encodeAudioBufferToWav(fakeBuffer());
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const metadata = parsePcm16WavBytes(bytes);
+  assert.equal(metadata.channels, 2);
+  assert.equal(metadata.sampleRate, 22050);
+  assert.equal(metadata.durationSeconds, 3 / 22050);
 });

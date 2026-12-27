@@ -63,7 +63,7 @@ export type RigConstraint =
   | { id:string; type:'aim'|'look-at'; boneId:string; target:{x:number;y:number}; targetSpace?:'scene'|'character'; offsetDegrees?:number; weight?:number; enabled?:boolean; startFrame?:number; endFrame?:number }
   | { id:string; type:'pin'; rootBoneId:string; childBoneId:string; target:{x:number;y:number}; targetSpace?:'scene'|'character'; bendDirection?:1|-1; weight?:number; enabled?:boolean; startFrame?:number; endFrame?:number }
   | { id:string; type:'parent'; boneId:string; targetBoneId:string; offsetDegrees?:number; weight?:number; enabled?:boolean; startFrame?:number; endFrame?:number };
-export type MouthKeyframe = { id: string; frame: number; viseme: 'rest'|'closed'|'open'|'wide'|'round'|'teeth'|'fv'|'tongue' };
+export type MouthKeyframe = { id: string; frame: number; viseme: 'rest'|'closed'|'open'|'wide'|'round'|'teeth'|'fv'|'tongue'; /** Audio clip that owns this generated key, when linked. */ audioClipId?: string };
 export type SceneCharacter = { id: string; characterId: string; name: string; keyframes: Keyframe[]; poseKeyframes?: SkeletonPoseKeyframe[]; animationLayers?:AnimationLayer[]; secondaryMotion?:SecondaryMotionSetting[]; constraints?:RigConstraint[]; mouthKeyframes?:MouthKeyframe[]; /** Optional compositor depth; lower values render behind higher values. */ zIndex?: number };
 export type CameraKeyframe = { id: string; frame: number; x: number; y: number; zoom: number; rotation: number; easing?: KeyframeEasing };
 export type CameraSettings = { x: number; y: number; zoom: number; rotation: number; keyframes?: CameraKeyframe[] };

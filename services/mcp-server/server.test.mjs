@@ -184,11 +184,13 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 104, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 105, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
   assert.ok(names.includes('studio_animate_pose_clip'), 'local MCP must expose named-pose clip authoring');
+  assert.ok(names.includes('studio_analyze_scene_quality'), 'local MCP must expose bounded scene quality review');
+  assert.equal(isProjectMutationTool('studio_analyze_scene_quality'), false, 'scene quality review must remain read-only');
   assert.equal(isProjectMutationTool('studio_animate_pose_clip'), true, 'pose clips must use the serialized project mutation queue');
   assert.equal(isProjectMutationTool('studio_set_rig_constraints'), true, 'rig constraint changes must use the serialized project mutation queue');
   assert.equal(isProjectMutationTool('studio_set_character_mouth_keyframes'), true, 'viseme keyframe changes must use the serialized project mutation queue');
@@ -1768,4 +1770,19 @@ test('MCP saves, applies and deletes reusable motion clips without damaging scen
   assert.deepEqual(stored.scenes[0].characters[0].keyframes.map(key => key.frame), [1, 5, 16, 17, 28]);
   assert.deepEqual(stored.scenes[0].characters[0].poseKeyframes.map(key => key.frame), [5, 16, 17, 28]);
   assert.equal(deleted.deletedClipId, 'walk-cycle');
+});
+
+
+test('QC repair proposals cannot be rebound to a different project revision', async () => {
+  const revision = 'a'.repeat(64);
+  const reportJson = JSON.stringify({ schemaVersion: 1, sceneRevision: revision, findings: [] });
+  const result = await callTool('studio_quality_repair_plan', { reportJson, sceneRevision: revision });
+  assert.equal(result.sceneRevision, revision);
+  assert.equal(result.automaticMutation, false);
+  await assert.rejects(() => callTool('studio_quality_repair_plan', {
+    reportJson, sceneRevision: 'b'.repeat(64),
+  }), /revision does not match/);
+  await assert.rejects(() => callTool('studio_quality_repair_plan', {
+    reportJson, sceneRevision: 'not-a-hash',
+  }), /required format/);
 });

@@ -245,6 +245,7 @@ const mouthKeyframeSchema = z.object({
   id: z.string().min(1).max(128),
   frame: z.number().int().positive(),
   viseme: z.enum(['rest','closed','open','wide','round','teeth','fv','tongue']),
+  audioClipId: z.string().min(1).max(128).optional(),
 }).strict();
 const rigConstraintSchema=z.object({
   id:z.string().min(1).max(128),type:z.enum(['aim','look-at','pin','parent']),

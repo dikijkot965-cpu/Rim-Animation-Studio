@@ -23,9 +23,18 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 | Animation and camera | Full character/layer timelines, named-pose clip transitions, keyframes, batch range edits, procedural cycles, path animation, camera shots, camera moves and camera follow |
 | Rig constraints | Atomic aim/look-at, two-bone pin and parent-orientation constraint stacks with frame ranges, weights and joint-limit validation |
 | Frames and raster | Single/range PNG readback, RGBA raster cels, pixel editing, compositing and semantic frame diffs |
+| Quality review | Bounded sampled-frame continuity analysis, technical quality findings, revision-bound reports and approval-only repair proposals |
 | Audio and mixer | Voiceover status, WAV attachment, timeline readback, mixer-track/clip CRUD, batch clip edits, gain/pan automation and fades |
 | Lip-sync | Read/set viseme keyframes and transcript-guided energy-assisted estimation |
 | Rendering | Export preflight, idempotent enqueue, status polling, cancellation and account-scoped MP4 download |
+
+## Scene quality review
+
+`studio_analyze_scene_quality` is exposed by both the local Node MCP and the OAuth-scoped remote MCP. It renders 2–16 evenly spaced samples (8 by default) from a scene and runs the technical continuity analyzer. The report is bound to the exact project-file SHA-256 so a repair proposal can be associated with the reviewed revision. The operation is read-only. Each sample is limited to 2,097,152 pixels and the aggregate decoded RGBA budget is 128 MiB.
+
+The analyzer reports technical proxies such as large frame-to-frame changes, exposure clipping, low visual variance and caller-supplied character signature/motion findings. It does not judge artistic quality, infer character identity, or guarantee detection of defects between sampled frames. Use `studio_quality_repair_plan` to turn a report into approval-only proposals; no automatic scene mutation occurs.
+
+The report also includes a static animation-graph summary: authored transform/pose/camera tracks, keyframe counts, linear-easing segments, long interpolation spans, active rig constraints and viseme-key counts. Pose values outside the Character DNA joint limits are reported as high-severity findings. Long spans and linear easing are review observations, not automatic defects. This pass does not claim to detect foot sliding, mesh intersections or out-of-frame conditions.
 
 ## Authorization scopes
 
@@ -82,3 +91,4 @@ The latest observed worker run skipped checkout, FFmpeg installation and job pro
 - [Animation engine](ANIMATION.md)
 - [Pixel-Diff](PIXEL-DIFF.md)
 - [Production deployment](SUPABASE_STUDIO_DEPLOYMENT_RU.md)
+

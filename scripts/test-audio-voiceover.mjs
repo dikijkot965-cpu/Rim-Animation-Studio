@@ -37,6 +37,21 @@ function projectWithAssets(assets) {
     }], assets,
   };
 }
+test("generated mouth keyframes may retain a backward-compatible audio clip link", () => {
+  const character = {
+    id: "character-linked-mouth", name: "Voice actor", description: "", palette: [], locked: false, referenceAssetIds: [],
+    proportions: { headScale: 1, torsoScale: 1, limbScale: 1 },
+    appearance: { hair: "", eyes: "", clothing: "", accessories: [] },
+  };
+  const project = projectWithAssets([]);
+  project.characters = [character];
+  project.scenes[0].characters = [{
+    id: "instance-linked-mouth", characterId: character.id, name: character.name, keyframes: [],
+    mouthKeyframes: [{ id: "mouth-1", frame: 12, viseme: "open", audioClipId: "clip-1" }],
+  }];
+  assert.equal(projectSchema.safeParse(project).success, true);
+});
+
 test("Character DNA persists an optional, bounded Piper voice profile", () => {
   const character = {
     id: "character-voice", name: "Voice actor", description: "", palette: [], locked: false, referenceAssetIds: [],

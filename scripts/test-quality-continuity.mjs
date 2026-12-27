@@ -58,6 +58,20 @@ test('flags abrupt landmark motion and creates revision-bound, approval-only pro
   assert.ok(plan.proposals.every(item => item.preserve.includes('unrelated_layers') || item.preserve.includes('background') || item.preserve.includes('all_other_characters')));
 });
 
+test('creates a narrowly scoped approval-only proposal for a joint-limit violation', () => {
+  const report = { schemaVersion: 1, findings: [{
+    type: 'pose_joint_limit_violation', severity: 'high', characterId: 'hero-instance',
+    boneId: 'foot', frame: 48, value: 52, minimum: -35, maximum: 35,
+  }] };
+  const plan = planMinimalRepairs(report, 'sha256:scene-v5');
+  assert.equal(plan.automaticMutation, false);
+  assert.equal(plan.proposals.length, 1);
+  assert.equal(plan.proposals[0].action, 'clamp_pose_rotation_to_declared_joint_limits');
+  assert.equal(plan.proposals[0].scope, 'single_bone_single_keyframe');
+  assert.equal(plan.proposals[0].requiresApproval, true);
+  assert.ok(plan.proposals[0].preserve.includes('other_bones'));
+});
+
 test('rejects malformed and over-budget frame inputs', () => {
   assert.throws(() => analyzeFrameSequence([frame(1)]), /2\.\.300/);
   assert.throws(() => analyzeFrameSequence([frame(1), { width: 8, height: 8, data: new Uint8Array(3) }]), /tightly packed/);
