@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 test('MCP and Render Worker production images package every direct headless renderer dependency', async () => {
   const root = fileURLToPath(new URL('../', import.meta.url));
   const rendererFiles = ['services/mcp-server/headlessRenderer.mjs', 'services/mcp-server/headlessCharacterRenderer.mjs'];
-  for (const dockerfilePath of ['services/mcp-server/Dockerfile', 'services/render-worker/Dockerfile']) {
+  for (const dockerfilePath of ['services/mcp-server/Dockerfile', 'services/render-worker/Dockerfile', 'services/render-worker/Dockerfile.distributed']) {
     const dockerfile = await readFile(new URL('../' + dockerfilePath, import.meta.url), 'utf8');
     const copied = new Set([...dockerfile.matchAll(/^COPY --chown=node:node ([^ ]+) /gm)].map(match => match[1]));
     for (const rendererPath of rendererFiles) {
