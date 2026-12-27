@@ -239,8 +239,9 @@ function evaluateCharacterPoseAtFrame(character, instance, requestedFrame, durat
     const ordered=[...(keys??[])].sort((a,b)=>a.frame-b.frame);
     if(!ordered.length)return null;
     const first=ordered[0],last=ordered.at(-1);
-    if(requestedFrame<=first.frame)return{...base,...first};
-    if(requestedFrame>=last.frame)return{...base,...last};
+    const read=key=>Object.fromEntries(['x','y','rotation','scaleX','scaleY'].map(field=>[field,key[field]??base[field]]));
+    if(requestedFrame<=first.frame)return read(first);
+    if(requestedFrame>=last.frame)return read(last);
     const rightIndex=ordered.findIndex(key=>key.frame>=requestedFrame),left=ordered[rightIndex-1],right=ordered[rightIndex],t=ease((requestedFrame-left.frame)/(right.frame-left.frame),left.easing);
     return Object.fromEntries(['x','y','rotation','scaleX','scaleY'].map(field=>{const a=left[field]??base[field],b=right[field]??base[field],delta=field==='rotation'?((b-a+540)%360)-180:b-a;return[field,a+delta*t];}));
   };
