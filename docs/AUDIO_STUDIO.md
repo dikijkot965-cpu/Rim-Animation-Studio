@@ -5,7 +5,7 @@ RIM Studio Audio Studio is a local, non-destructive audio workflow integrated wi
 ## Implemented workflow
 
 - **Offline Russian voiceover:** Piper VITS with ONNX Runtime Web and WebAssembly phonemization. The Ruslan medium model is cached in IndexedDB after its first download; synthesis then runs locally.
-- **Estimated viseme generation:** Piper phoneme IDs are mapped to eight mouth-shape classes and distributed across measured audio-segment durations. The voiceover panel inserts these keyframes on the selected scene character alongside the WAV clip; this is explicitly estimated timing, not forced alignment.
+- **Estimated viseme generation:** Piper phoneme IDs are mapped to eight mouth-shape classes and distributed across measured audio-segment durations. The voiceover panel inserts these keyframes on the selected scene character alongside the WAV clip; this is explicitly estimated timing, not forced alignment. Generated tracks are capped at 1,000 keys by sampling across the complete speech interval (preserving late phonemes and terminal rest), and duplicate key IDs are rejected during merge.
 - **Character voice profiles:** Character DNA can persist a preferred Russian Piper voice. The voiceover panel selects that profile by default for the selected character while still allowing a per-line override.
 - **Manual viseme correction:** the rig inspector can add, move and delete mouth-shape keys at the current frame, with nearby keys available for quick navigation.
 - **Audio import:** supported browser-decodable audio files are decoded and normalized to project WAV assets.
