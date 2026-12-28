@@ -139,3 +139,32 @@ test('MCP production image packages the character preset module imported by the 
   const server = await readFile(new URL('../services/mcp-server/server.mjs', import.meta.url), 'utf8');
   assert.ok(server.includes("from '../../src/animation/characterPresets.mjs'"));
 });
+
+
+test('MCP production image packages the complete transitive server dependency graph', async () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const dockerfile = await readFile(new URL('../services/mcp-server/Dockerfile', import.meta.url), 'utf8');
+  const copied = new Set([...dockerfile.matchAll(/^COPY --chown=node:node ([^ ]+) /gm)].map(match => match[1]));
+  const pending = ['services/mcp-server/server.mjs'];
+  const visited = new Set();
+  while (pending.length) {
+    const sourcePath = pending.pop();
+    if (visited.has(sourcePath)) continue;
+    visited.add(sourcePath);
+    assert.ok(copied.has(sourcePath), 'MCP Docker image omits server dependency ' + sourcePath);
+    const source = await readFile(new URL('../' + sourcePath, import.meta.url), 'utf8');
+    for (const match of source.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
+      if (!match[1].startsWith('.')) continue;
+      const dependency = relative(root, resolve(dirname(resolve(root, sourcePath)), match[1])).replaceAll('\\\\', '/');
+      pending.push(dependency);
+    }
+  }
+  assert.ok(visited.has('src/animation/characterPresets.mjs'));
+});
+
+test('remote deployment provisions server-side Piper only from explicit repository secrets', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /STUDIO_RENDER_WORKER_URL:\s*\$\{\{ secrets\.STUDIO_RENDER_WORKER_URL \}\}/);
+  assert.match(workflow, /STUDIO_RENDER_WORKER_TOKEN:\s*\$\{\{ secrets\.STUDIO_RENDER_WORKER_TOKEN \}\}/);
+  assert.match(workflow, /supabase@2 secrets set .*STUDIO_RENDER_WORKER_URL=.*STUDIO_RENDER_WORKER_TOKEN=/);
+});
