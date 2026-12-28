@@ -87,6 +87,7 @@ const READ_TOOLS = new Set([
   'studio_evaluate_character_pose',
   'studio_read_character_mesh',
   'studio_get_render_job',
+  'studio_list_queued_jobs',
   'studio_project_summary',
   'studio_ai_director_plan',
   'studio_quality_repair_plan',
