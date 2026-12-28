@@ -49,3 +49,10 @@ CI validates this path with a real FFmpeg/ffprobe integration test inside `rim-r
 ## PNG asset decoder integrity
 
 The shared PNG decoder validates every chunk CRC before using its payload, enforces chunk ordering and rejects unknown critical chunks, trailing bytes, malformed palette/transparency tables and non-consecutive IDAT sequences. It applies the PNG RGB `tRNS` transparent-color key when converting 8-bit truecolor images to RGBA. Decode limits remain bounded to 2 MiB compressed input and 2,097,152 output pixels. The browser and Node rendering paths consume the same validated decoded RGBA asset data.
+
+
+## Cloud render-job artifact response contract
+
+A successful `studio_get_render_job` response includes an account-scoped HTTPS MP4 URL in both the backwards-compatible `download.url` field and the explicit top-level `downloadUrl` field. The response also exposes top-level `sha256`, `checksumAlgorithm: "sha256"` and `audioIncluded` values, plus an `artifact` object containing format, checksum, byte length, dimensions, FPS, frame count and audio codec metadata.
+
+The MCP handler validates the persisted artifact metadata before issuing a downloadable success response. Missing or malformed checksums, missing audio-inclusion metadata, invalid media dimensions/frame metadata or non-HTTPS URLs fail closed. Signed URLs expire after 3,600 seconds; clients should read the job again to obtain a fresh URL rather than persist a signed URL as a permanent artifact identity. The SHA-256 checksum is the durable content identity.
