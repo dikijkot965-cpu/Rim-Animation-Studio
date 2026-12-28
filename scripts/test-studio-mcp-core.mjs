@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { MCP_TOOLS, handleMcpMessage, validateArgs, normalizeRenderJobArtifactResponse } from '../supabase/functions/studio-mcp/core.mjs';
 import { getMcpRegistryVersion } from '../src/core/mcpRegistryVersion.mjs';
-import { requiredScopeForTool } from '../supabase/functions/studio-mcp/oauth.mjs';\nimport { dispatchAudioTool } from '../supabase/functions/studio-mcp/audioTools.mjs';
+import { requiredScopeForTool } from '../supabase/functions/studio-mcp/oauth.mjs';
+import { dispatchAudioTool } from '../supabase/functions/studio-mcp/audioTools.mjs';
 
 class Query {
   constructor(client, table) { this.client = client; this.table = table; this.filters = []; this.sort = null; this.max = null; this.insertValue = null; }
@@ -140,7 +141,8 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_manage_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_create_scene_template'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_set_scene_duration'));
-  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_audio_synthesize_voiceover'));\n  assert.equal(requiredScopeForTool('studio_audio_synthesize_voiceover'), 'studio:write');\n  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_apply_character_preset'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_audio_synthesize_voiceover'));
+  assert.equal(requiredScopeForTool('studio_audio_synthesize_voiceover'), 'studio:write');\n  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_apply_character_preset'));
   assert.equal(requiredScopeForTool('studio_apply_character_preset'), 'studio:write');
   assert.equal(requiredScopeForTool('studio_set_scene_duration'), 'studio:write');
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_layout_characters'));
