@@ -168,3 +168,12 @@ test('remote deployment provisions server-side Piper only from explicit reposito
   assert.match(workflow, /STUDIO_RENDER_WORKER_TOKEN:\s*\$\{\{ secrets\.STUDIO_RENDER_WORKER_TOKEN \}\}/);
   assert.match(workflow, /supabase@2 secrets set .*STUDIO_RENDER_WORKER_URL=.*STUDIO_RENDER_WORKER_TOKEN=/);
 });
+
+
+test('remote deployment synchronizes explicit scene review marker analysis', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
+  assert.ok(workflow.includes('cp src/quality/sceneReviewPack.mjs supabase/functions/studio-mcp/sceneReviewPack.mjs'));
+  const source = await readFile(new URL('../src/quality/sceneReviewPack.mjs', import.meta.url), 'utf8');
+  const remote = await readFile(new URL('../supabase/functions/studio-mcp/sceneReviewPack.mjs', import.meta.url), 'utf8');
+  assert.equal(remote, source, 'remote review pack must stay byte-identical to local analysis');
+});
