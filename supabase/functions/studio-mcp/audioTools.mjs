@@ -7,13 +7,13 @@ const MAX_PIPER_WAV_BYTES = 2 * 1024 * 1024;
 const DEFAULT_PIPER_VOICE = 'ru_RU-ruslan-medium';
 const PIPER_VOICES = ['ru_RU-ruslan-medium','ru_RU-irina-medium','ru_RU-dmitri-medium','ru_RU-denis-medium'];
 function readEnv(name) {
-  try { return globalThis.Deno?.env?.get(name) ?? ''; }
-  catch { return ''; }
+  try { return globalThis.Deno?.env?.get(name); }
+  catch { return undefined; }
 }
 function getRenderWorkerConfig(options = {}) {
   return {
-    url: options.renderWorkerUrl ?? readEnv('STUDIO_RENDER_WORKER_URL') ?? readEnv('RIM_RENDER_WORKER_URL'),
-    token: options.renderWorkerToken ?? readEnv('STUDIO_RENDER_WORKER_TOKEN') ?? readEnv('RIM_RENDER_TOKEN'),
+    url: options.renderWorkerUrl ?? readEnv('STUDIO_RENDER_WORKER_URL') ?? readEnv('RIM_RENDER_WORKER_URL') ?? '',
+    token: options.renderWorkerToken ?? readEnv('STUDIO_RENDER_WORKER_TOKEN') ?? readEnv('RIM_RENDER_TOKEN') ?? '',
   };
 }
 async function readBoundedWav(response) {
