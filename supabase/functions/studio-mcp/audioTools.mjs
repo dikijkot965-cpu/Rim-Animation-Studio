@@ -242,7 +242,8 @@ function requireScene(project, sceneId) {
   return scene;
 }
 
-export async function dispatchAudioTool(client, userId, name, args, options = {}) {\n  const { currentProject, mutateProject } = options;
+export async function dispatchAudioTool(client, userId, name, args, options = {}) {
+  const { currentProject, mutateProject } = options;
   if (name === 'studio_audio_synthesize_voiceover') {
     const { url, token } = getRenderWorkerConfig(options);
     if (!url || !token) throw new Error('Remote server-side Piper is not configured; set STUDIO_RENDER_WORKER_URL and STUDIO_RENDER_WORKER_TOKEN in Supabase Function Secrets');
