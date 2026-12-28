@@ -11,7 +11,9 @@ function bone(id, name, parentId, length, restAngle, minRotation, maxRotation, a
  * Builds the same self-contained 16-bone starter character used by the local editor.
  * No external image/audio assets are required; the project is immediately renderable.
  */
-export function createStarterCharacterProject(name = 'Стартовый персонаж — учебная сцена') {
+export function createStarterCharacterProject(name = 'Стартовый персонаж — учебная сцена', durationFrames = 288) {
+  if (!Number.isInteger(durationFrames) || durationFrames < 48 || durationFrames > 10800) throw new RangeError('Starter duration must be an integer from 48 to 10800 frames');
+  const middleFrame = Math.max(2, Math.round(durationFrames / 2));
   const now = new Date().toISOString();
   const projectId = uid();
   const sceneId = uid();
@@ -65,13 +67,13 @@ export function createStarterCharacterProject(name = 'Стартовый пер�
     name: character.name,
     keyframes: [
       { id: uid(), frame: 1, x: 320, y: 178, rotation: 0, scaleX: 1, scaleY: 1 },
-      { id: uid(), frame: 24, x: 330, y: 178, rotation: 0, scaleX: 1, scaleY: 1, easing: 'ease-in-out' },
-      { id: uid(), frame: 48, x: 320, y: 178, rotation: 0, scaleX: 1, scaleY: 1 },
+      { id: uid(), frame: middleFrame, x: 330, y: 178, rotation: 0, scaleX: 1, scaleY: 1, easing: 'ease-in-out' },
+      { id: uid(), frame: durationFrames, x: 320, y: 178, rotation: 0, scaleX: 1, scaleY: 1 },
     ],
     poseKeyframes: [
       key(1),
-      key(24, { 'upper-arm-right': -18, 'forearm-right': 28 }, 'ease-in-out'),
-      key(48),
+      key(middleFrame, { 'upper-arm-right': -18, 'forearm-right': 28 }, 'ease-in-out'),
+      key(durationFrames),
     ],
     secondaryMotion: [{ type: 'breathing', amplitude: 1.2, frequency: 0.25, boneIds: ['torso', 'neck'] }],
   };
@@ -89,7 +91,7 @@ export function createStarterCharacterProject(name = 'Стартовый пер�
     scenes: [{
       id: sceneId,
       name: 'Первая сцена',
-      durationFrames: 48,
+      durationFrames,
       background: '#e9e5dc',
       camera: { x: 320, y: 180, zoom: 1, rotation: 0 },
       layers: [

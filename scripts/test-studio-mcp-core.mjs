@@ -127,7 +127,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 109);
+  assert.equal(MCP_TOOLS.length, 110);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
@@ -139,6 +139,8 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_manage_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_create_scene_template'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_set_scene_duration'));
+  assert.equal(requiredScopeForTool('studio_set_scene_duration'), 'studio:write');
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_layout_characters'));
   assert.equal(requiredScopeForTool('studio_create_scene_template'), 'studio:write');
   assert.equal(requiredScopeForTool('studio_layout_characters'), 'studio:write');
@@ -939,6 +941,7 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   const created = await call('studio_create_starter_project', {
     name: 'starter-character.rimanim',
     projectTitle: 'Starter Character — Cloud',
+    durationSeconds: 12,
   });
   assert.equal(created.starterTemplate, 'humanoid-16-bone-v1');
   assert.equal(created.boneCount, 16);
@@ -951,7 +954,11 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   assert.equal(read.project.name, 'Starter Character — Cloud');
   assert.equal(read.project.settings.width, 640);
   assert.equal(read.project.settings.height, 360);
-  assert.equal(read.project.scenes[0].durationFrames, 48);
+  assert.equal(read.project.scenes[0].durationFrames, 288);
+  const extended = await call('studio_set_scene_duration', { name: 'starter-character.rimanim', sceneId: created.sceneId, expectedSha256: read.sha256, durationFrames: 360 });
+  assert.equal(extended.durationFrames, 360);
+  assert.equal(extended.durationSeconds, 15);
+  await fail('studio_set_scene_duration', { name: 'starter-character.rimanim', sceneId: created.sceneId, expectedSha256: extended.sha256, durationFrames: 100 }, /Project schema validation failed|scene duration|duration/i);
   assert.equal(read.project.characters[0].skeleton.bones.length, 16);
   assert.equal(read.project.scenes[0].characters.length, 1);
   assert.equal(read.project.scenes[0].characters[0].secondaryMotion[0].type, 'breathing');
@@ -977,7 +984,7 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   }, /must be supplied together/);
   await fail('studio_read_character_rig', {
     name: 'starter-character.rimanim', characterId: created.characterId,
-    sceneId: created.sceneId, instanceId: created.instanceId, frame: 999,
+    sceneId: created.sceneId, instanceId: created.instanceId, frame: 9999,
   }, /inside the scene duration/);
 
   const timeline = await call('studio_read_character_timeline', {
@@ -988,7 +995,7 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   assert.equal(timeline.secondaryMotion.length, 1);
 
   const preview = await handleMcpMessage(client, userId, request('studio_get_frames', {
-    name: 'starter-character.rimanim', sceneId: created.sceneId, fromFrame: 1, toFrame: 48, step: 47,
+    name: 'starter-character.rimanim', sceneId: created.sceneId, fromFrame: 1, toFrame: 360, step: 359,
   }));
   assert.equal(preview.result?.isError, false, preview.result?.content?.at(-1)?.text);
   assert.equal(preview.result.content[0].type, 'image', 'starter project must render to native PNG images');
@@ -999,6 +1006,9 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   const projects = await call('studio_list_projects', {});
   assert.equal(projects.length, 1);
   assert.equal(projects[0].name, 'starter-character.rimanim');
+
+  const eightSecondStarter = await call('studio_create_starter_project', { name: 'starter-8s.rimanim', durationSeconds: 8 });
+  assert.equal(eightSecondStarter.sceneDurationFrames, 192);
 
   const duplicate = await handleMcpMessage(client, userId, request('studio_create_starter_project', {
     name: 'starter-character.rimanim',

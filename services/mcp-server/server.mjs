@@ -168,6 +168,7 @@ function capabilityFlags(registry) {
     cameraShake: has('studio_camera_shake'),
     pathAnimation: has('studio_animate_path'),
     sceneTemplates: has('studio_create_scene_template'),
+    sceneDuration: has('studio_set_scene_duration'),
     characterLayout: has('studio_layout_characters'),
     propInteraction: has('studio_prop_interaction'),
     proceduralCycles: has('studio_generate_character_cycle'),
@@ -704,6 +705,7 @@ const tools = [
   { name: 'studio_list_project_revisions', description: 'List immutable project snapshots created before previous writes and restores.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_restore_project_revision', description: 'Restore a prior project snapshot, requiring the current project SHA to prevent overwriting concurrent edits.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, revisionId: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'revisionId', 'expectedSha256'], additionalProperties: false } },
   { name: 'studio_create_scene_template', description: 'Append a validated blank, dialog two-shot, walk-through or room scene scaffold. Optional Character DNA IDs are instantiated with usable starting transforms and camera framing.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, sceneId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,80}$' }, template: { type: 'string', enum: ['blank','dialog-two-shot','walk-through','room-preset'] }, sceneName: { type: 'string', minLength: 1, maxLength: 120 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, characterIds: { type: 'array', maxItems: 8, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 128 } } }, required: ['name','expectedSha256','sceneId','template'], additionalProperties: false } },
+  { name: 'studio_set_scene_duration', description: 'Change one scene duration using optimistic concurrency. Extending is non-destructive; shortening is rejected if any authored keyframe, exposure, cel or audio clip would fall outside the new duration.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 } }, required: ['name','sceneId','expectedSha256','durationFrames'], additionalProperties: false } },
   { name: 'studio_create_scene_from_plan', description: 'AI Director: append a validated vector scene with transform keyframes. Requires the latest project SHA-256 and snapshots the project before writing.', inputSchema: { type: 'object', properties: {
     name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
     plan: { type: 'object', properties: {
@@ -1655,6 +1657,15 @@ async function callToolUnlocked(name, args = {}) {
         template: result.template, layers: result.layerCount, objects: result.objectCount,
         characterInstances: result.createdCharacterInstances } };
     }
+    case 'studio_set_scene_duration': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      scene.durationFrames = args.durationFrames;
+      const validated = validateProject(project);
+      const saved = await commitProjectMutation(args.name, bytes, path, validated);
+      return { ...saved, sceneId: scene.id, durationFrames: scene.durationFrames, durationSeconds: scene.durationFrames / project.settings.fps };
+    }
     case 'studio_create_scene_from_plan': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
       const scene = validateDirectorScenePlan(args.plan, project);
@@ -1936,6 +1947,7 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_camera_shake',
   'studio_camera_follow',
   'studio_create_scene_from_plan',
+  'studio_set_scene_duration',
   'studio_save_motion_clip',
   'studio_apply_motion_clip',
   'studio_delete_motion_clip',
