@@ -170,6 +170,8 @@ test('remote deployment provisions server-side Piper only from explicit reposito
   assert.match(workflow, /RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY:\s*\$\{\{ secrets\.RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY \}\}/);
   assert.match(workflow, /RIM_STUDIO_WORKER_CONFIGURED=true/);
   assert.match(workflow, /RIM_STUDIO_WORKER_CONFIGURED=false/);
+  assert.match(workflow, /RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED:\s*\$\{\{ vars\.RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED \}\}/);
+  assert.match(workflow, /RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED.*RIM_STUDIO_WORKER_CONFIGURED=true/s);
   assert.match(workflow, /supabase@2 secrets set .*STUDIO_RENDER_WORKER_URL=.*STUDIO_RENDER_WORKER_TOKEN=/);
 });
 
