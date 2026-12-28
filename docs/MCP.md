@@ -119,7 +119,7 @@ The interaction helper creates keyframes rather than a persistent parent/hand co
 
 ## Scene duration authoring
 
-Both local Node MCP and remote Supabase Edge MCP expose `studio_set_scene_duration`. It uses the current project SHA-256, changes only the selected scene duration, and relies on the shared project schema to reject shortening that would orphan existing keyframes, drawing exposures, raster cels, camera keys or audio clips. Starter project creation accepts `durationSeconds` values of 8, 12, 15 or 20; the default is 12 seconds at 24 FPS. The new source registry count is 111 remote tools; the currently deployed Edge version remains at 109 until a new deployment is performed.
+Both local Node MCP and remote Supabase Edge MCP expose `studio_set_scene_duration`. It uses the current project SHA-256, changes only the selected scene duration, and relies on the shared project schema to reject shortening that would orphan existing keyframes, drawing exposures, raster cels, camera keys or audio clips. Starter project creation accepts `durationSeconds` values of 8, 12, 15 or 20; the default is 12 seconds at 24 FPS. The new source registry count is 114 remote tools; the currently deployed Edge version remains at 109 until a new deployment is performed.
 
 
 ## Character presets
