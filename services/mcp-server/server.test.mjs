@@ -275,6 +275,11 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.equal(capabilityCatalog.featureFlags.footPlant, true);
   assert.equal(capabilityCatalog.featureFlags.mouthKeyframeAuthoring, true);
   assert.equal(capabilityCatalog.featureFlags.faceKeyframeAuthoring, true);
+  const faceTrackTool=mcpTools.find(tool=>tool.name==='studio_set_character_face_keyframes');
+  assert.ok(faceTrackTool,'local MCP must expose facial performance track authoring');
+  assert.equal(faceTrackTool.inputSchema.properties.keyframes.maxItems,1000);
+  assert.deepEqual(faceTrackTool.inputSchema.properties.keyframes.items.required,['id','frame','eyeOpenLeft','eyeOpenRight','gazeX','gazeY','browLeft','browRight','jawOpen','smile']);
+  assert.equal(isProjectMutationTool('studio_set_character_face_keyframes'),true);
   assert.equal(capabilityCatalog.featureFlags.audioTimelineManagement, true);
   assert.equal(capabilityCatalog.featureFlags.lipSyncAuthoring, true);
   assert.equal(capabilityCatalog.featureFlags.transcriptGuidedLipSync, true);
