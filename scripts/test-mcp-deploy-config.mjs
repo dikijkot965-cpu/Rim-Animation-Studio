@@ -172,7 +172,10 @@ test('remote deployment provisions server-side Piper only from explicit reposito
 
 test('remote deployment synchronizes explicit scene review marker analysis', async () => {
   const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
+  assert.ok(workflow.includes('cp src/quality/continuityAnalyzer.mjs supabase/functions/studio-mcp/continuityAnalyzer.mjs'));
+  assert.ok(workflow.includes('cp src/quality/animationGraph.mjs supabase/functions/studio-mcp/animationGraph.mjs'));
   assert.ok(workflow.includes('cp src/quality/sceneReviewPack.mjs supabase/functions/studio-mcp/sceneReviewPack.mjs'));
+  assert.ok(workflow.includes('cp src/quality/rigStability.mjs supabase/functions/studio-mcp/_shared/src/quality/rigStability.mjs'));
   const source = await readFile(new URL('../src/quality/sceneReviewPack.mjs', import.meta.url), 'utf8');
   const remote = await readFile(new URL('../supabase/functions/studio-mcp/sceneReviewPack.mjs', import.meta.url), 'utf8');
   assert.equal(remote, source, 'remote review pack must stay byte-identical to local analysis');
