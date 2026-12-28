@@ -1449,7 +1449,8 @@ async function callToolUnlocked(name, args = {}) {
         }
         return { sceneId: args.sceneId, shotCount: applied.length, shots: applied };
       });
-\n    case 'studio_camera_follow': {
+
+    case 'studio_camera_follow': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
       const result = cameraFollowOnProject(project, args.sceneId, args.instanceId, args);
       const saved = await commitProjectMutation(args.name, bytes, path, result.project);
