@@ -6,6 +6,8 @@ import { mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'nod
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { parsePcm16WavBytes } from '../../src/audio/pcmWav.mjs';
+import { synthesizePiperVoice, validatePiperRequest, MAX_PIPER_WAV_BYTES } from './piperTts.mjs';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -298,6 +300,7 @@ export function createRenderWorkerServer(options = {}) {
   const token = options.token ?? process.env.RIM_RENDER_TOKEN;
   const rootDir = options.rootDir ?? process.env.RIM_RENDER_DIR ?? join(tmpdir(), 'rim-render-jobs');
   const ffmpegPath = options.ffmpegPath ?? process.env.FFMPEG_PATH ?? 'ffmpeg';
+  const synthesizeVoice = options.synthesizeVoice ?? synthesizePiperVoice;
   const limits = { ...DEFAULTS, ...options.limits };
   const originInput = options.allowedOrigins ?? process.env.RIM_RENDER_ALLOWED_ORIGINS ?? '';
   const allowedOrigins = new Set((Array.isArray(originInput) ? originInput : String(originInput).split(','))
@@ -367,6 +370,33 @@ export function createRenderWorkerServer(options = {}) {
       }
       if (!isAuthorized(req, token)) throw new HttpError(401, 'Unauthorized');
       const parts = url.pathname.split('/').filter(Boolean);
+
+      if (req.method === 'POST' && parts.length === 2 && parts[0] === 'v1' && parts[1] === 'tts') {
+        if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new HttpError(415, 'TTS requests must use application/json');
+        let request;
+        try { request = validatePiperRequest(await readJson(req, 16 * 1024)); }
+        catch (error) { throw new HttpError(400, error instanceof Error ? error.message : 'Invalid TTS request'); }
+        let result;
+        try { result = await synthesizeVoice(request); }
+        catch (error) { throw new HttpError(502, error instanceof Error ? error.message : 'Piper synthesis failed'); }
+        const wav = Buffer.isBuffer(result) ? result : result?.wav;
+        if (!(wav instanceof Uint8Array) || wav.byteLength < 44 || wav.byteLength > MAX_PIPER_WAV_BYTES) {
+          throw new HttpError(502, 'Piper returned an invalid or oversized WAV artifact');
+        }
+        let metadata;
+        try { metadata = parsePcm16WavBytes(wav); }
+        catch { throw new HttpError(502, 'Piper returned a malformed PCM16 WAV artifact'); }
+        res.writeHead(200, {
+          'content-type': 'audio/wav',
+          'content-length': wav.byteLength,
+          'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff',
+          'x-rim-tts-voice': request.voiceId,
+          'x-rim-tts-duration-seconds': String(metadata.durationSeconds),
+          'x-rim-tts-sample-rate': String(metadata.sampleRate),
+        });
+        return res.end(wav);
+      }
 
       if (req.method === 'GET' && parts.length === 2 && parts[0] === 'v1' && parts[1] === 'jobs') {
         const entries = await readdir(rootDir, { withFileTypes: true }).catch(() => []);
