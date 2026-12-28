@@ -1039,6 +1039,8 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
 
   const eightSecondStarter = await call('studio_create_starter_project', { name: 'starter-8s.rimanim', durationSeconds: 8 });
   assert.equal(eightSecondStarter.sceneDurationFrames, 192);
+  const twentySecondStarter = await call('studio_create_starter_project', { name: 'starter-20s.rimanim', durationSeconds: 20 });
+  assert.equal(twentySecondStarter.sceneDurationFrames, 480);
   const locked = await call('studio_set_character_lock', { name: 'starter-character.rimanim', characterId: created.characterId, expectedSha256: preset.sha256, expectedLocked: false, locked: true });
   await fail('studio_apply_character_preset', { name: 'starter-character.rimanim', characterId: created.characterId, expectedSha256: locked.sha256, presetId: 'male-casual' }, /locked/);
 
