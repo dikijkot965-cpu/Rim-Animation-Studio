@@ -19,7 +19,7 @@ const tool = (name, description, properties, required) => ({
 
 export const AUDIO_MCP_TOOLS = [
   tool('studio_audio_voiceover_status',
-    'Report the real voiceover runtime boundary: four Russian Piper profiles are synthesized locally in the browser; MCP can attach generated WAV and manage its complete timeline but cannot invoke browser inference.',
+    'Report the voiceover runtime boundary: four Russian Piper profiles run locally in the browser; a configured local MCP Render Worker can also synthesize server-side WAV and attach it to the project.',
     {}, []),
   tool('studio_audio_create_dialogue_block',
     'Atomically attach a PCM16 WAV dialogue asset and timeline clip, optionally authoring estimated transcript-guided viseme keys linked to that clip. WAV duration is inferred when durationFrames is omitted; this tool does not synthesize speech.',
@@ -190,17 +190,17 @@ function requireScene(project, sceneId) {
   return scene;
 }
 
-export async function dispatchAudioTool(client, userId, name, args, { currentProject, mutateProject }) {
+export async function dispatchAudioTool(client, userId, name, args, { currentProject, mutateProject, serverTtsAvailable = false }) {
   if (name === 'studio_audio_voiceover_status') {
     return {
-      synthesis: 'browser-local', engine: 'Piper VITS + ONNX Runtime Web',
+      synthesis: serverTtsAvailable ? 'browser-local + authenticated-render-worker' : 'browser-local', engine: serverTtsAvailable ? 'Piper VITS + ONNX Runtime Web + Piper CLI' : 'Piper VITS + ONNX Runtime Web',
       voice: 'ru_RU-ruslan-medium', language: 'ru-RU',
       voices: [{ id: 'ru_RU-ruslan-medium', label: 'Руслан' }, { id: 'ru_RU-irina-medium', label: 'Ирина' }, { id: 'ru_RU-dmitri-medium', label: 'Дмитрий' }, { id: 'ru_RU-denis-medium', label: 'Денис' }],
       firstUseRequiresNetwork: true, cachedUseOffline: true,
       maxTextCharacters: 1200, maxEmbeddedWavBytes: 2 * 1024 * 1024,
-      mcpCanSynthesize: false, mcpCanImportGeneratedWav: true, mcpCanGenerateDucking: true, duckingMode: 'dialogue-clip-timeline-automation', lipSyncAuthoring: true, lipSyncMode: 'transcript-guided-energy-assisted-estimate', automaticForcedAlignment: false, automaticPhonemeRecognition: false, transcriptGuidedAlignment: true,
+      mcpCanSynthesize: serverTtsAvailable, serverSideSynthesis: serverTtsAvailable ? { engine: 'Piper TTS', transport: 'authenticated-render-worker', maxTextCharacters: 1200, maxEmbeddedWavBytes: 2 * 1024 * 1024 } : null, mcpCanImportGeneratedWav: true, mcpCanGenerateDucking: true, duckingMode: 'dialogue-clip-timeline-automation', lipSyncAuthoring: true, lipSyncMode: 'transcript-guided-energy-assisted-estimate', automaticForcedAlignment: false, automaticPhonemeRecognition: false, transcriptGuidedAlignment: true,
       serverMp4AudioMix: { available: true, inputMimeType: 'audio/wav', maxDurationSeconds: 300, controls: ['clip-gain','track-gain','pan','mute','solo','gain-automation','pan-automation','fade-in','fade-out'], advancedTrackEffects: 'browser-only' },
-      note: 'TTS inference remains local to the Studio browser; MCP can attach generated WAV, generate dialogue-driven music ducking, manage the audio mixer and author frame-aligned viseme tracks. Transcript-guided energy-assisted viseme estimation is available through studio_audio_align_lipsync_from_transcript; automatic speech recognition and phoneme-level forced alignment are not included.',
+      note: serverTtsAvailable ? 'The browser keeps its offline Piper runtime; the local MCP server can also ask its authenticated Render Worker to synthesize WAV and atomically attach a dialogue clip. Automatic speech recognition and phoneme-level forced alignment are not included.' : 'TTS inference runs in the Studio browser. Configure the local MCP server with its authenticated Render Worker to enable server-side Piper synthesis. Automatic speech recognition and phoneme-level forced alignment are not included.',
     };
   }
   if (name === 'studio_audio_create_dialogue_block') {
