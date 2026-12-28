@@ -1847,17 +1847,17 @@ async function callToolUnlocked(name, args = {}) {
       return buildDirectorPlan(project, args.sceneId);
     }
     case 'studio_review_pack': {
-      const current = await currentProject(args.name);
-      if (!current) throw new Error('Project not found');
-      const scene = current.project.scenes.find(item => item.id === args.sceneId);
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const bytes = await readFile(path);
+      const project = validateProject(JSON.parse(bytes.toString('utf8')));
+      const scene = project.scenes.find(item => item.id === args.sceneId);
       if (!scene) throw new Error('Scene not found');
       return buildSceneReviewPack({
-        project: current.project, scene, sceneId: scene.id, sceneRevision: current.revision.sha256,
+        project, scene, sceneId: scene.id, sceneRevision: digest(bytes),
         markers: args.markers, sampleCount: args.markers.length,
-        renderFrame: frame => {
-          const rendered = renderSceneFramePng(current.project, scene, frame);
-          return { width: rendered.width, height: rendered.height, rgba: rendered.rgba, objectCount: rendered.objectCount, rasterOperations: rendered.rasterOperations };
-        },
+        renderFrame: frame => renderSceneFramePng(project, scene, frame),
       });
     }
     case 'studio_analyze_scene_quality': {
@@ -3396,6 +3396,20 @@ async function callToolUnlocked(name, args = {}) {
       if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
       const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
       return buildDirectorPlan(project, args.sceneId);
+    }
+    case 'studio_review_pack': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const bytes = await readFile(path);
+      const project = validateProject(JSON.parse(bytes.toString('utf8')));
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return buildSceneReviewPack({
+        project, scene, sceneId: scene.id, sceneRevision: digest(bytes),
+        markers: args.markers, sampleCount: args.markers.length,
+        renderFrame: frame => renderSceneFramePng(project, scene, frame),
+      });
     }
     case 'studio_analyze_scene_quality': {
       const path = safeProjectPath(args.name);
