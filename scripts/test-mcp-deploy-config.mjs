@@ -166,6 +166,10 @@ test('remote deployment provisions server-side Piper only from explicit reposito
   const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
   assert.match(workflow, /STUDIO_RENDER_WORKER_URL:\s*\$\{\{ secrets\.STUDIO_RENDER_WORKER_URL \}\}/);
   assert.match(workflow, /STUDIO_RENDER_WORKER_TOKEN:\s*\$\{\{ secrets\.STUDIO_RENDER_WORKER_TOKEN \}\}/);
+  assert.match(workflow, /RIM_STUDIO_SUPABASE_URL:\s*\$\{\{ secrets\.RIM_STUDIO_SUPABASE_URL \}\}/);
+  assert.match(workflow, /RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY:\s*\$\{\{ secrets\.RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY \}\}/);
+  assert.match(workflow, /RIM_STUDIO_WORKER_CONFIGURED=true/);
+  assert.match(workflow, /RIM_STUDIO_WORKER_CONFIGURED=false/);
   assert.match(workflow, /supabase@2 secrets set .*STUDIO_RENDER_WORKER_URL=.*STUDIO_RENDER_WORKER_TOKEN=/);
 });
 
