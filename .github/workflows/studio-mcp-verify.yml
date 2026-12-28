@@ -72,6 +72,7 @@ jobs:
       STUDIO_RENDER_WORKER_TOKEN: ${{ secrets.STUDIO_RENDER_WORKER_TOKEN }}
       RIM_STUDIO_SUPABASE_URL: ${{ secrets.RIM_STUDIO_SUPABASE_URL }}
       RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY }}
+      RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED: ${{ vars.RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -113,7 +114,7 @@ jobs:
         if: env.SUPABASE_ACCESS_TOKEN != ''
         shell: bash
         run: |
-          if [[ -n "$RIM_STUDIO_SUPABASE_URL" && -n "$RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY" ]]; then
+          if [[ "$RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED" == "true" || ( -n "$RIM_STUDIO_SUPABASE_URL" && -n "$RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY" ) ]]; then
             npx --yes supabase@2 secrets set --project-ref rmfjdzlybnuxywnqhcaj RIM_STUDIO_WORKER_CONFIGURED=true
           else
             npx --yes supabase@2 secrets set --project-ref rmfjdzlybnuxywnqhcaj RIM_STUDIO_WORKER_CONFIGURED=false
