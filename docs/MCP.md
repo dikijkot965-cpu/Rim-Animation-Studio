@@ -130,3 +130,8 @@ Both MCP servers expose `studio_apply_character_preset` for `female-casual`, `ma
 ### Remote server-side Piper synthesis
 
 The remote MCP exposes `studio_audio_synthesize_voiceover`. It sends only text and a voice profile to the authenticated Render Worker, validates the returned PCM16 WAV (2 MiB maximum), and atomically adds the audio asset and timeline clip using the project's expected SHA-256. No base64 audio is sent in the MCP tool arguments. Configure the Supabase Edge Function secrets `STUDIO_RENDER_WORKER_URL` (HTTPS base URL) and `STUDIO_RENDER_WORKER_TOKEN` (the same secret as the Render Worker's `RIM_RENDER_TOKEN`). Without both secrets, voiceover status correctly reports server-side synthesis as unavailable; browser-local Piper and WAV attachment remain available.
+
+
+### Distributed worker queue diagnostics
+
+`studio_get_render_job` now returns `workerConfigured`, `workerId`, `leaseExpiresAt` and `queuedBecause`. The latter distinguishes missing worker credentials (`secrets_missing`), an active lease (`lease_held`) and a job not yet claimed by a worker (`no_worker`). The deploy workflow publishes only a boolean readiness flag to the Edge function; it never copies the service-role key into the MCP runtime.
