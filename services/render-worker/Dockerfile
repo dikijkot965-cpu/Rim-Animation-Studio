@@ -2,16 +2,21 @@ FROM node:22-bookworm-slim
 
 ENV NODE_ENV=production \
     PORT=8788 \
-    RIM_RENDER_DIR=/var/lib/rim-render/jobs
+    RIM_RENDER_DIR=/var/lib/rim-render/jobs \
+    RIM_TTS_DIR=/var/lib/rim-render/tts \
+    PIPER_BIN=/opt/piper-venv/bin/piper
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
+    && apt-get install -y --no-install-recommends ffmpeg ca-certificates python3 python3-venv espeak-ng libespeak-ng1 \
+    && python3 -m venv /opt/piper-venv \
+    && /opt/piper-venv/bin/pip install --no-cache-dir piper-tts==1.2.0 \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /app/services/render-worker /app/services/mcp-server /app/src/core /app/src/animation /app/src/audio /var/lib/rim-render/jobs \
+    && mkdir -p /app/services/render-worker /app/services/mcp-server /app/src/core /app/src/animation /app/src/audio /var/lib/rim-render/jobs /var/lib/rim-render/tts \
     && chown -R node:node /app /var/lib/rim-render
 
 WORKDIR /app
 COPY --chown=node:node services/render-worker/server.mjs ./services/render-worker/server.mjs
+COPY --chown=node:node services/render-worker/piperTts.mjs ./services/render-worker/piperTts.mjs
 COPY --chown=node:node services/render-worker/distributedQueue.mjs ./services/render-worker/distributedQueue.mjs
 COPY --chown=node:node services/render-worker/distributedRenderer.mjs ./services/render-worker/distributedRenderer.mjs
 COPY --chown=node:node services/render-worker/supabaseObjectStorage.mjs ./services/render-worker/supabaseObjectStorage.mjs
@@ -23,6 +28,7 @@ COPY --chown=node:node src/animation/faceAnimation.mjs ./src/animation/faceAnima
 COPY --chown=node:node src/animation/rigReadback.mjs ./src/animation/rigReadback.mjs
 COPY --chown=node:node src/core/rasterCel.mjs ./src/core/rasterCel.mjs
 COPY --chown=node:node src/core/pngDecoder.mjs ./src/core/pngDecoder.mjs
+COPY --chown=node:node src/audio/pcmWav.mjs ./src/audio/pcmWav.mjs
 COPY --chown=node:node src/audio/audioExportNode.mjs ./src/audio/audioExportNode.mjs
 COPY --chown=node:node src/audio/audioDspNode.mjs ./src/audio/audioDspNode.mjs
 COPY --chown=node:node src/audio/audioEffects.mjs ./src/audio/audioEffects.mjs
