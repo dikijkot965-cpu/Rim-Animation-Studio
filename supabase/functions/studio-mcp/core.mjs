@@ -245,6 +245,43 @@ export function validateProjectName(name) {
   return name;
 }
 
+export function normalizeRenderJobArtifactResponse(data, signedUrl, expiresInSeconds = 3600) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new TypeError('Render job response must be an object');
+  if (typeof signedUrl !== 'string' || !signedUrl) throw new TypeError('A signed MP4 download URL is required');
+  let parsedUrl;
+  try { parsedUrl = new URL(signedUrl); } catch { throw new TypeError('Render artifact URL is invalid'); }
+  if (parsedUrl.protocol !== 'https:') throw new TypeError('Render artifact URL must use HTTPS');
+  if (!Number.isInteger(expiresInSeconds) || expiresInSeconds < 60 || expiresInSeconds > 86400) throw new RangeError('Render artifact URL expiry is outside supported bounds');
+  const result = data.result;
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Completed render job has no artifact metadata');
+  if (typeof result.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(result.sha256)) throw new Error('Completed render job has no valid SHA-256 artifact checksum');
+  if (typeof result.audioIncluded !== 'boolean') throw new Error('Completed render job has no verified audioIncluded metadata');
+  if (!Number.isSafeInteger(result.bytes) || result.bytes < 1) throw new Error('Completed render job has no valid artifact byte length');
+  for (const [field, min, max] of [['width', 16, 3840], ['height', 16, 2160], ['fps', 1, 60], ['frameCount', 1, 10800]]) {
+    if (!Number.isInteger(result[field]) || result[field] < min || result[field] > max) throw new Error('Completed render job has invalid artifact ' + field);
+  }
+  return {
+    ...data,
+    download: { url: signedUrl, expiresInSeconds },
+    downloadUrl: signedUrl,
+    sha256: result.sha256.toLowerCase(),
+    checksumAlgorithm: 'sha256',
+    audioIncluded: result.audioIncluded,
+    artifact: {
+      format: 'video/mp4',
+      sha256: result.sha256.toLowerCase(),
+      checksumAlgorithm: 'sha256',
+      bytes: result.bytes,
+      width: result.width,
+      height: result.height,
+      fps: result.fps,
+      frameCount: result.frameCount,
+      audioIncluded: result.audioIncluded,
+      audioCodec: result.audioCodec ?? (result.audioIncluded ? 'aac' : null),
+    },
+  };
+}
+
 export function sha256Hex(bytes) {
   return crypto.subtle.digest('SHA-256', bytes).then(hash =>
     Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -1432,7 +1469,7 @@ async function callTool(client, userId, name, args) {
         && typeof data.result.path === 'string' && data.result.path.startsWith(userId + '/')) {
         const signed = await client.storage.from('rim-render-artifacts').createSignedUrl(data.result.path, 3600);
         if (signed.error || !signed.data?.signedUrl) throw new Error('Could not create an account-scoped MP4 download URL');
-        return { ...data, download: { url: signed.data.signedUrl, expiresInSeconds: 3600 } };
+        return normalizeRenderJobArtifactResponse(data, signed.data.signedUrl, 3600);
       }
       return data;
     }
