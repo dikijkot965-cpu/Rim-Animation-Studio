@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { MCP_TOOLS, handleMcpMessage, validateArgs, normalizeRenderJobArtifactResponse } from '../supabase/functions/studio-mcp/core.mjs';
 import { getMcpRegistryVersion } from '../src/core/mcpRegistryVersion.mjs';
-import { requiredScopeForTool } from '../supabase/functions/studio-mcp/oauth.mjs';
+import { requiredScopeForTool } from '../supabase/functions/studio-mcp/oauth.mjs';\nimport { dispatchAudioTool } from '../supabase/functions/studio-mcp/audioTools.mjs';
 
 class Query {
   constructor(client, table) { this.client = client; this.table = table; this.filters = []; this.sort = null; this.max = null; this.insertValue = null; }
@@ -127,7 +127,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 111);
+  assert.equal(MCP_TOOLS.length, 112);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
@@ -140,7 +140,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_manage_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_create_scene_template'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_set_scene_duration'));
-  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_apply_character_preset'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_audio_synthesize_voiceover'));\n  assert.equal(requiredScopeForTool('studio_audio_synthesize_voiceover'), 'studio:write');\n  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_apply_character_preset'));
   assert.equal(requiredScopeForTool('studio_apply_character_preset'), 'studio:write');
   assert.equal(requiredScopeForTool('studio_set_scene_duration'), 'studio:write');
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_layout_characters'));
@@ -1419,4 +1419,52 @@ test('completed cloud render jobs expose a verified, normalized MP4 artifact con
   assert.throws(() => normalizeRenderJobArtifactResponse({ ...data, result: { ...data.result, audioIncluded: undefined } }, url), /audioIncluded/);
   assert.throws(() => normalizeRenderJobArtifactResponse(data, 'http://storage.example.test/output.mp4'), /HTTPS/);
   assert.throws(() => normalizeRenderJobArtifactResponse(data, url, 30), /expiry/);
+});
+
+test('remote MCP synthesizes Piper WAV through the authenticated Render Worker without a base64 tool argument', async () => {
+  const wav = Buffer.alloc(44 + 3200);
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVE', 8);
+  wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(3200, 40);
+  const project = { settings: { fps: 24 }, assets: [], scenes: [{ id: 'scene-1', durationFrames: 240, audioTracks: [], assetIds: [], audioClips: [] }] };
+  let savedProject;
+  let requestUrl = '';
+  const result = await dispatchAudioTool(null, 'user-1', 'studio_audio_synthesize_voiceover', {
+    name: 'tts-smoke.rimanim', sceneId: 'scene-1', expectedSha256: 'a'.repeat(64),
+    text: 'Проверка синтеза речи', voiceId: 'ru_RU-irina-medium', startFrame: 1,
+  }, {
+    renderWorkerUrl: 'https://render.example.test',
+    renderWorkerToken: 'worker-secret',
+    fetchImpl: async (url, init) => {
+      requestUrl = String(url);
+      assert.equal(init.method, 'POST');
+      assert.equal(init.headers.authorization, 'Bearer worker-secret');
+      assert.deepEqual(JSON.parse(init.body), { text: 'Проверка синтеза речи', voiceId: 'ru_RU-irina-medium' });
+      return new Response(wav, { status: 200, headers: { 'content-type': 'audio/wav', 'content-length': String(wav.length) } });
+    },
+    currentProject: async () => structuredClone(project),
+    mutateProject: async (_client, _userId, _args, mutate) => {
+      const working = structuredClone(project);
+      const output = mutate(working);
+      savedProject = working;
+      return output;
+    },
+  });
+  assert.equal(requestUrl, 'https://render.example.test/v1/tts');
+  assert.equal(result.clip.startFrame, 1);
+  assert.equal(result.clip.durationFrames, 3);
+  assert.equal(result.asset.mimeType, 'audio/wav');
+  assert.equal(savedProject.assets.length, 1);
+  assert.equal(savedProject.scenes[0].audioClips.length, 1);
+});
+
+test('remote MCP Piper synthesis fails closed without worker credentials and rejects insecure worker URLs', async () => {
+  const args = { name: 'tts.rimanim', sceneId: 'scene-1', expectedSha256: 'a'.repeat(64), text: 'Привет', startFrame: 1 };
+  await assert.rejects(() => dispatchAudioTool(null, 'user-1', 'studio_audio_synthesize_voiceover', args, {
+    renderWorkerUrl: '', renderWorkerToken: '',
+  }), /STUDIO_RENDER_WORKER_URL and STUDIO_RENDER_WORKER_TOKEN/);
+  await assert.rejects(() => dispatchAudioTool(null, 'user-1', 'studio_audio_synthesize_voiceover', args, {
+    renderWorkerUrl: 'http://remote.example.test', renderWorkerToken: 'secret',
+  }), /HTTPS/);
 });
