@@ -11,7 +11,7 @@ Source snapshot: 2026-12-28.
 - Transport: stateless Streamable HTTP / JSON-RPC.
 - Authorization: OAuth 2.1 with PKCE S256 and per-token scopes.
 
-Last recorded production deployment snapshot (2026-12-20): Supabase `studio-mcp` ACTIVE version 44 with 92 remote tools; Supabase `studio-render` ACTIVE version 6; Cloudflare OAuth gateway Worker `rim-studio-mcp-oauth` version 9. These are historical deployment facts, not a claim that the current 2026-12-27 source has been deployed. Check the latest deployment workflow and live endpoint before asserting production parity.
+Production deployment verified (2026-12-28): Supabase `studio-mcp` ACTIVE version **46**, `verify_jwt=false`, with the 109-tool remote registry and bundle SHA-256 `42317715ef6f3e26aa6dd6bea3277cd422c26508720d48e90825754fb9f78b99`. Supabase `studio-render` remains ACTIVE version 6 in the same project. The Cloudflare OAuth gateway version was not rechecked in this session.
 
 A deployed MCP endpoint is not proof that a real Grok OAuth session has completed. A signed-in user's final MP4 also requires a working distributed render worker.
 
