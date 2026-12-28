@@ -1,4 +1,4 @@
-import type { CharacterDNA, MouthKeyframe, Point, SkeletonPose } from '../core/types';
+import type { CharacterDNA, FaceState, MouthKeyframe, Point, SkeletonPose } from '../core/types';
 import { evaluateSkeleton, SkeletonValidationError } from './skeleton';
 import { deformCharacterMesh, SkinningError } from './meshDeformation';
 import { getProportionAdjustedRig } from './rigReadback.mjs';
@@ -79,6 +79,15 @@ function canUseProceduralFallback(character: CharacterDNA, rootPosition: Point, 
     id.length > 0 && id.length <= 128 && Number.isFinite(rotation));
 }
 
+function drawFaceControls(ctx:CanvasRenderingContext2D,radius:number,face:FaceState,skin:string):void {
+ for(const eye of [{x:-radius*.28,open:face.eyeOpenLeft},{x:radius*.28,open:face.eyeOpenRight}]){
+  const open=Math.max(0,Math.min(1,eye.open));ellipse(ctx,eye.x,-radius*.02,radius*.105,radius*.105*open,'#fffaf2');
+  ellipse(ctx,eye.x+face.gazeX*radius*.045,-radius*.02+face.gazeY*radius*.035,radius*.047,radius*.065*open,'#252525');
+  if(open<.98){ctx.beginPath();ctx.moveTo(eye.x-radius*.11,-radius*.02);ctx.quadraticCurveTo(eye.x,-radius*.02+radius*.12*(1-open),eye.x+radius*.11,-radius*.02);ctx.strokeStyle=skin;ctx.lineWidth=Math.max(1,radius*.07);ctx.stroke();}
+ }
+ for(const [x,value] of [[-radius*.28,face.browLeft],[radius*.28,face.browRight]] as const){const lift=Math.max(-1,Math.min(1,value))*radius*.10;ctx.beginPath();ctx.moveTo(x-radius*.13,-radius*.20-lift);ctx.quadraticCurveTo(x,-radius*.25-lift,x+radius*.13,-radius*.20-lift);ctx.strokeStyle='#352a25';ctx.lineWidth=Math.max(1.2,radius*.075);ctx.lineCap='round';ctx.stroke();}
+ if(Math.abs(face.smile)>.02){const curve=Math.max(-1,Math.min(1,face.smile))*radius*.10;ctx.beginPath();ctx.moveTo(-radius*.17,radius*.52);ctx.quadraticCurveTo(0,radius*.52+curve,radius*.17,radius*.52);ctx.strokeStyle='#704b40';ctx.lineWidth=Math.max(1,radius*.07);ctx.lineCap='round';ctx.stroke();}
+}
 function drawMouthViseme(ctx: CanvasRenderingContext2D, radius: number, viseme: MouthKeyframe['viseme'] = 'rest', mouthY = radius * 0.4): void {
   const mouthOffset = mouthY - radius * 0.4;
   if (viseme === 'rest') {
@@ -106,6 +115,7 @@ export function drawCharacter(
   rootPosition: Point,
   pose: SkeletonPose = {},
   mouthViseme: MouthKeyframe['viseme'] = 'rest',
+  face?: FaceState,
 ): void {
   if (!character.skeleton) return;
   if (character.mesh) {
@@ -138,7 +148,8 @@ export function drawCharacter(
         ctx.rotate((head.worldAngle + 90) * Math.PI / 180);
         const mouthRadius = 22 * clampScale(character.proportions.headScale);
         // Mesh rigs place the head-bone endpoint above the mouth; offset the mouth slightly below the face centre.
-        drawMouthViseme(ctx, mouthRadius, mouthViseme, mouthRadius * -0.1);
+        drawMouthViseme(ctx, mouthRadius, (face?.jawOpen ?? 0) > .15 && mouthViseme === 'rest' ? 'open' : mouthViseme, mouthRadius * -0.1);
+        if(face) drawFaceControls(ctx,mouthRadius,face,character.palette?.[1]??'#d9b99a');
         ctx.restore();
       }
       return;
@@ -241,7 +252,8 @@ export function drawCharacter(
     ctx.fillStyle = '#252525';
     ellipse(ctx, -radius * 0.28, -radius * 0.02, 2.2 * headScale, 2.8 * headScale, '#252525');
     ellipse(ctx, radius * 0.28, -radius * 0.02, 2.2 * headScale, 2.8 * headScale, '#252525');
-    drawMouthViseme(ctx, radius, mouthViseme);
+    drawMouthViseme(ctx, radius, (face?.jawOpen ?? 0) > .15 && mouthViseme === 'rest' ? 'open' : mouthViseme);
+    if(face) drawFaceControls(ctx,radius,face,skin);
     ctx.restore();
   }
 

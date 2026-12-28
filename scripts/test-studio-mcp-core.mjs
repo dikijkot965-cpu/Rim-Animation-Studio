@@ -127,7 +127,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 108);
+  assert.equal(MCP_TOOLS.length, 109);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
@@ -145,6 +145,10 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_prop_interaction'));
   assert.equal(requiredScopeForTool('studio_prop_interaction'), 'studio:write');
   const mouthKeyframeTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_character_mouth_keyframes');
+  const faceKeyframeTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_character_face_keyframes');
+  assert.ok(faceKeyframeTool && faceKeyframeTool.inputSchema.properties.keyframes.maxItems===1000);
+  assert.deepEqual(faceKeyframeTool.inputSchema.properties.keyframes.items.required,['id','frame','eyeOpenLeft','eyeOpenRight','gazeX','gazeY','browLeft','browRight','jawOpen','smile']);
+  assert.equal(requiredScopeForTool('studio_set_character_face_keyframes'),'studio:write');
   assert.ok(mouthKeyframeTool && mouthKeyframeTool.inputSchema.properties.keyframes.maxItems===1000);
   const rigConstraintTool=MCP_TOOLS.find(tool=>tool.name==='studio_set_rig_constraints');
   assert.ok(rigConstraintTool && rigConstraintTool.inputSchema.properties.constraints.maxItems===128);
@@ -179,6 +183,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.equal(catalog.featureFlags.frameRangeReadback, true);
   assert.equal(catalog.featureFlags.starterProjectBootstrap, true);
   assert.equal(catalog.featureFlags.characterRigReadback, true);
+  assert.equal(catalog.featureFlags.faceKeyframeAuthoring, true);
   assert.equal(catalog.featureFlags.sceneQualityReview, true);
   assert.equal(catalog.featureFlags.sceneTemplates, true);
   assert.equal(catalog.featureFlags.characterLayout, true);
@@ -265,7 +270,7 @@ test('remote MCP provides authenticated project revisions and a complete Charact
   assert.equal(initialized.result.serverInfo.name, 'rim-studio-supabase-mcp');
   assert.equal(initialized.result.serverInfo.version, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   const listed = await handleMcpMessage(client, userId, request('tools/list'));
-  assert.equal(listed.result.tools.length, 108);
+  assert.equal(listed.result.tools.length, MCP_TOOLS.length);
   assert.equal(listed.result._meta.registryVersion, getMcpRegistryVersion(MCP_TOOLS, '0.5.0'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_capabilities'));
   assert.ok(listed.result.tools.some(tool => tool.name === 'studio_analyze_scene_quality'));
@@ -1061,6 +1066,20 @@ test('remote MCP authors transcript-guided visemes and server frame readback ren
     instanceId: created.instanceId, visemes: [],
   });
   assert.equal(cleared.cleared, true);
+  const neutralFaceFrame = await frameHash(24);
+  const faceAuthored = await call('studio_set_character_face_keyframes', {
+    name: 'lipsync.rimanim', sceneId: created.sceneId, expectedSha256: cleared.sha256,
+    instanceId: created.instanceId,
+    keyframes: [{ id: 'face-performance-24', frame: 24, eyeOpenLeft: 0.15, eyeOpenRight: 0.2, gazeX: 0.65, gazeY: -0.25, browLeft: 0.45, browRight: 0.3, jawOpen: 0.55, smile: 0.7 }],
+  });
+  assert.equal(faceAuthored.faceKeyCount, 1);
+  const faceTimeline = await call('studio_read_character_timeline', {
+    name: 'lipsync.rimanim', sceneId: created.sceneId, instanceId: created.instanceId,
+  });
+  assert.equal(faceTimeline.faceKeyCount, 1);
+  assert.equal(faceTimeline.faceKeyframes[0].smile, 0.7);
+  const expressiveFaceFrame = await frameHash(24);
+  assert.notEqual(expressiveFaceFrame, neutralFaceFrame, 'remote frame readback must visibly change when facial performance controls change');
 });
 
 

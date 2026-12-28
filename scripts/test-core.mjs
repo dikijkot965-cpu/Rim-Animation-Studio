@@ -14,6 +14,7 @@ try {
   copyFileSync(join(root, 'src/core/projectSchema.mjs'), join(out, 'core/projectSchema.mjs'));
   copyFileSync(join(root, 'src/animation/constraints.mjs'), join(out, 'animation/constraints.mjs'));
   copyFileSync(join(root, 'src/animation/rigReadback.mjs'), join(out, 'animation/rigReadback.mjs'));
+  copyFileSync(join(root, 'src/animation/faceAnimation.mjs'), join(out, 'animation/faceAnimation.mjs'));
   const audioOut = join(out, 'audio');
   mkdirSync(audioOut, { recursive: true });
   for (const moduleName of ['audioAutomation.mjs', 'audioRouting.mjs', 'audioEffects.mjs']) {
@@ -29,6 +30,23 @@ try {
   assert.equal(starter.characters[0].skeleton.bones.length, 16);
   assert.equal(starter.scenes[0].characters[0].keyframes.length, 3);
   assert.equal(starter.scenes[0].characters[0].poseKeyframes.length, 3);
+  const facialProject = structuredClone(starter);
+  facialProject.scenes[0].characters[0].faceKeyframes = [
+    { id:'face-a', frame:1, eyeOpenLeft:1, eyeOpenRight:1, gazeX:-0.5, gazeY:0, browLeft:0.2, browRight:0, jawOpen:0, smile:-0.2 },
+    { id:'face-b', frame:48, eyeOpenLeft:0.2, eyeOpenRight:1, gazeX:0.5, gazeY:0.2, browLeft:-0.2, browRight:0.3, jawOpen:0.8, smile:0.8 },
+  ];
+  assert.equal(projectSchema.safeParse(facialProject).success, true, 'facial keyframes must satisfy the production .rimanim schema');
+  const invalidFaceTrack = structuredClone(facialProject);
+  invalidFaceTrack.scenes[0].characters[0].faceKeyframes[1].frame = 1;
+  assert.equal(projectSchema.safeParse(invalidFaceTrack).success, false, 'duplicate facial keyframe frames must be rejected');
+  const lateFaceTrack=structuredClone(facialProject);lateFaceTrack.scenes[0].characters[0].faceKeyframes[0].frame=lateFaceTrack.scenes[0].durationFrames+1;
+  assert.equal(projectSchema.safeParse(lateFaceTrack).success,false,'facial keyframes beyond scene duration must be rejected');
+  const lateVisemeTrack=structuredClone(starter);lateVisemeTrack.scenes[0].characters[0].mouthKeyframes=[{id:'late-viseme',frame:lateVisemeTrack.scenes[0].durationFrames+1,viseme:'open'}];
+  assert.equal(projectSchema.safeParse(lateVisemeTrack).success,false,'viseme keyframes beyond scene duration must be rejected');
+  const baseFaceRender = renderSceneFramePng(starter, starter.scenes[0], 24);
+  const animatedFaceRender = renderSceneFramePng(facialProject, facialProject.scenes[0], 24);
+  assert.ok(animatedFaceRender.objectCount > baseFaceRender.objectCount, 'offline renderer must draw facial controls for an authored face track');
+
   for (const frame of [1, 24, 48]) {
     const rendered = renderSceneFramePng(starter, starter.scenes[0], frame);
     assert.ok(rendered.objectCount > 0, 'starter character must render on frame ' + frame);

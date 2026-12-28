@@ -248,6 +248,7 @@ const mouthKeyframeSchema = z.object({
   viseme: z.enum(['rest','closed','open','wide','round','teeth','fv','tongue']),
   audioClipId: z.string().min(1).max(128).optional(),
 }).strict();
+const faceKeyframeSchema=z.object({id:z.string().min(1).max(128),frame:z.number().int().positive(),eyeOpenLeft:z.number().finite().min(0).max(1),eyeOpenRight:z.number().finite().min(0).max(1),gazeX:z.number().finite().min(-1).max(1),gazeY:z.number().finite().min(-1).max(1),browLeft:z.number().finite().min(-1).max(1),browRight:z.number().finite().min(-1).max(1),jawOpen:z.number().finite().min(0).max(1),smile:z.number().finite().min(-1).max(1)}).strict();
 const rigConstraintSchema=z.object({
   id:z.string().min(1).max(128),type:z.enum(['aim','look-at','pin','parent']),
   boneId:z.string().min(1).max(128).optional(),rootBoneId:z.string().min(1).max(128).optional(),childBoneId:z.string().min(1).max(128).optional(),targetBoneId:z.string().min(1).max(128).optional(),
@@ -266,7 +267,7 @@ const sceneCharacterSchema=z.object({
   animationLayers:z.array(animationLayerSchema).max(32).optional(),
   secondaryMotion:z.array(secondaryMotionSchema).max(16).optional(),
   constraints:z.array(rigConstraintSchema).max(128).optional(),
-  mouthKeyframes:z.array(mouthKeyframeSchema).max(1000).optional(),
+  mouthKeyframes:z.array(mouthKeyframeSchema).max(1000).optional(),faceKeyframes:z.array(faceKeyframeSchema).max(1000).optional(),
   zIndex:z.number().int().min(-100_000).max(100_000).optional()
 }).superRefine((instance,ctx)=>{
   const ids=new Set();
@@ -279,14 +280,14 @@ const sceneCharacterSchema=z.object({
     if(constraintIds.has(constraint.id))ctx.addIssue({code:z.ZodIssueCode.custom,path:['constraints',i,'id'],message:'Rig constraint IDs must be unique'});
     constraintIds.add(constraint.id);
   }
-  const mouthFrames=new Set(), mouthIds=new Set();
+  const faceFrames=new Set(),faceIds=new Set();for(const [i,key] of (instance.faceKeyframes??[]).entries()){if(faceFrames.has(key.frame))ctx.addIssue({code:z.ZodIssueCode.custom,path:['faceKeyframes',i,'frame'],message:'Face keyframe frames must be unique'});if(faceIds.has(key.id))ctx.addIssue({code:z.ZodIssueCode.custom,path:['faceKeyframes',i,'id'],message:'Face keyframe IDs must be unique'});faceFrames.add(key.frame);faceIds.add(key.id);}const mouthFrames=new Set(), mouthIds=new Set();
   for(const [i,key] of (instance.mouthKeyframes??[]).entries()){
     if(mouthFrames.has(key.frame))ctx.addIssue({code:z.ZodIssueCode.custom,path:['mouthKeyframes',i,'frame'],message:'Lip-sync keyframe frames must be unique'});
     if(mouthIds.has(key.id))ctx.addIssue({code:z.ZodIssueCode.custom,path:['mouthKeyframes',i,'id'],message:'Lip-sync keyframe IDs must be unique'});
     mouthFrames.add(key.frame); mouthIds.add(key.id);
   }
   const totalKeys=instance.keyframes.length+(instance.poseKeyframes?.length??0)
-    +(instance.mouthKeyframes?.length??0)
+    +(instance.mouthKeyframes?.length??0)+(instance.faceKeyframes?.length??0)
     +(instance.animationLayers??[]).reduce((sum,layer)=>sum+layer.transformKeyframes.length+layer.poseKeyframes.length,0);
   if(totalKeys>10000)ctx.addIssue({code:z.ZodIssueCode.custom,path:['animationLayers'],message:'Character instance cannot exceed 10,000 total keyframes across all animation tracks'});
 });
@@ -329,6 +330,8 @@ const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), duration
   scene.characters.forEach((instance,instanceIndex)=>{
     instance.keyframes.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'keyframes',keyIndex,'frame'],message:'Character transform keyframe must be inside the scene duration'});});
     instance.poseKeyframes?.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'poseKeyframes',keyIndex,'frame'],message:'Character pose keyframe must be inside the scene duration'});});
+    instance.mouthKeyframes?.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'mouthKeyframes',keyIndex,'frame'],message:'Lip-sync keyframe must be inside the scene duration'});});
+    instance.faceKeyframes?.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'faceKeyframes',keyIndex,'frame'],message:'Face keyframe must be inside the scene duration'});});
     (instance.animationLayers??[]).forEach((layer,layerIndex)=>{
       for(const [trackName,keys] of [['transformKeyframes',layer.transformKeyframes],['poseKeyframes',layer.poseKeyframes]]){
         keys.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'animationLayers',layerIndex,trackName,keyIndex,'frame'],message:'Animation layer keyframe must be inside the scene duration'});});
