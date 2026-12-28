@@ -1,3 +1,4 @@
+import { createHumanoidMesh } from './_shared/src/animation/characterPresets.mjs';
 const uid = () => crypto.randomUUID();
 
 function bone(id, name, parentId, length, restAngle, minRotation, maxRotation, attachment) {
@@ -60,6 +61,7 @@ export function createStarterCharacterProject(name = 'Стартовый пер�
     appearance: { hair: 'Короткие', eyes: 'Тёмные', clothing: 'Повседневная одежда', accessories: [] },
     skeleton,
   };
+  character.mesh = createHumanoidMesh(character);
 
   const instance = {
     id: instanceId,

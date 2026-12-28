@@ -26,6 +26,7 @@ import { diffSceneFrames } from '../../src/animation/sceneDiff.mjs';
 import { createSceneTemplate, layoutSceneCharacters, applyPropInteraction } from '../../src/animation/sceneComposition.mjs';
 import { buildRigReadback, getProportionAdjustedRig } from './rigReadback.mjs';
 import { manageCharacterPoseLibrary, readCharacterPoseLibrary } from '../../src/animation/poseLibrary.mjs';
+import { applyCharacterPreset } from '../../src/animation/characterPresets.mjs';
 import { AUDIO_MCP_TOOLS, dispatchAudioTool } from './audioTools.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
@@ -147,6 +148,7 @@ function capabilityFlags(registry) {
     frameReadback: has('studio_get_frame'),
     frameRangeReadback: has('studio_get_frames'),
     characterRigReadback: has('studio_read_character_rig'),
+    characterPresets: has('studio_apply_character_preset'),
     characterPoseLibrary: has('studio_read_character_pose_library', 'studio_manage_character_pose_library'),
     namedBonePoseAuthoring: has('studio_set_character_pose_by_name'),
     mouthKeyframeAuthoring: has('studio_set_character_mouth_keyframes'),
@@ -704,6 +706,7 @@ const tools = [
   { name: 'studio_read_project', description: 'Read a project and return its content hash for safe optimistic-concurrency updates.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}\\.rimanim$' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_list_project_revisions', description: 'List immutable project snapshots created before previous writes and restores.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_restore_project_revision', description: 'Restore a prior project snapshot, requiring the current project SHA to prevent overwriting concurrent edits.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, revisionId: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'revisionId', 'expectedSha256'], additionalProperties: false } },
+  { name: 'studio_apply_character_preset', description: 'Apply one of four validated weighted-mesh character presets (female-casual, male-casual, neutral-hoodie, messenger-user) to an unlocked Character DNA. Rebuilds the mesh from the rig, updates palette/appearance/proportions and increments the character revision.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, presetId: { type: 'string', enum: ['female-casual','male-casual','neutral-hoodie','messenger-user'] } }, required: ['name','characterId','expectedSha256','presetId'], additionalProperties: false } },
   { name: 'studio_create_scene_template', description: 'Append a validated blank, dialog two-shot, walk-through or room scene scaffold. Optional Character DNA IDs are instantiated with usable starting transforms and camera framing.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, sceneId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,80}$' }, template: { type: 'string', enum: ['blank','dialog-two-shot','walk-through','room-preset'] }, sceneName: { type: 'string', minLength: 1, maxLength: 120 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, characterIds: { type: 'array', maxItems: 8, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 128 } } }, required: ['name','expectedSha256','sceneId','template'], additionalProperties: false } },
   { name: 'studio_set_scene_duration', description: 'Change one scene duration using optimistic concurrency. Extending is non-destructive; shortening is rejected if any authored keyframe, exposure, cel or audio clip would fall outside the new duration.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 } }, required: ['name','sceneId','expectedSha256','durationFrames'], additionalProperties: false } },
   { name: 'studio_create_scene_from_plan', description: 'AI Director: append a validated vector scene with transform keyframes. Requires the latest project SHA-256 and snapshots the project before writing.', inputSchema: { type: 'object', properties: {
@@ -1648,6 +1651,16 @@ async function callToolUnlocked(name, args = {}) {
       const project = validateProject(JSON.parse(file.toString('utf8')));
       return { name: args.name, project, sha256: digest(file) };
     }
+    case 'studio_apply_character_preset': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const index = project.characters.findIndex(item => item.id === args.characterId);
+      if (index < 0) throw new Error('Character DNA not found');
+      const character = applyCharacterPreset(project.characters[index], args.presetId);
+      project.characters[index] = character;
+      const validated = validateProject(project);
+      const saved = await commitProjectMutation(args.name, bytes, path, validated);
+      return { ...saved, characterId: character.id, presetId: args.presetId, characterRevision: character.revision, mesh: { vertices: character.mesh.vertices.length, polygons: character.mesh.polygons.length }, palette: character.palette, appearance: character.appearance };
+    }
     case 'studio_create_scene_template': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
       const result = createSceneTemplate(project, args, randomUUID);
@@ -1948,6 +1961,7 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_camera_follow',
   'studio_create_scene_from_plan',
   'studio_set_scene_duration',
+  'studio_apply_character_preset',
   'studio_save_motion_clip',
   'studio_apply_motion_clip',
   'studio_delete_motion_clip',
