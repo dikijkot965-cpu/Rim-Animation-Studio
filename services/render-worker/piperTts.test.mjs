@@ -64,3 +64,21 @@ test('Piper synthesizer runs without a shell, validates its WAV and cleans tempo
   assert.equal(calls[0].options.shell, undefined);
   assert.equal(calls[0].options.stdio[0], 'pipe');
 });
+
+
+test('Piper timeout waits for process termination before rejecting', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'rim-piper-timeout-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const synthesize = createPiperSynthesizer({
+    cacheDir: join(root, 'cache'),
+    timeoutMs: 10,
+    spawnProcess: () => {
+      const child = new EventEmitter();
+      child.stdin = new PassThrough();
+      child.stderr = new PassThrough();
+      child.kill = () => { child.emit('close', null, 'SIGKILL'); return true; };
+      return child;
+    },
+  });
+  await assert.rejects(synthesize({ text: 'Тест тайм-аута' }), /exceeded its time limit/);
+});
