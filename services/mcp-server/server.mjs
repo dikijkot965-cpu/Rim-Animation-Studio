@@ -1911,6 +1911,7 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_batch_edit_layer_timeline',
   'studio_set_character_pose_by_name',
   'studio_set_character_mouth_keyframes',
+  'studio_set_character_face_keyframes',
   'studio_audio_set_lipsync',
   'studio_audio_align_lipsync_from_transcript',
   'studio_audio_generate_ducking',
