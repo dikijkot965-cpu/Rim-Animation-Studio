@@ -103,7 +103,7 @@ test('MCP production image packages the complete transitive scene-review depende
     const source = await readFile(new URL('../' + sourcePath, import.meta.url), 'utf8');
     for (const match of source.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
       if (!match[1].startsWith('.')) continue;
-      const dependency = relative(root, resolve(dirname(resolve(root, sourcePath)), match[1])).replaceAll('\\\\', '/');
+      const dependency = relative(root, resolve(dirname(resolve(root, sourcePath)), match[1])).replaceAll(String.fromCharCode(92), '/');
       pending.push(dependency);
     }
   }
