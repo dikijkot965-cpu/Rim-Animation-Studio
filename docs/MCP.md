@@ -2,12 +2,12 @@
 
 ## Source registry and deployment verification
 
-Source snapshot: 2026-12-27.
+Source snapshot: 2026-12-28.
 
-- Local Node MCP registry: **111 tools** (96 core tools plus 15 audio tools).
-- Remote Supabase Edge MCP registry: **108 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
+- Local Node MCP registry: **112 tools** (97 core tools plus 15 audio tools).
+- Remote Supabase Edge MCP registry: **109 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
 - The local and remote registries intentionally have separate tool inventories; do not assume their counts or feature flags are interchangeable.
-- Both expose the animation, rig, camera, scene composition, semantic review, audio and render contracts listed below.
+- Both expose the animation, rig, facial-performance, camera, scene composition, semantic review, audio and render contracts listed below.
 - Transport: stateless Streamable HTTP / JSON-RPC.
 - Authorization: OAuth 2.1 with PKCE S256 and per-token scopes.
 
@@ -20,7 +20,7 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 | Domain | Capabilities |
 |---|---|
 | Projects and revisions | List/read/create/update projects, immutable revisions, SHA-256 optimistic concurrency and restore |
-| Character DNA and rig | Character/mesh/rig readback, bone hierarchy, rest pose, joint limits, pose evaluation and named-pose authoring |
+| Character DNA and rig | Character/mesh/rig readback, bone hierarchy, rest pose, joint limits, pose evaluation and named-pose authoring; bounded eye, gaze, brow, jaw and smile performance tracks |
 | Animation and camera | Full character/layer timelines, named-pose clip transitions, keyframes, batch range edits, procedural cycles, path animation, camera shots, camera moves and camera follow, and deterministic handheld camera shake |
 | Scene composition and prop interaction | Blank/dialog/walk-through/room templates, non-destructive character layout, and rig-evaluated take/put/hand-snap object keyframes |
 | Rig constraints | Atomic aim/look-at, two-bone pin and parent-orientation constraint stacks with frame ranges, weights and joint-limit validation |
