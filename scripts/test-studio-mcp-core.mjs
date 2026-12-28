@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { MCP_TOOLS, handleMcpMessage, validateArgs, normalizeRenderJobArtifactResponse } from '../supabase/functions/studio-mcp/core.mjs';
+import { MCP_TOOLS, handleMcpMessage, validateArgs, normalizeRenderJobArtifactResponse, getQueuedRenderJobDiagnostic } from '../supabase/functions/studio-mcp/core.mjs';
 import { getMcpRegistryVersion } from '../src/core/mcpRegistryVersion.mjs';
 import { requiredScopeForTool } from '../supabase/functions/studio-mcp/oauth.mjs';
 import { dispatchAudioTool } from '../supabase/functions/studio-mcp/audioTools.mjs';
@@ -1443,6 +1443,13 @@ test('completed cloud render jobs expose a verified, normalized MP4 artifact con
     audioIncluded: true,
     audioCodec: 'aac',
   });
+  assert.deepEqual(getQueuedRenderJobDiagnostic({ status: 'queued', worker_id: null, lease_expires_at: null }, 'true', 1000), {
+    workerConfigured: true, queuedBecause: 'no_worker', workerId: null, leaseExpiresAt: null,
+  });
+  assert.equal(getQueuedRenderJobDiagnostic({ status: 'queued' }, 'false', 1000).queuedBecause, 'secrets_missing');
+  assert.equal(getQueuedRenderJobDiagnostic({ status: 'leased', worker_id: 'worker-1', lease_expires_at: new Date(2000).toISOString() }, 'true', 1000).queuedBecause, 'lease_held');
+  assert.equal(getQueuedRenderJobDiagnostic({ status: 'running', worker_id: 'worker-1', lease_expires_at: new Date(500).toISOString() }, 'true', 1000).queuedBecause, 'no_worker');
+  assert.equal(getQueuedRenderJobDiagnostic({ status: 'succeeded' }, 'true', 1000).queuedBecause, null);
   assert.throws(() => normalizeRenderJobArtifactResponse({ ...data, result: { ...data.result, sha256: undefined } }, url), /SHA-256/);
   assert.throws(() => normalizeRenderJobArtifactResponse({ ...data, result: { ...data.result, audioIncluded: undefined } }, url), /audioIncluded/);
   assert.throws(() => normalizeRenderJobArtifactResponse(data, 'http://storage.example.test/output.mp4'), /HTTPS/);
