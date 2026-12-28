@@ -68,6 +68,8 @@ jobs:
     timeout-minutes: 10
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      STUDIO_RENDER_WORKER_URL: ${{ secrets.STUDIO_RENDER_WORKER_URL }}
+      STUDIO_RENDER_WORKER_TOKEN: ${{ secrets.STUDIO_RENDER_WORKER_TOKEN }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -94,6 +96,12 @@ jobs:
           cp src/audio/audioDucking.mjs supabase/functions/studio-mcp/_shared/src/audio/audioDucking.mjs
           cp services/mcp-server/headlessRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessRenderer.mjs
           cp services/mcp-server/headlessCharacterRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessCharacterRenderer.mjs
+      - name: Configure remote MCP Piper worker secrets
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.STUDIO_RENDER_WORKER_URL != '' && env.STUDIO_RENDER_WORKER_TOKEN != ''
+        run: npx --yes supabase@2 secrets set --project-ref rmfjdzlybnuxywnqhcaj STUDIO_RENDER_WORKER_URL="$STUDIO_RENDER_WORKER_URL" STUDIO_RENDER_WORKER_TOKEN="$STUDIO_RENDER_WORKER_TOKEN"
+      - name: Warn when remote MCP Piper worker secrets are unavailable
+        if: env.SUPABASE_ACCESS_TOKEN != '' && (env.STUDIO_RENDER_WORKER_URL == '' || env.STUDIO_RENDER_WORKER_TOKEN == '')
+        run: echo "::warning::Remote server-side Piper remains disabled until STUDIO_RENDER_WORKER_URL and STUDIO_RENDER_WORKER_TOKEN are configured as repository secrets."
       - name: Deploy updated remote Studio MCP registry
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npx --yes supabase@2 functions deploy studio-mcp --project-ref rmfjdzlybnuxywnqhcaj --no-verify-jwt
