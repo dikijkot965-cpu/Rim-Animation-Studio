@@ -83,12 +83,17 @@ jobs:
           mkdir -p supabase/functions/studio-mcp/_shared/src/core
           mkdir -p supabase/functions/studio-mcp/_shared/src/animation
           mkdir -p supabase/functions/studio-mcp/_shared/src/audio
+          mkdir -p supabase/functions/studio-mcp/_shared/src/quality
           mkdir -p supabase/functions/studio-mcp/_shared/services/mcp-server
           cp src/core/mcpRegistryVersion.mjs supabase/functions/studio-mcp/_shared/src/core/mcpRegistryVersion.mjs
           cp src/core/assetPipeline.mjs supabase/functions/studio-mcp/_shared/src/core/assetPipeline.mjs
           cp src/core/rasterCel.mjs supabase/functions/studio-mcp/_shared/src/core/rasterCel.mjs
           cp src/core/pngDecoder.mjs supabase/functions/studio-mcp/_shared/src/core/pngDecoder.mjs
           cp src/animation/sceneDiff.mjs supabase/functions/studio-mcp/_shared/src/animation/sceneDiff.mjs
+          cp src/quality/continuityAnalyzer.mjs supabase/functions/studio-mcp/continuityAnalyzer.mjs
+          cp src/quality/animationGraph.mjs supabase/functions/studio-mcp/animationGraph.mjs
+          cp src/quality/sceneReviewPack.mjs supabase/functions/studio-mcp/sceneReviewPack.mjs
+          cp src/quality/rigStability.mjs supabase/functions/studio-mcp/_shared/src/quality/rigStability.mjs
           cp src/animation/constraints.mjs supabase/functions/studio-mcp/_shared/src/animation/constraints.mjs
           cp src/animation/rigReadback.mjs supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs
           cp src/animation/characterPresets.mjs supabase/functions/studio-mcp/_shared/src/animation/characterPresets.mjs
