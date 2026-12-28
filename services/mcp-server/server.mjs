@@ -756,7 +756,29 @@ const tools = [
   { name: 'distributed_render_cancel', description: 'Cancel a queued or running distributed render; the worker lease is invalidated and the worker stops at its next cancellation check.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
 ];
 tools.push(...AUDIO_MCP_TOOLS);
-tools.push({ name: 'studio_audio_generate_dialogue_block', description: 'Synthesize a Russian dialogue WAV with Piper on the authenticated server-side Render Worker, then atomically register it as a project asset and place its timeline clip. Optionally add transcript-guided estimated viseme keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}
+tools.push({
+  name: 'studio_audio_generate_dialogue_block',
+  description: 'Synthesize a Russian dialogue WAV with Piper on the authenticated server-side Render Worker, then atomically register it as a project asset and place its timeline clip. Optional lip-sync uses the existing transcript-guided estimate.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      name: { type: 'string' },
+      sceneId: { type: 'string' },
+      expectedSha256: { type: 'string', minLength: 64, maxLength: 64 },
+      text: { type: 'string', minLength: 1, maxLength: 1200 },
+      voiceId: { type: 'string', enum: ['ru_RU-ruslan-medium','ru_RU-irina-medium','ru_RU-dmitri-medium','ru_RU-denis-medium'] },
+      assetName: { type: 'string', minLength: 1, maxLength: 120 },
+      startFrame: { type: 'integer', minimum: 1, maximum: 10800 },
+      durationFrames: { type: 'integer', minimum: 1, maximum: 10800 },
+      trackId: { type: 'string' },
+      gain: { type: 'number', minimum: 0, maximum: 2 },
+      instanceId: { type: 'string' },
+      autoLipSync: { type: 'boolean' }
+    },
+    required: ['name','sceneId','expectedSha256','text','startFrame'],
+    additionalProperties: false
+  }
+});
 
 const READ_ONLY_TOOLS = new Set([
   'studio_capabilities',
