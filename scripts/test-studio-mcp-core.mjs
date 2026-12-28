@@ -918,7 +918,7 @@ test('remote MCP creates a revision-guarded camera-follow track from character m
   assert.ok(shot.endFraming.x > shot.startFraming.x, 'camera shot tracks the subject across the range');
   await fail('studio_camera_shot', { ...shotArgs, expectedSha256: shot.sha256, replaceExisting: false }, /already contains keyframes/);
   const shotListTool = MCP_TOOLS.find(item => item.name === 'studio_apply_shot_list'); assert.ok(shotListTool);
-  const shotListArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: moved.sha256, shots: [
+  const shotListArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: shot.sha256, shots: [
     { startFrame: 1, endFrame: 8, targetInstanceIds: ['instance-1'], shotType: 'wide' },
     { startFrame: 37, endFrame: 48, targetInstanceIds: ['instance-1'], shotType: 'close' },
   ] };
@@ -932,7 +932,7 @@ test('remote MCP creates a revision-guarded camera-follow track from character m
     { startFrame: 32, endFrame: 34, targetInstanceIds: ['instance-1'] },
   ] }, /ordered and non-overlapping/);
   const moveTool = MCP_TOOLS.find(item => item.name === 'studio_camera_move'); assert.ok(moveTool);
-  const moveArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: shot.sha256, startFrame: 24, endFrame: 36, moveType: 'orbit', amount: 45, focusX: 0, focusY: 0 };
+  const moveArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: shotList.sha256, startFrame: 24, endFrame: 36, moveType: 'orbit', amount: 45, focusX: 0, focusY: 0 };
   assert.doesNotThrow(() => validateArgs(moveTool, moveArgs));
   const moved = await call('studio_camera_move', moveArgs);
   assert.equal(moved.moveType, 'orbit'); assert.equal(moved.keyframes.length, 2);
