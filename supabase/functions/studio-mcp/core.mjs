@@ -119,6 +119,7 @@ function capabilityFlags(registry) {
     motionLibrary: has('studio_list_motion_clips', 'studio_save_motion_clip', 'studio_apply_motion_clip', 'studio_delete_motion_clip'),
     rasterCelAuthoring: has('studio_create_raster_cel', 'studio_read_raster_cel', 'studio_patch_raster_cel', 'studio_brush_raster_cel', 'studio_fill_raster_cel', 'studio_duplicate_raster_cel', 'studio_delete_raster_cel'),
     renderJobs: hasAny('studio_enqueue_scene_render', 'studio_enqueue_render') && has('studio_get_render_job', 'studio_cancel_render_job'),
+    renderQueueMonitoring: has('studio_list_queued_jobs'),
     sceneDiff: has('studio_diff_scene_frames'),
     animationLayers: has('studio_upsert_animation_layer'),
     bezierCurves: has('studio_set_bezier_curve'),
@@ -227,6 +228,7 @@ export const MCP_TOOLS = [
   { name: 'studio_batch_upsert_camera_keyframes', description: 'Create or replace up to 256 camera transform keyframes in one atomic revision. Existing frames are preserved unless replaceExisting=true; duplicate request frames are rejected.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, replaceExisting: { type: 'boolean' }, keyframes: { type: 'array', minItems: 1, maxItems: 256, items: { type: 'object', properties: { frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] } }, required: ['frame','x','y','zoom','rotation'], additionalProperties: false } } }, required: ['name','sceneId','expectedSha256','keyframes'], additionalProperties: false } },
   { name: 'studio_delete_drawing_object', description: 'Delete one drawing object from an unlocked layer.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','layerId','objectId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_enqueue_render', description: 'Queue an MP4 render from already uploaded PNG frames in the authenticated account namespace. A running distributed worker is required to process it.', inputSchema: { type: 'object', properties: { projectId: { type: 'string' }, sceneId: { type: 'string' }, idempotencyKey: { type: 'string' }, inputPrefix: { type: 'string' }, outputPrefix: { type: 'string' }, width: { type: 'integer', minimum: 16, maximum: 3840 }, height: { type: 'integer', minimum: 16, maximum: 2160 }, fps: { type: 'integer', minimum: 1, maximum: 60 }, frameCount: { type: 'integer', minimum: 1, maximum: 10800 }, priority: { type: 'integer', minimum: -1000, maximum: 1000 }, maxAttempts: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['projectId','sceneId','idempotencyKey','inputPrefix','outputPrefix','width','height','fps','frameCount'], additionalProperties: false } },
+  { name: 'studio_list_queued_jobs', description: 'List the authenticated owner’s queued, leased and running render jobs with worker readiness, lease and last-heartbeat diagnostics. Never returns other owners’ jobs or raw render payloads.', inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }, additionalProperties: false } },
   { name: 'studio_get_render_job', description: 'Get render status, worker configuration, active lease diagnostics and signed MP4 result for a job owned by the authenticated account.', inputSchema: { type: 'object', properties: { jobId: { type: 'string' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'studio_cancel_render_job', description: 'Cancel a queued or running render job owned by the authenticated account.', inputSchema: { type: 'object', properties: { jobId: { type: 'string' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'studio_project_summary', description: 'Read a compact summary of an owned cloud project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
@@ -1536,13 +1538,32 @@ async function callTool(client, userId, name, args) {
       if (existing.error || !existing.data || stable(existing.data.payload) !== stable(payload)) throw new Error('Render idempotency conflict');
       return { job: Object.fromEntries(Object.entries(existing.data).filter(([key]) => key !== 'payload')), idempotent: true };
     }
+    case 'studio_list_queued_jobs': {
+      const limit = args.limit ?? 20;
+      const { data, error } = await client.from('rim_render_jobs')
+        .select('id,project_id,scene_id,status,priority,attempts,max_attempts,progress,error_code,error_message,worker_id,lease_expires_at,heartbeat_at,created_at,updated_at')
+        .eq('payload->>ownerId', userId)
+        .in('status', ['queued','leased','running'])
+        .order('created_at', { ascending: true })
+        .limit(limit);
+      if (error) throw new Error('Could not list render jobs for this account');
+      const workerConfiguredValue = globalThis.Deno?.env?.get?.('RIM_STUDIO_WORKER_CONFIGURED');
+      const jobs = (data ?? []).map(({ payload: _payload, ...job }) => ({
+        ...job, ...getQueuedRenderJobDiagnostic(job, workerConfiguredValue),
+      }));
+      return {
+        workerConfigured: workerConfiguredValue === 'true' ? true : workerConfiguredValue === 'false' ? false : null,
+        count: jobs.length,
+        jobs,
+      };
+    }
     case 'studio_get_render_job': {
       if (typeof args.jobId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.jobId)) throw new Error('Invalid render job ID');
       const { data, error } = await client.from('rim_render_jobs')
         .select('id,project_id,scene_id,status,priority,attempts,max_attempts,progress,result,error_code,error_message,worker_id,lease_expires_at,heartbeat_at,created_at,updated_at,completed_at')
         .eq('id', args.jobId).eq('payload->>ownerId', userId).maybeSingle();
       if (error || !data) throw new Error('Render job not found for this account');
-      Object.assign(data, getQueuedRenderJobDiagnostic(data, Deno.env.get('RIM_STUDIO_WORKER_CONFIGURED')));
+      Object.assign(data, getQueuedRenderJobDiagnostic(data, globalThis.Deno?.env?.get?.('RIM_STUDIO_WORKER_CONFIGURED')));
       if (data.status === 'succeeded' && data.result?.bucket === 'rim-render-artifacts'
         && typeof data.result.path === 'string' && data.result.path.startsWith(userId + '/')) {
         const signed = await client.storage.from('rim-render-artifacts').createSignedUrl(data.result.path, 3600);
