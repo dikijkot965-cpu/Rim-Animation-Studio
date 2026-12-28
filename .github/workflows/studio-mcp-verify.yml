@@ -70,6 +70,8 @@ jobs:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       STUDIO_RENDER_WORKER_URL: ${{ secrets.STUDIO_RENDER_WORKER_URL }}
       STUDIO_RENDER_WORKER_TOKEN: ${{ secrets.STUDIO_RENDER_WORKER_TOKEN }}
+      RIM_STUDIO_SUPABASE_URL: ${{ secrets.RIM_STUDIO_SUPABASE_URL }}
+      RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -107,6 +109,15 @@ jobs:
       - name: Warn when remote MCP Piper worker secrets are unavailable
         if: env.SUPABASE_ACCESS_TOKEN != '' && (env.STUDIO_RENDER_WORKER_URL == '' || env.STUDIO_RENDER_WORKER_TOKEN == '')
         run: echo "::warning::Remote server-side Piper remains disabled until STUDIO_RENDER_WORKER_URL and STUDIO_RENDER_WORKER_TOKEN are configured as repository secrets."
+      - name: Configure distributed render worker readiness
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        shell: bash
+        run: |
+          if [[ -n "$RIM_STUDIO_SUPABASE_URL" && -n "$RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY" ]]; then
+            npx --yes supabase@2 secrets set --project-ref rmfjdzlybnuxywnqhcaj RIM_STUDIO_WORKER_CONFIGURED=true
+          else
+            npx --yes supabase@2 secrets set --project-ref rmfjdzlybnuxywnqhcaj RIM_STUDIO_WORKER_CONFIGURED=false
+          fi
       - name: Deploy updated remote Studio MCP registry
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npx --yes supabase@2 functions deploy studio-mcp --project-ref rmfjdzlybnuxywnqhcaj --no-verify-jwt
