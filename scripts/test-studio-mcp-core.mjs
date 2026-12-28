@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { MCP_TOOLS, handleMcpMessage, validateArgs } from '../supabase/functions/studio-mcp/core.mjs';
+import { MCP_TOOLS, handleMcpMessage, validateArgs, normalizeRenderJobArtifactResponse } from '../supabase/functions/studio-mcp/core.mjs';
 import { getMcpRegistryVersion } from '../src/core/mcpRegistryVersion.mjs';
 import { requiredScopeForTool } from '../supabase/functions/studio-mcp/oauth.mjs';
 
@@ -1354,4 +1354,48 @@ test('local and remote rig readback evaluators stay byte-identical', async () =>
   const local = await readFile(new URL('../src/animation/rigReadback.mjs', import.meta.url), 'utf8');
   const remote = await readFile(new URL('../supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs', import.meta.url), 'utf8');
   assert.equal(remote, local, 'remote rig readback must use the exact same transform/easing implementation as local MCP');
+});
+
+
+test('completed cloud render jobs expose a verified, normalized MP4 artifact contract', () => {
+  const sha256 = 'a'.repeat(64);
+  const data = {
+    id: '33333333-3333-4333-8333-333333333333',
+    status: 'succeeded',
+    result: {
+      bucket: 'rim-render-artifacts',
+      path: 'owner/project/scene/output.mp4',
+      bytes: 4096,
+      sha256,
+      width: 1920,
+      height: 1080,
+      fps: 24,
+      frameCount: 48,
+      audioIncluded: true,
+      audioCodec: 'aac',
+    },
+  };
+  const url = 'https://storage.example.test/object/sign/rim-render-artifacts/output.mp4?token=opaque';
+  const normalized = normalizeRenderJobArtifactResponse(data, url);
+  assert.equal(normalized.download.url, url);
+  assert.equal(normalized.downloadUrl, url);
+  assert.equal(normalized.sha256, sha256);
+  assert.equal(normalized.checksumAlgorithm, 'sha256');
+  assert.equal(normalized.audioIncluded, true);
+  assert.deepEqual(normalized.artifact, {
+    format: 'video/mp4',
+    sha256,
+    checksumAlgorithm: 'sha256',
+    bytes: 4096,
+    width: 1920,
+    height: 1080,
+    fps: 24,
+    frameCount: 48,
+    audioIncluded: true,
+    audioCodec: 'aac',
+  });
+  assert.throws(() => normalizeRenderJobArtifactResponse({ ...data, result: { ...data.result, sha256: undefined } }, url), /SHA-256/);
+  assert.throws(() => normalizeRenderJobArtifactResponse({ ...data, result: { ...data.result, audioIncluded: undefined } }, url), /audioIncluded/);
+  assert.throws(() => normalizeRenderJobArtifactResponse(data, 'http://storage.example.test/output.mp4'), /HTTPS/);
+  assert.throws(() => normalizeRenderJobArtifactResponse(data, url, 30), /expiry/);
 });
