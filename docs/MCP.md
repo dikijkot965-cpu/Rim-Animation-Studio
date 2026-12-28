@@ -11,7 +11,7 @@ Source snapshot: 2026-12-28.
 - Transport: stateless Streamable HTTP / JSON-RPC.
 - Authorization: OAuth 2.1 with PKCE S256 and per-token scopes.
 
-Production deployment verified (2026-12-28): Supabase `studio-mcp` ACTIVE version **46**, `verify_jwt=false`, with the 109-tool remote registry and bundle SHA-256 `42317715ef6f3e26aa6dd6bea3277cd422c26508720d48e90825754fb9f78b99`. Supabase `studio-render` remains ACTIVE version 6 in the same project. The Cloudflare OAuth gateway version was not rechecked in this session.
+Production deployment verified (2026-12-28): Supabase `studio-mcp` ACTIVE version **47**, `verify_jwt=false`, with the 109-tool remote registry and bundle SHA-256 `bcf19f0b655850a954bfa88f07f4987e7a1a7ecf29f8cd0c4a168c82803509ca`. Supabase `studio-render` remains ACTIVE version 6 in the same project. Version 46 had a stale deployed `_shared/src/animation/rigReadback.mjs` that omitted `getProportionAdjustedRig`, causing a module-load `BootFailure` and HTTP 503 responses on OAuth token refresh. Version 47 restores the missing export from the canonical source; the deployed bundle was read back and checked, and no new boot-failure entries appeared after the deployment window. The Cloudflare OAuth gateway remains version 9 and continues to proxy the same MCP resource URL.
 
 A deployed MCP endpoint is not proof that a real Grok OAuth session has completed. A signed-in user's final MP4 also requires a working distributed render worker.
 
