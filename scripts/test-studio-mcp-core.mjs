@@ -1378,6 +1378,11 @@ test('remote MCP scene quality review renders bounded samples and binds report t
   project.settings = { width: 64, height: 64, fps: 24 };
   const saved = await call('studio_write_project', { name: 'review-pack.rimanim', project });
   const report = await call('studio_analyze_scene_quality', { name: 'review-pack.rimanim', sceneId: 'scene-1', sampleCount: 2 });
+  const marked = await call('studio_review_pack', { name: 'review-pack.rimanim', sceneId: 'scene-1', markers: [3, 20] });
+  assert.deepEqual(marked.sampleFrames, [3, 20]);
+  assert.equal(marked.sampleStrategy, 'explicit-review-markers');
+  assert.ok(marked.samples.every(sample => sample.reasons.includes('explicit-review-marker')));
+  await fail('studio_review_pack', { name: 'review-pack.rimanim', sceneId: 'scene-1', markers: [3, 25] }, /inside the scene duration/);
   const repair = await call('studio_quality_repair_plan', { reportJson: JSON.stringify(report), sceneRevision: saved.sha256 });
   assert.equal(repair.sceneRevision, saved.sha256);
   await fail('studio_quality_repair_plan', { reportJson: JSON.stringify(report), sceneRevision: 'f'.repeat(64) }, /revision does not match/);
