@@ -156,6 +156,7 @@ function capabilityFlags(registry) {
     audioTimelineManagement: has('studio_audio_read_timeline','studio_audio_create_track','studio_audio_create_clip','studio_audio_batch_update_clips'),
     dialogueDucking: has('studio_audio_generate_ducking'),
     dialogueBlocks: has('studio_audio_create_dialogue_block'),
+    serverSideVoiceoverSynthesis: has('studio_audio_synthesize_voiceover'),
     lipSyncAuthoring: has('studio_audio_read_lipsync','studio_audio_set_lipsync'),
     transcriptGuidedLipSync: has('studio_audio_align_lipsync_from_transcript'),
     characterTimelineReadback: has('studio_read_character_timeline'),
@@ -761,7 +762,7 @@ const tools = [
   { name: 'distributed_render_cancel', description: 'Cancel a queued or running distributed render; the worker lease is invalidated and the worker stops at its next cancellation check.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
 ];
 tools.push(...AUDIO_MCP_TOOLS);
-tools.push({
+const serverTtsTool = {
   name: 'studio_audio_generate_dialogue_block',
   description: 'Synthesize a Russian dialogue WAV with Piper on the authenticated server-side Render Worker, then atomically register it as a project asset and place its timeline clip. Optional lip-sync uses the existing transcript-guided estimate.',
   inputSchema: {
@@ -783,7 +784,8 @@ tools.push({
     required: ['name','sceneId','expectedSha256','text','startFrame'],
     additionalProperties: false
   }
-});
+};
+tools.push(serverTtsTool, { ...serverTtsTool, name: 'studio_audio_synthesize_voiceover', description: 'Alias for server-side Piper voiceover synthesis with atomic WAV asset and timeline insertion.' });
 
 const READ_ONLY_TOOLS = new Set([
   'studio_capabilities',
@@ -883,7 +885,7 @@ async function callToolUnlocked(name, args = {}) {
       return { ...saved, ...(result ?? {}) };
     };
     const audioContext = { currentProject, mutateProject, serverTtsAvailable: Boolean(workerUrl && workerToken) };
-    if (name === 'studio_audio_generate_dialogue_block') {
+    if (name === 'studio_audio_generate_dialogue_block' || name === 'studio_audio_synthesize_voiceover') {
       if (!workerUrl || !workerToken) throw new Error('Server-side Piper TTS requires the authenticated RIM Render Worker connection (RIM_RENDER_WORKER_URL and RIM_RENDER_TOKEN)');
       const response = await workerBinaryRequest('/v1/tts', 'POST', JSON.stringify({ text: args.text, voiceId: args.voiceId ?? 'ru_RU-ruslan-medium' }), 300_000, 'application/json');
       if (!(response.headers.get('content-type') ?? '').toLowerCase().includes('audio/wav')) throw new Error('Render Worker did not return a WAV voiceover');
@@ -1980,6 +1982,7 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_audio_generate_ducking',
   'studio_audio_create_dialogue_block',
   'studio_audio_generate_dialogue_block',
+  'studio_audio_synthesize_voiceover',
   'studio_audio_create_track',
   'studio_audio_update_track',
   'studio_audio_delete_track',
