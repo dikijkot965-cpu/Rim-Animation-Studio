@@ -25,3 +25,13 @@ test('invalid duplicate IDs, duplicate frames, and non-finite controls fail clos
 });
 
 test('empty facial tracks preserve the legacy renderer path',()=>assert.equal(evaluateFaceKeyframes([],24),null));
+test('facial controls clamp to their declared physical ranges',()=>{
+ const result=evaluateFaceKeyframes([key('clamp',1,{eyeOpenLeft:2,eyeOpenRight:-1,gazeX:4,gazeY:-4,browLeft:3,browRight:-3,jawOpen:2,smile:-3})],1);
+ assert.deepEqual(result,{eyeOpenLeft:1,eyeOpenRight:0,gazeX:1,gazeY:-1,browLeft:1,browRight:-1,jawOpen:1,smile:-1});
+});
+
+test('facial tracks reject excessive key counts before evaluation',()=>{
+ const keys=Array.from({length:1001},(_,index)=>key('key-'+index,index+1));
+ assert.throws(()=>evaluateFaceKeyframes(keys,500),/1,000 keyframes/);
+});
+
