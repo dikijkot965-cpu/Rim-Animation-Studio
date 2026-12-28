@@ -127,7 +127,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 110);
+  assert.equal(MCP_TOOLS.length, 111);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
@@ -140,6 +140,8 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_manage_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_create_scene_template'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_set_scene_duration'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_apply_character_preset'));
+  assert.equal(requiredScopeForTool('studio_apply_character_preset'), 'studio:write');
   assert.equal(requiredScopeForTool('studio_set_scene_duration'), 'studio:write');
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_layout_characters'));
   assert.equal(requiredScopeForTool('studio_create_scene_template'), 'studio:write');
@@ -955,10 +957,17 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   assert.equal(read.project.settings.width, 640);
   assert.equal(read.project.settings.height, 360);
   assert.equal(read.project.scenes[0].durationFrames, 288);
+  assert.ok(read.project.characters[0].mesh.polygons.length >= 16, 'starter project must contain a renderable weighted humanoid mesh');
   const extended = await call('studio_set_scene_duration', { name: 'starter-character.rimanim', sceneId: created.sceneId, expectedSha256: read.sha256, durationFrames: 360 });
   assert.equal(extended.durationFrames, 360);
   assert.equal(extended.durationSeconds, 15);
   await fail('studio_set_scene_duration', { name: 'starter-character.rimanim', sceneId: created.sceneId, expectedSha256: extended.sha256, durationFrames: 100 }, /Project schema validation failed|scene duration|duration/i);
+  const preset = await call('studio_apply_character_preset', { name: 'starter-character.rimanim', characterId: created.characterId, expectedSha256: extended.sha256, presetId: 'female-casual' });
+  assert.equal(preset.presetId, 'female-casual');
+  assert.ok(preset.mesh.vertices > 0 && preset.mesh.polygons >= 16);
+  const presetRead = await call('studio_read_project', { name: 'starter-character.rimanim' });
+  assert.equal(presetRead.project.characters[0].appearance.hair, 'Длинные');
+  assert.ok(presetRead.project.characters[0].mesh.polygons.some(polygon => polygon.id === 'mesh-hair-back'));
   assert.equal(read.project.characters[0].skeleton.bones.length, 16);
   assert.equal(read.project.scenes[0].characters.length, 1);
   assert.equal(read.project.scenes[0].characters[0].secondaryMotion[0].type, 'breathing');
@@ -1009,6 +1018,8 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
 
   const eightSecondStarter = await call('studio_create_starter_project', { name: 'starter-8s.rimanim', durationSeconds: 8 });
   assert.equal(eightSecondStarter.sceneDurationFrames, 192);
+  const locked = await call('studio_set_character_lock', { name: 'starter-character.rimanim', characterId: created.characterId, expectedSha256: preset.sha256, expectedLocked: false, locked: true });
+  await fail('studio_apply_character_preset', { name: 'starter-character.rimanim', characterId: created.characterId, expectedSha256: locked.sha256, presetId: 'male-casual' }, /locked/);
 
   const duplicate = await handleMcpMessage(client, userId, request('studio_create_starter_project', {
     name: 'starter-character.rimanim',

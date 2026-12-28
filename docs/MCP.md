@@ -4,9 +4,9 @@
 
 Source snapshot: 2026-12-28.
 
-- Local Node MCP registry: **114 tools** (98 core tools, 15 shared audio tools and one local Render Worker TTS tool).
+- Local Node MCP registry: **115 tools** (99 core tools, 15 shared audio tools and one local Render Worker TTS tool).
 - Remote Supabase Edge MCP keeps the shared registry; it does not advertise the local-only server-side TTS tool.
-- Remote Supabase Edge MCP registry: **110 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
+- Remote Supabase Edge MCP registry: **111 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
 - The local and remote registries intentionally have separate tool inventories; do not assume their counts or feature flags are interchangeable.
 - Both expose the animation, rig, facial-performance, camera, scene composition, semantic review, audio and render contracts listed below.
 - Transport: stateless Streamable HTTP / JSON-RPC.
@@ -119,4 +119,9 @@ The interaction helper creates keyframes rather than a persistent parent/hand co
 
 ## Scene duration authoring
 
-Both local Node MCP and remote Supabase Edge MCP expose `studio_set_scene_duration`. It uses the current project SHA-256, changes only the selected scene duration, and relies on the shared project schema to reject shortening that would orphan existing keyframes, drawing exposures, raster cels, camera keys or audio clips. Starter project creation accepts `durationSeconds` values of 8, 12 or 15; the default is 12 seconds at 24 FPS. The new source registry count is 110 remote tools; the currently deployed Edge version remains at 109 until a new deployment is performed.
+Both local Node MCP and remote Supabase Edge MCP expose `studio_set_scene_duration`. It uses the current project SHA-256, changes only the selected scene duration, and relies on the shared project schema to reject shortening that would orphan existing keyframes, drawing exposures, raster cels, camera keys or audio clips. Starter project creation accepts `durationSeconds` values of 8, 12 or 15; the default is 12 seconds at 24 FPS. The new source registry count is 111 remote tools; the currently deployed Edge version remains at 109 until a new deployment is performed.
+
+
+## Character presets
+
+Both MCP servers expose `studio_apply_character_preset` for `female-casual`, `male-casual`, `neutral-hoodie` and `messenger-user`. The operation requires the current project SHA-256, rejects locked Character DNA, increments the character revision, and regenerates a validated weighted polygon mesh from the rig. The starter project now includes a renderable mesh instead of relying only on the capsule fallback.
