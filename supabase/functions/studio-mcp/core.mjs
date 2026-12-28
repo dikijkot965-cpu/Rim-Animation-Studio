@@ -271,6 +271,7 @@ export function getQueuedRenderJobDiagnostic(data, workerConfiguredValue, now = 
     queuedBecause,
     workerId: typeof data.worker_id === 'string' ? data.worker_id : null,
     leaseExpiresAt,
+    heartbeatAt: typeof data.heartbeat_at === 'string' ? data.heartbeat_at : null,
   };
 }
 
