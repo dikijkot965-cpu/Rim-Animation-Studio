@@ -4,7 +4,7 @@
 
 Source snapshot: 2026-12-28.
 
-- Local Node MCP registry: **118 tools** (99 core tools, 15 shared audio tools and one local Render Worker TTS tool).
+- Local Node MCP registry: **118 tools** total, including the shared audio tools and local Render Worker synthesis entry points.
 - Remote Supabase Edge MCP exposes server-side Piper synthesis through the authenticated Render Worker when its URL and token are configured as Supabase Function Secrets.
 - Remote Supabase Edge MCP registry: **115 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
 - The local and remote registries intentionally have separate tool inventories; do not assume their counts or feature flags are interchangeable.
@@ -119,7 +119,7 @@ The interaction helper creates keyframes rather than a persistent parent/hand co
 
 ## Scene duration authoring
 
-Both local Node MCP and remote Supabase Edge MCP expose `studio_set_scene_duration`. It uses the current project SHA-256, changes only the selected scene duration, and relies on the shared project schema to reject shortening that would orphan existing keyframes, drawing exposures, raster cels, camera keys or audio clips. Starter project creation accepts `durationSeconds` values of 8, 12, 15 or 20; the default is 12 seconds at 24 FPS. The new source registry count is 114 remote tools; the currently deployed Edge version remains at 109 until a new deployment is performed.
+Both local Node MCP and remote Supabase Edge MCP expose `studio_set_scene_duration`. It uses the current project SHA-256, changes only the selected scene duration, and relies on the shared project schema to reject shortening that would orphan existing keyframes, drawing exposures, raster cels, camera keys or audio clips. Starter project creation accepts `durationSeconds` values of 8, 12, 15 or 20; the default is 12 seconds at 24 FPS. The source registry now contains 115 remote tools. The currently deployed Edge registry remains unchanged until PR #106 is merged and the deployment workflow runs.
 
 
 ## Character presets
