@@ -1444,7 +1444,7 @@ test('completed cloud render jobs expose a verified, normalized MP4 artifact con
     audioCodec: 'aac',
   });
   assert.deepEqual(getQueuedRenderJobDiagnostic({ status: 'queued', worker_id: null, lease_expires_at: null }, 'true', 1000), {
-    workerConfigured: true, queuedBecause: 'no_worker', workerId: null, leaseExpiresAt: null,
+    workerConfigured: true, queuedBecause: 'no_worker', workerId: null, leaseExpiresAt: null, heartbeatAt: null,
   });
   assert.equal(getQueuedRenderJobDiagnostic({ status: 'queued' }, 'false', 1000).queuedBecause, 'secrets_missing');
   assert.equal(getQueuedRenderJobDiagnostic({ status: 'leased', worker_id: 'worker-1', lease_expires_at: new Date(2000).toISOString() }, 'true', 1000).queuedBecause, 'lease_held');
