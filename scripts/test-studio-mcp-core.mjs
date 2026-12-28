@@ -928,8 +928,8 @@ test('remote MCP creates a revision-guarded camera-follow track from character m
   assert.deepEqual(shotList.shots.map(item => item.shotType), ['wide','close']);
   assert.deepEqual(shotList.shots.map(item => [item.startFrame,item.endFrame]), [[1,8],[37,48]]);
   await fail('studio_apply_shot_list', { ...shotListArgs, expectedSha256: shotList.sha256, shots: [
-    { startFrame: 1, endFrame: 12, targetInstanceIds: ['instance-1'] },
-    { startFrame: 12, endFrame: 24, targetInstanceIds: ['instance-1'] },
+    { startFrame: 30, endFrame: 32, targetInstanceIds: ['instance-1'] },
+    { startFrame: 32, endFrame: 34, targetInstanceIds: ['instance-1'] },
   ] }, /ordered and non-overlapping/);
   const moveTool = MCP_TOOLS.find(item => item.name === 'studio_camera_move'); assert.ok(moveTool);
   const moveArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: shot.sha256, startFrame: 24, endFrame: 36, moveType: 'orbit', amount: 45, focusX: 0, focusY: 0 };
