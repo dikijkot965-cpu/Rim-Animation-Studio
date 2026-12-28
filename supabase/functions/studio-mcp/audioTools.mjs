@@ -7,7 +7,7 @@ const MAX_PIPER_WAV_BYTES = 2 * 1024 * 1024;
 const DEFAULT_PIPER_VOICE = 'ru_RU-ruslan-medium';
 const PIPER_VOICES = ['ru_RU-ruslan-medium','ru_RU-irina-medium','ru_RU-dmitri-medium','ru_RU-denis-medium'];
 function readEnv(name) {
-  try { return globalThis.Deno?.env?.get(name) ?? globalThis.process?.env?.[name] ?? ''; }
+  try { return globalThis.Deno?.env?.get(name) ?? ''; }
   catch { return ''; }
 }
 function getRenderWorkerConfig(options = {}) {
@@ -259,24 +259,24 @@ export async function dispatchAudioTool(client, userId, name, args, options = {}
     const voiceId = args.voiceId ?? DEFAULT_PIPER_VOICE;
     if (!PIPER_VOICES.includes(voiceId)) throw new TypeError('Unsupported Russian Piper voice profile');
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 60_000);
-    let response;
+    const timeout = setTimeout(() => controller.abort(), 120_000);
+    let wavBase64;
     try {
       const requestFetch = options.fetchImpl ?? globalThis.fetch;
-      response = await requestFetch(endpoint.toString(), {
+      const response = await requestFetch(endpoint.toString(), {
         method: 'POST',
         headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'audio/wav' },
         body: JSON.stringify({ text: args.text, voiceId }),
         signal: controller.signal,
       });
+      if (!response.ok) throw new Error('Render Worker Piper synthesis failed with HTTP ' + response.status);
+      if (response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'audio/wav') throw new TypeError('Render Worker returned a non-WAV artifact');
+      const wavBytes = await readBoundedWav(response);
+      wavBase64 = encodeBase64(wavBytes);
+      parsePcm16WavBase64(wavBase64);
     } catch (error) {
-      throw new Error('Render Worker Piper request failed: ' + (error instanceof Error ? error.message : 'network error'));
+      throw new Error('Render Worker Piper request failed: ' + (error instanceof Error ? error.message : 'network or WAV validation error'));
     } finally { clearTimeout(timeout); }
-    if (!response.ok) throw new Error('Render Worker Piper synthesis failed with HTTP ' + response.status);
-    if (response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'audio/wav') throw new TypeError('Render Worker returned a non-WAV artifact');
-    const wavBytes = await readBoundedWav(response);
-    const wavBase64 = encodeBase64(wavBytes);
-    parsePcm16WavBase64(wavBase64);
     return await dispatchAudioTool(client, userId, 'studio_audio_create_dialogue_block', {
       ...args, voiceId, wavBase64, assetName: args.assetName ?? ('Voiceover - ' + args.text.slice(0, 64)),
     }, options);
