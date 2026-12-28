@@ -2971,21 +2971,21 @@ async function callToolUnlocked(name, args = {}) {
         startFraming: result.startFraming, endFraming: result.endFraming, replacedKeyframes: result.replacedKeyframes };
     }
 
-    case 'studio_apply_shot_list':
-      return await mutateProject(client, userId, args, project => {
-        if (!project.scenes.some(item => item.id === args.sceneId)) throw new Error('Scene not found');
-        let previousEnd = 0;
-        const applied = [];
-        for (const [index, shot] of args.shots.entries()) {
-          if (shot.startFrame <= previousEnd) throw new Error('Shot list ranges must be ordered and non-overlapping (shot ' + (index + 1) + ')');
-          const result = cameraShotOnProject(project, args.sceneId, { ...shot, replaceExisting: args.replaceExisting === true });
-          Object.assign(project, result.project);
-          previousEnd = shot.endFrame;
-          applied.push({ shotType: result.shotType, targetInstanceIds: result.targetInstanceIds, startFrame: result.startFrame, endFrame: result.endFrame, keyframes: result.keyframes, startFraming: result.startFraming, endFraming: result.endFraming, replacedKeyframes: result.replacedKeyframes });
-        }
-        return { sceneId: args.sceneId, shotCount: applied.length, shots: applied };
-      });
-
+    case 'studio_apply_shot_list': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      if (!project.scenes.some(item => item.id === args.sceneId)) throw new Error('Scene not found');
+      let previousEnd = 0;
+      const applied = [];
+      for (const [index, shot] of args.shots.entries()) {
+        if (shot.startFrame <= previousEnd) throw new Error('Shot list ranges must be ordered and non-overlapping (shot ' + (index + 1) + ')');
+        const result = cameraShotOnProject(project, args.sceneId, { ...shot, replaceExisting: args.replaceExisting === true });
+        Object.assign(project, result.project);
+        previousEnd = shot.endFrame;
+        applied.push({ shotType: result.shotType, targetInstanceIds: result.targetInstanceIds, startFrame: result.startFrame, endFrame: result.endFrame, keyframes: result.keyframes, startFraming: result.startFraming, endFraming: result.endFraming, replacedKeyframes: result.replacedKeyframes });
+      }
+      const saved = await commitProjectMutation(args.name, bytes, path, validateProject(project));
+      return { ...saved, sceneId: args.sceneId, shotCount: applied.length, shots: applied };
+    }
     case 'studio_camera_follow': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
       const result = cameraFollowOnProject(project, args.sceneId, args.instanceId, args);
