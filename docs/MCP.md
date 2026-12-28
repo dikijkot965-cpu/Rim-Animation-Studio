@@ -6,7 +6,7 @@ Source snapshot: 2026-12-28.
 
 - Local Node MCP registry: **118 tools** (99 core tools, 15 shared audio tools and one local Render Worker TTS tool).
 - Remote Supabase Edge MCP exposes server-side Piper synthesis through the authenticated Render Worker when its URL and token are configured as Supabase Function Secrets.
-- Remote Supabase Edge MCP registry: **114 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
+- Remote Supabase Edge MCP registry: **115 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
 - The local and remote registries intentionally have separate tool inventories; do not assume their counts or feature flags are interchangeable.
 - Both expose the animation, rig, facial-performance, camera, scene composition, semantic review, audio and render contracts listed below.
 - Transport: stateless Streamable HTTP / JSON-RPC.
@@ -135,3 +135,6 @@ The remote MCP exposes `studio_audio_synthesize_voiceover`. It sends only text a
 ### Distributed worker queue diagnostics
 
 `studio_get_render_job` now returns `workerConfigured`, `workerId`, `leaseExpiresAt`, `heartbeatAt` and `queuedBecause`. The latter distinguishes missing worker credentials (`secrets_missing`), an active lease (`lease_held`) and a job not yet claimed by a worker (`no_worker`). The deploy workflow publishes only a boolean readiness flag to the Edge function; it never copies the service-role key into the MCP runtime. For a persistent external worker, set the repository variable `RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED=true`; for the scheduled Actions worker, configure `RIM_STUDIO_SUPABASE_URL` and `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY` secrets.
+
+
+`studio_list_queued_jobs` provides an owner-scoped view of queued, leased and running jobs, with the same worker readiness and lease diagnostics as `studio_get_render_job`. Raw render payloads are never returned.
