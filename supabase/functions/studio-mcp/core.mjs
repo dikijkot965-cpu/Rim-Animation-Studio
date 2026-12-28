@@ -1399,7 +1399,8 @@ async function callTool(client, userId, name, args) {
         }
         return { sceneId: args.sceneId, shotCount: applied.length, shots: applied };
       });
-\n    case 'studio_camera_follow':
+
+    case 'studio_camera_follow':
       return await mutateProject(client, userId, args, project => {
         const result = cameraFollowOnProject(project, args.sceneId, args.instanceId, args);
         Object.assign(project, result.project);
