@@ -234,6 +234,8 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.ok(names.includes('studio_apply_character_preset'));
   assert.equal(isProjectMutationTool('studio_apply_character_preset'), true, 'character presets must use the serialized project mutation queue');
   assert.equal(isProjectMutationTool('studio_set_scene_duration'), true, 'scene duration changes must use the serialized project mutation queue');
+  const starterTool = mcpTools.find(tool => tool.name === 'studio_create_starter_project');
+  assert.deepEqual(starterTool.inputSchema.properties.durationSeconds.enum, [8,12,15,20]);
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
   assert.ok(names.includes('studio_animate_pose_clip'), 'local MCP must expose named-pose clip authoring');
