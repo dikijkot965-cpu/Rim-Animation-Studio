@@ -4,9 +4,9 @@
 
 Source snapshot: 2026-12-28.
 
-- Local Node MCP registry: **117 tools** (99 core tools, 15 shared audio tools and one local Render Worker TTS tool).
+- Local Node MCP registry: **118 tools** (99 core tools, 15 shared audio tools and one local Render Worker TTS tool).
 - Remote Supabase Edge MCP exposes server-side Piper synthesis through the authenticated Render Worker when its URL and token are configured as Supabase Function Secrets.
-- Remote Supabase Edge MCP registry: **113 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
+- Remote Supabase Edge MCP registry: **114 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
 - The local and remote registries intentionally have separate tool inventories; do not assume their counts or feature flags are interchangeable.
 - Both expose the animation, rig, facial-performance, camera, scene composition, semantic review, audio and render contracts listed below.
 - Transport: stateless Streamable HTTP / JSON-RPC.
