@@ -5,8 +5,8 @@
 Source snapshot: 2026-12-28.
 
 - Local Node MCP registry: **115 tools** (99 core tools, 15 shared audio tools and one local Render Worker TTS tool).
-- Remote Supabase Edge MCP keeps the shared registry; it does not advertise the local-only server-side TTS tool.
-- Remote Supabase Edge MCP registry: **111 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
+- Remote Supabase Edge MCP exposes server-side Piper synthesis through the authenticated Render Worker when its URL and token are configured as Supabase Function Secrets.
+- Remote Supabase Edge MCP registry: **112 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
 - The local and remote registries intentionally have separate tool inventories; do not assume their counts or feature flags are interchangeable.
 - Both expose the animation, rig, facial-performance, camera, scene composition, semantic review, audio and render contracts listed below.
 - Transport: stateless Streamable HTTP / JSON-RPC.
@@ -27,7 +27,7 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 | Rig constraints | Atomic aim/look-at, two-bone pin and parent-orientation constraint stacks with frame ranges, weights and joint-limit validation |
 | Frames and raster | Single/range PNG readback, RGBA raster cels, pixel editing, compositing and semantic frame diffs |
 | Quality review | Bounded sampled-frame continuity analysis, technical quality findings, revision-bound reports and approval-only repair proposals |
-| Audio and mixer | Voiceover status, WAV attachment, timeline readback, mixer-track/clip CRUD, batch clip edits, gain/pan automation, dialogue-driven music ducking, atomic dialogue-block creation with optional linked visemes, and fades |
+| Audio and mixer | Voiceover status, server-side Piper synthesis, WAV attachment, timeline readback, mixer-track/clip CRUD, batch clip edits, gain/pan automation, dialogue-driven music ducking, atomic dialogue-block creation with optional linked visemes, and fades |
 | Lip-sync | Read/set viseme keyframes and transcript-guided energy-assisted estimation |
 | Rendering | Export preflight, idempotent enqueue, status polling, cancellation and account-scoped MP4 download |
 
@@ -125,3 +125,8 @@ Both local Node MCP and remote Supabase Edge MCP expose `studio_set_scene_durati
 ## Character presets
 
 Both MCP servers expose `studio_apply_character_preset` for `female-casual`, `male-casual`, `neutral-hoodie` and `messenger-user`. The operation requires the current project SHA-256, rejects locked Character DNA, increments the character revision, and regenerates a validated weighted polygon mesh from the rig. The starter project now includes a renderable mesh instead of relying only on the capsule fallback.
+
+
+### Remote server-side Piper synthesis
+
+The remote MCP exposes `studio_audio_synthesize_voiceover`. It sends only text and a voice profile to the authenticated Render Worker, validates the returned PCM16 WAV (2 MiB maximum), and atomically adds the audio asset and timeline clip using the project's expected SHA-256. No base64 audio is sent in the MCP tool arguments. Configure the Supabase Edge Function secrets `STUDIO_RENDER_WORKER_URL` (HTTPS base URL) and `STUDIO_RENDER_WORKER_TOKEN` (the same secret as the Render Worker's `RIM_RENDER_TOKEN`). Without both secrets, voiceover status correctly reports server-side synthesis as unavailable; browser-local Piper and WAV attachment remain available.
