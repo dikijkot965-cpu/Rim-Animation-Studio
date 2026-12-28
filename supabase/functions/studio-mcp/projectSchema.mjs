@@ -330,6 +330,8 @@ const sceneSchema = z.object({ id: z.string().min(1), name: z.string(), duration
   scene.characters.forEach((instance,instanceIndex)=>{
     instance.keyframes.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'keyframes',keyIndex,'frame'],message:'Character transform keyframe must be inside the scene duration'});});
     instance.poseKeyframes?.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'poseKeyframes',keyIndex,'frame'],message:'Character pose keyframe must be inside the scene duration'});});
+    instance.mouthKeyframes?.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'mouthKeyframes',keyIndex,'frame'],message:'Lip-sync keyframe must be inside the scene duration'});});
+    instance.faceKeyframes?.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'faceKeyframes',keyIndex,'frame'],message:'Face keyframe must be inside the scene duration'});});
     (instance.animationLayers??[]).forEach((layer,layerIndex)=>{
       for(const [trackName,keys] of [['transformKeyframes',layer.transformKeyframes],['poseKeyframes',layer.poseKeyframes]]){
         keys.forEach((key,keyIndex)=>{if(key.frame>scene.durationFrames)context.addIssue({code:z.ZodIssueCode.custom,path:['characters',instanceIndex,'animationLayers',layerIndex,trackName,keyIndex,'frame'],message:'Animation layer keyframe must be inside the scene duration'});});
