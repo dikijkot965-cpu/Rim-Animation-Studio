@@ -128,7 +128,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 112);
+  assert.equal(MCP_TOOLS.length, 113);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
@@ -141,6 +141,8 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_manage_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_create_scene_template'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_set_scene_duration'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_apply_shot_list'));
+  assert.equal(requiredScopeForTool('studio_apply_shot_list'), 'studio:write');
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_audio_synthesize_voiceover'));
   assert.equal(requiredScopeForTool('studio_audio_synthesize_voiceover'), 'studio:write');
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_apply_character_preset'));
@@ -915,6 +917,20 @@ test('remote MCP creates a revision-guarded camera-follow track from character m
   assert.equal(shot.shotType, 'close'); assert.equal(shot.keyframes.length, 2); assert.equal(shot.startFraming.targetCount, 1);
   assert.ok(shot.endFraming.x > shot.startFraming.x, 'camera shot tracks the subject across the range');
   await fail('studio_camera_shot', { ...shotArgs, expectedSha256: shot.sha256, replaceExisting: false }, /already contains keyframes/);
+  const shotListTool = MCP_TOOLS.find(item => item.name === 'studio_apply_shot_list'); assert.ok(shotListTool);
+  const shotListArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: moved.sha256, shots: [
+    { startFrame: 1, endFrame: 8, targetInstanceIds: ['instance-1'], shotType: 'wide' },
+    { startFrame: 37, endFrame: 48, targetInstanceIds: ['instance-1'], shotType: 'close' },
+  ] };
+  assert.doesNotThrow(() => validateArgs(shotListTool, shotListArgs));
+  const shotList = await call('studio_apply_shot_list', shotListArgs);
+  assert.equal(shotList.shotCount, 2);
+  assert.deepEqual(shotList.shots.map(item => item.shotType), ['wide','close']);
+  assert.deepEqual(shotList.shots.map(item => [item.startFrame,item.endFrame]), [[1,8],[37,48]]);
+  await fail('studio_apply_shot_list', { ...shotListArgs, expectedSha256: shotList.sha256, shots: [
+    { startFrame: 1, endFrame: 12, targetInstanceIds: ['instance-1'] },
+    { startFrame: 12, endFrame: 24, targetInstanceIds: ['instance-1'] },
+  ] }, /ordered and non-overlapping/);
   const moveTool = MCP_TOOLS.find(item => item.name === 'studio_camera_move'); assert.ok(moveTool);
   const moveArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: shot.sha256, startFrame: 24, endFrame: 36, moveType: 'orbit', amount: 45, focusX: 0, focusY: 0 };
   assert.doesNotThrow(() => validateArgs(moveTool, moveArgs));
