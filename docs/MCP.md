@@ -4,9 +4,9 @@
 
 Source snapshot: 2026-12-28.
 
-- Local Node MCP registry: **113 tools** (97 core tools, 15 shared audio tools and one local Render Worker TTS tool).
+- Local Node MCP registry: **114 tools** (98 core tools, 15 shared audio tools and one local Render Worker TTS tool).
 - Remote Supabase Edge MCP keeps the shared registry; it does not advertise the local-only server-side TTS tool.
-- Remote Supabase Edge MCP registry: **109 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
+- Remote Supabase Edge MCP registry: **110 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
 - The local and remote registries intentionally have separate tool inventories; do not assume their counts or feature flags are interchangeable.
 - Both expose the animation, rig, facial-performance, camera, scene composition, semantic review, audio and render contracts listed below.
 - Transport: stateless Streamable HTTP / JSON-RPC.
@@ -115,3 +115,8 @@ These tools are present in the source registries on the feature branch. They are
 \`studio_prop_interaction\` authors a prop take, put or exact-frame hand snap using the selected character's evaluated hand-bone world endpoint. It reads the active Character DNA rig and current pose, then writes object transform keys. The tool preserves unrelated object keys, refuses locked layers and requires explicit \`replaceExisting=true\` when a target frame already exists. Put requires a release target in scene coordinates; optional offsets control hand contact alignment.
 
 The interaction helper creates keyframes rather than a persistent parent/hand constraint. It does not claim continuous rigid attachment between samples or perform mesh collision detection.
+
+
+## Scene duration authoring
+
+Both local Node MCP and remote Supabase Edge MCP expose `studio_set_scene_duration`. It uses the current project SHA-256, changes only the selected scene duration, and relies on the shared project schema to reject shortening that would orphan existing keyframes, drawing exposures, raster cels, camera keys or audio clips. Starter project creation accepts `durationSeconds` values of 8, 12 or 15; the default is 12 seconds at 24 FPS. The new source registry count is 110 remote tools; the currently deployed Edge version remains at 109 until a new deployment is performed.
