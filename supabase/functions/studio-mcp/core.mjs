@@ -126,6 +126,7 @@ function capabilityFlags(registry) {
     rigConstraints: has('studio_set_rig_constraints'),
     ikPoseAuthoring: has('studio_solve_character_ik'),
     sceneQualityReview: has('studio_analyze_scene_quality'),
+    explicitReviewPack: has('studio_review_pack'),
     footPlant: has('studio_solve_foot_plant'),
     batchVectorAuthoring: has('studio_batch_create_drawing_objects'),
     batchObjectTimeline: has('studio_batch_upsert_object_keyframes'),
@@ -230,6 +231,7 @@ export const MCP_TOOLS = [
   { name: 'studio_project_summary', description: 'Read a compact summary of an owned cloud project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_ai_director_plan', description: 'Build a deterministic, project-aware production plan for one scene. Read-only and non-mutating.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_quality_repair_plan', description: 'Convert a bounded QC report into revision-bound repair proposals. Does not mutate the scene.', inputSchema: { type: 'object', properties: { reportJson: { type: 'string' }, sceneRevision: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['reportJson','sceneRevision'], additionalProperties: false } },
+  { name: 'studio_review_pack', description: 'Render and analyze 2–16 explicitly marked scene frames. Returns PNG frame artifacts, per-frame metadata, animation-graph and rig-stability findings, and a revision-bound technical score.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, markers: { type: 'array', minItems: 2, maxItems: 16, uniqueItems: true, items: { type: 'integer', minimum: 1, maximum: 10800 } } }, required: ['name','sceneId','markers'], additionalProperties: false } },
   { name: 'studio_analyze_scene_quality', description: 'Render 2–16 evenly spaced frames and return a revision-bound technical QC report plus animation-graph summary and joint-limit findings. Read-only.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, sampleCount: { type: 'integer', minimum: 2, maximum: 16 } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_list_motion_clips', description: 'List reusable motion clips and track counts from an owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_save_motion_clip', description: 'Validate and save a reusable transform/pose motion clip with optimistic revision control.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string' }, clip: { type: 'object' } }, required: ['name','expectedSha256','clip'], additionalProperties: false } },
@@ -474,6 +476,20 @@ async function callTool(client, userId, name, args) {
       const current = await currentProject(client, userId, args.name);
       if (!current) throw new Error('Project not found');
       return { sha256: current.revision.sha256, plan: buildDirectorPlan(current.project, args.sceneId) };
+    }
+    case 'studio_review_pack': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      const scene = current.project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return buildSceneReviewPack({
+        project: current.project, scene, sceneId: scene.id, sceneRevision: current.revision.sha256,
+        markers: args.markers, sampleCount: args.markers.length,
+        renderFrame: frame => {
+          const rendered = renderSceneFramePng(current.project, scene, frame);
+          return { width: rendered.width, height: rendered.height, rgba: rendered.rgba, objectCount: rendered.objectCount, rasterOperations: rendered.rasterOperations };
+        },
+      });
     }
     case 'studio_analyze_scene_quality': {
       const current = await currentProject(client, userId, args.name);
