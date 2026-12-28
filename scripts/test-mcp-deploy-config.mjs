@@ -128,6 +128,6 @@ test('remote MCP deployment synchronizes the proportion-aware rig readback expor
   const remote = await readFile(new URL('../supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs', import.meta.url), 'utf8');
   const renderer = await readFile(new URL('../services/mcp-server/headlessCharacterRenderer.mjs', import.meta.url), 'utf8');
   assert.equal(remote, source, 'remote rig readback must stay byte-identical to the source module');
-  assert.match(source, /export function getProportionAdjustedRig\\s*\\(/);
-  assert.match(renderer, /import \\{\\s*getProportionAdjustedRig\\s*\\} from ['"]..\\/..\\/src\\/animation\\/rigReadback\\.mjs['"]/);
+  assert.ok(source.includes('export function getProportionAdjustedRig('));
+  assert.ok(renderer.includes("import { getProportionAdjustedRig } from '../../src/animation/rigReadback.mjs';"));
 });
