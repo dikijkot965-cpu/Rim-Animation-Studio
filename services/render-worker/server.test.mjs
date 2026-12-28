@@ -270,3 +270,33 @@ test('serializes job deletion against concurrent frame uploads', async (t) => {
   const statusAfterDelete = await fetch(`${base}/v1/jobs/${id}`, { headers: auth });
   assert.equal(statusAfterDelete.status, 404);
 });
+
+
+test('authenticated server-side Piper endpoint validates requests and returns PCM16 WAV', async (t) => {
+  const rootDir = await mkdtemp(join(tmpdir(), 'rim-render-tts-'));
+  const token = 'tts-test-token-that-is-long-enough-for-tests-123';
+  const calls = [];
+  const server = createRenderWorkerServer({
+    token, rootDir,
+    synthesizeVoice: async request => { calls.push(request); return makePcmWav(); },
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const auth = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    await rm(rootDir, { recursive: true, force: true });
+  });
+  const denied = await fetch(`${base}/v1/tts`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Привет' }) });
+  assert.equal(denied.status, 401);
+  const wrongType = await fetch(`${base}/v1/tts`, { method: 'POST', headers: { ...auth, 'content-type': 'text/plain' }, body: 'Привет' });
+  assert.equal(wrongType.status, 415);
+  const invalid = await fetch(`${base}/v1/tts`, { method: 'POST', headers: auth, body: JSON.stringify({ text: 'Привет', voiceId: '../bad' }) });
+  assert.equal(invalid.status, 400);
+  const response = await fetch(`${base}/v1/tts`, { method: 'POST', headers: auth, body: JSON.stringify({ text: '  Привет, RIM Studio!  ', voiceId: 'ru_RU-irina-medium' }) });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'audio/wav');
+  assert.equal(response.headers.get('x-rim-tts-voice'), 'ru_RU-irina-medium');
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), makePcmWav());
+  assert.deepEqual(calls, [{ text: 'Привет, RIM Studio!', voiceId: 'ru_RU-irina-medium' }]);
+});
