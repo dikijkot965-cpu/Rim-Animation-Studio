@@ -119,3 +119,15 @@ test('render worker images include the shared rig readback imported by proportio
     assert.ok(dockerfile.includes('src/animation/rigReadback.mjs'), dockerfilePath + ' must package proportion-aware rig readback');
   }
 });
+
+
+test('remote MCP deployment synchronizes the proportion-aware rig readback export used by the headless renderer', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
+  assert.ok(workflow.includes('cp src/animation/rigReadback.mjs supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs'));
+  const source = await readFile(new URL('../src/animation/rigReadback.mjs', import.meta.url), 'utf8');
+  const remote = await readFile(new URL('../supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs', import.meta.url), 'utf8');
+  const renderer = await readFile(new URL('../services/mcp-server/headlessCharacterRenderer.mjs', import.meta.url), 'utf8');
+  assert.equal(remote, source, 'remote rig readback must stay byte-identical to the source module');
+  assert.match(source, /export function getProportionAdjustedRig\\s*\\(/);
+  assert.match(renderer, /import \\{\\s*getProportionAdjustedRig\\s*\\} from ['"]..\\/..\\/src\\/animation\\/rigReadback\\.mjs['"]/);
+});
