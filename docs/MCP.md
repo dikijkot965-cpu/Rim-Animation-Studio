@@ -4,7 +4,7 @@
 
 Source snapshot: 2026-12-28.
 
-- Local Node MCP registry: **115 tools** (99 core tools, 15 shared audio tools and one local Render Worker TTS tool).
+- Local Node MCP registry: **116 tools** (99 core tools, 15 shared audio tools and one local Render Worker TTS tool).
 - Remote Supabase Edge MCP exposes server-side Piper synthesis through the authenticated Render Worker when its URL and token are configured as Supabase Function Secrets.
 - Remote Supabase Edge MCP registry: **112 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
 - The local and remote registries intentionally have separate tool inventories; do not assume their counts or feature flags are interchangeable.
@@ -27,7 +27,7 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 | Rig constraints | Atomic aim/look-at, two-bone pin and parent-orientation constraint stacks with frame ranges, weights and joint-limit validation |
 | Frames and raster | Single/range PNG readback, RGBA raster cels, pixel editing, compositing and semantic frame diffs |
 | Quality review | Bounded sampled-frame continuity analysis, technical quality findings, revision-bound reports and approval-only repair proposals |
-| Audio and mixer | Voiceover status, server-side Piper synthesis, WAV attachment, timeline readback, mixer-track/clip CRUD, batch clip edits, gain/pan automation, dialogue-driven music ducking, atomic dialogue-block creation with optional linked visemes, and fades |
+| Audio and mixer | Voiceover status, server-side Piper synthesis (`studio_audio_synthesize_voiceover`, with the legacy `studio_audio_generate_dialogue_block` alias), WAV attachment, timeline readback, mixer-track/clip CRUD, batch clip edits, gain/pan automation, dialogue-driven music ducking, atomic dialogue-block creation with optional linked visemes, and fades |
 | Lip-sync | Read/set viseme keyframes and transcript-guided energy-assisted estimation |
 | Rendering | Export preflight, idempotent enqueue, status polling, cancellation and account-scoped MP4 download |
 
