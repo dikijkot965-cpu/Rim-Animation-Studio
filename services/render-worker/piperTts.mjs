@@ -40,6 +40,7 @@ function createPiperRunner({ executable, cacheDir, timeoutMs, spawnProcess }) {
         ], { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
         let stderr = '';
         let settled = false;
+        let timedOut = false;
         const finish = (error) => {
           if (settled) return;
           settled = true;
@@ -51,12 +52,13 @@ function createPiperRunner({ executable, cacheDir, timeoutMs, spawnProcess }) {
         child.stderr?.on?.('data', chunk => { stderr = (stderr + chunk).slice(-6000); });
         child.once('error', error => finish(new Error('Piper process could not start: ' + error.message)));
         child.once('close', (code, signal) => {
-          if (code === 0) finish();
+          if (timedOut) finish(new Error('Piper synthesis exceeded its time limit'));
+          else if (code === 0) finish();
           else finish(new Error('Piper synthesis failed' + (signal ? ' (' + signal + ')' : ' (exit ' + code + ')') + (stderr.trim() ? ': ' + stderr.trim() : '')));
         });
         const timer = setTimeout(() => {
+          timedOut = true;
           child.kill('SIGKILL');
-          finish(new Error('Piper synthesis exceeded its time limit'));
         }, timeoutMs);
         child.stdin.on('error', error => finish(new Error('Could not send text to Piper: ' + error.message)));
         child.stdin.end(text, 'utf8');
