@@ -131,3 +131,11 @@ test('remote MCP deployment synchronizes the proportion-aware rig readback expor
   assert.ok(source.includes('export function getProportionAdjustedRig('));
   assert.ok(renderer.includes("import { getProportionAdjustedRig } from '../../src/animation/rigReadback.mjs';"));
 });
+
+
+test('MCP production image packages the character preset module imported by the server', async () => {
+  const dockerfile = await readFile(new URL('../services/mcp-server/Dockerfile', import.meta.url), 'utf8');
+  assert.ok(dockerfile.includes('COPY --chown=node:node src/animation/characterPresets.mjs ./src/animation/characterPresets.mjs'));
+  const server = await readFile(new URL('../services/mcp-server/server.mjs', import.meta.url), 'utf8');
+  assert.ok(server.includes("from '../../src/animation/characterPresets.mjs'"));
+});
