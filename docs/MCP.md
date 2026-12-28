@@ -4,7 +4,8 @@
 
 Source snapshot: 2026-12-28.
 
-- Local Node MCP registry: **112 tools** (97 core tools plus 15 audio tools).
+- Local Node MCP registry: **113 tools** (97 core tools, 15 shared audio tools and one local Render Worker TTS tool).
+- Remote Supabase Edge MCP keeps the shared registry; it does not advertise the local-only server-side TTS tool.
 - Remote Supabase Edge MCP registry: **109 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
 - The local and remote registries intentionally have separate tool inventories; do not assume their counts or feature flags are interchangeable.
 - Both expose the animation, rig, facial-performance, camera, scene composition, semantic review, audio and render contracts listed below.
@@ -58,9 +59,9 @@ Every project mutation must use the latest `expectedSha256`. A successful mutati
 
 ## Audio workflow
 
-1. Generate speech through Piper in the Studio browser tab or through an external Voice provider.
-2. Convert external audio to PCM16 WAV (mono or stereo, 8–96 kHz) before importing. Remote MCP does not start browser ONNX inference and does not accept MP3 as a timeline clip.
-3. Attach the WAV through `studio_audio_attach_voiceover`; pass a Piper `voiceId` only for Piper output. Omit it for an external provider so the asset is marked `external`, not mislabeled as a Piper voice.
+1. Generate speech through Piper in the Studio browser tab, through the local Node MCP Render Worker tool, or through an external Voice provider.
+2. For one-call local generation, use `studio_audio_generate_dialogue_block` with project name, scene ID, current project SHA-256, text, voice ID and start frame. The local MCP sends the request to its authenticated Render Worker; the worker runs Piper CLI and returns a validated PCM16 WAV. This tool is not exposed by the remote Supabase Edge MCP. Convert external audio to PCM16 WAV (mono or stereo, 8–96 kHz) before importing; timeline clips do not accept MP3.
+3. For an already-generated WAV, attach it through `studio_audio_attach_voiceover`; pass a Piper `voiceId` only for Piper output. Omit it for an external provider so the asset is marked `external`, not mislabeled as a Piper voice.
 4. Read the timeline, retain the returned clip ID and latest project SHA-256, then update clips/tracks using the new revision hash.
 5. The project asset cap is 2 MiB per asset and 9 MiB total. A scene supports up to 128 audio clips and 16 mixer tracks. Server mixdown is limited to five minutes / 64 MiB WAV.
 
