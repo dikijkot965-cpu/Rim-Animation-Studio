@@ -11,14 +11,15 @@ class Query {
   constructor(client, table) { this.client = client; this.table = table; this.filters = []; this.sort = null; this.max = null; this.insertValue = null; }
   select() { return this; }
   insert(value) { this.insertValue = value; return this; }
-  eq(key, value) { this.filters.push([key, value]); return this; }
+  eq(key, value) { this.filters.push([key, value, 'eq']); return this; }
+  in(key, values) { this.filters.push([key, values, 'in']); return this; }
   order(key, options = {}) { this.sort = [key, options.ascending !== false]; return this; }
   limit(value) { this.max = value; return this; }
   rows() {
     const source = this.table === 'rim_project_heads' ? [...this.client.state.heads.values()]
       : this.table === 'rim_project_revisions' ? [...this.client.state.revisions.values()]
       : this.table === 'rim_render_jobs' ? [...(this.client.state.renderJobs ?? [])] : [];
-    let rows = source.filter(row => this.filters.every(([key, value]) => key === 'payload->>ownerId' ? row.payload?.ownerId === value : row[key] === value));
+    let rows = source.filter(row => this.filters.every(([key, value, op]) => op === 'in' ? value.includes(row[key]) : key === 'payload->>ownerId' ? row.payload?.ownerId === value : row[key] === value));
     if (this.sort) rows.sort((a, b) => (a[this.sort[0]] < b[this.sort[0]] ? -1 : a[this.sort[0]] > b[this.sort[0]] ? 1 : 0) * (this.sort[1] ? 1 : -1));
     if (this.max !== null) rows = rows.slice(0, this.max);
     return rows;
@@ -128,7 +129,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 114);
+  assert.equal(MCP_TOOLS.length, 115);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
@@ -141,6 +142,8 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_manage_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_create_scene_template'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_set_scene_duration'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_list_queued_jobs'));
+  assert.equal(requiredScopeForTool('studio_list_queued_jobs'), 'studio:read');
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_review_pack'));
   assert.equal(requiredScopeForTool('studio_review_pack'), 'studio:read');
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_apply_shot_list'));
@@ -493,6 +496,13 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     idempotencyKey: 'first-video-1',
   });
   assert.equal(idempotentRender.idempotent, true);
+  state.renderJobs.push({ ...state.renderJobs[0], id: '44444444-4444-4444-8444-444444444444', payload: { ...state.renderJobs[0].payload, ownerId: 'other-owner' } });
+  const queuedJobs = await call('studio_list_queued_jobs', { limit: 10 });
+  assert.equal(queuedJobs.count, 1, 'queue listing must be scoped to the authenticated owner');
+  assert.equal(queuedJobs.jobs[0].id, queuedRender.job.id);
+  assert.equal(queuedJobs.jobs[0].queuedBecause, 'no_worker');
+  assert.equal(queuedJobs.jobs[0].workerConfigured, null);
+  assert.equal('payload' in queuedJobs.jobs[0], false, 'queue listing must not expose raw render payloads');
   const layerUpdate = await call('studio_update_layer', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
     expectedSha256: batchCameraKeys.sha256, patch: { opacity: 0.8 },
