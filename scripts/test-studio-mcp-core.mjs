@@ -939,7 +939,7 @@ test('remote MCP creates a revision-guarded camera-follow track from character m
   assert.ok(Math.abs(moved.to.rotation - (moved.from.rotation + 45)) < 1e-8);
   assert.ok(Math.hypot(moved.to.x - moved.from.x, moved.to.y - moved.from.y) > 1, 'orbit moves camera centre around its focus point');
   await fail('studio_camera_move', { ...moveArgs, expectedSha256: moved.sha256, replaceExisting: false }, /already contains keyframes/);
-  const read = await call('studio_read_project', { name: 'camera.rimanim' }); assert.deepEqual(read.project.scenes[0].camera.keyframes.map(key => key.frame), [10, 22, 24, 36]);
+  const read = await call('studio_read_project', { name: 'camera.rimanim' }); assert.deepEqual(read.project.scenes[0].camera.keyframes.map(key => key.frame), [1, 8, 10, 22, 24, 36, 37, 48]);
 });
 
 
