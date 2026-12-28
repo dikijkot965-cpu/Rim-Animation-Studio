@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { Buffer } from 'node:buffer';
-import { Buffer } from 'node:buffer';
 
 export const MAX_ASSET_BYTES = 2 * 1024 * 1024;
 export const MAX_PROJECT_ASSETS = 100;
