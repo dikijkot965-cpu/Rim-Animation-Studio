@@ -39,6 +39,10 @@ try {
   const invalidFaceTrack = structuredClone(facialProject);
   invalidFaceTrack.scenes[0].characters[0].faceKeyframes[1].frame = 1;
   assert.equal(projectSchema.safeParse(invalidFaceTrack).success, false, 'duplicate facial keyframe frames must be rejected');
+  const lateFaceTrack=structuredClone(facialProject);lateFaceTrack.scenes[0].characters[0].faceKeyframes[0].frame=lateFaceTrack.scenes[0].durationFrames+1;
+  assert.equal(projectSchema.safeParse(lateFaceTrack).success,false,'facial keyframes beyond scene duration must be rejected');
+  const lateVisemeTrack=structuredClone(starter);lateVisemeTrack.scenes[0].characters[0].mouthKeyframes=[{id:'late-viseme',frame:lateVisemeTrack.scenes[0].durationFrames+1,viseme:'open'}];
+  assert.equal(projectSchema.safeParse(lateVisemeTrack).success,false,'viseme keyframes beyond scene duration must be rejected');
   const baseFaceRender = renderSceneFramePng(starter, starter.scenes[0], 24);
   const animatedFaceRender = renderSceneFramePng(facialProject, facialProject.scenes[0], 24);
   assert.ok(animatedFaceRender.objectCount > baseFaceRender.objectCount, 'offline renderer must draw facial controls for an authored face track');
