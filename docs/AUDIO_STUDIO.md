@@ -4,14 +4,14 @@ RIM Studio Audio Studio is a local, non-destructive audio workflow integrated wi
 
 ## Implemented workflow
 
-- **Offline Russian voiceover:** Piper VITS with ONNX Runtime Web and WebAssembly phonemization. The Ruslan medium model is cached in IndexedDB after its first download; synthesis then runs locally.
+- **Russian voiceover:** Piper VITS with ONNX Runtime Web remains available offline in the browser. The local MCP Render Worker additionally supports authenticated server-side Piper CLI synthesis for dialogue creation; its voice models are cached in the worker's TTS data directory.
 - **Estimated viseme generation:** Piper phoneme IDs are mapped to eight mouth-shape classes and distributed across measured audio-segment durations. The voiceover panel inserts these keyframes on the selected scene character alongside the WAV clip; this is explicitly estimated timing, not forced alignment. Generated tracks are capped at 1,000 keys by sampling across the complete speech interval (preserving late phonemes and terminal rest), and duplicate key IDs are rejected during merge.
 - **Character voice profiles:** Character DNA can persist a preferred Russian Piper voice. The voiceover panel selects that profile by default for the selected character while still allowing a per-line override.
 - **Manual viseme correction:** the rig inspector can add, move and delete mouth-shape keys at the current frame, with nearby keys available for quick navigation.
 - **Audio import:** supported browser-decodable audio files are decoded and normalized to project WAV assets.
 - **Waveform overview:** PCM WAV metadata is parsed by RIFF chunks; peak envelopes include all supported channels. Invalid metadata does not crash the panel.
 - **Non-destructive clip editing:** timeline placement, source in-point, duration, split, duplicate, remove, gain, stereo pan, mute and linear fade-in/fade-out.
-- **Dialogue blocks:** MCP can atomically attach an existing PCM16 WAV, infer its duration, create a dialogue clip and optionally generate transcript-guided viseme keys linked to that clip; this is a media-ingest operation, not TTS inference.
+- **Dialogue blocks:** MCP can atomically attach an existing PCM16 WAV, infer its duration, create a dialogue clip and optionally generate transcript-guided viseme keys linked to that clip. Both local and remote MCP expose `studio_audio_synthesize_voiceover` through the authenticated Render Worker, avoiding base64 audio in tool arguments. The local MCP retains `studio_audio_generate_dialogue_block` as a backward-compatible alias.
 - **Dialogue-driven music ducking:** select a dialogue bus on any target bus, choose duck depth from −36 to −3 dB, and generate attack/release automation from audible clip intervals. Overlapping dialogue is unioned; muted/solo-excluded buses are rejected; an existing automation lane requires explicit replacement confirmation.
 - **Clip-linked lip-sync:** generated mouth keyframes carry their owning audio clip ID. Moving, source-trimming, shortening, splitting, duplicating or deleting a voiceover keeps its generated mouth track synchronized; manual and MCP-authored keys remain unlinked and are not moved implicitly.
 - **Mixer buses:** up to 16 named tracks with gain, pan, mute, solo and clip routing.

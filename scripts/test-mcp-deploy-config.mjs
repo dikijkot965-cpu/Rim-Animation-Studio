@@ -103,7 +103,7 @@ test('MCP production image packages the complete transitive scene-review depende
     const source = await readFile(new URL('../' + sourcePath, import.meta.url), 'utf8');
     for (const match of source.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
       if (!match[1].startsWith('.')) continue;
-      const dependency = relative(root, resolve(dirname(resolve(root, sourcePath)), match[1])).replaceAll('\\\\', '/');
+      const dependency = relative(root, resolve(dirname(resolve(root, sourcePath)), match[1])).replaceAll(String.fromCharCode(92), '/');
       pending.push(dependency);
     }
   }
@@ -130,4 +130,59 @@ test('remote MCP deployment synchronizes the proportion-aware rig readback expor
   assert.equal(remote, source, 'remote rig readback must stay byte-identical to the source module');
   assert.ok(source.includes('export function getProportionAdjustedRig('));
   assert.ok(renderer.includes("import { getProportionAdjustedRig } from '../../src/animation/rigReadback.mjs';"));
+});
+
+
+test('MCP production image packages the character preset module imported by the server', async () => {
+  const dockerfile = await readFile(new URL('../services/mcp-server/Dockerfile', import.meta.url), 'utf8');
+  assert.ok(dockerfile.includes('COPY --chown=node:node src/animation/characterPresets.mjs ./src/animation/characterPresets.mjs'));
+  const server = await readFile(new URL('../services/mcp-server/server.mjs', import.meta.url), 'utf8');
+  assert.ok(server.includes("from '../../src/animation/characterPresets.mjs'"));
+});
+
+
+test('MCP production image packages the complete transitive server dependency graph', async () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const dockerfile = await readFile(new URL('../services/mcp-server/Dockerfile', import.meta.url), 'utf8');
+  const copied = new Set([...dockerfile.matchAll(/^COPY --chown=node:node ([^ ]+) /gm)].map(match => match[1]));
+  const pending = ['services/mcp-server/server.mjs'];
+  const visited = new Set();
+  while (pending.length) {
+    const sourcePath = pending.pop();
+    if (visited.has(sourcePath)) continue;
+    visited.add(sourcePath);
+    assert.ok(copied.has(sourcePath), 'MCP Docker image omits server dependency ' + sourcePath);
+    const source = await readFile(new URL('../' + sourcePath, import.meta.url), 'utf8');
+    for (const match of source.matchAll(/from\s+['"]([^'"]+)['"]/g)) {
+      if (!match[1].startsWith('.')) continue;
+      const dependency = relative(root, resolve(dirname(resolve(root, sourcePath)), match[1])).replaceAll('\\\\', '/');
+      pending.push(dependency);
+    }
+  }
+  assert.ok(visited.has('src/animation/characterPresets.mjs'));
+});
+
+test('remote deployment provisions server-side Piper only from explicit repository secrets', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /STUDIO_RENDER_WORKER_URL:\s*\$\{\{ secrets\.STUDIO_RENDER_WORKER_URL \}\}/);
+  assert.match(workflow, /STUDIO_RENDER_WORKER_TOKEN:\s*\$\{\{ secrets\.STUDIO_RENDER_WORKER_TOKEN \}\}/);
+  assert.match(workflow, /RIM_STUDIO_SUPABASE_URL:\s*\$\{\{ secrets\.RIM_STUDIO_SUPABASE_URL \}\}/);
+  assert.match(workflow, /RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY:\s*\$\{\{ secrets\.RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY \}\}/);
+  assert.match(workflow, /RIM_STUDIO_WORKER_CONFIGURED=true/);
+  assert.match(workflow, /RIM_STUDIO_WORKER_CONFIGURED=false/);
+  assert.match(workflow, /RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED:\s*\$\{\{ vars\.RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED \}\}/);
+  assert.match(workflow, /RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED.*RIM_STUDIO_WORKER_CONFIGURED=true/s);
+  assert.match(workflow, /supabase@2 secrets set .*STUDIO_RENDER_WORKER_URL=.*STUDIO_RENDER_WORKER_TOKEN=/);
+});
+
+
+test('remote deployment synchronizes explicit scene review marker analysis', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/studio-mcp-verify.yml', import.meta.url), 'utf8');
+  assert.ok(workflow.includes('cp src/quality/continuityAnalyzer.mjs supabase/functions/studio-mcp/continuityAnalyzer.mjs'));
+  assert.ok(workflow.includes('cp src/quality/animationGraph.mjs supabase/functions/studio-mcp/animationGraph.mjs'));
+  assert.ok(workflow.includes('cp src/quality/sceneReviewPack.mjs supabase/functions/studio-mcp/sceneReviewPack.mjs'));
+  assert.ok(workflow.includes('cp src/quality/rigStability.mjs supabase/functions/studio-mcp/_shared/src/quality/rigStability.mjs'));
+  const source = await readFile(new URL('../src/quality/sceneReviewPack.mjs', import.meta.url), 'utf8');
+  const remote = await readFile(new URL('../supabase/functions/studio-mcp/sceneReviewPack.mjs', import.meta.url), 'utf8');
+  assert.equal(remote, source, 'remote review pack must stay byte-identical to local analysis');
 });

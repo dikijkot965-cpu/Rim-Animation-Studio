@@ -4,8 +4,9 @@
 
 Source snapshot: 2026-12-28.
 
-- Local Node MCP registry: **112 tools** (97 core tools plus 15 audio tools).
-- Remote Supabase Edge MCP registry: **109 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
+- Local Node MCP registry: **118 tools** total, including the shared audio tools and local Render Worker synthesis entry points.
+- Remote Supabase Edge MCP exposes server-side Piper synthesis through the authenticated Render Worker when its URL and token are configured as Supabase Function Secrets.
+- Remote Supabase Edge MCP registry: **115 tools**, asserted by `scripts/test-studio-mcp-core.mjs`.
 - The local and remote registries intentionally have separate tool inventories; do not assume their counts or feature flags are interchangeable.
 - Both expose the animation, rig, facial-performance, camera, scene composition, semantic review, audio and render contracts listed below.
 - Transport: stateless Streamable HTTP / JSON-RPC.
@@ -26,7 +27,7 @@ A deployed MCP endpoint is not proof that a real Grok OAuth session has complete
 | Rig constraints | Atomic aim/look-at, two-bone pin and parent-orientation constraint stacks with frame ranges, weights and joint-limit validation |
 | Frames and raster | Single/range PNG readback, RGBA raster cels, pixel editing, compositing and semantic frame diffs |
 | Quality review | Bounded sampled-frame continuity analysis, technical quality findings, revision-bound reports and approval-only repair proposals |
-| Audio and mixer | Voiceover status, WAV attachment, timeline readback, mixer-track/clip CRUD, batch clip edits, gain/pan automation, dialogue-driven music ducking, atomic dialogue-block creation with optional linked visemes, and fades |
+| Audio and mixer | Voiceover status, server-side Piper synthesis (`studio_audio_synthesize_voiceover`, with the legacy `studio_audio_generate_dialogue_block` alias), WAV attachment, timeline readback, mixer-track/clip CRUD, batch clip edits, gain/pan automation, dialogue-driven music ducking, atomic dialogue-block creation with optional linked visemes, and fades |
 | Lip-sync | Read/set viseme keyframes and transcript-guided energy-assisted estimation |
 | Rendering | Export preflight, idempotent enqueue, status polling, cancellation and account-scoped MP4 download |
 
@@ -58,9 +59,9 @@ Every project mutation must use the latest `expectedSha256`. A successful mutati
 
 ## Audio workflow
 
-1. Generate speech through Piper in the Studio browser tab or through an external Voice provider.
-2. Convert external audio to PCM16 WAV (mono or stereo, 8–96 kHz) before importing. Remote MCP does not start browser ONNX inference and does not accept MP3 as a timeline clip.
-3. Attach the WAV through `studio_audio_attach_voiceover`; pass a Piper `voiceId` only for Piper output. Omit it for an external provider so the asset is marked `external`, not mislabeled as a Piper voice.
+1. Generate speech through Piper in the Studio browser tab, through the local Node MCP Render Worker tool, or through an external Voice provider.
+2. For one-call local generation, use `studio_audio_generate_dialogue_block` with project name, scene ID, current project SHA-256, text, voice ID and start frame. The local MCP sends the request to its authenticated Render Worker; the worker runs Piper CLI and returns a validated PCM16 WAV. This tool is not exposed by the remote Supabase Edge MCP. Convert external audio to PCM16 WAV (mono or stereo, 8–96 kHz) before importing; timeline clips do not accept MP3.
+3. For an already-generated WAV, attach it through `studio_audio_attach_voiceover`; pass a Piper `voiceId` only for Piper output. Omit it for an external provider so the asset is marked `external`, not mislabeled as a Piper voice.
 4. Read the timeline, retain the returned clip ID and latest project SHA-256, then update clips/tracks using the new revision hash.
 5. The project asset cap is 2 MiB per asset and 9 MiB total. A scene supports up to 128 audio clips and 16 mixer tracks. Server mixdown is limited to five minutes / 64 MiB WAV.
 
@@ -114,3 +115,26 @@ These tools are present in the source registries on the feature branch. They are
 \`studio_prop_interaction\` authors a prop take, put or exact-frame hand snap using the selected character's evaluated hand-bone world endpoint. It reads the active Character DNA rig and current pose, then writes object transform keys. The tool preserves unrelated object keys, refuses locked layers and requires explicit \`replaceExisting=true\` when a target frame already exists. Put requires a release target in scene coordinates; optional offsets control hand contact alignment.
 
 The interaction helper creates keyframes rather than a persistent parent/hand constraint. It does not claim continuous rigid attachment between samples or perform mesh collision detection.
+
+
+## Scene duration authoring
+
+Both local Node MCP and remote Supabase Edge MCP expose `studio_set_scene_duration`. It uses the current project SHA-256, changes only the selected scene duration, and relies on the shared project schema to reject shortening that would orphan existing keyframes, drawing exposures, raster cels, camera keys or audio clips. Starter project creation accepts `durationSeconds` values of 8, 12, 15 or 20; the default is 12 seconds at 24 FPS. The source registry now contains 115 remote tools. The currently deployed Edge registry remains unchanged until PR #106 is merged and the deployment workflow runs.
+
+
+## Character presets
+
+Both MCP servers expose `studio_apply_character_preset` for `female-casual`, `male-casual`, `neutral-hoodie` and `messenger-user`. The operation requires the current project SHA-256, rejects locked Character DNA, increments the character revision, and regenerates a validated weighted polygon mesh from the rig. The starter project now includes a renderable mesh instead of relying only on the capsule fallback.
+
+
+### Remote server-side Piper synthesis
+
+The remote MCP exposes `studio_audio_synthesize_voiceover`. It sends only text and a voice profile to the authenticated Render Worker, validates the returned PCM16 WAV (2 MiB maximum), and atomically adds the audio asset and timeline clip using the project's expected SHA-256. No base64 audio is sent in the MCP tool arguments. Configure the Supabase Edge Function secrets `STUDIO_RENDER_WORKER_URL` (HTTPS base URL) and `STUDIO_RENDER_WORKER_TOKEN` (the same secret as the Render Worker's `RIM_RENDER_TOKEN`). Without both secrets, voiceover status correctly reports server-side synthesis as unavailable; browser-local Piper and WAV attachment remain available.
+
+
+### Distributed worker queue diagnostics
+
+`studio_get_render_job` now returns `workerConfigured`, `workerId`, `leaseExpiresAt`, `heartbeatAt` and `queuedBecause`. The latter distinguishes missing worker credentials (`secrets_missing`), an active lease (`lease_held`) and a job not yet claimed by a worker (`no_worker`). The deploy workflow publishes only a boolean readiness flag to the Edge function; it never copies the service-role key into the MCP runtime. For a persistent external worker, set the repository variable `RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED=true`; for the scheduled Actions worker, configure `RIM_STUDIO_SUPABASE_URL` and `RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY` secrets.
+
+
+`studio_list_queued_jobs` provides an owner-scoped view of queued, leased and running jobs, with the same worker readiness and lease diagnostics as `studio_get_render_job`. Raw render payloads are never returned.

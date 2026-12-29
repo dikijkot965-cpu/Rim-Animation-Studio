@@ -50,6 +50,8 @@ test('MCP tool permission classification follows read, write and render boundari
   assert.equal(requiredScopeForTool('toString'), null);
   assert.equal(requiredScopeForTool('constructor'), null);
   assert.equal(requiredScopeForTool('studio_analyze_scene_quality'), 'studio:read');
+  assert.equal(requiredScopeForTool('studio_review_pack'), 'studio:read');
+  assert.equal(requiredScopeForTool('studio_list_queued_jobs'), 'studio:read');
   assert.equal(requiredScopeForTool('studio_capabilities'), 'studio:read');
   assert.equal(requiredScopeForTool('studio_audio_voiceover_status'), 'studio:read');
   assert.equal(requiredScopeForTool('studio_audio_read_timeline'), 'studio:read');
@@ -106,8 +108,8 @@ test('OAuth scope map is a complete one-to-one classification of the remote MCP 
   const classifiedNames = Object.keys(MCP_TOOL_SCOPE_MAP).sort();
   assert.deepEqual(classifiedNames, toolNames);
   assert.equal(new Set(classifiedNames).size, classifiedNames.length);
-  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:read').length, 29);
-  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:write').length, MCP_TOOLS.length - 29 - 3);
+  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:read').length, 31);
+  assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:write').length, MCP_TOOLS.length - 31 - 3);
   assert.equal(Object.values(MCP_TOOL_SCOPE_MAP).filter(scope => scope === 'studio:render').length, 3);
   assert.equal(requiredScopeForTool('toString'), null);
   assert.equal(requiredScopeForTool('constructor'), null);

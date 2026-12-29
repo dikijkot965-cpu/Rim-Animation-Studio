@@ -20,6 +20,7 @@ COPY --chown=node:node src/core/mcpRegistryVersion.mjs ./src/core/mcpRegistryVer
 COPY --chown=node:node src/animation/motionLibrary.mjs ./src/animation/motionLibrary.mjs
 COPY --chown=node:node src/animation/sceneDiff.mjs ./src/animation/sceneDiff.mjs
 COPY --chown=node:node src/animation/rigReadback.mjs ./src/animation/rigReadback.mjs
+COPY --chown=node:node src/animation/characterPresets.mjs ./src/animation/characterPresets.mjs
 COPY --chown=node:node src/animation/poseLibrary.mjs ./src/animation/poseLibrary.mjs
 COPY --chown=node:node src/animation/constraints.mjs ./src/animation/constraints.mjs
 COPY --chown=node:node src/animation/faceAnimation.mjs ./src/animation/faceAnimation.mjs

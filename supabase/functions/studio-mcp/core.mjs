@@ -6,6 +6,7 @@ import { buildAssetRecord, verifyAssetRecord, publicAssetMetadata, MAX_PROJECT_A
 import { projectSchema } from './projectSchema.mjs';
 import { evaluateRigConstraints, validateRigConstraints } from './_shared/src/animation/constraints.mjs';
 import { createStarterCharacterProject } from './starterProject.mjs';
+import { applyCharacterPreset } from './_shared/src/animation/characterPresets.mjs';
 import { createRasterCel, readRasterCel, duplicateRasterCel, patchRasterCel, strokeRasterCel, batchStrokeRasterCel, fillRasterCel, diffRgbaFrames } from './_shared/src/core/rasterCel.mjs';
 import { renderSceneFramePng } from './_shared/services/mcp-server/headlessRenderer.mjs';
 import { buildDirectorPlan } from './directorPlanner.mjs';
@@ -93,6 +94,7 @@ function capabilityFlags(registry) {
     frameRangeReadback: has('studio_get_frames'),
     starterProjectBootstrap: has('studio_create_starter_project'),
     characterRigReadback: has('studio_read_character_rig'),
+    characterPresets: has('studio_apply_character_preset'),
     characterPoseLibrary: has('studio_read_character_pose_library', 'studio_manage_character_pose_library'),
     namedBonePoseAuthoring: has('studio_set_character_pose_by_name'),
     mouthKeyframeAuthoring: has('studio_set_character_mouth_keyframes'),
@@ -105,16 +107,19 @@ function capabilityFlags(registry) {
     poseClipAuthoring: has('studio_animate_pose_clip'),
     cameraFollow: has('studio_camera_follow'),
     cameraShots: has('studio_camera_shot'),
+    shotListAuthoring: has('studio_apply_shot_list'),
     cameraMoves: has('studio_camera_move'),
     cameraShake: has('studio_camera_shake'),
     pathAnimation: has('studio_animate_path'),
     sceneTemplates: has('studio_create_scene_template'),
+    sceneDuration: has('studio_set_scene_duration'),
     characterLayout: has('studio_layout_characters'),
     propInteraction: has('studio_prop_interaction'),
     proceduralCycles: has('studio_generate_character_cycle'),
     motionLibrary: has('studio_list_motion_clips', 'studio_save_motion_clip', 'studio_apply_motion_clip', 'studio_delete_motion_clip'),
     rasterCelAuthoring: has('studio_create_raster_cel', 'studio_read_raster_cel', 'studio_patch_raster_cel', 'studio_brush_raster_cel', 'studio_fill_raster_cel', 'studio_duplicate_raster_cel', 'studio_delete_raster_cel'),
     renderJobs: hasAny('studio_enqueue_scene_render', 'studio_enqueue_render') && has('studio_get_render_job', 'studio_cancel_render_job'),
+    renderQueueMonitoring: has('studio_list_queued_jobs'),
     sceneDiff: has('studio_diff_scene_frames'),
     animationLayers: has('studio_upsert_animation_layer'),
     bezierCurves: has('studio_set_bezier_curve'),
@@ -122,6 +127,7 @@ function capabilityFlags(registry) {
     rigConstraints: has('studio_set_rig_constraints'),
     ikPoseAuthoring: has('studio_solve_character_ik'),
     sceneQualityReview: has('studio_analyze_scene_quality'),
+    explicitReviewPack: has('studio_review_pack'),
     footPlant: has('studio_solve_foot_plant'),
     batchVectorAuthoring: has('studio_batch_create_drawing_objects'),
     batchObjectTimeline: has('studio_batch_upsert_object_keyframes'),
@@ -142,7 +148,7 @@ function capabilityFlags(registry) {
 export const MCP_TOOLS = [
   { name: 'studio_capabilities', description: 'Discover the current remote RIM Studio MCP tool registry, version fingerprint and supported feature domains.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'studio_list_projects', description: 'List projects owned by the authenticated Supabase user.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'studio_create_starter_project', description: 'Create a cloud-saved, immediately renderable starter .rimanim project containing a procedural 16-bone humanoid, named pose keys, a test transform cycle and deterministic breathing. Refuses to overwrite an existing project.', inputSchema: { type: 'object', properties: { name: { type: 'string', minLength: 5, maxLength: 125 }, projectTitle: { type: 'string', minLength: 1, maxLength: 120 } }, required: ['name'], additionalProperties: false } },
+  { name: 'studio_create_starter_project', description: 'Create a cloud-saved, immediately renderable 8, 12, 15 or 20 second starter .rimanim project with a procedural 16-bone humanoid, named pose keys, a test transform cycle and deterministic breathing. Refuses to overwrite an existing project.', inputSchema: { type: 'object', properties: { name: { type: 'string', minLength: 5, maxLength: 125 }, projectTitle: { type: 'string', minLength: 1, maxLength: 120 }, durationSeconds: { type: 'integer', enum: [8,12,15,20], default: 12 } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_register_asset', description: 'Register a bounded, content-addressed image/audio asset in the self-contained cloud project and optionally attach it to a scene. Payload limit: 2 MiB per asset and 9 MiB total.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, assetName: { type: 'string', minLength: 1, maxLength: 120 }, category: { type: 'string', enum: ['character-reference','background','prop','texture','effect','audio','storyboard','other'] }, mimeType: { type: 'string', enum: ['image/png','image/jpeg','image/webp','image/gif','audio/mpeg','audio/wav','audio/ogg'] }, dataBase64: { type: 'string', minLength: 4, maxLength: 2796204 }, description: { type: 'string', maxLength: 2000 }, tags: { type: 'array', maxItems: 32, items: { type: 'string', minLength: 1, maxLength: 40 } }, sceneId: { type: 'string' } }, required: ['name','expectedSha256','assetName','category','mimeType','dataBase64'], additionalProperties: false } },
   { name: 'studio_list_assets', description: 'List asset metadata and hashes without transferring binary payloads.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_read_asset', description: 'Read one asset binary and verify its byte length, MIME metadata and SHA-256 before returning base64.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, assetId: { type: 'string' } }, required: ['name','assetId'], additionalProperties: false } },
@@ -171,7 +177,9 @@ export const MCP_TOOLS = [
   { name: 'studio_update_character_dna', description: 'Update one unlocked Character DNA record and increment its monotonic revision while preserving ID and lock state.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, character: { type: 'object' } }, required: ['name','characterId','expectedSha256','character'], additionalProperties: false } },
   { name: 'studio_update_character_mesh', description: 'Atomically replace only the weighted mesh of an unlocked Character DNA record. Requires current project SHA-256 and character revision; validates topology, weights, bone references and resource budgets.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, expectedCharacterRevision: { type: 'integer', minimum: 1, maximum: 1000000 }, mesh: { type: 'object', properties: { vertices: { type: 'array', maxItems: 20000, items: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 }, x: { type: 'number', minimum: -100000, maximum: 100000 }, y: { type: 'number', minimum: -100000, maximum: 100000 }, weights: { type: 'object' } }, required: ['id','x','y','weights'], additionalProperties: false } }, polygons: { type: 'array', maxItems: 10000, items: { type: 'object', properties: { id: { type: 'string', minLength: 1, maxLength: 128 }, vertexIds: { type: 'array', minItems: 3, maxItems: 512, items: { type: 'string', minLength: 1, maxLength: 128 } }, fill: { type: 'string', maxLength: 80 }, stroke: { type: 'string', maxLength: 80 }, strokeWidth: { type: 'number', minimum: 0, maximum: 64 }, layer: { type: 'integer', minimum: 0 } }, required: ['id','vertexIds','fill','stroke','strokeWidth','layer'], additionalProperties: false } } }, required: ['vertices','polygons'], additionalProperties: false } }, required: ['name','characterId','expectedSha256','expectedCharacterRevision','mesh'], additionalProperties: false } },
   { name: 'studio_set_character_lock', description: 'Explicitly lock or unlock Character DNA with an expected previous lock state.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, expectedLocked: { type: 'boolean' }, locked: { type: 'boolean' } }, required: ['name','characterId','expectedSha256','expectedLocked','locked'], additionalProperties: false } },
+  { name: 'studio_apply_character_preset', description: 'Apply one of four validated weighted-mesh character presets (female-casual, male-casual, neutral-hoodie, messenger-user) to an unlocked Character DNA. Rebuilds the mesh from the rig, updates palette/appearance/proportions and increments the character revision.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, presetId: { type: 'string', enum: ['female-casual','male-casual','neutral-hoodie','messenger-user'] } }, required: ['name','characterId','expectedSha256','presetId'], additionalProperties: false } },
   { name: 'studio_create_scene_template', description: 'Append a validated blank, dialog two-shot, walk-through or room scene scaffold. Optional Character DNA IDs are instantiated with usable starting transforms and camera framing.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, sceneId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,80}$' }, template: { type: 'string', enum: ['blank','dialog-two-shot','walk-through','room-preset'] }, sceneName: { type: 'string', minLength: 1, maxLength: 120 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, characterIds: { type: 'array', maxItems: 8, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 128 } } }, required: ['name','expectedSha256','sceneId','template'], additionalProperties: false } },
+  { name: 'studio_set_scene_duration', description: 'Change one scene duration using optimistic concurrency. Extending is non-destructive; shortening is rejected if any authored keyframe, exposure, cel or audio clip would fall outside the new duration.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 } }, required: ['name','sceneId','expectedSha256','durationFrames'], additionalProperties: false } },
   { name: 'studio_layout_characters', description: 'Apply a non-destructive layout to 2–8 character instances while preserving all authored animation timing and easing. Supports bottom/center alignment, even horizontal spacing, facing each other and a fixed two-character distance.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, instanceIds: { type: 'array', minItems: 2, maxItems: 8, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 128 } }, operation: { type: 'string', enum: ['align-bottom','align-center-y','space-evenly-x','face-each-other','keep-distance'] }, margin: { type: 'number', minimum: 0, maximum: 100000 }, distance: { type: 'number', minimum: 1, maximum: 100000 }, y: { type: 'number', minimum: -100000, maximum: 100000 } }, required: ['name','sceneId','expectedSha256','instanceIds','operation'], additionalProperties: false } },
   { name: 'studio_prop_interaction', description: 'Author a take, put or snap-hand prop interaction using the evaluated world-space endpoint of a selected character hand bone. Creates bounded object transform keys, preserves unrelated keys and requires explicit replacement for frame collisions.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, instanceId: { type: 'string' }, handBoneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, action: { type: 'string', enum: ['take','put','snap-hand'] }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, targetX: { type: 'number', minimum: -100000, maximum: 100000 }, targetY: { type: 'number', minimum: -100000, maximum: 100000 }, offsetX: { type: 'number', minimum: -10000, maximum: 10000 }, offsetY: { type: 'number', minimum: -10000, maximum: 10000 }, rotationOffset: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','layerId','objectId','instanceId','handBoneId','expectedSha256','action'], additionalProperties: false } },
   { name: 'studio_add_character_to_scene', description: 'Add an existing Character DNA record to a scene as an animatable instance.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, instanceName: { type: 'string', minLength: 1, maxLength: 120 }, x: { type: 'number' }, y: { type: 'number' }, rotation: { type: 'number' }, scaleX: { type: 'number', minimum: 0.01, maximum: 100 }, scaleY: { type: 'number', minimum: 0.01, maximum: 100 } }, required: ['name','sceneId','characterId','expectedSha256'], additionalProperties: false } },
@@ -214,16 +222,19 @@ export const MCP_TOOLS = [
   { name: 'studio_camera_move', description: 'Create a bounded cinematic camera pan, tilt, dolly, roll or 2D orbit. Orbit moves the camera around an explicit scene-space focus point; all modes preserve keys outside the range and require explicit collision replacement.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, moveType: { type: 'string', enum: ['pan','tilt','dolly','roll','orbit'] }, amount: { type: 'number' }, focusX: { type: 'number' }, focusY: { type: 'number' }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','startFrame','endFrame','moveType','amount'], additionalProperties: false } },
   { name: 'studio_camera_shake', description: 'Generate deterministic damped handheld camera shake across a bounded scene frame range. The sampled camera returns to the underlying track at both boundaries and preserves keys outside the range.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 2, maximum: 10800 }, amplitude: { type: 'number', minimum: 0, maximum: 1000 }, rotationAmplitude: { type: 'number', minimum: 0, maximum: 30 }, frequency: { type: 'number', minimum: 0.1, maximum: 30 }, decay: { type: 'number', minimum: 0, maximum: 8 }, sampleCount: { type: 'integer', minimum: 2, maximum: 999 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','startFrame','durationFrames'], additionalProperties: false } },
   { name: 'studio_camera_shot', description: 'Create a cinematic wide, medium, close or insert camera shot that automatically frames one to eight animated character instances across a bounded frame range.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, targetInstanceIds: { type: 'array', minItems: 1, maxItems: 8, uniqueItems: true, items: { type: 'string' } }, shotType: { type: 'string', enum: ['wide','medium','close','insert'] }, padding: { type: 'number', minimum: 0, maximum: 2 }, subjectRadius: { type: 'number', minimum: 5, maximum: 2000 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','startFrame','endFrame','targetInstanceIds'], additionalProperties: false } },
+  { name: 'studio_apply_shot_list', description: 'Apply an ordered batch of up to 16 cinematic camera shots in one atomic project revision. Each shot automatically frames one to eight character instances; shot ranges must be ordered and non-overlapping.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, replaceExisting: { type: 'boolean' }, shots: { type: 'array', minItems: 1, maxItems: 16, items: { type: 'object', properties: { startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, targetInstanceIds: { type: 'array', minItems: 1, maxItems: 8, uniqueItems: true, items: { type: 'string' } }, shotType: { type: 'string', enum: ['wide','medium','close','insert'] }, padding: { type: 'number', minimum: 0, maximum: 2 }, subjectRadius: { type: 'number', minimum: 5, maximum: 2000 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] } }, required: ['startFrame','endFrame','targetInstanceIds'], additionalProperties: false } } }, required: ['name','sceneId','expectedSha256','shots'], additionalProperties: false } },
   { name: 'studio_camera_follow', description: 'Create a camera track that follows one character across a bounded frame range. Samples range endpoints and every character transform key in range; requires explicit permission to replace existing camera keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','startFrame','endFrame'], additionalProperties: false } },
   { name: 'studio_upsert_camera_keyframe', description: 'Create or replace one camera keyframe without disturbing neighboring keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','frame','x','y','zoom','rotation'], additionalProperties: false } },
   { name: 'studio_batch_upsert_camera_keyframes', description: 'Create or replace up to 256 camera transform keyframes in one atomic revision. Existing frames are preserved unless replaceExisting=true; duplicate request frames are rejected.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, replaceExisting: { type: 'boolean' }, keyframes: { type: 'array', minItems: 1, maxItems: 256, items: { type: 'object', properties: { frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] } }, required: ['frame','x','y','zoom','rotation'], additionalProperties: false } } }, required: ['name','sceneId','expectedSha256','keyframes'], additionalProperties: false } },
   { name: 'studio_delete_drawing_object', description: 'Delete one drawing object from an unlocked layer.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','layerId','objectId','expectedSha256'], additionalProperties: false } },
   { name: 'studio_enqueue_render', description: 'Queue an MP4 render from already uploaded PNG frames in the authenticated account namespace. A running distributed worker is required to process it.', inputSchema: { type: 'object', properties: { projectId: { type: 'string' }, sceneId: { type: 'string' }, idempotencyKey: { type: 'string' }, inputPrefix: { type: 'string' }, outputPrefix: { type: 'string' }, width: { type: 'integer', minimum: 16, maximum: 3840 }, height: { type: 'integer', minimum: 16, maximum: 2160 }, fps: { type: 'integer', minimum: 1, maximum: 60 }, frameCount: { type: 'integer', minimum: 1, maximum: 10800 }, priority: { type: 'integer', minimum: -1000, maximum: 1000 }, maxAttempts: { type: 'integer', minimum: 1, maximum: 20 } }, required: ['projectId','sceneId','idempotencyKey','inputPrefix','outputPrefix','width','height','fps','frameCount'], additionalProperties: false } },
-  { name: 'studio_get_render_job', description: 'Get status and result for a render job owned by the authenticated account.', inputSchema: { type: 'object', properties: { jobId: { type: 'string' } }, required: ['jobId'], additionalProperties: false } },
+  { name: 'studio_list_queued_jobs', description: 'List the authenticated owner’s queued, leased and running render jobs with worker readiness, lease and last-heartbeat diagnostics. Never returns other owners’ jobs or raw render payloads.', inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }, additionalProperties: false } },
+  { name: 'studio_get_render_job', description: 'Get render status, worker configuration, active lease diagnostics and signed MP4 result for a job owned by the authenticated account.', inputSchema: { type: 'object', properties: { jobId: { type: 'string' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'studio_cancel_render_job', description: 'Cancel a queued or running render job owned by the authenticated account.', inputSchema: { type: 'object', properties: { jobId: { type: 'string' } }, required: ['jobId'], additionalProperties: false } },
   { name: 'studio_project_summary', description: 'Read a compact summary of an owned cloud project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_ai_director_plan', description: 'Build a deterministic, project-aware production plan for one scene. Read-only and non-mutating.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_quality_repair_plan', description: 'Convert a bounded QC report into revision-bound repair proposals. Does not mutate the scene.', inputSchema: { type: 'object', properties: { reportJson: { type: 'string' }, sceneRevision: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['reportJson','sceneRevision'], additionalProperties: false } },
+  { name: 'studio_review_pack', description: 'Render and analyze 2–16 explicitly marked scene frames. Returns PNG frame artifacts, per-frame metadata, animation-graph and rig-stability findings, and a revision-bound technical score.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, markers: { type: 'array', minItems: 2, maxItems: 16, uniqueItems: true, items: { type: 'integer', minimum: 1, maximum: 10800 } } }, required: ['name','sceneId','markers'], additionalProperties: false } },
   { name: 'studio_analyze_scene_quality', description: 'Render 2–16 evenly spaced frames and return a revision-bound technical QC report plus animation-graph summary and joint-limit findings. Read-only.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, sampleCount: { type: 'integer', minimum: 2, maximum: 16 } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_list_motion_clips', description: 'List reusable motion clips and track counts from an owned project.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_save_motion_clip', description: 'Validate and save a reusable transform/pose motion clip with optimistic revision control.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string' }, clip: { type: 'object' } }, required: ['name','expectedSha256','clip'], additionalProperties: false } },
@@ -243,6 +254,64 @@ export function validateProjectName(name) {
     throw new Error('Invalid project name; expected a safe .rimanim filename');
   }
   return name;
+}
+
+export function getQueuedRenderJobDiagnostic(data, workerConfiguredValue, now = Date.now()) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new TypeError('Render job diagnostic requires a job record');
+  if (!Number.isFinite(now)) throw new TypeError('Diagnostic clock must be finite');
+  const workerConfigured = workerConfiguredValue === 'true' ? true : workerConfiguredValue === 'false' ? false : null;
+  const leaseExpiresAt = typeof data.lease_expires_at === 'string' ? data.lease_expires_at : null;
+  const leaseTimestamp = leaseExpiresAt ? Date.parse(leaseExpiresAt) : NaN;
+  const leaseActive = Boolean(data.worker_id) && Number.isFinite(leaseTimestamp) && leaseTimestamp > now;
+  const activeQueueState = ['queued','leased','running'].includes(data.status);
+  const queuedBecause = !activeQueueState ? null
+    : leaseActive ? 'lease_held'
+    : workerConfigured === false ? 'secrets_missing'
+    : 'no_worker';
+  return {
+    workerConfigured,
+    queuedBecause,
+    workerId: typeof data.worker_id === 'string' ? data.worker_id : null,
+    leaseExpiresAt,
+    heartbeatAt: typeof data.heartbeat_at === 'string' ? data.heartbeat_at : null,
+  };
+}
+
+export function normalizeRenderJobArtifactResponse(data, signedUrl, expiresInSeconds = 3600) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new TypeError('Render job response must be an object');
+  if (typeof signedUrl !== 'string' || !signedUrl) throw new TypeError('A signed MP4 download URL is required');
+  let parsedUrl;
+  try { parsedUrl = new URL(signedUrl); } catch { throw new TypeError('Render artifact URL is invalid'); }
+  if (parsedUrl.protocol !== 'https:') throw new TypeError('Render artifact URL must use HTTPS');
+  if (!Number.isInteger(expiresInSeconds) || expiresInSeconds < 60 || expiresInSeconds > 86400) throw new RangeError('Render artifact URL expiry is outside supported bounds');
+  const result = data.result;
+  if (!result || typeof result !== 'object' || Array.isArray(result)) throw new Error('Completed render job has no artifact metadata');
+  if (typeof result.sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(result.sha256)) throw new Error('Completed render job has no valid SHA-256 artifact checksum');
+  if (typeof result.audioIncluded !== 'boolean') throw new Error('Completed render job has no verified audioIncluded metadata');
+  if (!Number.isSafeInteger(result.bytes) || result.bytes < 1) throw new Error('Completed render job has no valid artifact byte length');
+  for (const [field, min, max] of [['width', 16, 3840], ['height', 16, 2160], ['fps', 1, 60], ['frameCount', 1, 10800]]) {
+    if (!Number.isInteger(result[field]) || result[field] < min || result[field] > max) throw new Error('Completed render job has invalid artifact ' + field);
+  }
+  return {
+    ...data,
+    download: { url: signedUrl, expiresInSeconds },
+    downloadUrl: signedUrl,
+    sha256: result.sha256.toLowerCase(),
+    checksumAlgorithm: 'sha256',
+    audioIncluded: result.audioIncluded,
+    artifact: {
+      format: 'video/mp4',
+      sha256: result.sha256.toLowerCase(),
+      checksumAlgorithm: 'sha256',
+      bytes: result.bytes,
+      width: result.width,
+      height: result.height,
+      fps: result.fps,
+      frameCount: result.frameCount,
+      audioIncluded: result.audioIncluded,
+      audioCodec: result.audioCodec ?? (result.audioIncluded ? 'aac' : null),
+    },
+  };
 }
 
 export function sha256Hex(bytes) {
@@ -432,6 +501,20 @@ async function callTool(client, userId, name, args) {
       if (!current) throw new Error('Project not found');
       return { sha256: current.revision.sha256, plan: buildDirectorPlan(current.project, args.sceneId) };
     }
+    case 'studio_review_pack': {
+      const current = await currentProject(client, userId, args.name);
+      if (!current) throw new Error('Project not found');
+      const scene = current.project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return buildSceneReviewPack({
+        project: current.project, scene, sceneId: scene.id, sceneRevision: current.revision.sha256,
+        markers: args.markers, sampleCount: args.markers.length,
+        renderFrame: frame => {
+          const rendered = renderSceneFramePng(current.project, scene, frame);
+          return { width: rendered.width, height: rendered.height, rgba: rendered.rgba, objectCount: rendered.objectCount, rasterOperations: rendered.rasterOperations };
+        },
+      });
+    }
     case 'studio_analyze_scene_quality': {
       const current = await currentProject(client, userId, args.name);
       if (!current) throw new Error('Project not found');
@@ -499,9 +582,19 @@ async function callTool(client, userId, name, args) {
       return await failRemoteTaskStage(client, userId, args.taskId, args.stage, args.expectedRevision, args.error);
     case 'studio_task_cancel':
       return await cancelRemoteTask(client, userId, args.taskId, args.expectedRevision);
+    case 'studio_apply_character_preset': {
+      return await mutateProject(client, userId, args, project => {
+        const index = project.characters.findIndex(item => item.id === args.characterId);
+        if (index < 0) throw new Error('Character DNA not found');
+        const character = applyCharacterPreset(project.characters[index], args.presetId);
+        project.characters[index] = character;
+        return { characterId: character.id, presetId: args.presetId, characterRevision: character.revision, mesh: { vertices: character.mesh.vertices.length, polygons: character.mesh.polygons.length }, palette: character.palette, appearance: character.appearance };
+      });
+    }
     case 'studio_create_starter_project': {
       validateProjectName(args.name);
-      const project = createStarterCharacterProject(args.projectTitle ?? 'Стартовый персонаж — учебная сцена');
+      const durationSeconds = args.durationSeconds ?? 12;
+      const project = createStarterCharacterProject(args.projectTitle ?? 'Стартовый персонаж — учебная сцена', durationSeconds * 24);
       const saved = await commitProject(client, userId, args.name, project, null);
       const scene = project.scenes[0];
       const character = project.characters[0];
@@ -510,6 +603,14 @@ async function callTool(client, userId, name, args) {
         sceneId: scene.id, sceneDurationFrames: scene.durationFrames, characterId: character.id,
         characterName: character.name, boneCount: character.skeleton.bones.length, instanceId: instance.id,
         transformKeyframeCount: instance.keyframes.length, poseKeyframeCount: instance.poseKeyframes.length };
+    }
+    case 'studio_set_scene_duration': {
+      return await mutateProject(client, userId, args, project => {
+        const scene = project.scenes.find(item => item.id === args.sceneId);
+        if (!scene) throw new Error('Scene not found');
+        scene.durationFrames = args.durationFrames;
+        return { sceneId: scene.id, durationFrames: scene.durationFrames, durationSeconds: scene.durationFrames / project.settings.fps };
+      });
     }
     case 'studio_list_projects': {
       const { data, error } = await client.from('rim_project_heads').select('name,revision_id,updated_at').eq('owner_id', userId).order('updated_at', { ascending: false }).limit(200);
@@ -1324,6 +1425,21 @@ async function callTool(client, userId, name, args) {
           startFraming: result.startFraming, endFraming: result.endFraming, replacedKeyframes: result.replacedKeyframes };
       });
 
+    case 'studio_apply_shot_list':
+      return await mutateProject(client, userId, args, project => {
+        if (!project.scenes.some(item => item.id === args.sceneId)) throw new Error('Scene not found');
+        let previousEnd = 0;
+        const applied = [];
+        for (const [index, shot] of args.shots.entries()) {
+          if (shot.startFrame <= previousEnd) throw new Error('Shot list ranges must be ordered and non-overlapping (shot ' + (index + 1) + ')');
+          const result = cameraShotOnProject(project, args.sceneId, { ...shot, replaceExisting: args.replaceExisting === true });
+          Object.assign(project, result.project);
+          previousEnd = shot.endFrame;
+          applied.push({ shotType: result.shotType, targetInstanceIds: result.targetInstanceIds, startFrame: result.startFrame, endFrame: result.endFrame, keyframes: result.keyframes, startFraming: result.startFraming, endFraming: result.endFraming, replacedKeyframes: result.replacedKeyframes });
+        }
+        return { sceneId: args.sceneId, shotCount: applied.length, shots: applied };
+      });
+
     case 'studio_camera_follow':
       return await mutateProject(client, userId, args, project => {
         const result = cameraFollowOnProject(project, args.sceneId, args.instanceId, args);
@@ -1422,17 +1538,37 @@ async function callTool(client, userId, name, args) {
       if (existing.error || !existing.data || stable(existing.data.payload) !== stable(payload)) throw new Error('Render idempotency conflict');
       return { job: Object.fromEntries(Object.entries(existing.data).filter(([key]) => key !== 'payload')), idempotent: true };
     }
+    case 'studio_list_queued_jobs': {
+      const limit = args.limit ?? 20;
+      const { data, error } = await client.from('rim_render_jobs')
+        .select('id,project_id,scene_id,status,priority,attempts,max_attempts,progress,error_code,error_message,worker_id,lease_expires_at,heartbeat_at,created_at,updated_at')
+        .eq('payload->>ownerId', userId)
+        .in('status', ['queued','leased','running'])
+        .order('created_at', { ascending: true })
+        .limit(limit);
+      if (error) throw new Error('Could not list render jobs for this account');
+      const workerConfiguredValue = globalThis.Deno?.env?.get?.('RIM_STUDIO_WORKER_CONFIGURED');
+      const jobs = (data ?? []).map(({ payload: _payload, ...job }) => ({
+        ...job, ...getQueuedRenderJobDiagnostic(job, workerConfiguredValue),
+      }));
+      return {
+        workerConfigured: workerConfiguredValue === 'true' ? true : workerConfiguredValue === 'false' ? false : null,
+        count: jobs.length,
+        jobs,
+      };
+    }
     case 'studio_get_render_job': {
       if (typeof args.jobId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(args.jobId)) throw new Error('Invalid render job ID');
       const { data, error } = await client.from('rim_render_jobs')
-        .select('id,project_id,scene_id,status,priority,attempts,max_attempts,progress,result,error_code,error_message,created_at,updated_at,completed_at')
+        .select('id,project_id,scene_id,status,priority,attempts,max_attempts,progress,result,error_code,error_message,worker_id,lease_expires_at,heartbeat_at,created_at,updated_at,completed_at')
         .eq('id', args.jobId).eq('payload->>ownerId', userId).maybeSingle();
       if (error || !data) throw new Error('Render job not found for this account');
+      Object.assign(data, getQueuedRenderJobDiagnostic(data, globalThis.Deno?.env?.get?.('RIM_STUDIO_WORKER_CONFIGURED')));
       if (data.status === 'succeeded' && data.result?.bucket === 'rim-render-artifacts'
         && typeof data.result.path === 'string' && data.result.path.startsWith(userId + '/')) {
         const signed = await client.storage.from('rim-render-artifacts').createSignedUrl(data.result.path, 3600);
         if (signed.error || !signed.data?.signedUrl) throw new Error('Could not create an account-scoped MP4 download URL');
-        return { ...data, download: { url: signed.data.signedUrl, expiresInSeconds: 3600 } };
+        return normalizeRenderJobArtifactResponse(data, signed.data.signedUrl, 3600);
       }
       return data;
     }

@@ -2,22 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { MCP_TOOLS, handleMcpMessage, validateArgs } from '../supabase/functions/studio-mcp/core.mjs';
+import { MCP_TOOLS, handleMcpMessage, validateArgs, normalizeRenderJobArtifactResponse, getQueuedRenderJobDiagnostic } from '../supabase/functions/studio-mcp/core.mjs';
 import { getMcpRegistryVersion } from '../src/core/mcpRegistryVersion.mjs';
 import { requiredScopeForTool } from '../supabase/functions/studio-mcp/oauth.mjs';
+import { dispatchAudioTool } from '../supabase/functions/studio-mcp/audioTools.mjs';
 
 class Query {
   constructor(client, table) { this.client = client; this.table = table; this.filters = []; this.sort = null; this.max = null; this.insertValue = null; }
   select() { return this; }
   insert(value) { this.insertValue = value; return this; }
-  eq(key, value) { this.filters.push([key, value]); return this; }
+  eq(key, value) { this.filters.push([key, value, 'eq']); return this; }
+  in(key, values) { this.filters.push([key, values, 'in']); return this; }
   order(key, options = {}) { this.sort = [key, options.ascending !== false]; return this; }
   limit(value) { this.max = value; return this; }
   rows() {
     const source = this.table === 'rim_project_heads' ? [...this.client.state.heads.values()]
       : this.table === 'rim_project_revisions' ? [...this.client.state.revisions.values()]
       : this.table === 'rim_render_jobs' ? [...(this.client.state.renderJobs ?? [])] : [];
-    let rows = source.filter(row => this.filters.every(([key, value]) => key === 'payload->>ownerId' ? row.payload?.ownerId === value : row[key] === value));
+    let rows = source.filter(row => this.filters.every(([key, value, op]) => op === 'in' ? value.includes(row[key]) : key === 'payload->>ownerId' ? row.payload?.ownerId === value : row[key] === value));
     if (this.sort) rows.sort((a, b) => (a[this.sort[0]] < b[this.sort[0]] ? -1 : a[this.sort[0]] > b[this.sort[0]] ? 1 : 0) * (this.sort[1] ? 1 : -1));
     if (this.max !== null) rows = rows.slice(0, this.max);
     return rows;
@@ -127,7 +129,7 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   const updateCelTool = MCP_TOOLS.find(tool => tool.name === 'studio_update_drawing_object');
   assert.ok(createCelTool.inputSchema.properties.frameStart && createCelTool.inputSchema.properties.frameEnd, 'remote MCP create schema must publish frame exposure');
   assert.ok(updateCelTool.inputSchema.properties.patch.properties.frameStart && updateCelTool.inputSchema.properties.patch.properties.frameEnd, 'remote MCP update schema must publish frame exposure');
-  assert.equal(MCP_TOOLS.length, 109);
+  assert.equal(MCP_TOOLS.length, 115);
   assert.equal(new Set(MCP_TOOLS.map(tool => tool.name)).size, MCP_TOOLS.length);
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_capabilities'));
   const sceneReviewTool = MCP_TOOLS.find(tool => tool.name === 'studio_analyze_scene_quality');
@@ -139,6 +141,18 @@ test('remote Studio MCP schema stays identical to the editor project schema apar
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_read_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_manage_character_pose_library'));
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_create_scene_template'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_set_scene_duration'));
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_list_queued_jobs'));
+  assert.equal(requiredScopeForTool('studio_list_queued_jobs'), 'studio:read');
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_review_pack'));
+  assert.equal(requiredScopeForTool('studio_review_pack'), 'studio:read');
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_apply_shot_list'));
+  assert.equal(requiredScopeForTool('studio_apply_shot_list'), 'studio:write');
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_audio_synthesize_voiceover'));
+  assert.equal(requiredScopeForTool('studio_audio_synthesize_voiceover'), 'studio:write');
+  assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_apply_character_preset'));
+  assert.equal(requiredScopeForTool('studio_apply_character_preset'), 'studio:write');
+  assert.equal(requiredScopeForTool('studio_set_scene_duration'), 'studio:write');
   assert.ok(MCP_TOOLS.some(tool => tool.name === 'studio_layout_characters'));
   assert.equal(requiredScopeForTool('studio_create_scene_template'), 'studio:write');
   assert.equal(requiredScopeForTool('studio_layout_characters'), 'studio:write');
@@ -482,6 +496,13 @@ test('remote MCP provides authenticated project revisions and a complete Charact
     idempotencyKey: 'first-video-1',
   });
   assert.equal(idempotentRender.idempotent, true);
+  state.renderJobs.push({ ...state.renderJobs[0], id: '44444444-4444-4444-8444-444444444444', payload: { ...state.renderJobs[0].payload, ownerId: 'other-owner' } });
+  const queuedJobs = await call('studio_list_queued_jobs', { limit: 10 });
+  assert.equal(queuedJobs.count, 1, 'queue listing must be scoped to the authenticated owner');
+  assert.equal(queuedJobs.jobs[0].id, queuedRender.job.id);
+  assert.equal(queuedJobs.jobs[0].queuedBecause, 'no_worker');
+  assert.equal(queuedJobs.jobs[0].workerConfigured, null);
+  assert.equal('payload' in queuedJobs.jobs[0], false, 'queue listing must not expose raw render payloads');
   const layerUpdate = await call('studio_update_layer', {
     name: 'episode.rimanim', sceneId: 'scene-1', layerId: layerResult.layer.id,
     expectedSha256: batchCameraKeys.sha256, patch: { opacity: 0.8 },
@@ -908,15 +929,29 @@ test('remote MCP creates a revision-guarded camera-follow track from character m
   assert.equal(shot.shotType, 'close'); assert.equal(shot.keyframes.length, 2); assert.equal(shot.startFraming.targetCount, 1);
   assert.ok(shot.endFraming.x > shot.startFraming.x, 'camera shot tracks the subject across the range');
   await fail('studio_camera_shot', { ...shotArgs, expectedSha256: shot.sha256, replaceExisting: false }, /already contains keyframes/);
+  const shotListTool = MCP_TOOLS.find(item => item.name === 'studio_apply_shot_list'); assert.ok(shotListTool);
+  const shotListArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: shot.sha256, shots: [
+    { startFrame: 1, endFrame: 8, targetInstanceIds: ['instance-1'], shotType: 'wide' },
+    { startFrame: 37, endFrame: 48, targetInstanceIds: ['instance-1'], shotType: 'close' },
+  ] };
+  assert.doesNotThrow(() => validateArgs(shotListTool, shotListArgs));
+  const shotList = await call('studio_apply_shot_list', shotListArgs);
+  assert.equal(shotList.shotCount, 2);
+  assert.deepEqual(shotList.shots.map(item => item.shotType), ['wide','close']);
+  assert.deepEqual(shotList.shots.map(item => [item.startFrame,item.endFrame]), [[1,8],[37,48]]);
+  await fail('studio_apply_shot_list', { ...shotListArgs, expectedSha256: shotList.sha256, shots: [
+    { startFrame: 30, endFrame: 32, targetInstanceIds: ['instance-1'] },
+    { startFrame: 32, endFrame: 34, targetInstanceIds: ['instance-1'] },
+  ] }, /ordered and non-overlapping/);
   const moveTool = MCP_TOOLS.find(item => item.name === 'studio_camera_move'); assert.ok(moveTool);
-  const moveArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: shot.sha256, startFrame: 24, endFrame: 36, moveType: 'orbit', amount: 45, focusX: 0, focusY: 0 };
+  const moveArgs = { name: 'camera.rimanim', sceneId: 'scene-1', expectedSha256: shotList.sha256, startFrame: 24, endFrame: 36, moveType: 'orbit', amount: 45, focusX: 0, focusY: 0 };
   assert.doesNotThrow(() => validateArgs(moveTool, moveArgs));
   const moved = await call('studio_camera_move', moveArgs);
   assert.equal(moved.moveType, 'orbit'); assert.equal(moved.keyframes.length, 2);
   assert.ok(Math.abs(moved.to.rotation - (moved.from.rotation + 45)) < 1e-8);
   assert.ok(Math.hypot(moved.to.x - moved.from.x, moved.to.y - moved.from.y) > 1, 'orbit moves camera centre around its focus point');
   await fail('studio_camera_move', { ...moveArgs, expectedSha256: moved.sha256, replaceExisting: false }, /already contains keyframes/);
-  const read = await call('studio_read_project', { name: 'camera.rimanim' }); assert.deepEqual(read.project.scenes[0].camera.keyframes.map(key => key.frame), [10, 22, 24, 36]);
+  const read = await call('studio_read_project', { name: 'camera.rimanim' }); assert.deepEqual(read.project.scenes[0].camera.keyframes.map(key => key.frame), [1, 8, 10, 22, 24, 36, 37, 48]);
 });
 
 
@@ -939,6 +974,7 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   const created = await call('studio_create_starter_project', {
     name: 'starter-character.rimanim',
     projectTitle: 'Starter Character — Cloud',
+    durationSeconds: 12,
   });
   assert.equal(created.starterTemplate, 'humanoid-16-bone-v1');
   assert.equal(created.boneCount, 16);
@@ -951,7 +987,18 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   assert.equal(read.project.name, 'Starter Character — Cloud');
   assert.equal(read.project.settings.width, 640);
   assert.equal(read.project.settings.height, 360);
-  assert.equal(read.project.scenes[0].durationFrames, 48);
+  assert.equal(read.project.scenes[0].durationFrames, 288);
+  assert.ok(read.project.characters[0].mesh.polygons.length >= 16, 'starter project must contain a renderable weighted humanoid mesh');
+  const extended = await call('studio_set_scene_duration', { name: 'starter-character.rimanim', sceneId: created.sceneId, expectedSha256: read.sha256, durationFrames: 360 });
+  assert.equal(extended.durationFrames, 360);
+  assert.equal(extended.durationSeconds, 15);
+  await fail('studio_set_scene_duration', { name: 'starter-character.rimanim', sceneId: created.sceneId, expectedSha256: extended.sha256, durationFrames: 100 }, /Project schema validation failed|scene duration|duration/i);
+  const preset = await call('studio_apply_character_preset', { name: 'starter-character.rimanim', characterId: created.characterId, expectedSha256: extended.sha256, presetId: 'female-casual' });
+  assert.equal(preset.presetId, 'female-casual');
+  assert.ok(preset.mesh.vertices > 0 && preset.mesh.polygons >= 16);
+  const presetRead = await call('studio_read_project', { name: 'starter-character.rimanim' });
+  assert.equal(presetRead.project.characters[0].appearance.hair, 'Длинные');
+  assert.ok(presetRead.project.characters[0].mesh.polygons.some(polygon => polygon.id === 'mesh-hair-back'));
   assert.equal(read.project.characters[0].skeleton.bones.length, 16);
   assert.equal(read.project.scenes[0].characters.length, 1);
   assert.equal(read.project.scenes[0].characters[0].secondaryMotion[0].type, 'breathing');
@@ -977,7 +1024,7 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   }, /must be supplied together/);
   await fail('studio_read_character_rig', {
     name: 'starter-character.rimanim', characterId: created.characterId,
-    sceneId: created.sceneId, instanceId: created.instanceId, frame: 999,
+    sceneId: created.sceneId, instanceId: created.instanceId, frame: 9999,
   }, /inside the scene duration/);
 
   const timeline = await call('studio_read_character_timeline', {
@@ -988,7 +1035,7 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   assert.equal(timeline.secondaryMotion.length, 1);
 
   const preview = await handleMcpMessage(client, userId, request('studio_get_frames', {
-    name: 'starter-character.rimanim', sceneId: created.sceneId, fromFrame: 1, toFrame: 48, step: 47,
+    name: 'starter-character.rimanim', sceneId: created.sceneId, fromFrame: 1, toFrame: 360, step: 359,
   }));
   assert.equal(preview.result?.isError, false, preview.result?.content?.at(-1)?.text);
   assert.equal(preview.result.content[0].type, 'image', 'starter project must render to native PNG images');
@@ -999,6 +1046,13 @@ test('remote MCP bootstraps a cloud-saved, immediately renderable 16-bone starte
   const projects = await call('studio_list_projects', {});
   assert.equal(projects.length, 1);
   assert.equal(projects[0].name, 'starter-character.rimanim');
+
+  const eightSecondStarter = await call('studio_create_starter_project', { name: 'starter-8s.rimanim', durationSeconds: 8 });
+  assert.equal(eightSecondStarter.sceneDurationFrames, 192);
+  const twentySecondStarter = await call('studio_create_starter_project', { name: 'starter-20s.rimanim', durationSeconds: 20 });
+  assert.equal(twentySecondStarter.sceneDurationFrames, 480);
+  const locked = await call('studio_set_character_lock', { name: 'starter-character.rimanim', characterId: created.characterId, expectedSha256: preset.sha256, expectedLocked: false, locked: true });
+  await fail('studio_apply_character_preset', { name: 'starter-character.rimanim', characterId: created.characterId, expectedSha256: locked.sha256, presetId: 'male-casual' }, /locked/);
 
   const duplicate = await handleMcpMessage(client, userId, request('studio_create_starter_project', {
     name: 'starter-character.rimanim',
@@ -1336,6 +1390,11 @@ test('remote MCP scene quality review renders bounded samples and binds report t
   project.settings = { width: 64, height: 64, fps: 24 };
   const saved = await call('studio_write_project', { name: 'review-pack.rimanim', project });
   const report = await call('studio_analyze_scene_quality', { name: 'review-pack.rimanim', sceneId: 'scene-1', sampleCount: 2 });
+  const marked = await call('studio_review_pack', { name: 'review-pack.rimanim', sceneId: 'scene-1', markers: [3, 20] });
+  assert.deepEqual(marked.sampleFrames, [3, 20]);
+  assert.equal(marked.sampleStrategy, 'explicit-review-markers');
+  assert.ok(marked.samples.every(sample => sample.reasons.includes('explicit-review-marker')));
+  await fail('studio_review_pack', { name: 'review-pack.rimanim', sceneId: 'scene-1', markers: [3, 25] }, /inside the scene duration/);
   const repair = await call('studio_quality_repair_plan', { reportJson: JSON.stringify(report), sceneRevision: saved.sha256 });
   assert.equal(repair.sceneRevision, saved.sha256);
   await fail('studio_quality_repair_plan', { reportJson: JSON.stringify(report), sceneRevision: 'f'.repeat(64) }, /revision does not match/);
@@ -1354,4 +1413,103 @@ test('local and remote rig readback evaluators stay byte-identical', async () =>
   const local = await readFile(new URL('../src/animation/rigReadback.mjs', import.meta.url), 'utf8');
   const remote = await readFile(new URL('../supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs', import.meta.url), 'utf8');
   assert.equal(remote, local, 'remote rig readback must use the exact same transform/easing implementation as local MCP');
+});
+
+
+test('completed cloud render jobs expose a verified, normalized MP4 artifact contract', () => {
+  const sha256 = 'a'.repeat(64);
+  const data = {
+    id: '33333333-3333-4333-8333-333333333333',
+    status: 'succeeded',
+    result: {
+      bucket: 'rim-render-artifacts',
+      path: 'owner/project/scene/output.mp4',
+      bytes: 4096,
+      sha256,
+      width: 1920,
+      height: 1080,
+      fps: 24,
+      frameCount: 48,
+      audioIncluded: true,
+      audioCodec: 'aac',
+    },
+  };
+  const url = 'https://storage.example.test/object/sign/rim-render-artifacts/output.mp4?token=opaque';
+  const normalized = normalizeRenderJobArtifactResponse(data, url);
+  assert.equal(normalized.download.url, url);
+  assert.equal(normalized.downloadUrl, url);
+  assert.equal(normalized.sha256, sha256);
+  assert.equal(normalized.checksumAlgorithm, 'sha256');
+  assert.equal(normalized.audioIncluded, true);
+  assert.deepEqual(normalized.artifact, {
+    format: 'video/mp4',
+    sha256,
+    checksumAlgorithm: 'sha256',
+    bytes: 4096,
+    width: 1920,
+    height: 1080,
+    fps: 24,
+    frameCount: 48,
+    audioIncluded: true,
+    audioCodec: 'aac',
+  });
+  assert.deepEqual(getQueuedRenderJobDiagnostic({ status: 'queued', worker_id: null, lease_expires_at: null }, 'true', 1000), {
+    workerConfigured: true, queuedBecause: 'no_worker', workerId: null, leaseExpiresAt: null, heartbeatAt: null,
+  });
+  assert.equal(getQueuedRenderJobDiagnostic({ status: 'queued' }, 'false', 1000).queuedBecause, 'secrets_missing');
+  assert.equal(getQueuedRenderJobDiagnostic({ status: 'leased', worker_id: 'worker-1', lease_expires_at: new Date(2000).toISOString() }, 'true', 1000).queuedBecause, 'lease_held');
+  assert.equal(getQueuedRenderJobDiagnostic({ status: 'running', worker_id: 'worker-1', lease_expires_at: new Date(500).toISOString() }, 'true', 1000).queuedBecause, 'no_worker');
+  assert.equal(getQueuedRenderJobDiagnostic({ status: 'succeeded' }, 'true', 1000).queuedBecause, null);
+  assert.throws(() => normalizeRenderJobArtifactResponse({ ...data, result: { ...data.result, sha256: undefined } }, url), /SHA-256/);
+  assert.throws(() => normalizeRenderJobArtifactResponse({ ...data, result: { ...data.result, audioIncluded: undefined } }, url), /audioIncluded/);
+  assert.throws(() => normalizeRenderJobArtifactResponse(data, 'http://storage.example.test/output.mp4'), /HTTPS/);
+  assert.throws(() => normalizeRenderJobArtifactResponse(data, url, 30), /expiry/);
+});
+
+test('remote MCP synthesizes Piper WAV through the authenticated Render Worker without a base64 tool argument', async () => {
+  const wav = Buffer.alloc(44 + 3200);
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVE', 8);
+  wav.write('fmt ', 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(3200, 40);
+  const project = { settings: { fps: 24 }, assets: [], scenes: [{ id: 'scene-1', durationFrames: 240, audioTracks: [], assetIds: [], audioClips: [] }] };
+  let savedProject;
+  let requestUrl = '';
+  const result = await dispatchAudioTool(null, 'user-1', 'studio_audio_synthesize_voiceover', {
+    name: 'tts-smoke.rimanim', sceneId: 'scene-1', expectedSha256: 'a'.repeat(64),
+    text: 'Проверка синтеза речи', voiceId: 'ru_RU-irina-medium', startFrame: 1,
+  }, {
+    renderWorkerUrl: 'https://render.example.test',
+    renderWorkerToken: 'worker-secret',
+    fetchImpl: async (url, init) => {
+      requestUrl = String(url);
+      assert.equal(init.method, 'POST');
+      assert.equal(init.headers.authorization, 'Bearer worker-secret');
+      assert.deepEqual(JSON.parse(init.body), { text: 'Проверка синтеза речи', voiceId: 'ru_RU-irina-medium' });
+      return new Response(wav, { status: 200, headers: { 'content-type': 'audio/wav', 'content-length': String(wav.length) } });
+    },
+    currentProject: async () => structuredClone(project),
+    mutateProject: async (_client, _userId, _args, mutate) => {
+      const working = structuredClone(project);
+      const output = mutate(working);
+      savedProject = working;
+      return output;
+    },
+  });
+  assert.equal(requestUrl, 'https://render.example.test/v1/tts');
+  assert.equal(result.clip.startFrame, 1);
+  assert.equal(result.clip.durationFrames, 3);
+  assert.equal(result.asset.mimeType, 'audio/wav');
+  assert.equal(savedProject.assets.length, 1);
+  assert.equal(savedProject.scenes[0].audioClips.length, 1);
+});
+
+test('remote MCP Piper synthesis fails closed without worker credentials and rejects insecure worker URLs', async () => {
+  const args = { name: 'tts.rimanim', sceneId: 'scene-1', expectedSha256: 'a'.repeat(64), text: 'Привет', startFrame: 1 };
+  await assert.rejects(() => dispatchAudioTool(null, 'user-1', 'studio_audio_synthesize_voiceover', args, {
+    renderWorkerUrl: '', renderWorkerToken: '',
+  }), /STUDIO_RENDER_WORKER_URL and STUDIO_RENDER_WORKER_TOKEN/);
+  await assert.rejects(() => dispatchAudioTool(null, 'user-1', 'studio_audio_synthesize_voiceover', args, {
+    renderWorkerUrl: 'http://remote.example.test', renderWorkerToken: 'secret',
+  }), /HTTPS/);
 });

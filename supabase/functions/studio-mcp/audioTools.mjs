@@ -3,6 +3,54 @@ import { parsePcm16WavBase64 } from './_shared/src/audio/pcmWav.mjs';
 import { buildVoiceDuckingAutomation } from './_shared/src/audio/audioDucking.mjs';
 
 const SHA256 = /^[0-9a-f]{64}$/;
+const MAX_PIPER_WAV_BYTES = 2 * 1024 * 1024;
+const DEFAULT_PIPER_VOICE = 'ru_RU-ruslan-medium';
+const PIPER_VOICES = ['ru_RU-ruslan-medium','ru_RU-irina-medium','ru_RU-dmitri-medium','ru_RU-denis-medium'];
+function readEnv(name) {
+  try { return globalThis.Deno?.env?.get(name); }
+  catch { return undefined; }
+}
+function getRenderWorkerConfig(options = {}) {
+  return {
+    url: options.renderWorkerUrl ?? readEnv('STUDIO_RENDER_WORKER_URL') ?? readEnv('RIM_RENDER_WORKER_URL') ?? '',
+    token: options.renderWorkerToken ?? readEnv('STUDIO_RENDER_WORKER_TOKEN') ?? readEnv('RIM_RENDER_TOKEN') ?? '',
+  };
+}
+async function readBoundedWav(response) {
+  const declared = Number(response.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > MAX_PIPER_WAV_BYTES) throw new RangeError('Piper WAV exceeds the 2 MiB limit');
+  if (!response.body?.getReader) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength < 44 || bytes.byteLength > MAX_PIPER_WAV_BYTES) throw new RangeError('Piper returned an invalid or oversized WAV');
+    return bytes;
+  }
+  const reader = response.body.getReader(), chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_PIPER_WAV_BYTES) {
+        await reader.cancel();
+        throw new RangeError('Piper WAV exceeds the 2 MiB limit');
+      }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock?.(); }
+  if (total < 44) throw new TypeError('Piper returned an incomplete WAV artifact');
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
+function encodeBase64(bytes) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  }
+  return btoa(binary);
+}
 const CLIP_PATCH_FIELDS = new Set(['startFrame','durationFrames','sourceStartFrame','trackId','gain','pan','muted','fadeInFrames','fadeOutFrames']);
 const TRACK_PATCH_FIELDS = new Set(['name','gain','pan','muted','solo','gainAutomation','panAutomation','effects']);
 
@@ -21,6 +69,10 @@ export const AUDIO_MCP_TOOLS = [
   tool('studio_audio_voiceover_status',
     'Report the real voiceover runtime boundary: four Russian Piper profiles are synthesized locally in the browser; MCP can attach generated WAV and manage its complete timeline but cannot invoke browser inference.',
     {}, []),
+  tool('studio_audio_synthesize_voiceover',
+    'Synthesize Russian Piper speech on the authenticated server-side Render Worker, validate its PCM16 WAV response, then atomically create the audio asset and timeline clip without a client base64 payload.',
+    { ...projectArgs, assetName: { type: 'string', minLength: 1, maxLength: 120 }, text: { type: 'string', minLength: 1, maxLength: 1200 }, voiceId: { type: 'string', enum: PIPER_VOICES }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, trackId: { type: 'string' }, gain: { type: 'number', minimum: 0, maximum: 2 }, instanceId: { type: 'string' }, autoLipSync: { type: 'boolean' } },
+    ['name','sceneId','expectedSha256','text','startFrame']),
   tool('studio_audio_create_dialogue_block',
     'Atomically attach a PCM16 WAV dialogue asset and timeline clip, optionally authoring estimated transcript-guided viseme keys linked to that clip. WAV duration is inferred when durationFrames is omitted; this tool does not synthesize speech.',
     { ...projectArgs, assetName: { type: 'string', minLength: 1, maxLength: 120 }, text: { type: 'string', minLength: 1, maxLength: 1200 }, voiceId: { type: 'string', enum: ['ru_RU-ruslan-medium','ru_RU-irina-medium','ru_RU-dmitri-medium','ru_RU-denis-medium'] }, wavBase64: { type: 'string', minLength: 60, maxLength: 2796204 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, trackId: { type: 'string' }, gain: { type: 'number', minimum: 0, maximum: 2 }, instanceId: { type: 'string' }, autoLipSync: { type: 'boolean' } },
@@ -190,17 +242,57 @@ function requireScene(project, sceneId) {
   return scene;
 }
 
-export async function dispatchAudioTool(client, userId, name, args, { currentProject, mutateProject }) {
+export async function dispatchAudioTool(client, userId, name, args, options = {}) {
+  const { currentProject, mutateProject } = options;
+  if (name === 'studio_audio_synthesize_voiceover') {
+    const { url, token } = getRenderWorkerConfig(options);
+    if (!url || !token) throw new Error('Remote server-side Piper is not configured; set STUDIO_RENDER_WORKER_URL and STUDIO_RENDER_WORKER_TOKEN in Supabase Function Secrets');
+    let endpoint;
+    try {
+      const base = new URL(url);
+      if (base.username || base.password || (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost','127.0.0.1'].includes(base.hostname)))) throw new Error('Render Worker URL must use HTTPS');
+      endpoint = new URL('/v1/tts', base.origin);
+    } catch (error) {
+      if (error instanceof TypeError) throw new Error('STUDIO_RENDER_WORKER_URL must be a valid HTTPS URL');
+      throw error;
+    }
+    const voiceId = args.voiceId ?? DEFAULT_PIPER_VOICE;
+    if (!PIPER_VOICES.includes(voiceId)) throw new TypeError('Unsupported Russian Piper voice profile');
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 120_000);
+    let wavBase64;
+    try {
+      const requestFetch = options.fetchImpl ?? globalThis.fetch;
+      const response = await requestFetch(endpoint.toString(), {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'audio/wav' },
+        body: JSON.stringify({ text: args.text, voiceId }),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error('Render Worker Piper synthesis failed with HTTP ' + response.status);
+      if (response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'audio/wav') throw new TypeError('Render Worker returned a non-WAV artifact');
+      const wavBytes = await readBoundedWav(response);
+      wavBase64 = encodeBase64(wavBytes);
+      parsePcm16WavBase64(wavBase64);
+    } catch (error) {
+      throw new Error('Render Worker Piper request failed: ' + (error instanceof Error ? error.message : 'network or WAV validation error'));
+    } finally { clearTimeout(timeout); }
+    return await dispatchAudioTool(client, userId, 'studio_audio_create_dialogue_block', {
+      ...args, voiceId, wavBase64, assetName: args.assetName ?? ('Voiceover - ' + args.text.slice(0, 64)),
+    }, options);
+  }
   if (name === 'studio_audio_voiceover_status') {
+    const worker = getRenderWorkerConfig(options);
+    const mcpCanSynthesize = Boolean(worker.url && worker.token);
     return {
-      synthesis: 'browser-local', engine: 'Piper VITS + ONNX Runtime Web',
+      synthesis: mcpCanSynthesize ? 'browser-local + authenticated-render-worker' : 'browser-local', engine: 'Piper VITS + ONNX Runtime Web',
       voice: 'ru_RU-ruslan-medium', language: 'ru-RU',
       voices: [{ id: 'ru_RU-ruslan-medium', label: 'Руслан' }, { id: 'ru_RU-irina-medium', label: 'Ирина' }, { id: 'ru_RU-dmitri-medium', label: 'Дмитрий' }, { id: 'ru_RU-denis-medium', label: 'Денис' }],
       firstUseRequiresNetwork: true, cachedUseOffline: true,
       maxTextCharacters: 1200, maxEmbeddedWavBytes: 2 * 1024 * 1024,
-      mcpCanSynthesize: false, mcpCanImportGeneratedWav: true, mcpCanGenerateDucking: true, duckingMode: 'dialogue-clip-timeline-automation', lipSyncAuthoring: true, lipSyncMode: 'transcript-guided-energy-assisted-estimate', automaticForcedAlignment: false, automaticPhonemeRecognition: false, transcriptGuidedAlignment: true,
+      mcpCanSynthesize, serverSideSynthesis: mcpCanSynthesize ? { engine: 'Piper TTS', transport: 'authenticated-render-worker', maxTextCharacters: 1200, maxWavBytes: MAX_PIPER_WAV_BYTES } : null, mcpCanImportGeneratedWav: true, mcpCanGenerateDucking: true, duckingMode: 'dialogue-clip-timeline-automation', lipSyncAuthoring: true, lipSyncMode: 'transcript-guided-energy-assisted-estimate', automaticForcedAlignment: false, automaticPhonemeRecognition: false, transcriptGuidedAlignment: true,
       serverMp4AudioMix: { available: true, inputMimeType: 'audio/wav', maxDurationSeconds: 300, controls: ['clip-gain','track-gain','pan','mute','solo','gain-automation','pan-automation','fade-in','fade-out'], advancedTrackEffects: 'browser-only' },
-      note: 'TTS inference remains local to the Studio browser; MCP can attach generated WAV, generate dialogue-driven music ducking, manage the audio mixer and author frame-aligned viseme tracks. Transcript-guided energy-assisted viseme estimation is available through studio_audio_align_lipsync_from_transcript; automatic speech recognition and phoneme-level forced alignment are not included.',
+      note: 'TTS inference remains local to the Studio browser. When STUDIO_RENDER_WORKER_URL and STUDIO_RENDER_WORKER_TOKEN are configured, MCP can additionally synthesize and attach WAV directly through the authenticated Render Worker; otherwise use browser Piper and WAV attachment. MCP can also generate dialogue-driven music ducking, manage the audio mixer and author frame-aligned viseme tracks. Transcript-guided energy-assisted viseme estimation is available through studio_audio_align_lipsync_from_transcript; automatic speech recognition and phoneme-level forced alignment are not included.',
     };
   }
   if (name === 'studio_audio_create_dialogue_block') {

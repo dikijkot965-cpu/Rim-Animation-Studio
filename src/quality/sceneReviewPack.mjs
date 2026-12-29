@@ -58,11 +58,21 @@ function addPoseExtrema(candidates, keys, trackName, priority, durationFrames) {
   }
 }
 
-function sampleFrames(scene, sampleCount) {
+function sampleFrames(scene, sampleCount, markers) {
   const durationFrames = scene.durationFrames;
   if (!Number.isInteger(durationFrames) || durationFrames < 2) throw new TypeError('Scene duration must be at least two frames');
   if (!Number.isInteger(sampleCount) || sampleCount < 2 || sampleCount > MAX_SAMPLES) throw new TypeError('sampleCount must be an integer from 2 to 16');
+  if (markers !== undefined) {
+    if (!Array.isArray(markers) || markers.length < 2 || markers.length > MAX_SAMPLES || new Set(markers).size !== markers.length) {
+      throw new TypeError('markers must contain 2 to 16 unique frame numbers');
+    }
+    for (const frame of markers) {
+      if (!Number.isInteger(frame) || frame < 1 || frame > durationFrames) throw new RangeError('Review marker frame must be inside the scene duration');
+    }
+    sampleCount = markers.length;
+  }
   const candidates = new Map();
+  for (const frame of markers ?? []) addFrameCandidate(candidates, frame, 'explicit-review-marker', 2000, durationFrames);
   addFrameCandidate(candidates, 1, 'scene-start', 1000, durationFrames);
   addFrameCandidate(candidates, durationFrames, 'scene-end', 1000, durationFrames);
 
@@ -111,12 +121,12 @@ function sampleFrames(scene, sampleCount) {
  * Build a deterministic, bounded technical review pack from rendered scene samples.
  * Rendering is injected so the helper can be tested without filesystem or renderer state.
  */
-export function buildSceneReviewPack({ project, scene, sceneId = scene?.id, sceneRevision, sampleCount = 8, renderFrame }) {
+export function buildSceneReviewPack({ project, scene, sceneId = scene?.id, sceneRevision, sampleCount = 8, markers, renderFrame }) {
   if (!scene || typeof scene !== 'object') throw new TypeError('scene is required');
   if (typeof sceneRevision !== 'string' || !/^[a-f0-9]{64}$/.test(sceneRevision)) throw new TypeError('sceneRevision must be a SHA-256 hex digest');
   if (typeof sceneId !== 'string' || !sceneId.trim()) throw new TypeError('sceneId must be a non-empty string');
   if (typeof renderFrame !== 'function') throw new TypeError('renderFrame must be a function');
-  const frameSelection = sampleFrames(scene, sampleCount);
+  const frameSelection = sampleFrames(scene, sampleCount, markers);
   const framesToRender = frameSelection.frames;
   const frames = [];
   const samples = [];
@@ -168,7 +178,7 @@ export function buildSceneReviewPack({ project, scene, sceneId = scene?.id, scen
     sceneRevision,
     sampleFrames: framesToRender,
     sampleFrameReasons: frameSelection.reasons,
-    sampleStrategy: 'keyframes-contact-boundaries-motion-extrema-plus-even-spacing',
+    sampleStrategy: markers ? 'explicit-review-markers' : 'keyframes-contact-boundaries-motion-extrema-plus-even-spacing',
     samples,
     animationGraph,
     rigStability,

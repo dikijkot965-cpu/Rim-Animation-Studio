@@ -224,8 +224,16 @@ test('MCP project boundary rejects traversal and malformed project payloads', ()
 
 test('MCP exposes project and durable render lifecycle tools with strict input schemas', async () => {
   const names = mcpTools.map(tool => tool.name);
-  assert.equal(names.length, 112, 'the full Node MCP tool inventory remains in sync with the documented contract');
+  assert.equal(names.length, 118, 'the full Node MCP tool inventory remains in sync with the documented contract');
   assert.equal(new Set(names).size, names.length, 'MCP tool names must be unique');
+  assert.ok(names.includes('studio_set_scene_duration'));
+  assert.ok(names.includes('studio_review_pack'));
+  assert.equal(isReadOnlyTool('studio_review_pack'), true, 'explicit review packs must remain read-only');
+  assert.ok(names.includes('studio_apply_shot_list'));
+  assert.equal(isProjectMutationTool('studio_apply_shot_list'), true, 'shot-list edits must use the serialized project mutation queue');
+  assert.ok(names.includes('studio_apply_character_preset'));
+  assert.equal(isProjectMutationTool('studio_apply_character_preset'), true, 'character presets must use the serialized project mutation queue');
+  assert.equal(isProjectMutationTool('studio_set_scene_duration'), true, 'scene duration changes must use the serialized project mutation queue');
   assert.ok(names.includes('studio_batch_raster_strokes'));
   assert.ok(names.includes('studio_duplicate_raster_cel'));
   assert.ok(names.includes('studio_animate_pose_clip'), 'local MCP must expose named-pose clip authoring');
@@ -235,6 +243,10 @@ test('MCP exposes project and durable render lifecycle tools with strict input s
   assert.equal(isProjectMutationTool('studio_set_rig_constraints'), true, 'rig constraint changes must use the serialized project mutation queue');
   assert.equal(isProjectMutationTool('studio_set_character_mouth_keyframes'), true, 'viseme keyframe changes must use the serialized project mutation queue');
   assert.equal(isProjectMutationTool('studio_audio_create_clip'), true, 'audio clip edits must use the serialized project mutation queue');
+  assert.ok(names.includes('studio_audio_generate_dialogue_block'), 'local MCP must expose one-call server-side Piper dialogue generation');
+  assert.equal(isProjectMutationTool('studio_audio_generate_dialogue_block'), true, 'server-side dialogue generation must use the serialized project mutation queue');
+  assert.ok(names.includes('studio_audio_synthesize_voiceover'), 'local MCP must expose the canonical server-side voiceover tool name');
+  assert.equal(isProjectMutationTool('studio_audio_synthesize_voiceover'), true, 'voiceover synthesis must use the serialized project mutation queue');
   assert.ok(names.includes('studio_register_asset'));
   assert.ok(names.includes('studio_list_assets'));
   assert.ok(names.includes('studio_read_asset'));

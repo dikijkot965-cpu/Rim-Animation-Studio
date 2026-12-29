@@ -68,6 +68,11 @@ jobs:
     timeout-minutes: 10
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      STUDIO_RENDER_WORKER_URL: ${{ secrets.STUDIO_RENDER_WORKER_URL }}
+      STUDIO_RENDER_WORKER_TOKEN: ${{ secrets.STUDIO_RENDER_WORKER_TOKEN }}
+      RIM_STUDIO_SUPABASE_URL: ${{ secrets.RIM_STUDIO_SUPABASE_URL }}
+      RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY }}
+      RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED: ${{ vars.RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -81,18 +86,39 @@ jobs:
           mkdir -p supabase/functions/studio-mcp/_shared/src/core
           mkdir -p supabase/functions/studio-mcp/_shared/src/animation
           mkdir -p supabase/functions/studio-mcp/_shared/src/audio
+          mkdir -p supabase/functions/studio-mcp/_shared/src/quality
           mkdir -p supabase/functions/studio-mcp/_shared/services/mcp-server
           cp src/core/mcpRegistryVersion.mjs supabase/functions/studio-mcp/_shared/src/core/mcpRegistryVersion.mjs
           cp src/core/assetPipeline.mjs supabase/functions/studio-mcp/_shared/src/core/assetPipeline.mjs
           cp src/core/rasterCel.mjs supabase/functions/studio-mcp/_shared/src/core/rasterCel.mjs
           cp src/core/pngDecoder.mjs supabase/functions/studio-mcp/_shared/src/core/pngDecoder.mjs
           cp src/animation/sceneDiff.mjs supabase/functions/studio-mcp/_shared/src/animation/sceneDiff.mjs
+          cp src/quality/continuityAnalyzer.mjs supabase/functions/studio-mcp/continuityAnalyzer.mjs
+          cp src/quality/animationGraph.mjs supabase/functions/studio-mcp/animationGraph.mjs
+          cp src/quality/sceneReviewPack.mjs supabase/functions/studio-mcp/sceneReviewPack.mjs
+          cp src/quality/rigStability.mjs supabase/functions/studio-mcp/_shared/src/quality/rigStability.mjs
           cp src/animation/constraints.mjs supabase/functions/studio-mcp/_shared/src/animation/constraints.mjs
           cp src/animation/rigReadback.mjs supabase/functions/studio-mcp/_shared/src/animation/rigReadback.mjs
+          cp src/animation/characterPresets.mjs supabase/functions/studio-mcp/_shared/src/animation/characterPresets.mjs
           cp src/animation/sceneComposition.mjs supabase/functions/studio-mcp/_shared/src/animation/sceneComposition.mjs
           cp src/audio/audioDucking.mjs supabase/functions/studio-mcp/_shared/src/audio/audioDucking.mjs
           cp services/mcp-server/headlessRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessRenderer.mjs
           cp services/mcp-server/headlessCharacterRenderer.mjs supabase/functions/studio-mcp/_shared/services/mcp-server/headlessCharacterRenderer.mjs
+      - name: Configure remote MCP Piper worker secrets
+        if: env.SUPABASE_ACCESS_TOKEN != '' && env.STUDIO_RENDER_WORKER_URL != '' && env.STUDIO_RENDER_WORKER_TOKEN != ''
+        run: npx --yes supabase@2 secrets set --project-ref rmfjdzlybnuxywnqhcaj STUDIO_RENDER_WORKER_URL="$STUDIO_RENDER_WORKER_URL" STUDIO_RENDER_WORKER_TOKEN="$STUDIO_RENDER_WORKER_TOKEN"
+      - name: Warn when remote MCP Piper worker secrets are unavailable
+        if: env.SUPABASE_ACCESS_TOKEN != '' && (env.STUDIO_RENDER_WORKER_URL == '' || env.STUDIO_RENDER_WORKER_TOKEN == '')
+        run: echo "::warning::Remote server-side Piper remains disabled until STUDIO_RENDER_WORKER_URL and STUDIO_RENDER_WORKER_TOKEN are configured as repository secrets."
+      - name: Configure distributed render worker readiness
+        if: env.SUPABASE_ACCESS_TOKEN != ''
+        shell: bash
+        run: |
+          if [[ "$RIM_STUDIO_EXTERNAL_WORKER_CONFIGURED" == "true" || ( -n "$RIM_STUDIO_SUPABASE_URL" && -n "$RIM_STUDIO_SUPABASE_SERVICE_ROLE_KEY" ) ]]; then
+            npx --yes supabase@2 secrets set --project-ref rmfjdzlybnuxywnqhcaj RIM_STUDIO_WORKER_CONFIGURED=true
+          else
+            npx --yes supabase@2 secrets set --project-ref rmfjdzlybnuxywnqhcaj RIM_STUDIO_WORKER_CONFIGURED=false
+          fi
       - name: Deploy updated remote Studio MCP registry
         if: env.SUPABASE_ACCESS_TOKEN != ''
         run: npx --yes supabase@2 functions deploy studio-mcp --project-ref rmfjdzlybnuxywnqhcaj --no-verify-jwt

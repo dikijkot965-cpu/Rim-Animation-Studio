@@ -26,6 +26,7 @@ import { diffSceneFrames } from '../../src/animation/sceneDiff.mjs';
 import { createSceneTemplate, layoutSceneCharacters, applyPropInteraction } from '../../src/animation/sceneComposition.mjs';
 import { buildRigReadback, getProportionAdjustedRig } from './rigReadback.mjs';
 import { manageCharacterPoseLibrary, readCharacterPoseLibrary } from '../../src/animation/poseLibrary.mjs';
+import { applyCharacterPreset } from '../../src/animation/characterPresets.mjs';
 import { AUDIO_MCP_TOOLS, dispatchAudioTool } from './audioTools.mjs';
 
 const SERVER_NAME = 'rim-animation-studio';
@@ -147,6 +148,7 @@ function capabilityFlags(registry) {
     frameReadback: has('studio_get_frame'),
     frameRangeReadback: has('studio_get_frames'),
     characterRigReadback: has('studio_read_character_rig'),
+    characterPresets: has('studio_apply_character_preset'),
     characterPoseLibrary: has('studio_read_character_pose_library', 'studio_manage_character_pose_library'),
     namedBonePoseAuthoring: has('studio_set_character_pose_by_name'),
     mouthKeyframeAuthoring: has('studio_set_character_mouth_keyframes'),
@@ -154,6 +156,7 @@ function capabilityFlags(registry) {
     audioTimelineManagement: has('studio_audio_read_timeline','studio_audio_create_track','studio_audio_create_clip','studio_audio_batch_update_clips'),
     dialogueDucking: has('studio_audio_generate_ducking'),
     dialogueBlocks: has('studio_audio_create_dialogue_block'),
+    serverSideVoiceoverSynthesis: has('studio_audio_synthesize_voiceover'),
     lipSyncAuthoring: has('studio_audio_read_lipsync','studio_audio_set_lipsync'),
     transcriptGuidedLipSync: has('studio_audio_align_lipsync_from_transcript'),
     characterTimelineReadback: has('studio_read_character_timeline'),
@@ -164,10 +167,12 @@ function capabilityFlags(registry) {
     poseClipAuthoring: has('studio_animate_pose_clip'),
     cameraFollow: has('studio_camera_follow'),
     cameraShots: has('studio_camera_shot'),
+    shotListAuthoring: has('studio_apply_shot_list'),
     cameraMoves: has('studio_camera_move'),
     cameraShake: has('studio_camera_shake'),
     pathAnimation: has('studio_animate_path'),
     sceneTemplates: has('studio_create_scene_template'),
+    sceneDuration: has('studio_set_scene_duration'),
     characterLayout: has('studio_layout_characters'),
     propInteraction: has('studio_prop_interaction'),
     proceduralCycles: has('studio_generate_character_cycle'),
@@ -183,6 +188,7 @@ function capabilityFlags(registry) {
     ikPoseAuthoring: has('studio_solve_character_ik'),
     footPlant: has('studio_solve_foot_plant'),
     sceneQualityReview: has('studio_analyze_scene_quality'),
+    explicitReviewPack: has('studio_review_pack'),
   };
 }
 
@@ -687,6 +693,7 @@ const tools = [
   { name: 'studio_camera_move', description: 'Create a bounded cinematic camera pan, tilt, dolly, roll or 2D orbit. Orbit moves the camera around an explicit scene-space focus point; all modes preserve keys outside the range and require explicit collision replacement.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, moveType: { type: 'string', enum: ['pan','tilt','dolly','roll','orbit'] }, amount: { type: 'number' }, focusX: { type: 'number' }, focusY: { type: 'number' }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','startFrame','endFrame','moveType','amount'], additionalProperties: false } },
   { name: 'studio_camera_shake', description: 'Generate deterministic damped handheld camera shake across a bounded scene frame range. The sampled camera returns to the underlying track at both boundaries and preserves keys outside the range.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, durationFrames: { type: 'integer', minimum: 2, maximum: 10800 }, amplitude: { type: 'number', minimum: 0, maximum: 1000 }, rotationAmplitude: { type: 'number', minimum: 0, maximum: 30 }, frequency: { type: 'number', minimum: 0.1, maximum: 30 }, decay: { type: 'number', minimum: 0, maximum: 8 }, sampleCount: { type: 'integer', minimum: 2, maximum: 999 }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','startFrame','durationFrames'], additionalProperties: false } },
   { name: 'studio_camera_shot', description: 'Create a cinematic wide, medium, close or insert camera shot that automatically frames one to eight animated character instances across a bounded frame range.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, targetInstanceIds: { type: 'array', minItems: 1, maxItems: 8, uniqueItems: true, items: { type: 'string' } }, shotType: { type: 'string', enum: ['wide','medium','close','insert'] }, padding: { type: 'number', minimum: 0, maximum: 2 }, subjectRadius: { type: 'number', minimum: 5, maximum: 2000 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','startFrame','endFrame','targetInstanceIds'], additionalProperties: false } },
+  { name: 'studio_apply_shot_list', description: 'Apply an ordered batch of up to 16 cinematic camera shots in one atomic project revision. Each shot automatically frames one to eight character instances; shot ranges must be ordered and non-overlapping.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, replaceExisting: { type: 'boolean' }, shots: { type: 'array', minItems: 1, maxItems: 16, items: { type: 'object', properties: { startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, targetInstanceIds: { type: 'array', minItems: 1, maxItems: 8, uniqueItems: true, items: { type: 'string' } }, shotType: { type: 'string', enum: ['wide','medium','close','insert'] }, padding: { type: 'number', minimum: 0, maximum: 2 }, subjectRadius: { type: 'number', minimum: 5, maximum: 2000 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] } }, required: ['startFrame','endFrame','targetInstanceIds'], additionalProperties: false } } }, required: ['name','sceneId','expectedSha256','shots'], additionalProperties: false } },
   { name: 'studio_camera_follow', description: 'Create a camera track that follows one character across a bounded frame range. Samples range endpoints and every character transform key in range; requires explicit permission to replace existing camera keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, instanceId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, startFrame: { type: 'integer', minimum: 1, maximum: 10800 }, endFrame: { type: 'integer', minimum: 2, maximum: 10800 }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','instanceId','expectedSha256','startFrame','endFrame'], additionalProperties: false } },
   { name: 'studio_upsert_camera_keyframe', description: 'Create or explicitly replace one camera keyframe while preserving all other camera keys.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, frame: { type: 'integer', minimum: 1, maximum: 10800 }, x: { type: 'number' }, y: { type: 'number' }, zoom: { type: 'number', minimum: 0.1, maximum: 8 }, rotation: { type: 'number', minimum: -360, maximum: 360 }, easing: { type: 'string', enum: ['linear','ease-in','ease-out','ease-in-out'] }, replaceExisting: { type: 'boolean' } }, required: ['name','sceneId','expectedSha256','frame','x','y','zoom','rotation'], additionalProperties: false } },
   { name: 'studio_delete_drawing_object', description: 'Delete one vector object from an unlocked layer without replacing other scene content.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, layerId: { type: 'string' }, objectId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['name','sceneId','layerId','objectId','expectedSha256'], additionalProperties: false } },
@@ -703,7 +710,9 @@ const tools = [
   { name: 'studio_read_project', description: 'Read a project and return its content hash for safe optimistic-concurrency updates.', inputSchema: { type: 'object', properties: { name: { type: 'string', pattern: '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}\\.rimanim$' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_list_project_revisions', description: 'List immutable project snapshots created before previous writes and restores.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_restore_project_revision', description: 'Restore a prior project snapshot, requiring the current project SHA to prevent overwriting concurrent edits.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, revisionId: { type: 'string' }, expectedSha256: { type: 'string' } }, required: ['name', 'revisionId', 'expectedSha256'], additionalProperties: false } },
+  { name: 'studio_apply_character_preset', description: 'Apply one of four validated weighted-mesh character presets (female-casual, male-casual, neutral-hoodie, messenger-user) to an unlocked Character DNA. Rebuilds the mesh from the rig, updates palette/appearance/proportions and increments the character revision.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, characterId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, presetId: { type: 'string', enum: ['female-casual','male-casual','neutral-hoodie','messenger-user'] } }, required: ['name','characterId','expectedSha256','presetId'], additionalProperties: false } },
   { name: 'studio_create_scene_template', description: 'Append a validated blank, dialog two-shot, walk-through or room scene scaffold. Optional Character DNA IDs are instantiated with usable starting transforms and camera framing.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, sceneId: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,80}$' }, template: { type: 'string', enum: ['blank','dialog-two-shot','walk-through','room-preset'] }, sceneName: { type: 'string', minLength: 1, maxLength: 120 }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 }, characterIds: { type: 'array', maxItems: 8, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 128 } } }, required: ['name','expectedSha256','sceneId','template'], additionalProperties: false } },
+  { name: 'studio_set_scene_duration', description: 'Change one scene duration using optimistic concurrency. Extending is non-destructive; shortening is rejected if any authored keyframe, exposure, cel or audio clip would fall outside the new duration.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' }, durationFrames: { type: 'integer', minimum: 1, maximum: 10800 } }, required: ['name','sceneId','expectedSha256','durationFrames'], additionalProperties: false } },
   { name: 'studio_create_scene_from_plan', description: 'AI Director: append a validated vector scene with transform keyframes. Requires the latest project SHA-256 and snapshots the project before writing.', inputSchema: { type: 'object', properties: {
     name: { type: 'string' }, expectedSha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
     plan: { type: 'object', properties: {
@@ -740,6 +749,7 @@ const tools = [
   { name: 'render_worker_health', description: 'Check connectivity and health of the configured FFmpeg render worker.', inputSchema: { type: 'object', properties: {}, additionalProperties: false } },
   { name: 'studio_ai_director_plan', description: 'AI Director: inspect a project scene and create an ordered production plan connected to Character Studio, Scene Studio, Animation, Quality Control and Render. Read-only; never mutates the project.', inputSchema: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 124 }, sceneId: { type: 'string', minLength: 1, maxLength: 120 } }, required: ['name','sceneId'], additionalProperties: false } },
   { name: 'studio_quality_repair_plan', description: 'Convert a validated QC report into minimal, revision-bound repair proposals. Proposal-only; does not mutate the scene.', inputSchema: { type: 'object', properties: { reportJson: { type: 'string', minLength: 2, maxLength: 262144 }, sceneRevision: { type: 'string', pattern: '^[0-9a-f]{64}$' } }, required: ['reportJson','sceneRevision'], additionalProperties: false } },
+  { name: 'studio_review_pack', description: 'Render and analyze 2–16 explicitly marked scene frames. Returns PNG frame artifacts, per-frame metadata, animation-graph and rig-stability findings, and a revision-bound technical score.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, sceneId: { type: 'string' }, markers: { type: 'array', minItems: 2, maxItems: 16, uniqueItems: true, items: { type: 'integer', minimum: 1, maximum: 10800 } } }, required: ['name','sceneId','markers'], additionalProperties: false } },
   { name: 'studio_analyze_scene_quality', description: 'Render up to 16 evenly spaced frames and produce a revision-bound technical QC report plus authored animation-graph summary, including joint-limit violations. Read-only; bounded to 2,097,152 pixels per sample.', inputSchema: { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 124 }, sceneId: { type: 'string', minLength: 1, maxLength: 120 }, sampleCount: { type: 'integer', minimum: 2, maximum: 16 } }, required: ['name','sceneId'], additionalProperties: false } }, 
   { name: 'studio_list_motion_clips', description: 'List reusable motion clips with frame duration, loopability and track counts without returning every keyframe.', inputSchema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } },
   { name: 'studio_save_motion_clip', description: 'Validate and save a reusable transform/pose motion clip in the project motion library. Clip tracks are frame-bounded and reusable across compatible character rigs.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, expectedSha256: { type: 'string', minLength: 64, maxLength: 64 }, clip: { type: 'object' } }, required: ['name','expectedSha256','clip'], additionalProperties: false } },
@@ -756,6 +766,30 @@ const tools = [
   { name: 'distributed_render_cancel', description: 'Cancel a queued or running distributed render; the worker lease is invalidated and the worker stops at its next cancellation check.', inputSchema: { type: 'object', properties: { jobId: { type: 'string', pattern: '^[0-9a-f-]{36}$' } }, required: ['jobId'], additionalProperties: false } },
 ];
 tools.push(...AUDIO_MCP_TOOLS);
+const serverTtsTool = {
+  name: 'studio_audio_generate_dialogue_block',
+  description: 'Synthesize a Russian dialogue WAV with Piper on the authenticated server-side Render Worker, then atomically register it as a project asset and place its timeline clip. Optional lip-sync uses the existing transcript-guided estimate.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      name: { type: 'string' },
+      sceneId: { type: 'string' },
+      expectedSha256: { type: 'string', minLength: 64, maxLength: 64 },
+      text: { type: 'string', minLength: 1, maxLength: 1200 },
+      voiceId: { type: 'string', enum: ['ru_RU-ruslan-medium','ru_RU-irina-medium','ru_RU-dmitri-medium','ru_RU-denis-medium'] },
+      assetName: { type: 'string', minLength: 1, maxLength: 120 },
+      startFrame: { type: 'integer', minimum: 1, maximum: 10800 },
+      durationFrames: { type: 'integer', minimum: 1, maximum: 10800 },
+      trackId: { type: 'string' },
+      gain: { type: 'number', minimum: 0, maximum: 2 },
+      instanceId: { type: 'string' },
+      autoLipSync: { type: 'boolean' }
+    },
+    required: ['name','sceneId','expectedSha256','text','startFrame'],
+    additionalProperties: false
+  }
+};
+tools.push(serverTtsTool, { ...serverTtsTool, name: 'studio_audio_synthesize_voiceover', description: 'Alias for server-side Piper voiceover synthesis with atomic WAV asset and timeline insertion.' });
 
 const READ_ONLY_TOOLS = new Set([
   'studio_capabilities',
@@ -787,6 +821,7 @@ const READ_ONLY_TOOLS = new Set([
   'studio_ai_director_plan',
   'studio_quality_repair_plan',
   'studio_analyze_scene_quality',
+  'studio_review_pack',
   'distributed_render_status',
   'studio_read_character_rig',
   'studio_read_character_pose_library',
@@ -854,7 +889,21 @@ async function callToolUnlocked(name, args = {}) {
       const saved = await commitProjectMutation(toolArgs.name, bytes, path, validateProject(project));
       return { ...saved, ...(result ?? {}) };
     };
-    return dispatchAudioTool(null, null, name, args, { currentProject, mutateProject });
+    const audioContext = { currentProject, mutateProject, serverTtsAvailable: Boolean(workerUrl && workerToken) };
+    if (name === 'studio_audio_generate_dialogue_block' || name === 'studio_audio_synthesize_voiceover') {
+      if (!workerUrl || !workerToken) throw new Error('Server-side Piper TTS requires the authenticated RIM Render Worker connection (RIM_RENDER_WORKER_URL and RIM_RENDER_TOKEN)');
+      const response = await workerBinaryRequest('/v1/tts', 'POST', JSON.stringify({ text: args.text, voiceId: args.voiceId ?? 'ru_RU-ruslan-medium' }), 300_000, 'application/json');
+      if (!(response.headers.get('content-type') ?? '').toLowerCase().includes('audio/wav')) throw new Error('Render Worker did not return a WAV voiceover');
+      const wavBytes = Buffer.from(await response.arrayBuffer());
+      if (wavBytes.length < 44 || wavBytes.length > 2 * 1024 * 1024) throw new Error('Generated WAV does not fit the RIM project audio-asset limit');
+      return dispatchAudioTool(null, null, 'studio_audio_create_dialogue_block', {
+        ...args,
+        assetName: args.assetName ?? ('Dialogue - ' + args.text.slice(0, 64)),
+        voiceId: args.voiceId ?? 'ru_RU-ruslan-medium',
+        wavBase64: wavBytes.toString('base64'),
+      }, audioContext);
+    }
+    return dispatchAudioTool(null, null, name, args, audioContext);
   }
   switch (name) {
     case 'studio_capabilities':
@@ -1390,6 +1439,21 @@ async function callToolUnlocked(name, args = {}) {
         startFraming: result.startFraming, endFraming: result.endFraming, replacedKeyframes: result.replacedKeyframes };
     }
 
+    case 'studio_apply_shot_list': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      if (!project.scenes.some(item => item.id === args.sceneId)) throw new Error('Scene not found');
+      let previousEnd = 0;
+      const applied = [];
+      for (const [index, shot] of args.shots.entries()) {
+        if (shot.startFrame <= previousEnd) throw new Error('Shot list ranges must be ordered and non-overlapping (shot ' + (index + 1) + ')');
+        const result = cameraShotOnProject(project, args.sceneId, { ...shot, replaceExisting: args.replaceExisting === true });
+        Object.assign(project, result.project);
+        previousEnd = shot.endFrame;
+        applied.push({ shotType: result.shotType, targetInstanceIds: result.targetInstanceIds, startFrame: result.startFrame, endFrame: result.endFrame, keyframes: result.keyframes, startFraming: result.startFraming, endFraming: result.endFraming, replacedKeyframes: result.replacedKeyframes });
+      }
+      const saved = await commitProjectMutation(args.name, bytes, path, validateProject(project));
+      return { ...saved, sceneId: args.sceneId, shotCount: applied.length, shots: applied };
+    }
     case 'studio_camera_follow': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
       const result = cameraFollowOnProject(project, args.sceneId, args.instanceId, args);
@@ -1609,6 +1673,16 @@ async function callToolUnlocked(name, args = {}) {
       const project = validateProject(JSON.parse(file.toString('utf8')));
       return { name: args.name, project, sha256: digest(file) };
     }
+    case 'studio_apply_character_preset': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const index = project.characters.findIndex(item => item.id === args.characterId);
+      if (index < 0) throw new Error('Character DNA not found');
+      const character = applyCharacterPreset(project.characters[index], args.presetId);
+      project.characters[index] = character;
+      const validated = validateProject(project);
+      const saved = await commitProjectMutation(args.name, bytes, path, validated);
+      return { ...saved, characterId: character.id, presetId: args.presetId, characterRevision: character.revision, mesh: { vertices: character.mesh.vertices.length, polygons: character.mesh.polygons.length }, palette: character.palette, appearance: character.appearance };
+    }
     case 'studio_create_scene_template': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
       const result = createSceneTemplate(project, args, randomUUID);
@@ -1617,6 +1691,15 @@ async function callToolUnlocked(name, args = {}) {
       return { ...saved, scene: { id: result.scene.id, name: result.scene.name, durationFrames: result.scene.durationFrames,
         template: result.template, layers: result.layerCount, objects: result.objectCount,
         characterInstances: result.createdCharacterInstances } };
+    }
+    case 'studio_set_scene_duration': {
+      const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      scene.durationFrames = args.durationFrames;
+      const validated = validateProject(project);
+      const saved = await commitProjectMutation(args.name, bytes, path, validated);
+      return { ...saved, sceneId: scene.id, durationFrames: scene.durationFrames, durationSeconds: scene.durationFrames / project.settings.fps };
     }
     case 'studio_create_scene_from_plan': {
       const { path, bytes, project } = await readProjectForMutation(args.name, args.expectedSha256);
@@ -1764,6 +1847,20 @@ async function callToolUnlocked(name, args = {}) {
       const project = validateProject(JSON.parse(await readFile(path, 'utf8')));
       return buildDirectorPlan(project, args.sceneId);
     }
+    case 'studio_review_pack': {
+      const path = safeProjectPath(args.name);
+      const info = await lstat(path);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > MAX_PROJECT_BYTES) throw new Error('Project file is not a permitted regular file');
+      const bytes = await readFile(path);
+      const project = validateProject(JSON.parse(bytes.toString('utf8')));
+      const scene = project.scenes.find(item => item.id === args.sceneId);
+      if (!scene) throw new Error('Scene not found');
+      return buildSceneReviewPack({
+        project, scene, sceneId: scene.id, sceneRevision: digest(bytes),
+        markers: args.markers, sampleCount: args.markers.length,
+        renderFrame: frame => renderSceneFramePng(project, scene, frame),
+      });
+    }
     case 'studio_analyze_scene_quality': {
       const path = safeProjectPath(args.name);
       const info = await lstat(path);
@@ -1895,10 +1992,13 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_animate_path',
   'studio_generate_character_cycle',
   'studio_camera_shot',
+  'studio_apply_shot_list',
   'studio_camera_move',
   'studio_camera_shake',
   'studio_camera_follow',
   'studio_create_scene_from_plan',
+  'studio_set_scene_duration',
+  'studio_apply_character_preset',
   'studio_save_motion_clip',
   'studio_apply_motion_clip',
   'studio_delete_motion_clip',
@@ -1916,6 +2016,8 @@ const PROJECT_MUTATION_TOOLS = new Set([
   'studio_audio_align_lipsync_from_transcript',
   'studio_audio_generate_ducking',
   'studio_audio_create_dialogue_block',
+  'studio_audio_generate_dialogue_block',
+  'studio_audio_synthesize_voiceover',
   'studio_audio_create_track',
   'studio_audio_update_track',
   'studio_audio_delete_track',
