@@ -13,6 +13,7 @@ A modular 2D animation production environment built with React, TypeScript, Canv
 - [Rendering pipeline](docs/RENDERING.md)
 - [Testing guide](docs/TESTING.md)
 - [Changelog](CHANGELOG.md)
+- [RIM ID access to MCP projects in the web Studio](docs/RIM_ID_STUDIO_ACCESS_RU.md)
 
 ## Live application
 
