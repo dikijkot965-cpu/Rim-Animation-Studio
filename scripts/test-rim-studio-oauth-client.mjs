@@ -1,0 +1,144 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  beginRimStudioOAuth,
+  callRimStudioTool,
+  completeRimStudioOAuth,
+  readRimStudioOAuthSession,
+} from '../src/storage/rimStudioOAuth.mjs';
+
+class MemoryStorage {
+  values = new Map();
+  getItem(key) { return this.values.get(key) ?? null; }
+  setItem(key, value) { this.values.set(key, String(value)); }
+  removeItem(key) { this.values.delete(key); }
+}
+
+const endpoint = 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp';
+const response = (value, status = 200) => new Response(JSON.stringify(value), {
+  status, headers: { 'content-type': 'application/json' },
+});
+
+test('RIM ID login registers a public PKCE client and redirects without putting secrets in the URL', async () => {
+  const sessionStorage = new MemoryStorage();
+  const localStorage = new MemoryStorage();
+  let assigned = '';
+  let registration;
+  const url = await beginRimStudioOAuth({
+    sessionStorage, localStorage,
+    location: { origin: 'https://dikijkot965-cpu.github.io', pathname: '/Rim-Animation-Studio/', assign(value) { assigned = value; } },
+    fetchImpl: async (target, init) => {
+      assert.equal(target, endpoint + '/oauth/register');
+      registration = JSON.parse(init.body);
+      return response({ client_id: 'rim_client_test', redirect_uris: registration.redirect_uris }, 201);
+    },
+  });
+  const authorize = new URL(url);
+  assert.equal(assigned, url);
+  assert.equal(registration.client_name, 'RIM Animation Studio Web');
+  assert.equal(registration.redirect_uris[0], 'https://dikijkot965-cpu.github.io/Rim-Animation-Studio/');
+  assert.equal(authorize.searchParams.get('client_id'), 'rim_client_test');
+  assert.equal(authorize.searchParams.get('scope'), 'studio:read');
+  assert.equal(authorize.searchParams.get('code_challenge_method'), 'S256');
+  assert.match(authorize.searchParams.get('code_challenge'), /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(authorize.searchParams.get('resource'), endpoint);
+  assert.equal(authorize.searchParams.has('code_verifier'), false);
+  assert.equal(localStorage.getItem('rim.studio.oauth.client.v1'), 'rim_client_test');
+  assert.ok(sessionStorage.getItem('rim.studio.oauth.pending.v1'));
+});
+
+test('RIM ID callback exchanges the one-time code and stores only the short-lived browser session', async () => {
+  const sessionStorage = new MemoryStorage();
+  const localStorage = new MemoryStorage();
+  await beginRimStudioOAuth({
+    sessionStorage, localStorage,
+    location: { origin: 'https://studio.example', pathname: '/', assign() {} },
+    fetchImpl: async () => response({ client_id: 'rim_client_test' }, 201),
+  });
+  const pending = JSON.parse(sessionStorage.getItem('rim.studio.oauth.pending.v1'));
+  let submitted;
+  let cleaned = '';
+  const session = await completeRimStudioOAuth({
+    sessionStorage,
+    location: { origin: 'https://studio.example', pathname: '/', hash: '', href: 'https://studio.example/?code=one-time-code&state=' + pending.state },
+    history: { replaceState(_state, _title, url) { cleaned = url; } },
+    fetchImpl: async (url, init) => {
+      assert.equal(url, endpoint + '/oauth/token');
+      submitted = new URLSearchParams(init.body);
+      return response({ access_token: 'rim_oat_access', refresh_token: 'rim_ort_refresh', expires_in: 3600, scope: 'studio:read' });
+    },
+  });
+  assert.equal(submitted.get('grant_type'), 'authorization_code');
+  assert.equal(submitted.get('code'), 'one-time-code');
+  assert.equal(submitted.get('code_verifier'), pending.verifier);
+  assert.equal(submitted.get('client_id'), 'rim_client_test');
+  assert.equal(cleaned, 'https://studio.example/');
+  assert.equal(session.accessToken, 'rim_oat_access');
+  assert.equal(readRimStudioOAuthSession(sessionStorage).refreshToken, 'rim_ort_refresh');
+  assert.equal(sessionStorage.getItem('rim.studio.oauth.pending.v1'), null);
+});
+
+test('RIM ID OAuth rejects a callback with a mismatched state', async () => {
+  const sessionStorage = new MemoryStorage();
+  const localStorage = new MemoryStorage();
+  await beginRimStudioOAuth({
+    sessionStorage, localStorage,
+    location: { origin: 'https://studio.example', pathname: '/', assign() {} },
+    fetchImpl: async () => response({ client_id: 'rim_client_test' }, 201),
+  });
+  let cleaned = '';
+  await assert.rejects(completeRimStudioOAuth({
+    sessionStorage,
+    location: { origin: 'https://studio.example', pathname: '/', hash: '', href: 'https://studio.example/?code=x&state=wrong' },
+    history: { replaceState(_state, _title, url) { cleaned = url; } },
+    fetchImpl: async () => { throw new Error('must not exchange an invalid state'); },
+  }), /state не совпадает/);
+  assert.equal(cleaned, 'https://studio.example/');
+});
+
+test('MCP project listing uses the RIM OAuth bearer and parses the tool result', async () => {
+  const sessionStorage = new MemoryStorage();
+  sessionStorage.setItem('rim.studio.oauth.session.v1', JSON.stringify({
+    accessToken: 'rim_oat_access', refreshToken: 'rim_ort_refresh', clientId: 'rim_client_test',
+    scope: 'studio:read', expiresAt: Date.now() + 300_000,
+  }));
+  let request;
+  const result = await callRimStudioTool('studio_list_projects', {}, {
+    sessionStorage,
+    fetchImpl: async (url, init) => {
+      request = { url, init };
+      return response({ jsonrpc: '2.0', id: 'rim-studio-web', result: { content: [{ type: 'text', text: JSON.stringify([{ name: 'scene.rimanim', revision_id: 'rev-1' }]) }], isError: false } });
+    },
+  });
+  assert.equal(request.url, endpoint);
+  assert.equal(request.init.headers.authorization, 'Bearer rim_oat_access');
+  assert.equal(JSON.parse(request.init.body).params.name, 'studio_list_projects');
+  assert.deepEqual(result, [{ name: 'scene.rimanim', revision_id: 'rev-1' }]);
+});
+
+test('expired RIM OAuth access tokens rotate through the refresh endpoint before MCP calls', async () => {
+  const sessionStorage = new MemoryStorage();
+  sessionStorage.setItem('rim.studio.oauth.session.v1', JSON.stringify({
+    accessToken: 'rim_oat_old', refreshToken: 'rim_ort_old', clientId: 'rim_client_test',
+    scope: 'studio:read', expiresAt: Date.now() + 1000,
+  }));
+  const requests = [];
+  const result = await callRimStudioTool('studio_list_projects', {}, {
+    sessionStorage,
+    fetchImpl: async (url, init) => {
+      requests.push({ url, init });
+      if (url.endsWith('/oauth/token')) return response({ access_token: 'rim_oat_new', refresh_token: 'rim_ort_new', expires_in: 3600, scope: 'studio:read' });
+      return response({ jsonrpc: '2.0', id: 'rim-studio-web', result: { content: [{ type: 'text', text: '[]' }], isError: false } });
+    },
+  });
+  assert.equal(requests[0].url, endpoint + '/oauth/token');
+  assert.equal(new URLSearchParams(requests[0].init.body).get('grant_type'), 'refresh_token');
+  assert.equal(requests[1].init.headers.authorization, 'Bearer rim_oat_new');
+  assert.deepEqual(result, []);
+  assert.equal(readRimStudioOAuthSession(sessionStorage).refreshToken, 'rim_ort_new');
+});
+
+test('MCP helper rejects write tools by name validation only when the name is malformed', async () => {
+  const sessionStorage = new MemoryStorage();
+  await assert.rejects(callRimStudioTool('../admin', {}, { sessionStorage, fetchImpl: async () => response({}) }), /Invalid RIM Studio MCP tool name/);
+});
