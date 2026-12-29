@@ -111,6 +111,7 @@ export async function completeRimStudioOAuth({
   const url = new URL(location.href);
   const code = url.searchParams.get('code');
   const oauthError = url.searchParams.get('error');
+  const issuer = url.searchParams.get('iss');
   if (!code && !oauthError) return null;
   const cleanUrl = url.origin + url.pathname + url.hash;
   const pendingRaw = sessionStorage.getItem(PENDING_KEY);
@@ -118,6 +119,11 @@ export async function completeRimStudioOAuth({
   if (oauthError) {
     history?.replaceState?.(null, '', cleanUrl);
     throw new Error(url.searchParams.get('error_description') || oauthError);
+  }
+  if (issuer !== RIM_STUDIO_MCP_RESOURCE) {
+    sessionStorage.removeItem(PENDING_KEY);
+    history?.replaceState?.(null, '', cleanUrl);
+    throw new Error('Неизвестный издатель RIM ID OAuth. Запрос отклонён.');
   }
   if (!pendingRaw) {
     history?.replaceState?.(null, '', cleanUrl);
