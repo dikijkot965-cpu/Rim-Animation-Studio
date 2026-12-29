@@ -6,7 +6,7 @@ const PENDING_KEY = 'rim.studio.oauth.pending.v1';
 let refreshInFlight = null;
 const READ_ONLY_TOOLS = new Set(['studio_list_projects', 'studio_read_project']);
 function hasReadScope(scope) {
-  return typeof scope === 'string' && scope.split(/\\s+/).includes('studio:read');
+  return typeof scope === 'string' && scope.split(/\s+/).includes('studio:read');
 }
 
 function base64Url(bytes) {
