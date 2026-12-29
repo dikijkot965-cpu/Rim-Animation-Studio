@@ -1,6 +1,7 @@
 export const RIM_STUDIO_MCP_ENDPOINT = 'https://rim-studio-mcp-oauth.dikijkot965.workers.dev/mcp';
 export const RIM_STUDIO_MCP_RESOURCE = RIM_STUDIO_MCP_ENDPOINT;
 const CLIENT_KEY = 'rim.studio.oauth.client.v1';
+const CLIENT_REDIRECT_KEY = 'rim.studio.oauth.client.redirect.v1';
 const SESSION_KEY = 'rim.studio.oauth.session.v1';
 const PENDING_KEY = 'rim.studio.oauth.pending.v1';
 let refreshInFlight = null;
@@ -60,6 +61,22 @@ export function readRimStudioOAuthSession(storage = globalThis.sessionStorage) {
 export function clearRimStudioOAuthSession(storage = globalThis.sessionStorage) {
   requireStorage(storage, 'Session').removeItem(SESSION_KEY);
 }
+export async function revokeRimStudioOAuthSession({
+  fetchImpl = globalThis.fetch,
+  sessionStorage = globalThis.sessionStorage,
+} = {}) {
+  const session = readRimStudioOAuthSession(sessionStorage);
+  clearRimStudioOAuthSession(sessionStorage);
+  if (!session?.refreshToken || typeof fetchImpl !== 'function') return false;
+  const form = new URLSearchParams({ token: session.refreshToken, token_type_hint: 'refresh_token' });
+  const response = await fetchImpl(RIM_STUDIO_MCP_ENDPOINT + '/oauth/revoke', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+    body: form.toString(),
+  });
+  if (!response.ok) throw new Error('RIM Studio не подтвердил отзыв токена: HTTP ' + response.status);
+  return true;
+}
 
 export async function beginRimStudioOAuth({
   fetchImpl = globalThis.fetch,
@@ -74,7 +91,8 @@ export async function beginRimStudioOAuth({
   }
   const redirectUri = getRedirectUri(location);
   let clientId = localStorage.getItem(CLIENT_KEY);
-  if (!clientId) {
+  const registeredRedirectUri = localStorage.getItem(CLIENT_REDIRECT_KEY);
+  if (!clientId || registeredRedirectUri !== redirectUri) {
     const response = await fetchImpl(RIM_STUDIO_MCP_ENDPOINT + '/oauth/register', {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
@@ -86,6 +104,7 @@ export async function beginRimStudioOAuth({
     }
     clientId = registration.client_id;
     localStorage.setItem(CLIENT_KEY, clientId);
+    localStorage.setItem(CLIENT_REDIRECT_KEY, redirectUri);
   }
   const state = randomToken();
   const verifier = randomToken();
@@ -213,7 +232,11 @@ async function currentSession(fetchImpl, sessionStorage) {
   if (!hasReadScope(session.scope)) throw new Error('Сессия RIM ID не имеет разрешения studio:read. Отключите её и войдите заново.');
   if (session.expiresAt <= Date.now() + 30_000) {
     if (!refreshInFlight) {
-      refreshInFlight = refreshSession(session, fetchImpl, sessionStorage).finally(() => { refreshInFlight = null; });
+      refreshInFlight = refreshSession(session, fetchImpl, sessionStorage).catch(error => {
+        const message = String(error?.message ?? error);
+        if (/invalid_grant|revoked|expired refresh token/i.test(message)) clearRimStudioOAuthSession(sessionStorage);
+        throw error;
+      }).finally(() => { refreshInFlight = null; });
     }
     session = await refreshInFlight;
   }
