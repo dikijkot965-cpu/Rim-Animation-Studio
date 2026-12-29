@@ -138,16 +138,6 @@ export async function completeRimStudioOAuth({
   if (!code && !oauthError) return null;
   const cleanUrl = url.origin + url.pathname + url.hash;
   const pendingRaw = sessionStorage.getItem(PENDING_KEY);
-  sessionStorage.removeItem(PENDING_KEY);
-  if (oauthError) {
-    history?.replaceState?.(null, '', cleanUrl);
-    throw new Error(url.searchParams.get('error_description') || oauthError);
-  }
-  if (issuer !== RIM_STUDIO_MCP_RESOURCE) {
-    sessionStorage.removeItem(PENDING_KEY);
-    history?.replaceState?.(null, '', cleanUrl);
-    throw new Error('Неизвестный издатель RIM ID OAuth. Запрос отклонён.');
-  }
   if (!pendingRaw) {
     history?.replaceState?.(null, '', cleanUrl);
     throw new Error('Не найдена ожидающая RIM ID OAuth-сессия. Начните вход заново.');
@@ -160,6 +150,15 @@ export async function completeRimStudioOAuth({
   if (pending.redirectUri !== getRedirectUri(location)) {
     history?.replaceState?.(null, '', cleanUrl);
     throw new Error('Адрес возврата RIM ID OAuth изменился. Начните вход заново.');
+  }
+  sessionStorage.removeItem(PENDING_KEY);
+  if (oauthError) {
+    history?.replaceState?.(null, '', cleanUrl);
+    throw new Error(url.searchParams.get('error_description') || oauthError);
+  }
+  if (issuer !== RIM_STUDIO_MCP_RESOURCE) {
+    history?.replaceState?.(null, '', cleanUrl);
+    throw new Error('Неизвестный издатель RIM ID OAuth. Запрос отклонён.');
   }
   try {
     const form = new URLSearchParams({
