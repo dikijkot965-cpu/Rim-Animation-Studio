@@ -94,6 +94,7 @@ test('RIM ID OAuth rejects a callback with a mismatched state', async () => {
     fetchImpl: async () => { throw new Error('must not exchange an invalid state'); },
   }), /state не совпадает/);
   assert.equal(cleaned, 'https://studio.example/');
+  assert.notEqual(sessionStorage.getItem('rim.studio.oauth.pending.v1'), null, 'a mismatched callback must not consume the legitimate pending request');
 });
 
 test('MCP project listing uses the RIM OAuth bearer and parses the tool result', async () => {
@@ -270,4 +271,32 @@ test('revoked refresh token clears the unusable browser session', async () => {
     fetchImpl: async () => response({ error: 'invalid_grant', error_description: 'Refresh token revoked' }, 400),
   }), /Refresh token revoked/);
   assert.equal(sessionStorage.getItem('rim.studio.oauth.session.v1'), null);
+});
+
+
+test('RIM ID OAuth denial callback is accepted only with the matching state', async () => {
+  const sessionStorage = new MemoryStorage();
+  const localStorage = new MemoryStorage();
+  await beginRimStudioOAuth({
+    sessionStorage, localStorage,
+    location: { origin: 'https://studio.example', pathname: '/', assign() {} },
+    fetchImpl: async () => response({ client_id: 'rim_client_test' }, 201),
+  });
+  const pending = JSON.parse(sessionStorage.getItem('rim.studio.oauth.pending.v1'));
+  let cleaned = '';
+  await assert.rejects(completeRimStudioOAuth({
+    sessionStorage,
+    location: { origin: 'https://studio.example', pathname: '/', hash: '', href: 'https://studio.example/?error=access_denied&error_description=User%20denied&state=wrong' },
+    history: { replaceState(_state, _title, url) { cleaned = url; } },
+    fetchImpl: async () => { throw new Error('must not exchange an OAuth denial'); },
+  }), /state не совпадает/);
+  assert.notEqual(sessionStorage.getItem('rim.studio.oauth.pending.v1'), null);
+  await assert.rejects(completeRimStudioOAuth({
+    sessionStorage,
+    location: { origin: 'https://studio.example', pathname: '/', hash: '', href: 'https://studio.example/?error=access_denied&error_description=User%20denied&state=' + pending.state },
+    history: { replaceState(_state, _title, url) { cleaned = url; } },
+    fetchImpl: async () => { throw new Error('must not exchange an OAuth denial'); },
+  }), /User denied/);
+  assert.equal(cleaned, 'https://studio.example/');
+  assert.equal(sessionStorage.getItem('rim.studio.oauth.pending.v1'), null);
 });
