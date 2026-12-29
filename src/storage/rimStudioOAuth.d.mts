@@ -12,3 +12,5 @@ export function completeRimStudioOAuth(options?: Record<string, unknown>): Promi
 export function callRimStudioTool(name: string, args?: Record<string, unknown>, options?: Record<string, unknown>): Promise<any>;
 export const RIM_STUDIO_MCP_ENDPOINT: string;
 export const RIM_STUDIO_MCP_RESOURCE: string;
+
+export function revokeRimStudioOAuthSession(options?: Record<string, unknown>): Promise<boolean>;
