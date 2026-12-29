@@ -44,6 +44,10 @@ The report also includes a static animation-graph summary: authored transform/po
 
 `studio_read_character_rig` retains the source Character DNA `length` for each bone and also returns `effectiveLength`, the actual local-space length after the same head/torso/limb proportion clamps used by the browser character renderer. Rest/default/current world-space coordinates are evaluated from effective lengths, then transformed by the requested instance transform when one is supplied. The response includes the normalized effective proportion factors. This keeps rig diagnostics, constraint solving and rendered character proportions comparable without losing the authored source dimensions.
 
+## RIM ID access from the web editor
+
+The web editor has a first-party read-only RIM ID OAuth client. It uses Authorization Code + PKCE and requests only `studio:read`, then calls `studio_list_projects` and `studio_read_project` through the same MCP endpoint and owner identity used by external AI clients. The browser validates the returned `.rimanim` project before loading it. This avoids comparing email addresses or trying to equate the separate Studio Auth UUID with the external RIM Auth UUID. The legacy email/password Cloud Sync remains a separate Studio-local account path; it is not the login for MCP-owned projects. The browser client allowlists only `studio_list_projects` and `studio_read_project`, rejects other tool names before making a request, validates the granted read scope, rotates refresh tokens, and revokes the refresh token on disconnect. See [RIM ID Studio access](RIM_ID_STUDIO_ACCESS_RU.md).
+
 ## Authorization scopes
 
 - `studio:read`: project, scene, rig, timeline, frame, asset, audio timeline and lip-sync read operations.
