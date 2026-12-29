@@ -138,7 +138,56 @@ test('expired RIM OAuth access tokens rotate through the refresh endpoint before
   assert.equal(readRimStudioOAuthSession(sessionStorage).refreshToken, 'rim_ort_new');
 });
 
-test('MCP helper rejects write tools by name validation only when the name is malformed', async () => {
+test('RIM ID browser client refuses all write and render tools even when their names are valid', async () => {
   const sessionStorage = new MemoryStorage();
-  await assert.rejects(callRimStudioTool('../admin', {}, { sessionStorage, fetchImpl: async () => response({}) }), /Invalid RIM Studio MCP tool name/);
+  sessionStorage.setItem('rim.studio.oauth.session.v1', JSON.stringify({
+    accessToken: 'rim_oat_access', refreshToken: 'rim_ort_refresh', clientId: 'rim_client_test',
+    scope: 'studio:read studio:write studio:render', expiresAt: Date.now() + 300_000,
+  }));
+  let requested = false;
+  await assert.rejects(
+    callRimStudioTool('studio_write_project', { name: 'scene.rimanim', project: {} }, {
+      sessionStorage, fetchImpl: async () => { requested = true; return response({}); },
+    }),
+    /only the explicitly approved read-only project tools/,
+  );
+  await assert.rejects(
+    callRimStudioTool('../admin', {}, { sessionStorage, fetchImpl: async () => response({}) }),
+    /only the explicitly approved read-only project tools/,
+  );
+  assert.equal(requested, false);
+});
+
+test('RIM ID browser client rejects a session that does not contain studio:read', async () => {
+  const sessionStorage = new MemoryStorage();
+  sessionStorage.setItem('rim.studio.oauth.session.v1', JSON.stringify({
+    accessToken: 'rim_oat_access', refreshToken: 'rim_ort_refresh', clientId: 'rim_client_test',
+    scope: 'studio:write', expiresAt: Date.now() + 300_000,
+  }));
+  let requested = false;
+  await assert.rejects(
+    callRimStudioTool('studio_list_projects', {}, {
+      sessionStorage, fetchImpl: async () => { requested = true; return response({}); },
+    }),
+    /не имеет разрешения studio:read/,
+  );
+  assert.equal(requested, false);
+});
+
+test('RIM ID callback refuses a token response without the requested read scope', async () => {
+  const sessionStorage = new MemoryStorage();
+  const localStorage = new MemoryStorage();
+  await beginRimStudioOAuth({
+    sessionStorage, localStorage,
+    location: { origin: 'https://studio.example', pathname: '/', assign() {} },
+    fetchImpl: async () => response({ client_id: 'rim_client_test' }, 201),
+  });
+  const pending = JSON.parse(sessionStorage.getItem('rim.studio.oauth.pending.v1'));
+  await assert.rejects(completeRimStudioOAuth({
+    sessionStorage,
+    location: { origin: 'https://studio.example', pathname: '/', hash: '', href: 'https://studio.example/?code=x&state=' + pending.state + '&iss=' + encodeURIComponent(endpoint) },
+    history: { replaceState() {} },
+    fetchImpl: async () => response({ access_token: 'rim_oat_access', refresh_token: 'rim_ort_refresh', expires_in: 3600, scope: 'studio:write' }),
+  }), /не выдал разрешение studio:read/);
+  assert.equal(readRimStudioOAuthSession(sessionStorage), null);
 });
