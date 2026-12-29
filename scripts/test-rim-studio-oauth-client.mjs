@@ -60,7 +60,7 @@ test('RIM ID callback exchanges the one-time code and stores only the short-live
   let cleaned = '';
   const session = await completeRimStudioOAuth({
     sessionStorage,
-    location: { origin: 'https://studio.example', pathname: '/', hash: '', href: 'https://studio.example/?code=one-time-code&state=' + pending.state },
+    location: { origin: 'https://studio.example', pathname: '/', hash: '', href: 'https://studio.example/?code=one-time-code&state=' + pending.state + '&iss=' + encodeURIComponent(endpoint) },
     history: { replaceState(_state, _title, url) { cleaned = url; } },
     fetchImpl: async (url, init) => {
       assert.equal(url, endpoint + '/oauth/token');
@@ -89,7 +89,7 @@ test('RIM ID OAuth rejects a callback with a mismatched state', async () => {
   let cleaned = '';
   await assert.rejects(completeRimStudioOAuth({
     sessionStorage,
-    location: { origin: 'https://studio.example', pathname: '/', hash: '', href: 'https://studio.example/?code=x&state=wrong' },
+    location: { origin: 'https://studio.example', pathname: '/', hash: '', href: 'https://studio.example/?code=x&state=wrong&iss=' + encodeURIComponent(endpoint) },
     history: { replaceState(_state, _title, url) { cleaned = url; } },
     fetchImpl: async () => { throw new Error('must not exchange an invalid state'); },
   }), /state не совпадает/);
