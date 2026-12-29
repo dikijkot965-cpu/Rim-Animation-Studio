@@ -278,6 +278,7 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
       setStatus('Открываю защищённый вход RIM ID…');
     } catch (error) {
       setStatus('Не удалось начать вход через RIM ID: ' + (error instanceof Error ? error.message : String(error)));
+    } finally {
       setRimAuthBusy(false);
     }
   };
