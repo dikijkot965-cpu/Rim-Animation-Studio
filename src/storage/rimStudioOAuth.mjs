@@ -4,6 +4,10 @@ const CLIENT_KEY = 'rim.studio.oauth.client.v1';
 const SESSION_KEY = 'rim.studio.oauth.session.v1';
 const PENDING_KEY = 'rim.studio.oauth.pending.v1';
 let refreshInFlight = null;
+const READ_ONLY_TOOLS = new Set(['studio_list_projects', 'studio_read_project']);
+function hasReadScope(scope) {
+  return typeof scope === 'string' && scope.split(/\\s+/).includes('studio:read');
+}
 
 function base64Url(bytes) {
   let binary = '';
@@ -158,11 +162,13 @@ export async function completeRimStudioOAuth({
         !Number.isFinite(token.expires_in) || token.expires_in <= 0) {
       throw new Error('RIM Studio returned an invalid OAuth token response');
     }
+    const grantedScope = String(token.scope ?? 'studio:read');
+    if (!hasReadScope(grantedScope)) throw new Error('RIM ID не выдал разрешение studio:read. Повторите вход и подтвердите чтение проектов.');
     const session = saveSession({
       accessToken: token.access_token,
       refreshToken: token.refresh_token,
       clientId: pending.clientId,
-      scope: String(token.scope ?? 'studio:read'),
+      scope: grantedScope,
       expiresAt: Date.now() + token.expires_in * 1000,
     }, sessionStorage);
     history?.replaceState?.(null, '', cleanUrl);
@@ -191,17 +197,20 @@ async function refreshSession(session, fetchImpl, sessionStorage) {
       !Number.isFinite(token.expires_in) || token.expires_in <= 0) {
     throw new Error('RIM Studio returned an invalid refreshed token response');
   }
+  const grantedScope = String(token.scope ?? session.scope);
+  if (!hasReadScope(grantedScope)) throw new Error('Обновлённая RIM ID-сессия не содержит разрешение studio:read. Войдите заново.');
   return saveSession({
     ...session,
     accessToken: token.access_token,
     refreshToken: token.refresh_token,
-    scope: String(token.scope ?? session.scope),
+    scope: grantedScope,
     expiresAt: Date.now() + token.expires_in * 1000,
   }, sessionStorage);
 }
 async function currentSession(fetchImpl, sessionStorage) {
   let session = loadSession(sessionStorage);
   if (!session) throw new Error('Сначала войдите через RIM ID.');
+  if (!hasReadScope(session.scope)) throw new Error('Сессия RIM ID не имеет разрешения studio:read. Отключите её и войдите заново.');
   if (session.expiresAt <= Date.now() + 30_000) {
     if (!refreshInFlight) {
       refreshInFlight = refreshSession(session, fetchImpl, sessionStorage).finally(() => { refreshInFlight = null; });
@@ -215,7 +224,7 @@ export async function callRimStudioTool(name, args = {}, {
   fetchImpl = globalThis.fetch,
   sessionStorage = globalThis.sessionStorage,
 } = {}) {
-  if (typeof name !== 'string' || !/^studio_[a-z0-9_]+$/.test(name)) throw new TypeError('Invalid RIM Studio MCP tool name');
+  if (typeof name !== 'string' || !READ_ONLY_TOOLS.has(name)) throw new TypeError('RIM Studio web session permits only the explicitly approved read-only project tools');
   if (typeof fetchImpl !== 'function') throw new Error('Fetch is unavailable');
   const session = await currentSession(fetchImpl, sessionStorage);
   const response = await fetchImpl(RIM_STUDIO_MCP_ENDPOINT, {
