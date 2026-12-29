@@ -6,7 +6,7 @@ import { listAssets, loadAsset, restoreAssets } from '../storage/projectStore';
 import { createCloudProjectSync } from '../storage/cloudProjectSync.mjs';
 import { createSupabaseProjectTransport } from '../storage/supabaseProjectTransport.mjs';
 import { DistributedRenderPanel } from './DistributedRenderPanel';
-import { beginRimStudioOAuth, callRimStudioTool, clearRimStudioOAuthSession, completeRimStudioOAuth, readRimStudioOAuthSession, revokeRimStudioOAuthSession } from '../storage/rimStudioOAuth.mjs';
+import { beginRimStudioOAuth, callRimStudioTool, completeRimStudioOAuth, readRimStudioOAuthSession, revokeRimStudioOAuthSession } from '../storage/rimStudioOAuth.mjs';
 
 type Props = { project: RimProject; onLoadProject: (project: RimProject) => void; onClose?: () => void };
 type OAuthConnection = { id: string; clientName: string; scope: string; createdAt: string; lastUsedAt: string | null; accessExpiresAt: string; refreshExpiresAt: string };
