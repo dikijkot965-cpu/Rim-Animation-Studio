@@ -25,6 +25,8 @@ RIM Messenger и RIM Studio используют разные Supabase-прое�
 - Pending state/verifier и короткоживущая сессия хранятся в sessionStorage.
 - Callback проверяет state, точный redirect URI и issuer.
 - Refresh tokens ротируются сервером; access token отправляется только по HTTPS в Authorization header.
+- Веб-клиент разрешает только два read-only инструмента: `studio_list_projects` и `studio_read_project`; имена write/render tools отклоняются до сетевого вызова.
+- При выходе refresh token отзывается на сервере через OAuth revocation endpoint; локальная сессия очищается даже при сетевой ошибке.
 - Для просмотра проектов запрашивается только `studio:read`; эта UI-функция не получает права на запись или рендеринг.
 - MCP по-прежнему проверяет owner и scope на сервере для каждого вызова.
 
