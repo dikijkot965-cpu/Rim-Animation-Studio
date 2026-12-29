@@ -6,6 +6,7 @@ import { listAssets, loadAsset, restoreAssets } from '../storage/projectStore';
 import { createCloudProjectSync } from '../storage/cloudProjectSync.mjs';
 import { createSupabaseProjectTransport } from '../storage/supabaseProjectTransport.mjs';
 import { DistributedRenderPanel } from './DistributedRenderPanel';
+import { beginRimStudioOAuth, callRimStudioTool, clearRimStudioOAuthSession, completeRimStudioOAuth, readRimStudioOAuthSession } from '../storage/rimStudioOAuth.mjs';
 
 type Props = { project: RimProject; onLoadProject: (project: RimProject) => void; onClose?: () => void };
 type OAuthConnection = { id: string; clientName: string; scope: string; createdAt: string; lastUsedAt: string | null; accessExpiresAt: string; refreshExpiresAt: string };
@@ -58,8 +59,34 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
   const [connectionsBusy, setConnectionsBusy] = useState(false);
   const [remoteRevision, setRemoteRevision] = useState<string | null>(null);
   const [revisionKnown, setRevisionKnown] = useState(false);
-  const [status, setStatus] = useState('Войдите в RIM Studio. Для Grok будет доступно подключение через OAuth без ручных ключей.');
+  const [status, setStatus] = useState('Для проектов, созданных через MCP, войдите через RIM ID. Email/пароль ниже — отдельная legacy-сессия Cloud Sync.');
+  const [rimSession, setRimSession] = useState(() => readRimStudioOAuthSession());
+  const [rimProjects, setRimProjects] = useState<{ name: string; revision_id: string; updated_at: string }[]>([]);
+  const [rimProjectsBusy, setRimProjectsBusy] = useState(false);
+  const [rimAuthBusy, setRimAuthBusy] = useState(false);
   const filename = `${project.id}.rimanim`;
+  useEffect(() => {
+    let active = true;
+    void completeRimStudioOAuth().then(session => {
+      if (active && session) { setRimSession(session); setStatus('Вход через RIM ID выполнен. Загружаю проекты, созданные через MCP.'); }
+    }).catch(error => {
+      if (active) setStatus('Вход через RIM ID не завершён: ' + (error instanceof Error ? error.message : String(error)));
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (!rimSession) { setRimProjects([]); return; }
+    let active = true;
+    setRimProjectsBusy(true);
+    void callRimStudioTool('studio_list_projects').then(value => {
+      if (!Array.isArray(value)) throw new Error('Сервер вернул некорректный список проектов.');
+      const projects = value.filter(item => item && typeof item.name === 'string' && typeof item.revision_id === 'string');
+      if (active) setRimProjects(projects);
+    }).catch(error => {
+      if (active) setStatus('Не удалось загрузить MCP-проекты: ' + (error instanceof Error ? error.message : String(error)));
+    }).finally(() => { if (active) setRimProjectsBusy(false); });
+    return () => { active = false; };
+  }, [rimSession?.clientId]);
   const configured = !!accessToken.trim();
   useEffect(() => {
     try {
@@ -243,6 +270,50 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     }
   };
 
+  const connectRimId = async () => {
+    if (rimAuthBusy) return;
+    setRimAuthBusy(true);
+    try {
+      await beginRimStudioOAuth();
+      setStatus('Открываю защищённый вход RIM ID…');
+    } catch (error) {
+      setStatus('Не удалось начать вход через RIM ID: ' + (error instanceof Error ? error.message : String(error)));
+      setRimAuthBusy(false);
+    }
+  };
+  const disconnectRimId = () => {
+    clearRimStudioOAuthSession();
+    setRimSession(null);
+    setRimProjects([]);
+    setStatus('Сессия RIM ID завершена. Локальные проекты не затронуты.');
+  };
+  const refreshRimProjects = async () => {
+    if (!rimSession || rimProjectsBusy) return;
+    setRimProjectsBusy(true);
+    try {
+      const value = await callRimStudioTool('studio_list_projects');
+      if (!Array.isArray(value)) throw new Error('Сервер вернул некорректный список проектов.');
+      setRimProjects(value.filter(item => item && typeof item.name === 'string' && typeof item.revision_id === 'string'));
+      setStatus('Список проектов RIM ID обновлён.');
+    } catch (error) {
+      setStatus('Не удалось обновить MCP-проекты: ' + (error instanceof Error ? error.message : String(error)));
+    } finally { setRimProjectsBusy(false); }
+  };
+  const openRimProject = async (name: string) => {
+    if (!rimSession || busy) return;
+    setBusy(true);
+    try {
+      const result = await callRimStudioTool('studio_read_project', { name });
+      const parsed = projectSchema.safeParse(result?.project);
+      if (!parsed.success) throw new Error('Проект не прошёл проверку схемы .rimanim.');
+      onLoadProject(parsed.data);
+      setStatus('Проект «' + name + '» загружен из пространства RIM ID. SHA-256: ' + String(result.sha256 ?? 'не указан'));
+      onClose?.();
+    } catch (error) {
+      setStatus('Не удалось открыть проект «' + name + '»: ' + (error instanceof Error ? error.message : String(error)));
+    } finally { setBusy(false); }
+  };
+
   const check = async () => {
     if (busy) return;
     if (!connection) { setStatus('Заполните все поля подключения.'); return; }
@@ -313,8 +384,21 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
       <button className="rim-close" type="button" onClick={onClose} aria-label="Закрыть">×</button>
     </header>
     <div className="rim-account-body">
+      <div className="rim-mcp-card" style={{ marginBottom: 16 }}>
+        <div className="rim-mcp-title"><div className="rim-mcp-icon">✳</div><div><span className="rim-eyebrow">RIM ID · MCP PROJECTS</span><h3>Проекты, созданные нейросетью</h3><p>Этот вход использует тот же RIM ID, которым авторизуется MCP. Он открывает проекты из того же пространства владельца, без отдельной учётной записи Studio.</p></div><span className="rim-live-pill">RIM ID</span></div>
+        {!rimSession ? <button style={primary} type="button" onClick={connectRimId} disabled={rimAuthBusy}>{rimAuthBusy ? 'Открываю вход…' : 'Войти через RIM ID'}</button> : <>
+          <div className="rim-account-user" style={{ marginTop: 12 }}><div className="rim-user-avatar">R</div><div><span className="rim-eyebrow">RIM ID CONNECTED</span><b>Единая учётная запись RIM</b><small>Доступ только на чтение · studio:read</small></div><button style={action} type="button" onClick={disconnectRimId}>Выйти</button></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 14 }}><b>Облачные MCP-проекты ({rimProjects.length})</b><button style={action} type="button" onClick={refreshRimProjects} disabled={rimProjectsBusy}>{rimProjectsBusy ? 'Обновление…' : 'Обновить'}</button></div>
+          {rimProjectsBusy && rimProjects.length === 0 ? <p style={{ color: '#aab4c4' }}>Загружаю список проектов…</p> : rimProjects.length === 0 ? <p style={{ color: '#aab4c4' }}>В пространстве RIM ID пока нет сохранённых MCP-проектов.</p> : <div style={{ display: 'grid', gap: 8, marginTop: 10 }}>
+            {rimProjects.map(item => <div key={item.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: 11, border: '1px solid #364153', borderRadius: 10, background: '#0d131e' }}>
+              <div style={{ minWidth: 0, flex: '1 1 220px' }}><b style={{ display: 'block', overflowWrap: 'anywhere' }}>{item.name}</b><small style={{ color: '#8793a7' }}>Изменён: {item.updated_at ? new Date(item.updated_at).toLocaleString() : 'дата неизвестна'}</small></div>
+              <button style={primary} type="button" onClick={() => void openRimProject(item.name)} disabled={busy}>Открыть в редакторе</button>
+            </div>)}
+          </div>}
+        </>}
+      </div>
       {!configured ? <div className="rim-auth-layout">
-        <div className="rim-auth-copy"><span className="rim-eyebrow">YOUR CREATIVE WORKSPACE</span><h3>{authMode === 'signup' ? 'Создайте свой аккаунт' : 'С возвращением'}</h3><p>Один аккаунт для проектов RIM Studio и подключения AI-агентов. Данные проектов изолированы по владельцу.</p><div className="rim-auth-benefit"><span>01</span><div><b>Облачные проекты</b><small>Сохранение и восстановление ревизий .rimanim</small></div></div><div className="rim-auth-benefit"><span>02</span><div><b>Персональный MCP</b><small>Grok работает только с вашими проектами</small></div></div><div className="rim-auth-benefit"><span>03</span><div><b>История и контроль</b><small>Проверяемые изменения и контроль доступа</small></div></div></div>
+        <div className="rim-auth-copy"><span className="rim-eyebrow">YOUR CREATIVE WORKSPACE</span><h3>{authMode === 'signup' ? 'Создайте свой аккаунт' : 'С возвращением'}</h3><p>Отдельный legacy-вход Supabase для старой синхронизации. Для проектов, созданных через MCP с RIM ID, используйте блок выше.</p><div className="rim-auth-benefit"><span>01</span><div><b>Облачные проекты</b><small>Сохранение и восстановление ревизий .rimanim</small></div></div><div className="rim-auth-benefit"><span>02</span><div><b>Персональный MCP</b><small>Grok работает только с вашими проектами</small></div></div><div className="rim-auth-benefit"><span>03</span><div><b>История и контроль</b><small>Проверяемые изменения и контроль доступа</small></div></div></div>
         <form className="rim-auth-form" onSubmit={event => { event.preventDefault(); void authenticate(authMode === 'signup' ? 'signup' : 'password'); }}>
           <div className="rim-auth-tabs"><button type="button" className={authMode === 'signup' ? 'active' : ''} onClick={() => setAuthMode('signup')}>Регистрация</button><button type="button" className={authMode === 'login' ? 'active' : ''} onClick={() => setAuthMode('login')}>Вход</button></div>
           <label>Email<input style={field} type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" required/></label>
