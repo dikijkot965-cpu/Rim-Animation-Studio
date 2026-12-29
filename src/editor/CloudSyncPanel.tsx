@@ -6,7 +6,7 @@ import { listAssets, loadAsset, restoreAssets } from '../storage/projectStore';
 import { createCloudProjectSync } from '../storage/cloudProjectSync.mjs';
 import { createSupabaseProjectTransport } from '../storage/supabaseProjectTransport.mjs';
 import { DistributedRenderPanel } from './DistributedRenderPanel';
-import { beginRimStudioOAuth, callRimStudioTool, clearRimStudioOAuthSession, completeRimStudioOAuth, readRimStudioOAuthSession } from '../storage/rimStudioOAuth.mjs';
+import { beginRimStudioOAuth, callRimStudioTool, clearRimStudioOAuthSession, completeRimStudioOAuth, readRimStudioOAuthSession, revokeRimStudioOAuthSession } from '../storage/rimStudioOAuth.mjs';
 
 type Props = { project: RimProject; onLoadProject: (project: RimProject) => void; onClose?: () => void };
 type OAuthConnection = { id: string; clientName: string; scope: string; createdAt: string; lastUsedAt: string | null; accessExpiresAt: string; refreshExpiresAt: string };
@@ -282,10 +282,14 @@ export function CloudSyncPanel({ project, onLoadProject, onClose }: Props) {
     }
   };
   const disconnectRimId = () => {
-    clearRimStudioOAuthSession();
     setRimSession(null);
     setRimProjects([]);
-    setStatus('Сессия RIM ID завершена. Локальные проекты не затронуты.');
+    setStatus('Завершаю RIM ID-сессию и отзываю токен на сервере…');
+    void revokeRimStudioOAuthSession().then(() => {
+      setStatus('Сессия RIM ID завершена, refresh token отозван. Локальные проекты не затронуты.');
+    }).catch(error => {
+      setStatus('Локальная сессия завершена, но серверный отзыв токена не подтверждён: ' + (error instanceof Error ? error.message : String(error)));
+    });
   };
   const refreshRimProjects = async () => {
     if (!rimSession || rimProjectsBusy) return;
