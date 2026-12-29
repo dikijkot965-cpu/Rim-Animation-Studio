@@ -191,3 +191,49 @@ test('RIM ID callback refuses a token response without the requested read scope'
   }), /не выдал разрешение studio:read/);
   assert.equal(readRimStudioOAuthSession(sessionStorage), null);
 });
+
+
+test('RIM ID client registration is renewed when the browser redirect URI changes', async () => {
+  const sessionStorage = new MemoryStorage();
+  const localStorage = new MemoryStorage();
+  let registrations = 0;
+  const register = async (_url, init) => {
+    registrations++;
+    const body = JSON.parse(init.body);
+    return response({ client_id: 'rim_client_' + registrations, redirect_uris: body.redirect_uris }, 201);
+  };
+  await beginRimStudioOAuth({
+    sessionStorage, localStorage,
+    location: { origin: 'https://studio.example', pathname: '/old/', assign() {} },
+    fetchImpl: register,
+  });
+  await beginRimStudioOAuth({
+    sessionStorage, localStorage,
+    location: { origin: 'https://studio.example', pathname: '/new/', assign() {} },
+    fetchImpl: register,
+  });
+  assert.equal(registrations, 2);
+  assert.equal(localStorage.getItem('rim.studio.oauth.client.redirect.v1'), 'https://studio.example/new/');
+  assert.equal(localStorage.getItem('rim.studio.oauth.client.v1'), 'rim_client_2');
+});
+
+test('disconnect revokes the refresh token on the MCP authorization server', async () => {
+  const sessionStorage = new MemoryStorage();
+  sessionStorage.setItem('rim.studio.oauth.session.v1', JSON.stringify({
+    accessToken: 'rim_oat_access', refreshToken: 'rim_ort_refresh', clientId: 'rim_client_test',
+    scope: 'studio:read', expiresAt: Date.now() + 300_000,
+  }));
+  let request;
+  const { revokeRimStudioOAuthSession } = await import('../src/storage/rimStudioOAuth.mjs');
+  const revoked = await revokeRimStudioOAuthSession({
+    sessionStorage,
+    fetchImpl: async (url, init) => {
+      request = { url, init };
+      return new Response(null, { status: 200 });
+    },
+  });
+  assert.equal(revoked, true);
+  assert.equal(request.url, endpoint + '/oauth/revoke');
+  assert.equal(new URLSearchParams(request.init.body).get('token'), 'rim_ort_refresh');
+  assert.equal(sessionStorage.getItem('rim.studio.oauth.session.v1'), null);
+});
